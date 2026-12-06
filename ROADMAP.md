@@ -65,3 +65,8 @@ Exit: complete playable lap on test circuit (Prototype 01, spec section 14).
   CMake 4.3.3 + Ninja, portable MinGit at C:\Users\admin\tools\mingit.
   Build: cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=<wrap>\zig-cc.bat
   -DCMAKE_AR=<wrap>\zig-ar.bat; vrx.exe + vrx_tests.exe pass, ctest 1/1.
+- 2026-12-06 (toolchain update): Git for Windows, CMake and Zig added to the
+  system/user PATH (verified: git 2.56.1, cmake 4.3.3, zig 0.17.1). Prefer
+  plain `git`, `cmake`, `zig cc` on future machines/sessions; the
+  C:\Users\admin\tools\mingit portable copy and vrx-toolchain wrappers remain
+  as fallbacks only.
