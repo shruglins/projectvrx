@@ -1,0 +1,34 @@
+cmake_minimum_required(VERSION 3.16)
+project(vrx C)
+
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Debug CACHE STRING "" FORCE)
+endif()
+
+# Shared engine core: must compile without SDL / console SDK headers.
+add_library(vrx_core
+  engine/core/vrx_core.c
+)
+target_include_directories(vrx_core PUBLIC engine)
+target_compile_options(vrx_core PRIVATE -Wall -Wextra -Werror)
+
+# Minimal PC executable (S0 scope).
+add_executable(vrx
+  platforms/pc/main.c
+)
+target_link_libraries(vrx PRIVATE vrx_core)
+
+# Automated test runner.
+add_executable(vrx_tests
+  tests/test_main.c
+  tests/test_harness.c
+  tests/test_harness_selftest.c
+)
+target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)
+
+enable_testing()
+add_test(NAME vrx_tests COMMAND vrx_tests)
