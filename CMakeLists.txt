@@ -12,6 +12,7 @@ endif()
 # Shared engine core: must compile without SDL / console SDK headers.
 add_library(vrx_core
   engine/core/vrx_core.c
+  engine/math/fx32.c
 )
 target_include_directories(vrx_core PUBLIC engine)
 target_compile_options(vrx_core PRIVATE -Wall -Wextra -Werror)
@@ -27,8 +28,10 @@ add_executable(vrx_tests
   tests/test_main.c
   tests/test_harness.c
   tests/test_harness_selftest.c
+  tests/test_fixed.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(vrx_tests PRIVATE vrx_core)
 
 enable_testing()
 add_test(NAME vrx_tests COMMAND vrx_tests)
