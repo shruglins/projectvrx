@@ -9,12 +9,24 @@ extern const int vrx_harness_selftest_count;
 extern const vrx_test_case vrx_fixed_tests[];
 extern const int vrx_fixed_count;
 
+extern const vrx_test_case vrx_trig_tests[];
+extern const int vrx_trig_count;
+
+extern const vrx_test_case vrx_vec3_tests[];
+extern const int vrx_vec3_count;
+
+extern const vrx_test_case vrx_mat3_tests[];
+extern const int vrx_mat3_count;
+
 int main(void)
 {
     printf("Project VRX test runner\n\n");
 
     vrx_run_all(vrx_harness_selftest_tests, vrx_harness_selftest_count);
     vrx_run_all(vrx_fixed_tests, vrx_fixed_count);
+    vrx_run_all(vrx_trig_tests, vrx_trig_count);
+    vrx_run_all(vrx_vec3_tests, vrx_vec3_count);
+    vrx_run_all(vrx_mat3_tests, vrx_mat3_count);
 
     return vrx_failures == 0 ? 0 : 1;
 }

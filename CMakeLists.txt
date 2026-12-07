@@ -13,6 +13,9 @@ endif()
 add_library(vrx_core
   engine/core/vrx_core.c
   engine/math/fx32.c
+  engine/math/fx_trig.c
+  engine/math/fx_vec3.c
+  engine/math/fx_mat3.c
 )
 target_include_directories(vrx_core PUBLIC engine)
 target_compile_options(vrx_core PRIVATE -Wall -Wextra -Werror)
@@ -29,6 +32,10 @@ add_executable(vrx_tests
   tests/test_harness.c
   tests/test_harness_selftest.c
   tests/test_fixed.c
+  tests/test_trig.c
+  tests/test_vec3.c
+  tests/test_mat3.c
+  tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(vrx_tests PRIVATE vrx_core)

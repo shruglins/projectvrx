@@ -128,6 +128,22 @@ fx32 fx32_div(fx32 a, fx32 b)
     return (fx32)q;
 }
 
+fx32 fx32_from_q32(int64_t q32)
+{
+    int64_t r;
+
+    if (q32 >= 0)
+        r = (q32 + 0x8000) >> 16;
+    else
+        r = -(((-q32) + 0x8000) >> 16);
+
+    if (r > (int64_t)VRX_INT32_MAX_FX || r < (int64_t)VRX_INT32_MIN_FX) {
+        VRX_FP_TRAP();
+        return vrx_fx32_report(r > 0 ? VRX_INT32_MAX_FX : VRX_INT32_MIN_FX);
+    }
+    return (fx32)r;
+}
+
 int vrx_fx32_saturated(void)
 {
     return vrx_fx32_flag;

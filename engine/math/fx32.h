@@ -49,6 +49,12 @@ fx32 fx32_div(fx32 a, fx32 b);
 /* Saturating clamp helper (also sets the sticky flag on clamping). */
 fx32 fx32_clamp_int64(int64_t v);
 
+/* Convert a wide Q32.32-scale product (int64 intermediates used by the S1b
+ * vector/matrix code) to Q16.16 with round-to-nearest; saturates, sets the
+ * sticky flag and traps in VRX_FP_CHECK_OVERFLOW builds like the other ops.
+ * Precondition: |q32| < 2^62 (guaranteed by S1b's 3-product accumulations). */
+fx32 fx32_from_q32(int64_t q32);
+
 /* Sticky overflow/flag access. */
 int vrx_fx32_saturated(void);
 void vrx_fx32_clear_flag(void);
