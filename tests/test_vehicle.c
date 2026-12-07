@@ -1,0 +1,259 @@
+#include "test_harness.h"
+#include "core/vrx_sim.h"
+
+#include <stdio.h>
+#include <string.h>
+
+/* S1c harness tests: straight-line accel/brake placeholder physics,
+ * telemetry and bit-identical determinism (spec 18 items 5-7).
+ * Everything here runs on the pure engine API - no wall-clock input, so
+ * the results cannot depend on timing. */
+
+/* Scenario: n_throttle ticks at full throttle, then n_brake ticks at full
+ * brake. Returns the state; inputs are deterministic by construction. */
+static void run_scenario(vrx_sim_state *s, uint32_t n_throttle,
+                          uint32_t n_brake)
+{
+    vrx_sim_input in;
+    uint32_t i;
+
+    vrx_sim_reset(s);
+    in.throttle = VRX_ONE;
+    in.brake = VRX_ZERO;
+    in.steering = VRX_ZERO;
+    for (i = 0; i < n_throttle; i++) {
+        vrx_sim_step(s, &in);
+    }
+    in.throttle = VRX_ZERO;
+    in.brake = VRX_ONE;
+    for (i = 0; i < n_brake; i++) {
+        vrx_sim_step(s, &in);
+    }
+}
+
+static float speed_mps(const vrx_sim_state *s)
+{
+    return fx32_to_float(s->vehicle.velocity[2]);
+}
+
+VRX_TEST(accel_monotonic_under_throttle)
+{
+    vrx_sim_state s;
+    vrx_sim_input in;
+    float prev = 0.0f;
+    float z_prev = 0.0f;
+    uint32_t i;
+
+    vrx_fx32_clear_flag();
+    vrx_sim_reset(&s);
+    in.throttle = VRX_ONE;
+    in.brake = VRX_ZERO;
+    in.steering = VRX_ZERO;
+
+    for (i = 0; i < 360; i++) { /* 6 s at 60 Hz */
+        float v, z;
+        vrx_sim_step(&s, &in);
+        v = speed_mps(&s);
+        z = fx32_to_float(s.vehicle.position[2]);
+        VRX_CHECK(v > prev, "speed strictly increases under throttle");
+        VRX_CHECK(z > z_prev, "position advances along +Z");
+        VRX_CHECK(s.vehicle.velocity[0] == VRX_ZERO, "no lateral velocity");
+        VRX_CHECK(s.vehicle.velocity[1] == VRX_ZERO, "no vertical velocity");
+        VRX_CHECK(v < 70.0f, "speed inside sane range (< 70 m/s)");
+        prev = v;
+        z_prev = z;
+    }
+    VRX_CHECK(s.tick == 360, "tick counter counts steps");
+    /* Placeholder top speed: thrust = drag -> sqrt(8000/2) ~= 63.2 m/s. */
+    VRX_CHECK(prev > 30.0f && prev < 70.0f, "6 s accel reaches ~30..70 m/s");
+    VRX_CHECK(!vrx_fx32_saturated(), "no fx32 saturation in accel phase");
+}
+
+VRX_TEST(brake_monotonic_to_stop)
+{
+    vrx_sim_state s;
+    vrx_sim_input in;
+    float prev;
+    float z_prev;
+    uint32_t i;
+
+    vrx_fx32_clear_flag();
+    vrx_sim_reset(&s);
+    in.throttle = VRX_ONE;
+    in.brake = VRX_ZERO;
+    in.steering = VRX_ZERO;
+    for (i = 0; i < 360; i++) {
+        vrx_sim_step(&s, &in);
+    }
+    prev = speed_mps(&s);
+    z_prev = fx32_to_float(s.vehicle.position[2]);
+    VRX_CHECK(prev > 0.0f, "still moving before brake phase");
+
+    in.throttle = VRX_ZERO;
+    in.brake = VRX_ONE;
+    for (i = 0; i < 360; i++) { /* 10 m/s^2 for 6 s -> long stop */
+        float v, z;
+        vrx_sim_step(&s, &in);
+        v = speed_mps(&s);
+        z = fx32_to_float(s.vehicle.position[2]);
+        VRX_CHECK(v <= prev, "speed never increases under brake");
+        if (prev > 0.0f) {
+            VRX_CHECK(v < prev, "speed strictly decreases while moving");
+        }
+        VRX_CHECK(z >= z_prev, "never reverses under brake");
+        VRX_CHECK(v >= 0.0f, "velocity clamped at zero (no reverse)");
+        prev = v;
+        z_prev = z;
+    }
+    VRX_CHECK(prev == 0.0f, "braked to a full stop");
+    VRX_CHECK(!vrx_fx32_saturated(), "no fx32 saturation in brake phase");
+}
+
+VRX_TEST(sane_ranges_long_run)
+{
+    vrx_sim_state s;
+    vrx_sim_input in;
+    float z;
+    uint32_t i;
+
+    /* 60 s of full throttle: drag-limited, must stay sane and in range. */
+    vrx_fx32_clear_flag();
+    vrx_sim_reset(&s);
+    in.throttle = VRX_ONE;
+    in.brake = VRX_ZERO;
+    in.steering = VRX_ZERO;
+    for (i = 0; i < 3600; i++) {
+        vrx_sim_step(&s, &in);
+    }
+    VRX_CHECK(s.tick == 3600, "tick counter matches steps");
+    VRX_CHECK(speed_mps(&s) > 55.0f && speed_mps(&s) < 70.0f,
+              "drag-limited top speed ~63 m/s");
+    z = fx32_to_float(s.vehicle.position[2]);
+    VRX_CHECK(z > 2500.0f && z < 4500.0f, "60 s distance sane (~2.5-4.5 km)");
+    VRX_CHECK(s.vehicle.mass == VRX_SIM_MASS, "mass preserved");
+    VRX_CHECK(!vrx_fx32_saturated(), "no saturation over 60 s run");
+}
+
+VRX_TEST(input_clamping_and_passthrough)
+{
+    vrx_sim_state a;
+    vrx_sim_state b;
+    vrx_sim_input in_hi;
+    vrx_sim_input in_lo;
+    int i;
+
+    /* Out-of-range throttle/brake clamp to 0..1; steering passes through. */
+    vrx_sim_reset(&a);
+    vrx_sim_reset(&b);
+    in_hi.throttle = fx32_from_int(2);      /* > 1 */
+    in_hi.brake = fx32_from_int(-1);        /* < 0 */
+    in_hi.steering = (fx32)1024;            /* +quarter turn */
+    in_lo.throttle = VRX_ONE;
+    in_lo.brake = VRX_ZERO;
+    in_lo.steering = (fx32)1024; /* same steering as in_hi */
+    for (i = 0; i < 60; i++) {
+        vrx_sim_step(&a, &in_hi);
+        vrx_sim_step(&b, &in_lo);
+    }
+    VRX_CHECK(memcmp(&a, &b, sizeof a) == 0,
+              "clamped inputs behave like (1, 0)");
+    VRX_CHECK(a.vehicle.throttle == VRX_ONE, "throttle clamped to 1");
+    VRX_CHECK(a.vehicle.brake == VRX_ZERO, "brake clamped to 0");
+    VRX_CHECK(a.vehicle.steering_angle == (fx32)1024,
+              "steering recorded (no force until S2)");
+    VRX_CHECK(a.vehicle.position[0] == VRX_ZERO,
+              "steering does not deflect the straight line");
+}
+
+VRX_TEST(idle_state_unchanged)
+{
+    vrx_sim_state s;
+    vrx_sim_input in;
+    int i;
+
+    vrx_sim_reset(&s);
+    in.throttle = VRX_ZERO;
+    in.brake = VRX_ZERO;
+    in.steering = VRX_ZERO;
+    for (i = 0; i < 60; i++) {
+        vrx_sim_step(&s, &in);
+    }
+    VRX_CHECK(s.tick == 60, "ticks still advance");
+    VRX_CHECK(s.vehicle.velocity[0] == VRX_ZERO &&
+              s.vehicle.velocity[1] == VRX_ZERO &&
+              s.vehicle.velocity[2] == VRX_ZERO, "no motion at rest");
+    VRX_CHECK(s.vehicle.position[0] == VRX_ZERO &&
+              s.vehicle.position[1] == VRX_ZERO &&
+              s.vehicle.position[2] == VRX_ZERO, "position unchanged");
+}
+
+VRX_TEST(determinism_bit_identical)
+{
+    vrx_sim_state run1;
+    vrx_sim_state run2;
+    char line1[256];
+    char line2[256];
+
+    /* Same input sequence twice -> bit-identical state and telemetry.
+     * The sim API takes no clock argument, so nothing here can depend
+     * on wall time; running the scenarios back to back is itself the
+     * independence check. */
+    vrx_fx32_clear_flag();
+    run_scenario(&run1, 360, 360);
+    run_scenario(&run2, 360, 360);
+    VRX_CHECK(memcmp(&run1, &run2, sizeof run1) == 0,
+              "identical inputs -> bit-identical final state");
+    VRX_CHECK(run1.tick == 720, "both runs reached 720 ticks");
+    VRX_CHECK(run1.vehicle.velocity[2] == VRX_ZERO, "braked to rest");
+    VRX_CHECK(!vrx_fx32_saturated(), "deterministic run never saturated");
+
+    VRX_CHECK(vrx_sim_telemetry_format(&run1, line1, (int)sizeof line1) > 0,
+              "telemetry line formats");
+    VRX_CHECK(vrx_sim_telemetry_format(&run2, line2, (int)sizeof line2) > 0,
+              "telemetry line formats (run 2)");
+    VRX_CHECK(strcmp(line1, line2) == 0, "telemetry byte-identical");
+    VRX_CHECK(strstr(line1, "tick=720") != NULL, "telemetry carries tick");
+    VRX_CHECK(strstr(line1, "time_ms=12000") != NULL,
+              "telemetry carries exact sim time (720 ticks = 12 s)");
+    VRX_CHECK(strstr(line1, "speed=0.000") != NULL,
+              "telemetry carries speed");
+    VRX_CHECK(strstr(line1, "pos_z=") != NULL, "telemetry carries position");
+}
+
+VRX_TEST(telemetry_truncation_safe)
+{
+    vrx_sim_state s;
+    char small[8];
+    int n;
+
+    vrx_sim_reset(&s);
+    n = vrx_sim_telemetry_format(&s, small, (int)sizeof small);
+    VRX_CHECK(n >= 0, "snprintf return value sane");
+    VRX_CHECK(small[sizeof small - 1] == '\0', "small buffer still NUL-terminated");
+}
+
+VRX_TEST(tick_scheduler_is_pure_integer)
+{
+    /* floor(ms * 3 / 50): exact 60 Hz scheduling, no drift, no remainder. */
+    VRX_CHECK(vrx_sim_ticks_due(0) == 0, "t=0 -> 0 ticks");
+    VRX_CHECK(vrx_sim_ticks_due(16) == 0, "16 ms -> 0 ticks");
+    VRX_CHECK(vrx_sim_ticks_due(17) == 1, "17 ms -> 1 tick");
+    VRX_CHECK(vrx_sim_ticks_due(33) == 1, "33 ms -> 1 tick");
+    VRX_CHECK(vrx_sim_ticks_due(34) == 2, "34 ms -> 2 ticks");
+    VRX_CHECK(vrx_sim_ticks_due(1000) == 60, "1 s -> 60 ticks exactly");
+    VRX_CHECK(vrx_sim_ticks_due(60000) == 3600, "60 s -> 3600 ticks exactly");
+}
+
+const vrx_test_case vrx_vehicle_tests[] = {
+    { "accel_monotonic_under_throttle", accel_monotonic_under_throttle },
+    { "brake_monotonic_to_stop", brake_monotonic_to_stop },
+    { "sane_ranges_long_run", sane_ranges_long_run },
+    { "input_clamping_and_passthrough", input_clamping_and_passthrough },
+    { "idle_state_unchanged", idle_state_unchanged },
+    { "determinism_bit_identical", determinism_bit_identical },
+    { "telemetry_truncation_safe", telemetry_truncation_safe },
+    { "tick_scheduler_is_pure_integer", tick_scheduler_is_pure_integer },
+};
+
+const int vrx_vehicle_count =
+    (int)(sizeof vrx_vehicle_tests / sizeof vrx_vehicle_tests[0]);

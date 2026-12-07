@@ -12,6 +12,7 @@ endif()
 # Shared engine core: must compile without SDL / console SDK headers.
 add_library(vrx_core
   engine/core/vrx_core.c
+  engine/core/vrx_sim.c
   engine/math/fx32.c
   engine/math/fx_trig.c
   engine/math/fx_vec3.c
@@ -35,6 +36,7 @@ add_executable(vrx_tests
   tests/test_trig.c
   tests/test_vec3.c
   tests/test_mat3.c
+  tests/test_vehicle.c
   tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)

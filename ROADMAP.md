@@ -17,7 +17,7 @@ Task list: docs/tasks/S0_repo_skeleton.md
 - Directory layout per spec section 13. Docs stubs.
 Exit: `cmake --build` produces `vrx` and `vrx_tests`; tests runner reports 0 failures.
 
-### S1 - Core mathematics (spec Milestone 1)                [ ]
+### S1 - Core mathematics (spec Milestone 1)                [x]  (2026-12-07)
 Split into three sub-subprojects to keep sessions small:
 
 #### S1a - Conventions + fixed-point core                   [x]  (2026-12-06)
@@ -47,11 +47,24 @@ inside the 1-unit trig / 2-unit composed tolerances. Wide intermediates via
 fx32_from_q32 + new fx32_from_q64_sum3 (saturating int64 partial sums).
 Details in docs/fixed_point.md (S1b section). No deviations from spec.
 
-#### S1c - Deterministic simulation harness                 [ ]
+#### S1c - Deterministic simulation harness                 [x]  (2026-12-07)
 Task list: docs/tasks/S1c_sim_harness.md
 - 60 Hz fixed-timestep accumulator loop, vehicle state struct (spec 8.1),
   straight-line acceleration/braking test, telemetry text dump, determinism check.
 Exit: identical inputs -> bit-identical state over N ticks.
+Status note: done, 8 new tests in tests/test_vehicle.c (suite: 40 tests,
+ctest 1/1), Milestone 1 complete. engine/core/vrx_sim.[ch]: SimState =
+integer tick counter + spec 8.1 vehicle struct (world frame, SI, fx_turn
+angles); dt = 1092 Q16.16 units (-0.024% vs 1/60, integration-only); PC
+driver schedules from integer ms via floor(ms*3/50) - exact, drift-free, no
+remainder accumulator. Placeholder physics: 8000 N thrust / 12000 N brake /
+quadratic drag c=2.0 / 1200 kg, v clamped >= 0, straight line along +Z;
+no fx32 saturation (sticky-flag checks + VRX_FP_CHECK_OVERFLOW demo run
+clean). Telemetry: pure formatter in core (no I/O in the engine library),
+stdout dump at 10 Hz from the PC driver. Determinism verified: two identical
+scenario runs memcmp-equal + byte-identical telemetry; two PC runs
+byte-identical stdout. Conventions in docs/sim_harness.md. No spec
+deviations.
 
 ### S2 - Vehicle simulation (spec Milestone 2)              [ ]
 Task list: docs/tasks/S2_vehicle_sim.md  (written when S1 done)
@@ -115,3 +128,26 @@ Exit: complete playable lap on test circuit (Prototype 01, spec section 14).
   caveat: len_sq/dot/cross are m^2 quantities that saturate beyond
   +/-32767.99 (lengths in range up to ~181 m). fp_ref.c lives in tests/ and
   is never linked into the engine library.
+- 2026-12-07 (S1c done): Timing representation - simulation time is the
+  integer tick counter (uint32); VRX_SIM_DT = 1092 Q16.16 units (round(65536/60),
+  -0.024% vs 1/60) used only inside fx32 integration steps. PC accumulator
+  schedules from integer elapsed ms via floor(ms*3/50) (= 60/1000 reduced):
+  exact, drift-free, and the 50/3 ms sub-tick fraction is absorbed by the
+  floor division, so no remainder accumulator is needed; late frames owe
+  ticks, capped at MAX_TICKS_PER_FRAME per iteration. No double for sim
+  time anywhere (spec 7). State: spec 8.1 struct with S1a conventions -
+  world frame, SI units, Euler angles as fx_turn turn units (spec sketch's
+  fx32 rotation delegated by spec), steering in turn units, throttle/brake
+  dimensionless 0..1 Q16.16 clamped in step, mass kg / forces N. Placeholder
+  physics: constant thrust 8000 N (+Z), brake 12000 N opposing motion,
+  quadratic drag c = 2.0 N/(m/s)^2, mass 1200 kg, v clamped >= 0 (no reverse
+  until S2); drag-limited top speed ~63 m/s. Range safety: v^2 fits Q16.16
+  up to v <= 181 m/s so the drag path needs no wide helper; net force bounded
+  ~12000 N << 32768 N fx32 force range; verified no sticky-flag saturation
+  and a VRX_FP_CHECK_OVERFLOW=1 demo run completes clean. Telemetry: engine
+  library does no I/O - vrx_sim_telemetry_format() writes into a caller
+  buffer (tick, time_ms = tick*1000/60, position, speed); PC driver dumps to
+  stdout at 10 Hz; tests compare buffers/bytes. Determinism: vrx_sim_step is
+  a pure function of (state, input); verified bit-identical states +
+  byte-identical telemetry across runs, and byte-identical stdout across two
+  PC driver runs. Details in docs/sim_harness.md. Milestone 1 complete.
