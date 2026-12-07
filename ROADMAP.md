@@ -34,12 +34,18 @@ Q16.16 round-to-nearest, saturating ops with sticky flag, VRX_FP_CHECK_OVERFLOW
 traps (verified). No deviations from spec; details in docs/fixed_point.md
 and docs/coordinate_system.md.
 
-#### S1b - Vectors, matrices, trig                          [ ]
+#### S1b - Vectors, matrices, trig                          [x]  (2026-12-07)
 Task list: docs/tasks/S1b_vector_matrix_trig.md
 - Fixed-point vec3/mat3, rotations, 16-bit wrapping turn units,
   trig lookup table with tested accuracy.
 - Comparison harness vs floating-point reference (spec section 6).
 Exit: math ops match FP reference within documented tolerance.
+Status note: done, 32 tests / 419747 checks pass (harness selftest, S1a
+suite, trig/vec3/mat3), ctest 1/1. Measured vs FP reference: sin/cos 0.511
+units (exhaustive full turn), atan2 0.582 turn units, len 0.464 units - all
+inside the 1-unit trig / 2-unit composed tolerances. Wide intermediates via
+fx32_from_q32 + new fx32_from_q64_sum3 (saturating int64 partial sums).
+Details in docs/fixed_point.md (S1b section). No deviations from spec.
 
 #### S1c - Deterministic simulation harness                 [ ]
 Task list: docs/tasks/S1c_sim_harness.md
@@ -88,3 +94,24 @@ Exit: complete playable lap on test circuit (Prototype 01, spec section 14).
   saturated extreme signed by numerator; -DVRX_FP_CHECK_OVERFLOW=1 aborts on
   saturation/zero-div (verified). Error budget 0.5 unit/op, 2 unit for
   composed S1b ops. See docs/coordinate_system.md, docs/fixed_point.md.
+- 2026-12-07 (S1b done, trig): turn-unit-indexed LUTs - quarter-wave sine
+  (1025 entries @ 2^22 scale, 16-turn-unit cells, linear interpolation, one
+  final rounding) and atan-ratio (257 entries, rho in [0,1]) - superseding
+  the S1a parenthetical hint about fixed-point radians in
+  docs/coordinate_system.md; no libm, no runtime table generation. atan2
+  folds to the first octant, returns [0,65536) turn units measured from +X
+  toward +Y, atan2(0,0) defined as 0. Measured max errors 0.511 units
+  (sin/cos, exhaustive) / 0.582 turn units (atan2) - recorded in
+  docs/fixed_point.md.
+- 2026-12-07 (S1b done, vectors/matrices): cross product in the binding
+  left-handed form (+X cross +Y = -Z) per docs/coordinate_system.md. Euler
+  composition intrinsic Ry*Rx*Rz (yaw->pitch->roll), signs verified against
+  the docs; row-major mat3; orthonormalise returns the input unchanged on
+  rank-deficient rows. Wide intermediates: fx32_from_q32 for single Q32.32
+  values (cross diffs always fit), new fx32_from_q64_sum3 for three-product
+  sums (dot/len_sq, mat3 mul/xform) with saturating int64 partial sums -
+  clean saturation instead of int64 overflow for extreme components. len via
+  digit-by-digit integer sqrt of len_sq<<16 with one rounding step; range
+  caveat: len_sq/dot/cross are m^2 quantities that saturate beyond
+  +/-32767.99 (lengths in range up to ~181 m). fp_ref.c lives in tests/ and
+  is never linked into the engine library.

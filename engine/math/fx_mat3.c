@@ -19,12 +19,14 @@ fx_mat3 fx_mat3_mul(fx_mat3 a, fx_mat3 b)
     int i, j;
     for (i = 0; i < 3; i++) {
         for (j = 0; j < 3; j++) {
-            /* Wide intermediate: three Q32.32 products summed exactly in
-             * int64, then one rounding step. */
-            int64_t s = (int64_t)a.m[i][0] * (int64_t)b.m[0][j]
-                      + (int64_t)a.m[i][1] * (int64_t)b.m[1][j]
-                      + (int64_t)a.m[i][2] * (int64_t)b.m[2][j];
-            r.m[i][j] = fx32_from_q32(s);
+            /* Wide intermediate: three Q32.32 products with one rounding
+             * step. Partial sums can leave int64 range for extreme
+             * components; fx32_from_q64_sum3 turns that into saturation
+             * (tested in mat3_wide_products_and_saturation). */
+            r.m[i][j] = fx32_from_q64_sum3(
+                (int64_t)a.m[i][0] * (int64_t)b.m[0][j],
+                (int64_t)a.m[i][1] * (int64_t)b.m[1][j],
+                (int64_t)a.m[i][2] * (int64_t)b.m[2][j]);
         }
     }
     return r;
@@ -45,10 +47,10 @@ fx_vec3 fx_mat3_xform(fx_mat3 a, fx_vec3 v)
     fx_vec3 r;
     int i;
     for (i = 0; i < 3; i++) {
-        int64_t s = (int64_t)a.m[i][0] * (int64_t)v.x
-                  + (int64_t)a.m[i][1] * (int64_t)v.y
-                  + (int64_t)a.m[i][2] * (int64_t)v.z;
-        (&r.x)[i] = fx32_from_q32(s);
+        int64_t px = (int64_t)a.m[i][0] * (int64_t)v.x;
+        int64_t py = (int64_t)a.m[i][1] * (int64_t)v.y;
+        int64_t pz = (int64_t)a.m[i][2] * (int64_t)v.z;
+        (&r.x)[i] = fx32_from_q64_sum3(px, py, pz);
     }
     return r;
 }

@@ -195,7 +195,7 @@ fx32 fx_cos(fx_turn u)
     case 2:
         return -vrx_q22_to_fx(vrx_quarter_sine_q22((uint16_t)(16384u - r)));
     default: /* q == 3 */
-        return -vrx_q22_to_fx(vrx_quarter_sine_q22(r));
+        return vrx_q22_to_fx(vrx_quarter_sine_q22(r));
     }
 }
 

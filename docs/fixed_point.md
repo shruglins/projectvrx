@@ -1,7 +1,8 @@
 # Fixed-point conventions
 
-STATUS: agreed in subproject S1a (2026-12-06). Implementation: `engine/math/fx32.h`
-and `engine/math/fx32.c`. Coordinate/axis conventions: `docs/coordinate_system.md`.
+STATUS: agreed in subproject S1a (2026-12-06), extended by S1b (2026-12-07).
+Implementation: `engine/math/fx32.h` and `engine/math/fx32.c`. Coordinate/axis
+conventions: `docs/coordinate_system.md`.
 
 ## Definition
 
@@ -63,3 +64,80 @@ Error budget:
 - Documented tolerance for the S1b float-comparison harness: **2 units
   (≈ 3.05e-5)** of accumulated error for composed vector/matrix operations;
   individual S1a operations meet 0.5 unit (verified in tests/test_fixed.c).
+
+## S1b: vectors, matrices, trig (2026-12-07)
+
+Implementation: `engine/math/fx_vec3.h/.c`, `engine/math/fx_mat3.h/.c`,
+`engine/math/fx_trig.h/.c`. Float reference `tests/fp_ref.h/.c` (test builds
+only, never linked into the engine library).
+
+### Wide intermediates
+
+- `fx32_from_q32(int64_t)` (S1a extension): Q32.32 -> Q16.16 with one
+  round-to-nearest step, saturation, sticky flag and
+  `VRX_FP_CHECK_OVERFLOW` trap like the other ops. Precondition:
+  `|q32| <= INT64_MAX - 2^15` so the rounding bias cannot overflow.
+- `fx32_from_q64_sum3(p0, p1, p2)`: converts the sum of three Q32.32
+  products with a single rounding step. Each product fits int64
+  (`|p| <= (2^31-1)^2`), but partial sums can leave int64 range for extreme
+  components; saturating int64 addition (overflow detected with unsigned
+  wrap-around arithmetic, so no signed overflow is ever performed) turns
+  that into clean saturation. Used by `fx_vec3_dot`/`fx_vec3_len_sq`,
+  `fx_mat3_mul` and `fx_mat3_xform`. Cross components are single differences
+  of two products and always fit int64 (`|c| <= 2*(2^31-1)^2 <
+  INT64_MAX - 2^15`), so they call `fx32_from_q32` directly.
+
+### Trigonometry (fx_trig)
+
+Angles are 16-bit wrapping turn units. The LUTs are indexed by turn units,
+superseding the S1a parenthetical hint about fixed-point radians (see ROADMAP
+decision log). No libm, no runtime table generation - fully deterministic.
+
+- Sine: quarter-wave LUT, 1025 entries at 2^22 scale covering [0, pi/2] in
+  16-turn-unit cells, linear interpolation, ONE rounding at the end. Storing
+  above output scale keeps the max error at the unavoidable final-rounding
+  level.
+- atan2: fold to the first octant, ratio min/max via `fx32_div`, then a
+  257-entry LUT of atan(rho) for rho in [0,1], stored in turn units at 2^22
+  scale with linear interpolation. Returns turn units in [0, 65536), measured
+  from +X toward +Y; `atan2(0, 0)` is defined as 0.
+
+### Vectors / matrices (fx_vec3, fx_mat3)
+
+- `fx_vec3_len`: square root of len_sq (Q16.16) via digit-by-digit integer
+  sqrt of `len_sq << 16` (exact floor, then one round-to-nearest step).
+- `fx_vec3_normalize`: zero-vector guard leaves the vector unchanged and
+  returns 0.
+- `fx_mat3_orthonormalise`: Gram-Schmidt on rows; a degenerate (zero) row
+  after projection returns the input unchanged (rank-deficient guard).
+- `fx_mat3_from_euler`: intrinsic `Ry * Rx * Rz` (yaw, then pitch, then
+  roll), per docs/coordinate_system.md. Row-major storage; rotation signs
+  verified against the docs (yaw+ nose right, pitch+ nose up, roll+ right
+  dips).
+- Cross product is the binding left-handed form (+X cross +Y = -Z, the
+  negation of the standard right-handed algebraic formula), per
+  docs/coordinate_system.md.
+
+### Range caveats
+
+len_sq, dot and cross are m^2-scale quantities held in Q16.16: they
+saturate (and set the sticky flag) once the true value exceeds +/-32767.99,
+i.e. lengths beyond ~181 m or extreme component pairs for dot/cross.
+Racing-world vectors (unit directions, speeds up to 150 m/s, dt-sized
+deltas) stay well inside; world-space positions of up to +/-2000 m are never
+fed to len/dot directly - compare components or scale first. Where saturation
+does occur, `fx32_from_q64_sum3` saturates cleanly instead of overflowing.
+
+### Measured errors (S1b harness vs the tests/fp_ref double reference)
+
+| Operation                       | Tolerance  | Measured max error         |
+|---------------------------------|------------|----------------------------|
+| fx_sin / fx_cos, full turn      | 1 unit     | 0.511 units (exhaustive)   |
+| fx_atan2, LUT input domain      | 1 turn u.  | 0.513 turn u. (exhaustive) |
+| fx_atan2, signed sweep+edges    | 1 turn u.  | 0.582 turn units           |
+| fx_vec3_len, in-range vectors   | 0.5 unit   | 0.464 units                |
+| composed vec3/mat3 ops          | 2 units    | within TOL2 = 2 units      |
+
+sin/cos and the atan2 LUT domain were swept exhaustively (all 65536 turn
+units; all 65537 quantised ratios); the signed atan2 sweep samples the fold
+and ratio paths including magnitude extremes.

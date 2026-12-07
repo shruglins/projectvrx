@@ -52,8 +52,19 @@ fx32 fx32_clamp_int64(int64_t v);
 /* Convert a wide Q32.32-scale product (int64 intermediates used by the S1b
  * vector/matrix code) to Q16.16 with round-to-nearest; saturates, sets the
  * sticky flag and traps in VRX_FP_CHECK_OVERFLOW builds like the other ops.
- * Precondition: |q32| < 2^62 (guaranteed by S1b's 3-product accumulations). */
+ * Precondition: |q32| <= INT64_MAX - 2^15, so the rounding bias cannot
+ * overflow. Cross-product differences satisfy this; three-product
+ * accumulations (dot, mat3 mul/xform) must go through fx32_from_q64_sum3,
+ * whose partial sums can leave int64 range for extreme components. */
 fx32 fx32_from_q32(int64_t q32);
+
+/* S1b extension: convert the sum of three Q32.32 products to Q16.16 with a
+ * single round-to-nearest. Each product fits int64 (|p| <= (2^31-1)^2),
+ * but their sum can leave int64 range for extreme components; the true sum
+ * is then far outside Q16.16 range, so the result saturates, sets the
+ * sticky flag and traps in VRX_FP_CHECK_OVERFLOW builds, like the other
+ * ops. */
+fx32 fx32_from_q64_sum3(int64_t p0, int64_t p1, int64_t p2);
 
 /* Sticky overflow/flag access. */
 int vrx_fx32_saturated(void);

@@ -4,12 +4,12 @@
 /* Strict C99 libc may not define M_PI; use our own constant. */
 #define FP_REF_TAU 6.283185307179586476925286766559
 
-double ref_sin(double turns) { return sin(turns * (FP_REF_TAU / 2.0)); }
-double ref_cos(double turns) { return cos(turns * (FP_REF_TAU / 2.0)); }
+double ref_sin(double turns) { return sin(turns * FP_REF_TAU); }
+double ref_cos(double turns) { return cos(turns * FP_REF_TAU); }
 
 double ref_atan2_turns(double y, double x)
 {
-    double a = atan2(y, x) / (FP_REF_TAU / 2.0) * 65536.0;
+    double a = atan2(y, x) / FP_REF_TAU * 65536.0;
     if (a < 0.0) a += 65536.0;
     if (a >= 65536.0) a = 0.0;
     return a;

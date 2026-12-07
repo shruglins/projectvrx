@@ -1,14 +1,15 @@
 #include "math/fx_vec3.h"
 
-/* Wide-intermediate dot/cross helpers: three Q32.32 products summed in
- * int64 (|sum| <= 3 * (2^31-1)^2 < 2^63), converted with a single rounding
- * via fx32_from_q32. */
+/* Wide-intermediate dot helper: three Q32.32 products converted with a
+ * single round-to-nearest. Each product fits int64 (|p| <= (2^31-1)^2),
+ * but their sum can leave int64 range for extreme components; in that case
+ * the true sum lies far outside Q16.16 range and the result saturates -
+ * fx32_from_q64_sum3 handles this without ever overflowing. */
 static fx32 vrx_vec3_dot_wide(fx_vec3 a, fx_vec3 b)
 {
-    int64_t s = (int64_t)a.x * (int64_t)b.x
-              + (int64_t)a.y * (int64_t)b.y
-              + (int64_t)a.z * (int64_t)b.z;
-    return fx32_from_q32(s);
+    return fx32_from_q64_sum3((int64_t)a.x * (int64_t)b.x,
+                              (int64_t)a.y * (int64_t)b.y,
+                              (int64_t)a.z * (int64_t)b.z);
 }
 
 fx_vec3 fx_vec3_add(fx_vec3 a, fx_vec3 b)
@@ -46,7 +47,10 @@ fx32 fx_vec3_dot(fx_vec3 a, fx_vec3 b)
 fx_vec3 fx_vec3_cross(fx_vec3 a, fx_vec3 b)
 {
     /* Left-handed convention (docs/coordinate_system.md): +X cross +Y = -Z,
-     * i.e. the negation of the standard right-handed algebraic form. */
+     * i.e. the negation of the standard right-handed algebraic form. Each
+     * component is a DIFFERENCE of two Q32.32 products, so it always fits
+     * int64 (|c| <= 2 * (2^31-1)^2 < INT64_MAX - 2^15) and the rounding
+     * bias in fx32_from_q32 cannot overflow. */
     fx_vec3 r;
     int64_t cx = (int64_t)a.z * (int64_t)b.y - (int64_t)a.y * (int64_t)b.z;
     int64_t cy = (int64_t)a.x * (int64_t)b.z - (int64_t)a.z * (int64_t)b.x;
@@ -62,13 +66,15 @@ fx32 fx_vec3_len_sq(fx_vec3 v)
     return vrx_vec3_dot_wide(v, v);
 }
 
-/* Integer square root of n < 2^48 (digit-by-digit; exact floor(sqrt)). */
+/* Integer square root of n < 2^48 (digit-by-digit; exact floor(sqrt)).
+ * `bit` walks the powers of four 4^23 .. 1; the caller (fx_vec3_len)
+ * guarantees n = len_sq << 16 < 2^48 because len_sq is a Q16.16 fx32. */
 static int64_t vrx_isqrt(int64_t n)
 {
     int64_t res = 0;
-    int64_t bit = (int64_t)1 << 24; /* covers n < 2^48 */
+    int64_t bit = (int64_t)1 << 46; /* 4^23; covers n < 2^48 */
     while (bit > n)
-        bit >>= 1;
+        bit >>= 2;
     while (bit != 0) {
         if (n >= res + bit) {
             n -= res + bit;
@@ -76,7 +82,7 @@ static int64_t vrx_isqrt(int64_t n)
         } else {
             res >>= 1;
         }
-        bit >>= 1;
+        bit >>= 2;
     }
     return res;
 }

@@ -37,15 +37,17 @@ VRX_TEST(vec3_add_sub_exact)
 VRX_TEST(vec3_dot_and_left_handed_cross)
 {
     fx_vec3 x = V3(1, 0, 0), y = V3(0, 1, 0), z = V3(0, 0, 1);
-    /* Left-handed convention (docs/coordinate_system.md): x cross y = -z. */
+    /* Left-handed convention (docs/coordinate_system.md): the project cross
+     * is the negated standard formula, so all three basis cyclic products
+     * flip sign: x cross y = -z, y cross z = -x, z cross x = -y. */
     fx_vec3 c = fx_vec3_cross(x, y);
     CHK_EQ_LL(c.x, 0, "x cross y x = 0");
     CHK_EQ_LL(c.y, 0, "x cross y y = 0");
     CHK_EQ_LL(c.z, -65536, "x cross y = -z (left-handed)");
     c = fx_vec3_cross(y, z);
-    CHK_EQ_LL(c.x, 65536, "y cross z = x");
+    CHK_EQ_LL(c.x, -65536, "y cross z = -x (left-handed)");
     c = fx_vec3_cross(z, x);
-    CHK_EQ_LL(c.y, 65536, "z cross x = y");
+    CHK_EQ_LL(c.y, -65536, "z cross x = -y (left-handed)");
     /* Anticommutativity on generic vectors. */
     {
         fx_vec3 a = V3(2, -3, 5), b = V3(7, 1, -2);

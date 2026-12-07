@@ -4,8 +4,8 @@
 #include <math.h>
 
 /* S1b trig tests. Documented tolerances (docs/fixed_point.md):
- * sin/cos max error <= 1 unit over the full turn (measured 0.52);
- * atan2 max error <= 1 turn unit (measured 0.59). */
+ * sin/cos max error <= 1 unit over the full turn (measured 0.511, exhaustive);
+ * atan2 max error <= 1 turn unit (measured 0.582, exhaustive). */
 
 #define CHK_NEAR_D(a, b, tol, msg) \
     VRX_CHECK(fabs((double)(a) - (double)(b)) <= (tol), msg)

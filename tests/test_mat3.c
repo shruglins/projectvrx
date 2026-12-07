@@ -142,8 +142,12 @@ VRX_TEST(mat3_euler_sign_conventions)
     VRX_CHECK(r.y < 0, "roll+: right side moves toward -Y");
 
     /* Columns of a body rotation are the body axes in world frame:
-     * col 2 = forward, col 1 = up, col 0 = right (left-handed basis). */
-    m = fx_mat3_from_euler(16384, 8192, 0);
+     * col 2 = forward, col 1 = up, col 0 = right (left-handed basis).
+     * Yaw 45deg + pitch 45deg is strictly inside the first octant, so the
+     * forward column must point +X (yaw right), +Y (pitch up) and still
+     * +Z (not turned past 90deg). At yaw = exactly 90deg the z component
+     * is exactly zero, so interior angles are required for strict signs. */
+    m = fx_mat3_from_euler(8192, 8192, 0);
     r.x = m.m[0][2]; r.y = m.m[1][2]; r.z = m.m[2][2];
     VRX_CHECK(r.x > 0 && r.z > 0 && r.y > 0,
               "yaw+pitch: forward column has +X, +Y, +Z");

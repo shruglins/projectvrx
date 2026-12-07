@@ -144,6 +144,47 @@ fx32 fx32_from_q32(int64_t q32)
     return (fx32)r;
 }
 
+/* Saturating int64 addition. Signed overflow is detected with unsigned
+ * wrap-around arithmetic (always well-defined), so no overflowing signed
+ * op is ever performed; on overflow both operands share a sign and the
+ * clamped extreme carries the sign of the true sum. INT64_MIN/MAX cannot
+ * be true partial sums p0+p1 of Q32.32 products (|p0+p1| <= 2*(2^31-1)^2
+ * < INT64_MAX), which keeps the sentinels unambiguous. */
+static int64_t vrx_i64_sat_add(int64_t x, int64_t y)
+{
+    uint64_t ux = (uint64_t)x;
+    uint64_t uy = (uint64_t)y;
+    uint64_t ur = ux + uy; /* wraps mod 2^64: always defined */
+
+    if (((ux ^ ur) & (uy ^ ur)) >> 63)
+        return x < 0 ? INT64_MIN : INT64_MAX;
+    return (int64_t)ur;
+}
+
+fx32 fx32_from_q64_sum3(int64_t p0, int64_t p1, int64_t p2)
+{
+    int64_t s = vrx_i64_sat_add(p0, p1);
+    int neg;
+
+    if (s == INT64_MIN || s == INT64_MAX) {
+        neg = (s == INT64_MIN); /* p0 + p1 left int64 range */
+    } else {
+        int64_t s2 = vrx_i64_sat_add(s, p2);
+        if (s2 == INT64_MIN || s2 == INT64_MAX) {
+            neg = (s2 == INT64_MIN); /* s + p2 left int64 range */
+        } else if (s2 >= ((int64_t)1 << 48) || s2 <= -((int64_t)1 << 48)) {
+            neg = (s2 < 0); /* far outside Q16.16; skip fx32_from_q32 */
+        } else {
+            return fx32_from_q32(s2); /* single rounding, in range */
+        }
+    }
+    /* True sum is now >= 2^48 in magnitude (>= 2^62 whenever an
+     * intermediate left int64 range): not representable in Q16.16, so
+     * saturate through the same reporting path as the other ops. */
+    VRX_FP_TRAP();
+    return vrx_fx32_report(neg ? VRX_INT32_MIN_FX : VRX_INT32_MAX_FX);
+}
+
 int vrx_fx32_saturated(void)
 {
     return vrx_fx32_flag;
