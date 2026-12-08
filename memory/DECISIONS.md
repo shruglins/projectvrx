@@ -23,7 +23,7 @@ items into the ROADMAP.md decision log. Earlier decisions live in ROADMAP.md
   75% judged slightly late - compaction + final ops need headroom, hence
   70/80 two-stage.
 
-## S2b (provisional - confirm values when the tests go green)
+## S2b (provisional values confirmed 2026-12-08, tests green - see D-S2b-5)
 
 - D-S2b-1 | 2026-12-08 | Geometry constants: track half-width 0.75 m,
   front axle +1.20 m, rear axle -1.35 m, mount 0.20 m below CoM, static CoM
@@ -65,3 +65,26 @@ items into the ROADMAP.md decision log. Earlier decisions live in ROADMAP.md
   engine, and ref_wheel_solve mirrors the engine formula line-for-line
   (tests/fp_ref.c 157-206). Fix tests, not engine. Details: CURRENT_STATE.md
   Diagnosis section.
+- D-S2b-5 | 2026-12-08 23:35 | D-S2b-4 CONFIRMED by independent re-verification
+  before applying any fix (protocol: verify, don't trust the record blindly).
+  Throwaway probe (probe_verify.c; deleted after) reproduced all four failure
+  signatures exactly: raw-turn refs -> 38 load fails / 13186 N max err, 0 fails
+  and 0.99 N max err with /65536.0; roll 50972 (-80 deg) -> L_raw = -1.86 ->
+  SUS_MIN at :262 while 15473 (85 deg) -> down.y = -0.087 -> SUS_MAX; 3-wheel
+  engine moment (+750, 0, +2250) N*m = exact hand calc (M.x = r.z*F via
+  vrx_phys_moment, M.z = -r.x*F); extreme-test engine-vs-ref force diff
+  (11176, 29510, 13589) N raw -> (0.0, 0.1, 0.1) N scaled, |F| = 20000.0 N.
+  Fixes 1-4 applied to tests/test_suspension.c ONLY; vrx_physics.c untouched;
+  8/8 green, suite 58 tests, ctest 1/1, ROADMAP S2b [x] (commit d298ccc).
+  Resolutions recorded here: (a) the :500 "vertical force dominates" check is
+  unsatisfiable at pitch = 120 deg (up.y = -0.4755 -> |force.y| = 9510 N <
+  15000) - replaced with the attitude-independent invariant |F| = sum of
+  loads (all forces act along one unit up axis); a threshold tweak was
+  rejected as brittle. (b) TOL_LOAD = 200.0 is NEWTONS (both sides of
+  CHK_NEAR_D are N; the header comment "1/65536 N" was wrong and is fixed).
+  (c) ROADMAP [x] is scoped to unit level per the owner's instruction; the
+  sim-level wiring (reset ride height + step forces = the weight-transfer
+  exit demo) is carried as the first follow-up action, noted in the ROADMAP
+  and task-doc status notes. Rationale: engine correctness was demonstrated
+  by probe + hand calc before touching tests, so the fixes could not mask an
+  engine bug.
