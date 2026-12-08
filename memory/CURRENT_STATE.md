@@ -1,19 +1,23 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-08 (memory protocol adopted; S2b WIP committed as 09bea68)
+Last updated: 2026-12-08 (session re-verified: HEAD e695abc, tree clean, 46 failures reproduced; resumed from recorded Next action)
 
 ## Active task
 
 S2b - Wheels and suspension (docs/tasks/S2_vehicle_sim.md, spec 8.3).
-Implementation written but NOT committed; test suite written; 4 of 8 S2b tests
-fail. Sim integration (vrx_sim.c reset/step calling the suspension) NOT started.
-Details: memory/checkpoints/2026-12-08_S2b_baseline.md
+All S2b code committed (09bea68 + memory commit e695abc). Test suite written;
+4 of 8 S2b tests fail. Sim integration (vrx_sim.c reset/step calling the
+suspension) NOT started. Details: memory/checkpoints/2026-12-08_S2b_baseline.md
 
 ## Verified baseline (facts measured 2026-12-08, not from memory files)
 
-- HEAD = 09bea68 "wip S2b: wheel contact + simplified suspension solve, tests
-  (4/8 failing), scratch debug tool under tools/" - all S2b engine+test code is
-  committed. History: 3711b84 (memory protocol), a80a028 (S2a done, green).
+- HEAD = e695abc "memory: record S2b wip hash + debug-wheel finding; docs:
+  AGENTS.md and README pointer to memory protocol". Tree clean. S2b engine+
+  test code committed in 09bea68. History: e695abc, 09bea68 (S2b WIP),
+  3711b84 (memory protocol), a80a028 (S2a done, green).
+- 2026-12-08 re-verification (this session): build clean ("ninja: no work
+  to do"), ctest FAIL with exactly the 46 recorded failures in the same 4
+  tests. No drift.
 - S2b WIP contents (committed in 09bea68):
   - engine/physics/vrx_physics.{c,h}  +278 lines: constants, vrx_wheel_contact,
     vrx_phys_wheel_mount_body, vrx_phys_point_velocity, vrx_phys_wheel_solve,
