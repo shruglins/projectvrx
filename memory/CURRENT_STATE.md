@@ -1,8 +1,9 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-08 (S2b debug: all 4 failing tests root-caused with
-scratch probe debug_s2b.c - they are TEST bugs; engine code is correct.
-Fixes NOT yet applied. Next action below.)
+Last updated: 2026-12-08 22:03 (protocol v2 adopted - see "Handoff prompt"
+below; S2b debug: all 4 failing tests root-caused with scratch probe
+debug_s2b.c - they are TEST bugs; engine code is correct. Fixes NOT yet
+applied. Next action below.)
 
 ## Active task
 
@@ -133,3 +134,19 @@ cancellation - force/moment arithmetic verified correct.
   re-verified clean.
 - 2026-12-08: S2a complete (a80a028); memory protocol adopted (3711b84);
   S2b WIP committed (09bea68).
+- 2026-12-08 22:03: protocol v2 (numeric context backstop, handoff prompt as
+  final session action, HH:MM timestamps from shell) - D-MEM-2.
+
+## Handoff prompt (paste into the next session)
+
+```
+Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
+of this project's progress, not this conversation.
+1. Read memory/CURRENT_STATE.md, then memory/DECISIONS.md.
+2. Verify the recorded state against reality (git status + the verification
+   commands in CURRENT_STATE.md). Reconcile memory first if it differs.
+3. Resume from the recorded "Next action". Do not restart the task.
+Current task: S2b debug - all 4 test failures root-caused as TEST bugs
+(turn-unit scaling in ref calls; engine correct). Apply fixes 1-4 to
+tests/test_suspension.c ONLY, then expect 8/8 green + ROADMAP S2b [x].
+```

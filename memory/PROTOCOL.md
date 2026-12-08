@@ -8,9 +8,9 @@ project progress. The conversation is not.
 
 | File | Role | Rules |
 |---|---|---|
-| CURRENT_STATE.md | working set | overwrite in place; <= ~120 lines; always has an exact "Next action" |
-| DECISIONS.md | decision log | append-only; one entry per decision (id, date, decision, rationale) |
-| checkpoints/ | milestone snapshots | never edit old ones; add new; naming YYYY-MM-DD_<task>_<slug>.md; use the template below |
+| CURRENT_STATE.md | working set | overwrite in place; <= ~120 lines; always has an exact "Next action" and a copy-pasteable "Handoff prompt" for the next session |
+| DECISIONS.md | decision log | append-only; one entry per decision (id, date-time, decision, rationale) |
+| checkpoints/ | milestone snapshots | never edit old ones; add new; naming YYYY-MM-DD_HHMM_<task>_<slug>.md (HHMM = 24 h local time from the shell); use the template below |
 
 ## Before starting work (every session, and after any compaction)
 
@@ -34,7 +34,7 @@ project progress. The conversation is not.
 - a relevant discovery is made, or a blocker is hit;
 - an important decision is made (record it in DECISIONS.md as well);
 - you are about to start a long-running operation;
-- roughly every 25% of context is consumed, even if nothing else changed.
+- more than one milestone has passed since the last state write.
 
 Keep entries factual, concise and actionable. Do not store reasoning
 transcripts. Point at files and commits instead of duplicating their contents.
@@ -46,13 +46,37 @@ Git holds the code; memory holds the intent, the findings and the exact next
 action. A dirty tree plus an up-to-date CURRENT_STATE.md is a resolvable
 state; a dirty tree with no memory is not.
 
-## Before context runs low (do NOT wait for exhaustion)
+## Context budget - the handoff write (do NOT wait for exhaustion)
+
+A session must always end in a resumable state. Numeric backstop:
+
+- If the harness reports context usage: at ~70% stop starting new multi-step
+  operations and do the handoff write below. 80% is a hard deadline: after it,
+  only state writes and commits - no new code edits.
+- If usage is NOT visible: never guess a percentage. Treat "more than one
+  milestone since the last CURRENT_STATE.md write" or "about to start a
+  long-running operation" as the signal. When in doubt, write now: a handoff
+  write costs a few hundred tokens; a lost session costs the whole task.
+
+The handoff write, in order:
 
 1. Finish or safely pause the current operation.
 2. Rewrite CURRENT_STATE.md: done / in progress / remaining / exact next
    action / verification commands / open questions.
 3. Append any new decisions to DECISIONS.md.
 4. If a milestone completed, write a checkpoint file.
+5. Update the "Handoff prompt" section of CURRENT_STATE.md (template below).
+   This is the LAST action of the session: the next session should be able to
+   resume from a single paste.
+6. Commit the memory changes (git add memory && git commit).
+
+## Timestamps
+
+- Every date/time recorded in memory files uses "YYYY-MM-DD HH:MM" (24 h,
+  local time), taken from the shell (e.g. `echo %date% %time%`). Never invent
+  or estimate a timestamp - a fabricated time is worse than none. Git commit
+  times remain the authoritative ordering; memory timestamps are for
+  readability when several sessions share a day.
 
 ## Scratch and hygiene
 
@@ -66,7 +90,7 @@ state; a dirty tree with no memory is not.
 ## Checkpoint template
 
 ```
-# Checkpoint - <date> - <task> - <slug>
+# Checkpoint - <YYYY-MM-DD HH:MM> - <task> - <slug>
 
 Status: (one line)
 
@@ -85,3 +109,25 @@ Status: (one line)
 ## Verify
 (commands + expected output)
 ```
+
+## Handoff prompt template
+
+Keep it short - the files carry the detail, the prompt only points:
+
+```
+Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
+of this project's progress, not this conversation.
+1. Read memory/CURRENT_STATE.md, then memory/DECISIONS.md.
+2. Verify the recorded state against reality (git status + the verification
+   commands in CURRENT_STATE.md). Reconcile memory first if it differs.
+3. Resume from the recorded "Next action". Do not restart the task.
+Current task: <one line copied from CURRENT_STATE.md "Active task">
+```
+
+## Revision history
+
+- v2 | 2026-12-08 22:03 | Numeric context backstop (~70% start the handoff
+  write, 80% hard deadline; event-based triggers when usage is not visible);
+  handoff prompt as the final session action; timestamps with time of day
+  taken from the shell; checkpoint filenames include HHMM. (D-MEM-2)
+- v1 | 2026-12-08 | Initial adoption. (D-MEM-1)

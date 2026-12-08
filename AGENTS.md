@@ -19,8 +19,14 @@ During work: update `memory/CURRENT_STATE.md` at every milestone, red->green
 transition, file change, blocker or decision (decisions also go to
 `memory/DECISIONS.md`); commit WIP early (`wip:` commits are fine); write a
 checkpoint under `memory/checkpoints/` when a milestone completes. Before
-context runs low, rewrite CURRENT_STATE.md with the exact next action - do
-not wait for exhaustion.
+context runs low (or at ~70% usage if the harness reports it; 80% is a hard
+deadline for code edits), rewrite CURRENT_STATE.md with the exact next
+action - do not wait for exhaustion. The LAST action of a session is to
+update the "Handoff prompt" section of CURRENT_STATE.md and commit `memory/`,
+so the next session resumes from a single paste.
+
+Timestamps in memory files: "YYYY-MM-DD HH:MM" (24 h local) taken from the
+shell, never invented.
 
 Note for this machine's agent shell: cmake/ctest are not on PATH; use
 "C:\Program Files\CMake\bin\cmake.exe" and

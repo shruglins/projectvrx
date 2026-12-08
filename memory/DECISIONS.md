@@ -12,6 +12,16 @@ items into the ROADMAP.md decision log. Earlier decisions live in ROADMAP.md
   session start, WIP commits as the content ground truth.
   Rationale: S2b exhausted a session's context mid-task; the repo was left
   dirty with no record of intent. memory/ is committed to git on purpose.
+- D-MEM-2 | 2026-12-08 22:03 | Protocol v2: (a) numeric context backstop -
+  start the handoff write at ~70% reported usage, 80% hard deadline (no code
+  edits after it); when usage is not visible, event-based triggers stay
+  primary and percentages are never guessed; (b) the last action of a session
+  is updating the "Handoff prompt" section of CURRENT_STATE.md and committing
+  memory/; (c) memory timestamps use "YYYY-MM-DD HH:MM" taken from the shell
+  (never fabricated); checkpoint filenames include HHMM. Rationale: v1 was
+  proven in a fresh session; user reported same-day multi-session ambiguity.
+  75% judged slightly late - compaction + final ops need headroom, hence
+  70/80 two-stage.
 
 ## S2b (provisional - confirm values when the tests go green)
 
