@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "math/fx32.h"
+#include "math/fx_vec3.h"
 
 /* ---- Timing (spec section 7) ---------------------------------------- */
 
@@ -58,12 +59,21 @@ typedef struct vrx_vehicle_state {
     fx32 wheel_speed[4];       /* m/s (S2) */
     fx32 suspension_length[4]; /* m (S2) */
     fx32 mass;                 /* kg */
-    fx32 yaw_inertia;          /* kg m^2 (S2) */
+    fx32 yaw_inertia;          /* kg m^2, about the vertical (yaw) axis */
+    fx32 pitch_inertia;        /* kg m^2, about the lateral (pitch) axis (S2a) */
+    fx32 roll_inertia;         /* kg m^2, about the longitudinal (roll) axis (S2a) */
 } vrx_vehicle_state;
 
 typedef struct vrx_sim_state {
     uint32_t tick;             /* sim ticks since reset; time = tick / 60 s */
     vrx_vehicle_state vehicle;
+    /* S2a external test force: world-space force (N) applied at a body-space
+     * offset (m, CoM -> application point). Zero unless a test sets them via
+     * vrx_sim_set_external_force; the offset is transformed to world each
+     * step. Kept in the state so vrx_sim_step stays a pure function of
+     * (state, input). */
+    fx_vec3 ext_force_world;
+    fx_vec3 ext_offset_body;
 } vrx_sim_state;
 
 /* Deterministic input: throttle/brake dimensionless 0..1 (clamped in
@@ -77,8 +87,17 @@ typedef struct vrx_sim_input {
 
 /* ---- API ------------------------------------------------------------- */
 
-/* Zero the whole state and set mass to the configured placeholder mass. */
+/* Zero the whole state and set mass + the three placeholder inertias
+ * (vrx_phys_*_DEFAULT) so the integrator divides by guaranteed non-zero
+ * constants. Clears any external test force. */
 void vrx_sim_reset(vrx_sim_state *s);
+
+/* Set the S2a external test force (world frame, N) and its application
+ * offset relative to the CoM (body frame, m). Pass zeros to remove it.
+ * vrx_sim_step transforms the offset to world and folds force + offset
+ * moment into the rigid-body integration. */
+void vrx_sim_set_external_force(vrx_sim_state *s, fx_vec3 force_world,
+                                fx_vec3 offset_body);
 
 /* Advance one fixed tick: apply forces, integrate velocity and position
  * in fx32, increment the tick counter. Pure function of (state, input). */

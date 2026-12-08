@@ -32,4 +32,11 @@ ref_mat3 ref_mat3_from_euler(double yaw, double pitch, double roll);
 ref_mat3 ref_mat3_mul(ref_mat3 a, ref_mat3 b);
 ref_vec3 ref_mat3_xform(ref_mat3 a, ref_vec3 v);
 
+/* S2a physics reference ops (double). Moment uses the same power-consistent
+ * generator form as vrx_phys_moment (docs/physics.md), NOT the cross product. */
+ref_vec3 ref_phys_moment(ref_vec3 F, ref_vec3 r);
+/* Advance one Euler angle by omega*dt radians, returned in 16-bit turn
+ * units (the un-rounded real value; the fx32 version rounds). */
+double ref_angle_delta_turns(double omega_rad_s, double dt_s);
+
 #endif /* VRX_TESTS_FP_REF_H */

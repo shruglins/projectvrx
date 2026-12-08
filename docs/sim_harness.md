@@ -45,11 +45,17 @@ deterministic 60 Hz pipeline, not a tyre model (S2 replaces the physics).
 | wheel_speed[4]       | fx32                | m/s (S2)                               |
 | suspension_length[4] | fx32                | m (S2)                                 |
 | mass                 | fx32                | kg                                     |
-| yaw_inertia          | fx32                | kg m^2 (S2)                            |
+| pitch_inertia        | fx32                | kg m^2 (S2a; placeholder 1800)         |
+| yaw_inertia          | fx32                | kg m^2 (placeholder 2000)              |
+| roll_inertia         | fx32                | kg m^2 (S2a; placeholder 550)          |
+| ext_force_world      | fx_vec3             | N (S2a test force, zero by default)    |
+| ext_offset_body      | fx_vec3             | m, body frame (S2a, zero by default)   |
 
 S1c exercises only the straight-line fields (position/velocity Z component,
-throttle, brake, steering passthrough, mass, tick); everything else stays
-zero until S2. Forces in fx32 N: the representable range is +/-32767.99 N,
+throttle, brake, steering passthrough, mass, tick); S2a adds the rigid-body
+update (full 6DOF, docs/physics.md) on the same fields. The external test
+force lives on the state (setter `vrx_sim_set_external_force`), not on the
+input struct, so `vrx_sim_step` stays a pure function of (state, input). Forces in fx32 N: the representable range is +/-32767.99 N,
 which the placeholder constants stay far inside (see below).
 
 ## Input
@@ -63,6 +69,14 @@ which the placeholder constants stay far inside (see below).
   turning lands with S2.
 
 ## Placeholder physics (S1c task B - not a tyre model)
+
+S2a note (2026-12-08): the force model below is unchanged (thrust/brake/drag
+at the CoM along +Z), but the integrator is now the rigid-body update in
+engine/physics/vrx_physics.c (docs/physics.md): velocities from the
+pre-update force/moment, the v>=0 no-reverse clamp kept between the two
+integration phases, then positions/rotations. The straight-line path stays
+bit-identical to S1c. See docs/physics.md for the moment convention and
+range limits.
 
 Per tick, along +Z only:
 

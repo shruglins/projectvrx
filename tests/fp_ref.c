@@ -101,3 +101,27 @@ ref_vec3 ref_mat3_xform(ref_mat3 a, ref_vec3 v)
     r.z = a.m[2][0]*v.x + a.m[2][1]*v.y + a.m[2][2]*v.z;
     return r;
 }
+
+/* S2a reference ops (docs/physics.md).
+ *
+ * Moment: the power-consistent generator form used by vrx_phys_moment -
+ * NOT the cross product. For the project's left-handed rotation
+ * generators the left-handed cross product fx_vec3_cross(r, F) agrees on
+ * pitch/roll but is sign-flipped about the yaw axis, so
+ *     M = ( cross(r,F).x, -cross(r,F).y, cross(r,F).z ).
+ * Both F and r are in world-frame SI units (N, m); the result is N*m. */
+ref_vec3 ref_phys_moment(ref_vec3 F, ref_vec3 r)
+{
+    ref_vec3 M;
+    M.x = F.y * r.z - F.z * r.y;
+    M.y = F.x * r.z - F.z * r.x;
+    M.z = F.x * r.y - F.y * r.x;
+    return M;
+}
+
+/* One Euler angle advanced by omega*dt radians, in 16-bit turn units
+ * (un-rounded real value; the fx32 version rounds twice). */
+double ref_angle_delta_turns(double omega_rad_s, double dt_s)
+{
+    return omega_rad_s * dt_s / FP_REF_TAU * 65536.0;
+}

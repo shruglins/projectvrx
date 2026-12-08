@@ -66,12 +66,31 @@ scenario runs memcmp-equal + byte-identical telemetry; two PC runs
 byte-identical stdout. Conventions in docs/sim_harness.md. No spec
 deviations.
 
-### S2 - Vehicle simulation (spec Milestone 2)              [ ]
-Task list: docs/tasks/S2_vehicle_sim.md  (written when S1 done)
+### S2 - Vehicle simulation (spec Milestone 2)              [~]
+Task list: docs/tasks/S2_vehicle_sim.md (split S2 into S2a-S2e, 2026-12-08)
 - Chassis integration, 4 wheel contacts, tyre forces + friction circle,
   simplified suspension, automatic 5-speed drivetrain, debug telemetry view.
 Exit: car accelerates, brakes, corners and slides in a test environment;
 handling characteristics of spec 8.5 demonstrable.
+
+#### S2a - Rigid-body chassis integration                   [x]  (2026-12-08)
+Status note: done, 10 new tests in tests/test_physics.c (suite: 50 tests,
+ctest 1/1). engine/physics/vrx_physics.[ch]: power-consistent moment
+(generator form, NOT fx_vec3_cross - yaw axis sign-flipped, see decision log
+and docs/physics.md), body->world offset transform via S1b fx_mat3/fx_trig,
+semi-implicit Euler (velocities from pre-update force/moment, then positions
+/rotations; S1c v>=0 clamp kept between phases), diagonal inertia with
+pitch/roll added to the state (placeholder 1800/2000/550 kg m^2, non-zero by
+construction in vrx_sim_reset). Straight-line path reproduces S1c exactly
+(lateral/angular/rotation state stays bit-zero); determinism bit-identical;
+no saturation in any scenario + VRX_FP_CHECK_OVERFLOW demo run clean. PC
+driver extended to 15 s: accel, brake, then a 3 s cornering preview (4000 N
+body-following force 0.75 m left of CoM). Conventions: docs/physics.md.
+
+#### S2b - Wheels and suspension                            [ ]
+#### S2c - Tyres                                             [ ]
+#### S2d - Drivetrain and steering                           [ ]
+#### S2e - Integration, telemetry view, Milestone 2 exit     [ ]
 
 ### S3 - PC renderer and track (spec Milestone 3)           [ ]
 To be split further when reached (renderer / track generation / camera / HUD).
@@ -151,3 +170,36 @@ Exit: complete playable lap on test circuit (Prototype 01, spec section 14).
   a pure function of (state, input); verified bit-identical states +
   byte-identical telemetry across runs, and byte-identical stdout across two
   PC driver runs. Details in docs/sim_harness.md. Milestone 1 complete.
+- 2026-12-08 (S2a done): S2 split into S2a-S2e (docs/tasks/S2_vehicle_sim.md).
+  S2a decisions: (1) Fidelity: full 6DOF rigid body with diagonal inertia
+  about the CoM; spec 8.1 lists only yaw_inertia, so pitch_inertia/roll_inertia
+  were added to the state (kg m^2, Q16.16); placeholder box-model values
+  1800/2000/550 (pitch/yaw/roll), non-zero by construction (vrx_sim_reset),
+  refined in S2b. (2) Scheme: semi-implicit Euler in two phases - velocities
+  from the pre-update force/moment, then positions/rotations from the updated
+  velocities; the S1c no-reverse vz clamp is kept between the phases so the
+  straight-line path stays bit-identical to S1c (clamp retired in S2d).
+  (3) Moment: power-consistent generator form for the project's left-handed
+  rotations, M = (Fy*rz-Fz*ry, Fx*rz-Fz*rx, Fx*ry-Fy*rx); this is NOT
+  fx_vec3_cross(r,F) - the left-handed cross agrees on pitch/roll but is
+  sign-flipped about yaw (verified against the fx_mat3 generators and five
+  hand cases; relation M = (cross.x, -cross.y, cross.z) pinned by a test).
+  Products in int64 (Q32.32) through fx32_from_q32: single rounding.
+  (4) Rotation update: alpha = M/I per axis; omega rad/s -> turn-unit deltas
+  via fx32_mul(omega,dt) then fx32_div(theta,VRX_2PI) (the div's <<16 cancels
+  the <<16 in VRX_2PI), added to the uint16 angle so fx_turn wraps;
+  yaw<-omega_y, pitch<-omega_x, roll<-omega_z, no Euler-rate coupling (exact
+  only for small angles - revisit if S2b suspension produces large angles).
+  (5) Code layout: physics in engine/physics/ (spec 13); harness stays in
+  engine/core/. (6) External test force: stored in vrx_sim_state
+  (ext_force_world + body-frame offset) with a setter, NOT in vrx_sim_input,
+  so vrx_sim_step stays a pure function of (state, input) and S1c input
+  construction is untouched; offset transformed body->world each step. Also
+  documents the swinging-door effect: a world-fixed force at a body offset
+  only stays one-signed while |yaw| < 90 deg - sustained cornering needs a
+  heading-following force (tests/demo do this; tyres arrive in S2c).
+  (7) PC demo driver extended to 15 s: 6 s throttle, brake to rest, then a
+  3 s cornering preview so the VRX_FP_CHECK_OVERFLOW build exercises the
+  moment/rotation path too. Range limits and the full derivation are in
+  docs/physics.md; verified no sticky-flag saturation anywhere and a clean
+  overflow-build demo run.

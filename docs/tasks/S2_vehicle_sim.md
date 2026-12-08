@@ -1,0 +1,110 @@
+# S2 - Vehicle simulation  (spec Milestone 2)
+
+Split into sub-subprojects, one per session. Each has its own task list,
+dependencies, exit criterion and DECIDE candidates. Work through ONE per
+session. Numeric conventions: docs/fixed_point.md, docs/coordinate_system.md.
+Harness conventions: docs/sim_harness.md. Physics conventions: docs/physics.md.
+
+Milestone 2 spans the whole of S2. Exit criterion (whole S2): accelerate,
+brake, corner and slide in a physics test environment, deterministic, no
+fx32 saturation, ctest green.
+
+---
+
+## S2a  Rigid-body chassis integration                     [ ]  (this session)
+Task list below. Dependencies: S1a/S1b/S1c done (fx32 core, vec3/mat3/trig,
+60 Hz harness + placeholder physics + telemetry + determinism tests).
+
+- [x] engine/physics/vrx_physics.[ch]: rigid-body chassis integration
+      (force/moment accumulation -> state), fx32-only, deterministic, no I/O.
+- [x] Power-consistent moment about the CoM from a world force + offset
+      (generator form M = (Fy*rz-Fz*ry, Fx*rz-Fz*rx, Fx*ry-Fy*rx); NOT
+      fx_vec3_cross - see docs/physics.md and the ROADMAP decision log).
+- [x] Body-frame offset -> world transform on demand via S1b fx_mat3/fx_trig.
+- [x] Semi-implicit Euler integration: velocity + angular velocity, then
+      position + rotation (pre-update state used for force/moment eval).
+- [x] Rotation update: angular velocity (rad/s) -> 16-bit turn units, fx_turn
+      wrapping; Euler angles composed yaw<-omega_y, pitch<-omega_x, roll<-omega_z.
+- [x] Diagonal inertia representation for pitch/roll (add pitch_inertia,
+      roll_inertia to the spec 8.1 state; guaranteed non-zero defaults).
+- [x] vrx_sim_step: replace the straight-line placeholder integrator with the
+      rigid-body update; keep the placeholder thrust/brake/drag along +Z and
+      the v>=0 no-reverse clamp (placeholder artefact, retired in S2d).
+- [x] External test force/offset: kept in vrx_sim_state (world force +
+      body-frame offset) with vrx_sim_set_external_force(); zero by default.
+      Not on vrx_sim_input: keeps the step a pure function of (state, input)
+      and avoids touching S1c input construction (ROADMAP decision log,
+      2026-12-08).
+- [x] Tests: moment signs (all axes) vs fp_ref; off-centre force -> expected
+      yaw moment + car corners; straight-line accel/brake reproduces S1c;
+      determinism bit-identical; no fx32 saturation (sticky flags + overflow build).
+- [x] Docs: docs/physics.md (inertia units, integration order, moment formula,
+      range limits). ROADMAP: S2a ticked + decision-log entries.
+
+Exit criterion: rigid-body integration replaces the placeholder integrator; a
+constant off-centre force produces the expected yaw moment and the car corners
+in the sim; straight-line accel/brake still reproduces S1c behaviour (placeholder
+constants unchanged until S2d); determinism tests still pass bit-identically;
+ctest green; no fx32 saturation in any test scenario.
+
+DECIDE candidates (recorded in the ROADMAP decision log):
+- model fidelity: full 6DOF rotation vs planar + yaw; inertia representation
+  for pitch/roll.
+- integration scheme + operation order (semi-implicit Euler; pre vs post state).
+- moment -> angular acceleration scaling (1/I divisions; which constants).
+- rotation update: rad/s -> turn units, fx_turn wrapping, Euler composition.
+- where physics code lives (engine/physics/ vs engine/core/).
+- force application points / offset moments in S2a.
+- fate of the S1c v>=0 clamp.
+
+---
+
+## S2b  Wheel contact points + simplified suspension        [ ]
+Dependencies: S2a. Spec 8.3.
+- [ ] Four wheel contact points (body-frame offsets -> world on demand).
+- [ ] Simplified suspension: spring/damper, travel limits, per-wheel normal load.
+- [ ] Normal load estimation feeding the tyre model (S2c).
+- [ ] Suspension length into the spec 8.1 wheel state.
+Exit: wheels track the ground plane, normal loads redistribute under accel/brake
+(weight transfer preview), no fx32 saturation. Determinism preserved.
+DECIDE: spring/damper constants; travel clamping; load estimate fidelity.
+
+---
+
+## S2c  Tyre forces                                          [ ]
+Dependencies: S2b. Spec 8.2.
+- [ ] Slip angle + longitudinal slip per wheel.
+- [ ] Lateral force Fy = -C * slip_angle (cornering stiffness).
+- [ ] Longitudinal force from slip / drive-brake torque (interface to S2d).
+- [ ] Fixed-point-safe friction circle (squared comparison or lookup, no sqrt on
+      the hot path if avoidable); per-surface friction coefficient mu.
+- [ ] Apply per-wheel force + moment to the chassis (offset moments via S2a).
+Exit: a steered car at speed generates lateral force and yaws into the corner;
+friction circle limits combined force; no fx32 saturation. Determinism preserved.
+DECIDE: cornering stiffness; friction-circle approximation (squared vs lookup);
+mu per surface; combined-slip handling.
+
+---
+
+## S2d  Drivetrain                                           [ ]
+Dependencies: S2a (retires the S1c placeholder thrust/brake). Spec 8.4.
+- [ ] Engine torque curve; engine_rpm state.
+- [ ] Automatic 5-speed gearbox; gear selection.
+- [ ] Differential approximation; wheel torques.
+- [ ] Replace the S1c placeholder thrust/brake/drag with drivetrain + tyre forces.
+- [ ] Retire the v>=0 clamp (proper brake model holds/reverses via tyres).
+Exit: accelerate/brake through the gears; engine_rpm/gear sane; placeholder
+constants retired; no fx32 saturation. Determinism preserved.
+DECIDE: torque curve shape; shift points; differential model; brake model.
+
+---
+
+## S2e  Integration + PC test environment + debug telemetry  [ ]
+Dependencies: S2a-S2d. Spec 14, spec 8.5 handling characteristics.
+- [ ] Full vehicle integration on the PC platform; drive/steer test environment.
+- [ ] Debug telemetry view (spec 14): forces, slip, normal load, gear, rpm.
+- [ ] Spec 8.5 handling characteristics (understeer/oversteer balance).
+- [ ] Scenario tests: accelerate, brake, corner, slide (Milestone 2 exit).
+Exit (Milestone 2): accelerate, brake, corner and slide in a physics test
+environment, deterministic, no fx32 saturation, ctest green.
+DECIDE: telemetry view layout; scenario definitions; handling balance targets.

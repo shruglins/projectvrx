@@ -17,6 +17,7 @@ add_library(vrx_core
   engine/math/fx_trig.c
   engine/math/fx_vec3.c
   engine/math/fx_mat3.c
+  engine/physics/vrx_physics.c
 )
 target_include_directories(vrx_core PUBLIC engine)
 target_compile_options(vrx_core PRIVATE -Wall -Wextra -Werror)
@@ -37,6 +38,7 @@ add_executable(vrx_tests
   tests/test_vec3.c
   tests/test_mat3.c
   tests/test_vehicle.c
+  tests/test_physics.c
   tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)
