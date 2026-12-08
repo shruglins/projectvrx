@@ -17,11 +17,14 @@
  * test_physics.c), one fx32_div for the raw length (<= 0.5), and the load
  * path keeps Q32.32 intermediates in int64 with a single fx32_from_q32
  * rounding - so the load error is dominated by SPRING_RATE * length_error:
- * 30000 N/m * 5 units (~7.6e-5 m) ~ 2.3 N ~ 150 units, plus the damper
- * term. TOL_LOAD = 200 units covers it. */
+ * 30000 N/m * 5 units (~7.6e-5 m) ~ 2.3 N, plus the damper term. Both
+ * sides of the load check are newtons (ref_from_fx converts the engine
+ * load to N, the reference is N), so TOL_LOAD = 200 N covers it with
+ * ~200x margin (measured max engine-vs-ref error < 1 N over the random
+ * 64-state loop). */
 
 #define TOL_XFORM 3.0
-#define TOL_LOAD  200.0   /* load units (1/65536 N) */
+#define TOL_LOAD  200.0   /* newtons (both sides of CHK_NEAR_D are N) */
 
 #define CHK_NEAR_D(a, b, tol, msg) \
     VRX_CHECK(fabs((double)(a) - (double)(b)) <= (tol), msg)
@@ -209,10 +212,15 @@ VRX_TEST(wheel_solve_matches_reference)
         R = fx_mat3_from_euler(v.rotation[0], v.rotation[1], v.rotation[2]);
         wheel = i & 3;
         c = vrx_phys_wheel_solve(&v, R, wheel, VRX_PHYS_GROUND_Y);
+        /* fp_ref angles are double TURN units (1.0 = one full turn,
+         * fp_ref.h); fx_turn counts 1/65536 turn per unit, so scale by
+         * 1/65536 before the ref call (same convention as test_mat3.c).
+         * Passing raw turn counts degenerates the ref rotation to ~identity
+         * (cos(int*2pi) ~ 1) and the loads diverge by kN. */
         want = ref_wheel_solve(ref_from_fx(v.position[1]),
-                               (double)(int)v.rotation[0],
-                               (double)(int)v.rotation[1],
-                               (double)(int)v.rotation[2],
+                               (double)(int)v.rotation[0] / 65536.0,
+                               (double)(int)v.rotation[1] / 65536.0,
+                               (double)(int)v.rotation[2] / 65536.0,
                                vel, omega, wheel,
                                ref_from_fx(VRX_PHYS_GROUND_Y));
         VRX_CHECK(c.in_contact == want.in_contact,
@@ -252,7 +260,12 @@ VRX_TEST(wheel_solve_travel_limits_and_clamps)
     v.position[1] = ref_to_fx(0.45);
     v.rotation[0] = 0;
     v.rotation[1] = 0;
-    v.rotation[2] = (fx_turn)(int)ref_to_fx(85.0 / 360.0 * 65536.0);
+    /* 85 deg in raw 16-bit turn units: (int)(85/360*65536) = 15473.
+     * Do NOT route through ref_to_fx here - it multiplies by 65536 again,
+     * which wraps the value to 50972 = -80 deg: down.y = -0.174 <= -0.1
+     * passes the reach cutoff, the mount ends up below the ground plane and
+     * the solve returns SUS_MIN instead of the intended no-contact SUS_MAX. */
+    v.rotation[2] = (fx_turn)(int)(85.0 / 360.0 * 65536.0);
     R = fx_mat3_from_euler(v.rotation[0], v.rotation[1], v.rotation[2]);
     {
         vrx_wheel_contact c = vrx_phys_wheel_solve(&v, R, 0,
@@ -386,12 +399,12 @@ VRX_TEST(suspension_static_matches_reference)
 
 VRX_TEST(suspension_forces_hand_calc)
 {
-    /* Four hand-built contacts at identity orientation: front pair 2000 N
-     * at z = +1.2, rear pair 3000 N at z = -1.35 (asymmetric load = weight
-     * transfer preview). Expected force = (0, 10000, 0) N exactly; pitch
-     * moment = 2*2000*1.2 - 2*3000*1.35 = -3299.8 N*m (nose-down: more
-     * load aft), yaw/roll moments zero by symmetry. An airborne wheel with
-     * a nonzero load must contribute nothing. */
+    /* Two hand-built contact sets at identity orientation: front pair
+     * 2000 N at z = +1.2, rear pair 3000 N at z = -1.35 (asymmetric load =
+     * weight transfer preview). Call 1 keeps all four wheels in contact
+     * (perfect left/right symmetry); call 2 then marks wheel 3 airborne
+     * with a stale nonzero load, which the accumulator must ignore - that
+     * breaks the symmetry and leaves a lone rear-left wheel. */
     fx_mat3 R = fx_mat3_identity();
     vrx_wheel_contact contacts[VRX_PHYS_WHEEL_COUNT];
     fx_vec3 force = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
@@ -410,24 +423,46 @@ VRX_TEST(suspension_forces_hand_calc)
         contacts[i].load = (i < 2) ? fx32_from_int(2000) : fx32_from_int(3000);
         contacts[i].in_contact = 1;
     }
-    /* Airborne extra: overwrite wheel 3 with in_contact=0 but a stale load
-     * (the solver would never produce this; the accumulator must ignore
-     * non-contact wheels regardless of load). */
-    contacts[3].in_contact = 0;
-
+    /* Call 1 - all four wheels in contact. */
     vrx_phys_suspension_forces(R, contacts, &force, &moment);
 
     VRX_CHECK(force.x == VRX_ZERO && force.z == VRX_ZERO,
               "no lateral/longitudinal suspension force at identity");
-    CHK_NEAR_D(ref_from_fx(force.y), 2000.0 + 2000.0 + 3000.0, 1.0,
-               "force.y = sum of in-contact loads");
+    CHK_NEAR_D(ref_from_fx(force.y),
+               2000.0 + 2000.0 + 3000.0 + 3000.0, 1.0,
+               "force.y = sum of in-contact loads (4 wheels)");
     CHK_NEAR_D(ref_from_fx(moment.x),
-               2000.0 * wb_f - 3000.0 * wb_r, 0.5,
-               "pitch moment = front*wb_f - rear*wb_r (hand calc)");
+               2.0 * (2000.0 * wb_f - 3000.0 * wb_r), 0.5,
+               "pitch moment = 2*(front*wb_f - rear*wb_r) (hand calc)");
     VRX_CHECK(moment.y == VRX_ZERO && moment.z == VRX_ZERO,
-              "yaw/roll moments exactly zero (symmetry, Fz=0)");
+              "yaw/roll moments exactly zero (left/right symmetry, Fz=0)");
     VRX_CHECK(moment.x < VRX_ZERO,
               "aft-biased load -> nose-down pitch moment (weight transfer)");
+
+    /* Call 2 - airborne extra: wheel 3 gets in_contact=0 but keeps a stale
+     * load (the solver would never produce this; the accumulator must ignore
+     * non-contact wheels regardless of load). Remaining: 2x2000 N front at
+     * z = +1.2, one 3000 N rear-LEFT at z = -1.35. Hand calc: F.y = 7000;
+     * M.x = 2*2000*wb_f - 3000*wb_r = +750 N*m (net NOSE-UP: the removed
+     * rear-right wheel carried the nose-down half); M.y = 0; M.z =
+     * -r.x*load = +0.75*3000 = +2250 N*m (the lone rear wheel sits off the
+     * XZ centerline, so the roll moment is NOT zero by symmetry). */
+    contacts[3].in_contact = 0;
+    force.x = force.y = force.z = VRX_ZERO;
+    moment.x = moment.y = moment.z = VRX_ZERO;
+    vrx_phys_suspension_forces(R, contacts, &force, &moment);
+
+    CHK_NEAR_D(ref_from_fx(force.y), 2000.0 + 2000.0 + 3000.0, 1.0,
+               "airborne wheel contributes nothing (force.y = 7000 N)");
+    CHK_NEAR_D(ref_from_fx(moment.x),
+               2.0 * 2000.0 * wb_f - 3000.0 * wb_r, 0.5,
+               "3-wheel pitch moment = +750 N*m (nose-up)");
+    VRX_CHECK(moment.y == VRX_ZERO,
+              "yaw moment still zero (no Fz, forces along +Y)");
+    CHK_NEAR_D(ref_from_fx(moment.z), 0.75 * 3000.0, 0.5,
+               "roll moment = +2250 N*m from the lone rear-left wheel");
+    VRX_CHECK(moment.x > VRX_ZERO,
+              "front-heavy 3-wheel set -> net nose-up pitch moment");
     VRX_CHECK(!vrx_fx32_saturated(), "hand-calc force sum never saturates");
 }
 
@@ -443,7 +478,11 @@ VRX_TEST(suspension_forces_no_saturation_extreme)
     vrx_wheel_contact contacts[4];
     fx_mat3 R = fx_mat3_from_euler((fx_turn)10923, (fx_turn)21845,
                                    (fx_turn)3277);
-    ref_mat3 Rr = ref_mat3_from_euler(10923.0, 21845.0, 3277.0);
+    /* fp_ref takes DOUBLE turn units (1.0 = one full turn), so the ref
+     * angles must be scaled by 1/65536 like every other ref call; raw turn
+     * counts degenerate Rr to ~identity. */
+    ref_mat3 Rr = ref_mat3_from_euler(10923.0 / 65536.0, 21845.0 / 65536.0,
+                                      3277.0 / 65536.0);
     ref_vec3 up = ref_mat3_xform(Rr, (ref_vec3){ 0.0, 1.0, 0.0 });
     fx_vec3 force = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
     fx_vec3 moment = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
@@ -494,10 +533,19 @@ VRX_TEST(suspension_forces_no_saturation_extreme)
     CHK_NEAR_D(ref_from_fx(moment.y), ref_moment[1], 8.0, "moment.y vs ref");
     CHK_NEAR_D(ref_from_fx(moment.z), ref_moment[2], 8.0, "moment.z vs ref");
 
-    /* Sanity: with a near-vertical up axis the vertical force dominates and
-     * the four symmetric contacts cancel the roll/yaw moments. */
-    VRX_CHECK(fabs(ref_from_fx(force.y)) > 15000.0,
-              "vertical force dominates (|up.y| large at this attitude)");
+    /* Sanity: all four loads act along the SAME unit up axis, so the
+     * accumulated force magnitude equals the sum of the loads regardless of
+     * attitude. (At this extreme attitude - pitch 120 deg - up.y = -0.4755,
+     * so the vertical component (9510 N) does NOT dominate and no "|up.y|
+     * large" expectation is possible here; the roll/yaw moments still cancel
+     * because sum(r_contact) = 0, which the ref moment checks above pin.) */
+    {
+        double fx_ = ref_from_fx(force.x), fy_ = ref_from_fx(force.y),
+               fz_ = ref_from_fx(force.z);
+        double fmag = sqrt(fx_ * fx_ + fy_ * fy_ + fz_ * fz_);
+        CHK_NEAR_D(fmag, 5000.0 * 4.0, 5.0,
+                   "force magnitude = sum of loads (unit up axis)");
+    }
 }
 
 /* ---- system-level tests (vrx_sim wiring) are added with the wiring ---- */

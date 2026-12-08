@@ -87,7 +87,25 @@ no saturation in any scenario + VRX_FP_CHECK_OVERFLOW demo run clean. PC
 driver extended to 15 s: accel, brake, then a 3 s cornering preview (4000 N
 body-following force 0.75 m left of CoM). Conventions: docs/physics.md.
 
-#### S2b - Wheels and suspension                            [ ]
+#### S2b - Wheels and suspension                            [x]  (2026-12-08)
+Status note: done at unit level, 8 new tests in tests/test_suspension.c
+(suite: 58 tests, ctest 1/1). engine/physics/vrx_physics.[ch] (09bea68):
+wheel_mount_body (spec 8.1 body-frame offsets), point_velocity (velocity dual
+of vrx_phys_moment, power-consistent), wheel_solve (ray/plane against
+y=ground, travel clamps [0.10, 0.40] m, load clamp 30 kN held in int64 so the
+path never saturates, airborne on reach cutoff down.y <= -0.1 or out-of-
+travel), suspension_forces/_static (lever-rule equilibrium). Constants:
+k=30 kN/m, c=2.7 kN s/m (zeta ~ 0.45). Verified: random 64-state engine-vs-
+double-reference loop (max load error < 1 N vs TOL_LOAD 200 N), no fx32
+saturation (sticky-flag checks), static lever rule matches reference. Test-fix
+session 2026-12-08: the 4 failing tests were TEST bugs (raw fx_turn counts
+passed to double-turn refs; double-scaled 85-deg roll; hand-calc expectations
+inconsistent with their own 3-wheel setup; bogus vertical-dominance check at
+pitch 120 deg) - engine re-verified correct by probe BEFORE the fixes and
+left untouched. Follow-up (not gating the [x], first action in
+memory/CURRENT_STATE.md): sim-level wiring - vrx_sim_reset ride height via
+vrx_phys_suspension_static + suspension forces in vrx_sim_step - so the
+accel/brake weight-transfer exit demo lands with S2c/S2e integration.
 #### S2c - Tyres                                             [ ]
 #### S2d - Drivetrain and steering                           [ ]
 #### S2e - Integration, telemetry view, Milestone 2 exit     [ ]

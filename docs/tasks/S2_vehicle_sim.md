@@ -59,8 +59,14 @@ DECIDE candidates (recorded in the ROADMAP decision log):
 
 ---
 
-## S2b  Wheel contact points + simplified suspension        [ ]
+## S2b  Wheel contact points + simplified suspension        [x]  (2026-12-08)
 Dependencies: S2a. Spec 8.3.
+Status note (2026-12-08): engine machinery + unit tests complete (ROADMAP [x],
+tests/test_suspension.c 8/8 green). Sub-items 1-2 done; item 3's consumer side
+(tyre model) is S2c; item 4 (suspension length into the spec 8.1 wheel state)
+and the accel/brake weight-transfer exit demo need the sim-level wiring
+(vrx_sim_reset/_step), carried as the first follow-up action - see
+memory/CURRENT_STATE.md "Next action".
 - [ ] Four wheel contact points (body-frame offsets -> world on demand).
 - [ ] Simplified suspension: spring/damper, travel limits, per-wheel normal load.
 - [ ] Normal load estimation feeding the tyre model (S2c).
