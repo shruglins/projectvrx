@@ -5,6 +5,13 @@ with a portable C99 fixed-point simulation core. See
 `Project_VRX_Technical_Specification_v0.1.md` for the specification and
 `ROADMAP.md` for the current subproject plan (`docs/tasks/` holds task lists).
 
+**AI sessions: read `memory/PROTOCOL.md` first.** This project uses a persistent
+working-memory protocol (sessions are context-limited): `memory/CURRENT_STATE.md`
+holds the live state and the exact next action, `memory/DECISIONS.md` is the
+append-only decision log, `memory/checkpoints/` holds milestone snapshots.
+Verify recorded state against reality (git + build/tests) before resuming work.
+`AGENTS.md` carries the same pointer for agent harnesses.
+
 ## Building (PC development)
 
 Requirements: CMake >= 3.16, Ninja, and a C99 compiler.

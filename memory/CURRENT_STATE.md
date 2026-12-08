@@ -1,6 +1,6 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-08 (memory-protocol adoption session; S2b baseline audited)
+Last updated: 2026-12-08 (memory protocol adopted; S2b WIP committed as 09bea68)
 
 ## Active task
 
@@ -11,16 +11,29 @@ Details: memory/checkpoints/2026-12-08_S2b_baseline.md
 
 ## Verified baseline (facts measured 2026-12-08, not from memory files)
 
-- HEAD = a80a028 "S2a: rigid-body chassis integration". All S1+S2a tests green.
-- Dirty tree (uncommitted S2b WIP):
+- HEAD = 09bea68 "wip S2b: wheel contact + simplified suspension solve, tests
+  (4/8 failing), scratch debug tool under tools/" - all S2b engine+test code is
+  committed. History: 3711b84 (memory protocol), a80a028 (S2a done, green).
+- S2b WIP contents (committed in 09bea68):
   - engine/physics/vrx_physics.{c,h}  +278 lines: constants, vrx_wheel_contact,
     vrx_phys_wheel_mount_body, vrx_phys_point_velocity, vrx_phys_wheel_solve,
     vrx_phys_suspension_solve/_forces/_static
   - tests/test_suspension.c (new, 8 tests), tests/test_main.c (+4 lines),
     tests/fp_ref.{c,h} (+128 lines of double-precision reference),
     CMakeLists.txt (+1 line registering test_suspension.c)
-  - debug_wheel.c (untracked scratch; probes wheel_solve at 85/90 deg attitudes)
+  - tools/debug_wheel.c (scratch probe for wheel_solve at 85/90 deg attitudes;
+    moved from repo root)
 - engine/core/vrx_sim.c: UNCHANGED - sim does not call the suspension yet.
+- Finding from a tools/debug_wheel.c run (2026-12-08): at identity attitude the
+  solver gives load 3000 N (= 0.10 m compression x 30000 N/m, consistent) and
+  in_contact=1; at 85 deg roll or pitch it reports airborne, which is
+  geometrically correct for those attitudes. So large-angle Euler handling in
+  wheel_solve is NOT the obvious culprit - look at load arithmetic, the moment
+  convention, and the clamp branches instead. Rebuild command:
+  C:\Users\admin\tools\vrx-toolchain\zig-cc.bat -Iengine -Itests
+  tools\debug_wheel.c engine\math\fx32.c engine\math\fx_vec3.c
+  engine\math\fx_mat3.c engine\math\fx_trig.c engine\core\vrx_sim.c
+  engine\physics\vrx_physics.c tests\fp_ref.c -o tools\debug_wheel.exe
 - Build: clean. Tests: FAIL - 46 check failures across 4 of 8 suspension tests:
   1. wheel_solve_matches_reference - load vs ref, test_suspension.c:224 (x38)
   2. wheel_solve_travel_limits_and_clamps - length != SUS_MAX, no-contact (:262)
@@ -60,7 +73,6 @@ forces, placeholder thrust/brake at ground level using CG_HEIGHT as lever arm).
 
 ## Open questions / blockers
 
-- debug_wheel.c: keep (move under tools/ and commit) or delete when done?
 - ROADMAP S2b section is still "[ ]" - correct until tests are green.
 - Whether TOL_LOAD = 200 units (test_suspension.c) survives the real bug fix,
   or the budget math in the file header needs revisiting.
@@ -70,3 +82,6 @@ forces, placeholder thrust/brake at ground level using CG_HEIGHT as lever arm).
 - 2026-12-08: S2a complete, committed (a80a028).
 - 2026-12-08: memory protocol adopted (memory/PROTOCOL.md); S2b baseline
   audited and recorded (checkpoints/2026-12-08_S2b_baseline.md).
+- 2026-12-08: S2b WIP committed (09bea68); debug tool moved to tools/ and
+  verified buildable; AGENTS.md + README pointer added (protocol is now
+  self-bootstrapping - see memory/PROTOCOL.md).

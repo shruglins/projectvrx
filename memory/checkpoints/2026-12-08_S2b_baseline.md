@@ -42,3 +42,13 @@ Expected at this checkpoint: build clean; vrx_tests FAIL with 46 failures,
 4 failed tests: wheel_solve_matches_reference, wheel_solve_travel_limits_and_clamps,
 suspension_forces_hand_calc, suspension_forces_no_saturation_extreme.
 Expected when S2b is done: all pass, 0 failures.
+
+## Addendum (appended same session, after this checkpoint was written)
+
+- S2b WIP committed as 09bea68 (engine + tests + tools/debug_wheel.c);
+  working tree clean apart from memory/docs edits.
+- debug_wheel.c moved from repo root to tools/; verified it builds and runs
+  (command recorded in CURRENT_STATE.md). Its output suggests large-angle
+  Euler handling in wheel_solve is geometrically sound - the failures likely
+  lie in load arithmetic, moment convention, or clamp branches.
+- The failure list above is unchanged and remains the state to reproduce.
