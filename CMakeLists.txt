@@ -39,6 +39,7 @@ add_executable(vrx_tests
   tests/test_mat3.c
   tests/test_vehicle.c
   tests/test_physics.c
+  tests/test_suspension.c
   tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)
