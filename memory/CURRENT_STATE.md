@@ -1,6 +1,8 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-08 (session re-verified: HEAD e695abc, tree clean, 46 failures reproduced; resumed from recorded Next action)
+Last updated: 2026-12-08 (S2b debug: all 4 failing tests root-caused with
+scratch probe debug_s2b.c - they are TEST bugs; engine code is correct.
+Fixes NOT yet applied. Next action below.)
 
 ## Active task
 
@@ -11,10 +13,10 @@ suspension) NOT started. Details: memory/checkpoints/2026-12-08_S2b_baseline.md
 
 ## Verified baseline (facts measured 2026-12-08, not from memory files)
 
-- HEAD = e695abc "memory: record S2b wip hash + debug-wheel finding; docs:
-  AGENTS.md and README pointer to memory protocol". Tree clean. S2b engine+
-  test code committed in 09bea68. History: e695abc, 09bea68 (S2b WIP),
-  3711b84 (memory protocol), a80a028 (S2a done, green).
+- HEAD = 28a2147 (memory reconcile; records e695abc). Tree clean except the
+  active scratch probe debug_s2b.c/.exe/.pdb in repo root (per PROTOCOL;
+  delete exe/pdb when done). S2b engine+test code committed in 09bea68.
+  History: 28a2147, e695abc, 09bea68, 3711b84, a80a028.
 - 2026-12-08 re-verification (this session): build clean ("ninja: no work
   to do"), ctest FAIL with exactly the 46 recorded failures in the same 4
   tests. No drift.
@@ -57,35 +59,77 @@ suspension) NOT started. Details: memory/checkpoints/2026-12-08_S2b_baseline.md
 Expected when healthy: "ninja: no work to do" (or a clean build), then
 "1/1 Test #1: vrx_tests ... Passed" and 0 failures.
 
+## Diagnosis 2026-12-08 (probe debug_s2b.c; all four failures are TEST bugs)
+
+Key fact: tests/fp_ref.c trig/Euler take turns with 1.0 = one FULL turn
+(ref_cos(t) = cos(t*2pi)); S1b tests convert by dividing by 65536.0. The S2b
+tests pass raw 16-bit turn counts instead -> for integer inputs
+ref_mat3_from_euler degenerates to ~identity (cos(int*2pi) ~ 1). Probe case C
+printed ref up = exactly (0,1,0), proving it.
+
+1. wheel_solve_matches_reference (:224, 38 load fails): ref_wheel_solve gets
+   raw turn counts (test ~213-218, `(double)(int)v.rotation[i]`). Probe case
+   D: lengths off up to 0.03 m, loads off up to 13.2 kN (spring 30000*0.03
+   ~ 900 N plus damper/comp_rate and clamp differences). FIX: pass
+   angle/65536.0 into the ref call, like test_mat3.c does.
+2. wheel_solve_travel_limits_and_clamps (:262): "85 deg roll" written as
+   (fx_turn)(int)ref_to_fx(85.0/360.0*65536.0) - DOUBLE-scaled (ref_to_fx
+   multiplies by 65536 again) -> roll = 50972 = -80.0 deg (probe-verified).
+   At -80 deg down.y = -0.174 <= -0.1 -> contact branch, L_raw < 0 -> engine
+   AND ref both return SUS_MIN; test expects SUS_MAX. FIX: roll =
+   (fx_turn)(int)(85.0/360.0*65536.0) = 15474; then down.y = -0.087 > -0.1
+   -> down_ok = 0 -> SUS_MAX as intended. Engine matches ref; don't change it.
+3. suspension_forces_hand_calc (:426,:428,:430): engine moment = (+750, 0,
+   +2250) N*m = correct hand calc for the ACTUAL setup: wheel3 overwritten
+   in_contact = 0 (stale load 3000 ignored) leaves 2x2000 N at z = +1.2 and
+   1x3000 N at z = -1.35 -> M.x = 4800-4050 = +750 (net NOSE-UP, front-heavy),
+   M.z = -3000*(-0.75) = +2250 from the lone rear-left wheel, M.y = 0. Test
+   expects M.x = 2000*wb_f-3000*wb_r = -1650 (missing front-pair factor 2 /
+   wheel3 removal), M.z == 0 "by symmetry" (false once wheel3 is out), M.x < 0
+   "nose-down" (false for a front-heavy 3-wheel set). FIX: restructure -
+   first call with all 4 in contact: force.y = 10000,
+   M.x = 2*(2000*wb_f-3000*wb_r) = -3300 < 0, M.y = M.z = 0 by symmetry;
+   then a second call excluding wheel3 with the true 3-wheel values
+   (+750, 0, +2250).
+4. suspension_forces_no_saturation_extreme (:490-492,:500): same turn-unit
+   bug - ref force computed from ~identity Rr -> ref force (0,20000,0) while
+   engine force (-11176,-9510,-13589) N is correct for yaw = 10923 (60 deg),
+   pitch = 21845 (120 deg!), roll = 3277 (18 deg). FIX: divide angles by
+   65536.0 in the ref computation. THEN re-check :500 ("|up.y| large" / |force.y|
+   > 15000?): true up.y = -0.4755 at 120 deg pitch -> |force.y| = 9510 N, so
+   the expectation may still fail; read the exact check (~455-505) and either
+   pick an attitude where vertical dominance holds or align the check with the
+   correct hand calc. Engine moment (0,0,0) matched ref via symmetric
+cancellation - force/moment arithmetic verified correct.
+
 ## Next action (exact)
 
-Debug the failing S2b tests in this order (smallest isolation first):
-1. suspension_forces_hand_calc (:426-430): uses identity R and hand-set
-   contacts, so it isolates vrx_phys_moment / vrx_phys_suspension_forces from
-   wheel_solve geometry. Read vrx_phys_moment in engine/physics/vrx_physics.c
-   and compare against the S2a generator convention (docs/physics.md).
-2. wheel_solve_travel_limits_and_clamps (:262): airborne branch should give
-   length = VRX_PHYS_SUS_MAX, load = 0, in_contact = 0; mirror is
-   ref_wheel_solve in tests/fp_ref.c.
-3. wheel_solve_matches_reference (:224) load mismatch; debug_wheel.c suggests
-   attitude (large Euler angles) is involved - check fx_mat3_from_euler usage
-   and the down-axis ray/plane solve.
-After each red->green: update this file and make a `wip:` commit.
-Then (later, once tests pass): wire suspension into vrx_sim_reset (ride height
-via vrx_phys_suspension_static) and the step (gravity at CoM, suspension
-forces, placeholder thrust/brake at ground level using CG_HEIGHT as lever arm).
+1. Read tests/test_suspension.c lines 195-235, 245-270, 385-435, 450-510
+   (this session only saw them truncated) and confirm the four diagnoses.
+2. Apply fixes 1-4 to tests/test_suspension.c ONLY (do NOT touch
+   engine/physics/vrx_physics.c).
+3. "C:\Program Files\CMake\bin\cmake.exe" --build build &&
+   "C:\Program Files\CMake\bin\ctest.exe" --test-dir build --output-on-failure
+   Expect 8/8 pass -> wip commit + checkpoint + ROADMAP S2b -> [x].
+4. Later (once green): wire suspension into vrx_sim_reset (ride height via
+   vrx_phys_suspension_static) and step (gravity at CoM, suspension forces,
+   placeholder thrust/brake at ground level using CG_HEIGHT as lever arm).
 
 ## Open questions / blockers
 
 - ROADMAP S2b section is still "[ ]" - correct until tests are green.
-- Whether TOL_LOAD = 200 units (test_suspension.c) survives the real bug fix,
-  or the budget math in the file header needs revisiting.
+- Exact wording of check :500 in suspension_forces_no_saturation_extreme
+  decides whether that test's angles or its expectation must change (fix 4).
+- Whether TOL_LOAD = 200 means 200 fx units or 200 N in test_suspension.c;
+  probe failures were kN-scale, so the tolerance was never exercised. Verify
+  the budget math in the file header after the fixes.
+- Probe run command must be .\debug_s2b.exe (bare name failed in isolated shell).
 
 ## Done (recent)
 
-- 2026-12-08: S2a complete, committed (a80a028).
-- 2026-12-08: memory protocol adopted (memory/PROTOCOL.md); S2b baseline
-  audited and recorded (checkpoints/2026-12-08_S2b_baseline.md).
-- 2026-12-08: S2b WIP committed (09bea68); debug tool moved to tools/ and
-  verified buildable; AGENTS.md + README pointer added (protocol is now
-  self-bootstrapping - see memory/PROTOCOL.md).
+- 2026-12-08: S2b debug - probe debug_s2b.c written, built and run; all 4
+  failing tests root-caused (test bugs; engine correct). Diagnosis above.
+- 2026-12-08: memory reconcile committed (28a2147); 46-failure baseline
+  re-verified clean.
+- 2026-12-08: S2a complete (a80a028); memory protocol adopted (3711b84);
+  S2b WIP committed (09bea68).

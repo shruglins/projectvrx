@@ -40,3 +40,18 @@ items into the ROADMAP.md decision log. Earlier decisions live in ROADMAP.md
   is used by vrx_sim_reset to place the car at ride height with near-zero
   start-up transient. Rationale: avoids a drop/settle transient polluting
   early S2c determinism checks. (Implementation in vrx_sim.c still pending.)
+
+- D-S2b-4 | 2026-12-08 | (provisional - confirm when tests go green) All
+  four failing S2b tests root-caused as TEST bugs via scratch probe
+  debug_s2b.c; engine/physics/vrx_physics.c is correct and must not change:
+  (a) S2b tests pass raw 16-bit turn counts to fp_ref Euler/trig, which take
+  turns (1.0 = full turn; S1b divides by 65536.0), so the ref rotation
+  degenerates to ~identity for integer inputs; (b) the 85-deg roll setup is
+  double-scaled through ref_to_fx, giving -80 deg; (c) hand_calc expectations
+  are inconsistent with its own 3-wheel setup (engine +750/0/+2250 N*m is the
+  correct hand calc); (d) the extreme test's ref force has the same raw-turn
+  bug and its |up.y| expectation needs re-checking at pitch = 120 deg.
+  Rationale: probe outputs match independent hand calculations for the
+  engine, and ref_wheel_solve mirrors the engine formula line-for-line
+  (tests/fp_ref.c 157-206). Fix tests, not engine. Details: CURRENT_STATE.md
+  Diagnosis section.
