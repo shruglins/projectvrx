@@ -51,6 +51,34 @@ items into the ROADMAP.md decision log. Earlier decisions live in ROADMAP.md
   start-up transient. Rationale: avoids a drop/settle transient polluting
   early S2c determinism checks. (Implementation in vrx_sim.c still pending.)
 
+- D-S2b-6 | 2026-12-09 21:19 | Sim-level wiring, reset placement: vrx_sim_reset places
+  the car at the full static lever-rule equilibrium attitude - static lengths
+  from vrx_phys_suspension_static, equilibrium pitch from
+  tan(p) = (L_f - L_r)/(WB_FRONT + WB_REAR) (front sits lower: front axle
+  carries more), CoM height h = cos(p)*(L_f + MOUNT_DROP) - WB_FRONT*sin(p),
+  and the static lengths recorded into vehicle.suspension_length[] (the spec
+  8.1 field). Rationale: implements D-S2b-4 faithfully - zero start-up
+  transient, state self-consistent from tick 0, system tests can pin the
+  equilibrium tightly. Known residuals (accepted, documented in
+  docs/physics.md): the suspension axis is not vertical at equilibrium, so
+  (a) a ~53 N rearward force mg*sin(p) remains, held by the placeholder
+  no-reverse clamp until S2d, and (b) a ~11 N*m tilted-force moment shifts
+  the true equilibrium by <= ~3 turn units of pitch, absorbed in the first
+  steps. Small-angle note: the pitch angle uses tan(p) in place of p
+  (|p| ~ 0.005 rad, cubic error ~3e-8 rad).
+- D-S2b-7 | 2026-12-09 21:19 | Sim-level wiring, step + state plumbing:
+  (a) per-wheel suspension LENGTH lives in vrx_vehicle_state.suspension_length[]
+  (spec 8.1), written every step from the pre-update solve; per-wheel LOAD
+  stays a per-step local (no new state field) - S2c tyre forces consume the
+  same solve inside the step. (b) Gravity (VRX_PHYS_GRAVITY) added as a pure
+  -Y CoM force. (c) Placeholder thrust/brake/drag kept along world +Z but
+  applied at ground level r = (0, -CG_HEIGHT, 0) so M.x = F_z*CG_HEIGHT:
+  thrust -> nose-up, brake -> nose-down (weight transfer through the
+  suspension; the S2b exit demo). S2d replaces all of it with drivetrain +
+  tyre contact-patch forces. (d) Range note: four wheels simultaneously at
+  the 30000 N LOAD_MAX clamp (extreme landing) would push the summed force
+  past the fx32 +/-32768 range - outside S2b test scope, flagged for S2c/S2d.
+
 - D-S2b-4 | 2026-12-08 | (provisional - confirm when tests go green) All
   four failing S2b tests root-caused as TEST bugs via scratch probe
   debug_s2b.c; engine/physics/vrx_physics.c is correct and must not change:
