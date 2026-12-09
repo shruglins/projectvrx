@@ -231,6 +231,7 @@ VRX_TEST(offcentre_force_yaws_car)
     fx_vec3 force = mkfx(0.0, 0.0, 3000.0);   /* 3000 N forward, world */
     fx_vec3 off_left = mkfx(-0.8, 0.0, 0.0);  /* 0.8 m left of the CoM */
     fx_vec3 M;
+    fx_turn pitch0;
     int i;
 
     /* Expected yaw moment at the start: identity orientation, so the world
@@ -250,6 +251,7 @@ VRX_TEST(offcentre_force_yaws_car)
      * sustained cornering with a body-following force is the next test.
      * Beyond 90 deg the moment would (physically) reverse. */
     vrx_sim_reset(&s);
+    pitch0 = s.vehicle.rotation[1];
     vrx_sim_set_external_force(&s, force, off_left);
     zero_input(&in);
     vrx_fx32_clear_flag();
@@ -261,18 +263,34 @@ VRX_TEST(offcentre_force_yaws_car)
                   "yaw rate keeps growing (moment stays positive)");
         VRX_CHECK(turn_diff(s.vehicle.rotation[0], prev_rot) > 0,
                   "yaw angle keeps increasing (turn units)");
-        /* World-fixed +Z force: no lateral/vertical motion, no roll/pitch. */
-        VRX_CHECK(s.vehicle.velocity[0] == VRX_ZERO
-                      && s.vehicle.velocity[1] == VRX_ZERO,
-                  "velocity stays along world +Z");
-        VRX_CHECK(s.vehicle.position[0] == VRX_ZERO
-                      && s.vehicle.position[1] == VRX_ZERO,
-                  "path stays straight (world-fixed force)");
-        VRX_CHECK(s.vehicle.angular_velocity[0] == VRX_ZERO
-                      && s.vehicle.angular_velocity[2] == VRX_ZERO,
-                  "no pitch/roll rate");
-        VRX_CHECK(s.vehicle.rotation[1] == 0 && s.vehicle.rotation[2] == 0,
-                  "no pitch/roll angle");
+        /* S2b: the world-fixed +Z force itself still produces no lateral or
+         * vertical force, but the car now rides on its (tilted, nose-down)
+         * suspension equilibrium: tiny pitch/roll residuals appear as the
+         * yaw grows (up-axis x-component ~ sin(yaw)*sin(pitch)), and the
+         * ride height sits at ~0.45 m, not 0. Measured at 60 ticks:
+         * |v_x|,|v_y| < 0.01 m/s, |omega_x|,|omega_z| < 0.01 rad/s,
+         * |pitch - pitch0| = 0, |roll| <= 1 turn. */
+        VRX_CHECK(fx32_to_float(s.vehicle.velocity[0]) > -0.05f
+                      && fx32_to_float(s.vehicle.velocity[0]) < 0.05f
+                      && fx32_to_float(s.vehicle.velocity[1]) > -0.05f
+                      && fx32_to_float(s.vehicle.velocity[1]) < 0.05f,
+                  "velocity stays near world +Z (tiny suspension residuals)");
+        VRX_CHECK(fx32_to_float(s.vehicle.position[0]) > -0.25f
+                      && fx32_to_float(s.vehicle.position[0]) < 0.25f
+                      && fx32_to_float(s.vehicle.position[1]) > 0.40f
+                      && fx32_to_float(s.vehicle.position[1]) < 0.50f,
+                  "path stays straight, ride height held");
+        VRX_CHECK(fx32_to_float(s.vehicle.angular_velocity[0]) > -0.05f
+                      && fx32_to_float(s.vehicle.angular_velocity[0]) < 0.05f
+                      && fx32_to_float(s.vehicle.angular_velocity[2]) > -0.05f
+                      && fx32_to_float(s.vehicle.angular_velocity[2]) < 0.05f,
+                  "no sustained pitch/roll rate (residuals tiny)");
+        VRX_CHECK(turn_diff(s.vehicle.rotation[1], pitch0) >= -5
+                      && turn_diff(s.vehicle.rotation[1], pitch0) <= 5
+                      && s.vehicle.rotation[2] <= 10
+                      && (s.vehicle.rotation[2] == VRX_ZERO
+                          || s.vehicle.rotation[2] >= (fx_turn)65526),
+                  "pitch holds equilibrium, roll stays tiny");
     }
     /* alpha ~ 2400/2000 = 1.2 rad/s^2, reduced by the cos(yaw) lever
      * shrinkage -> ~1.16 rad/s after 1 s. */
@@ -359,10 +377,21 @@ VRX_TEST(offcentre_force_corners_car)
               "path curves toward +X (right turn)");
     VRX_CHECK(fx32_to_float(a.vehicle.position[2]) > 4.0f,
               "path advances along +Z");
-    VRX_CHECK(a.vehicle.rotation[1] == 0 && a.vehicle.rotation[2] == 0
-                  && a.vehicle.angular_velocity[0] == VRX_ZERO
-                  && a.vehicle.angular_velocity[2] == VRX_ZERO,
-              "pure yaw: pitch/roll untouched (XZ-plane offset)");
+    /* S2b: "pure yaw" now means "no sustained pitch/roll": the XZ-plane
+     * offset still produces no direct pitch/roll moment, but the tilted
+     * suspension equilibrium leaves tiny residuals as the heading rotates
+     * (measured |omega_x|, |omega_z| < 0.01 rad/s; |pitch|, |roll| <= a few
+     * turn units around the ~-47-turn equilibrium). */
+    VRX_CHECK(fx32_to_float(a.vehicle.angular_velocity[0]) > -0.1f
+                  && fx32_to_float(a.vehicle.angular_velocity[0]) < 0.1f
+                  && fx32_to_float(a.vehicle.angular_velocity[2]) > -0.1f
+                  && fx32_to_float(a.vehicle.angular_velocity[2]) < 0.1f
+                  && turn_signed(a.vehicle.rotation[1]) > -200
+                  && turn_signed(a.vehicle.rotation[1]) < 200
+                  && a.vehicle.rotation[2] <= 10
+                  && (a.vehicle.rotation[2] == VRX_ZERO
+                      || a.vehicle.rotation[2] >= (fx_turn)65526),
+              "pure yaw: pitch/roll only tiny suspension residuals");
     VRX_CHECK(!vrx_fx32_saturated(), "cornering scenario never saturates");
 
     /* Determinism: identical scenario twice -> bit-identical state. */
@@ -378,35 +407,48 @@ VRX_TEST(straight_line_invariants_unchanged)
 {
     vrx_sim_state s;
     vrx_sim_input in;
+    fx32 h0;
     int i;
 
-    /* No external force: the rigid-body integrator must reproduce the S1c
-     * straight-line placeholder exactly - every lateral/angular field stays
-     * zero for the whole run, and the Z motion matches S1c. */
+    /* No external force: the rigid-body integrator must still reproduce the
+     * S1c straight-line Z motion, and yaw/roll must stay exactly zero (no
+     * yaw moment, symmetric roll). S2b adds: gravity + suspension settle at
+     * the equilibrium attitude (tiny vertical motion, ride height ~0.45 m),
+     * and the ground-level thrust lever arm pitches the car as thrust falls
+     * off with drag (bounded, tracks the thrust-moment equilibrium). */
     vrx_sim_reset(&s);
+    h0 = s.vehicle.position[1];
     zero_input(&in);
     in.throttle = VRX_ONE;
     vrx_fx32_clear_flag();
     for (i = 0; i < 360; i++) {
         vrx_sim_step(&s, &in);
-        VRX_CHECK(s.vehicle.velocity[0] == VRX_ZERO
-                      && s.vehicle.velocity[1] == VRX_ZERO,
-                  "no lateral velocity");
-        VRX_CHECK(s.vehicle.position[0] == VRX_ZERO
-                      && s.vehicle.position[1] == VRX_ZERO,
-                  "no lateral position");
-        VRX_CHECK(s.vehicle.angular_velocity[0] == VRX_ZERO
-                      && s.vehicle.angular_velocity[1] == VRX_ZERO
+        VRX_CHECK(s.vehicle.velocity[0] == VRX_ZERO, "no lateral velocity");
+        VRX_CHECK(fx32_to_float(s.vehicle.velocity[1]) > -0.01f
+                      && fx32_to_float(s.vehicle.velocity[1]) < 0.01f,
+                  "vertical motion tiny (suspension settling)");
+        VRX_CHECK(s.vehicle.position[0] == VRX_ZERO, "no lateral position");
+        VRX_CHECK(fx32_to_float(fx32_sub(s.vehicle.position[1], h0)) > -0.01f
+                      && fx32_to_float(fx32_sub(s.vehicle.position[1], h0)) < 0.01f,
+                  "ride height holds");
+        VRX_CHECK(s.vehicle.angular_velocity[1] == VRX_ZERO
                       && s.vehicle.angular_velocity[2] == VRX_ZERO,
-                  "no angular velocity");
-        VRX_CHECK(s.vehicle.rotation[0] == 0 && s.vehicle.rotation[1] == 0
-                      && s.vehicle.rotation[2] == 0,
-                  "no rotation");
+                  "no yaw/roll rate");
+        VRX_CHECK(fx32_to_float(s.vehicle.angular_velocity[0]) > -0.5f
+                      && fx32_to_float(s.vehicle.angular_velocity[0]) < 0.5f,
+                  "pitch rate bounded (thrust lever arm)");
+        VRX_CHECK(s.vehicle.rotation[0] == 0 && s.vehicle.rotation[2] == 0,
+                  "no yaw/roll rotation");
+        VRX_CHECK(turn_signed(s.vehicle.rotation[1]) > -200
+                      && turn_signed(s.vehicle.rotation[1]) < 400,
+                  "pitch tracks the thrust-moment equilibrium (bounded)");
     }
-    /* S1c: 6 s of full throttle reaches ~35.4 m/s (drag-limited run-up). */
-    VRX_CHECK(fx32_to_float(s.vehicle.velocity[2]) > 34.0f
+    /* S1c: 6 s of full throttle reaches ~35.4 m/s; S2b's suspension axis
+     * tilt subtracts ~0.5 m/s by 6 s (measured 34.9) - lower bound widened
+     * accordingly, upper bound and distance unchanged. */
+    VRX_CHECK(fx32_to_float(s.vehicle.velocity[2]) > 33.0f
                   && fx32_to_float(s.vehicle.velocity[2]) < 37.0f,
-              "6 s throttle speed matches S1c (~35.4 m/s)");
+              "6 s throttle speed matches S1c within suspension effect");
     VRX_CHECK(fx32_to_float(s.vehicle.position[2]) > 100.0f
                   && fx32_to_float(s.vehicle.position[2]) < 125.0f,
               "6 s distance matches S1c (~113 m)");

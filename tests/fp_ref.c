@@ -193,8 +193,11 @@ ref_wheel_contact ref_wheel_solve(double pos_y, double yaw, double pitch,
 
     if (c.in_contact) {
         ref_vec3 v_mount = ref_phys_point_velocity(vel, omega, mount);
-        comp_rate = v_mount.x * down.x + v_mount.y * down.y
-                  + v_mount.z * down.z;
+        /* D-S2b-8: length rate of change on a static ground plane -
+         * comp_rate = v_mount.y / down.y. The full dot product would add
+         * v_z*sin(pitch): the ray contact point slides along the ground as
+         * the car moves, and that sliding is not suspension compression. */
+        comp_rate = v_mount.y / down.y;
         compression = sus_free - c.length;
         load = spring_rate * compression + damping * comp_rate;
         if (load < 0.0)         load = 0.0;

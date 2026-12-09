@@ -67,13 +67,13 @@ tests/test_suspension.c 8/8 green). Sub-items 1-2 done; item 3's consumer side
 and the accel/brake weight-transfer exit demo need the sim-level wiring
 (vrx_sim_reset/_step), carried as the first follow-up action - see
 memory/CURRENT_STATE.md "Next action".
-- [ ] Four wheel contact points (body-frame offsets -> world on demand).
-- [ ] Simplified suspension: spring/damper, travel limits, per-wheel normal load.
+- [x] Four wheel contact points (body-frame offsets -> world on demand).
+- [x] Simplified suspension: spring/damper, travel limits, per-wheel normal load.
 - [ ] Normal load estimation feeding the tyre model (S2c).
 - [ ] Suspension length into the spec 8.1 wheel state.
 Exit: wheels track the ground plane, normal loads redistribute under accel/brake
 (weight transfer preview), no fx32 saturation. Determinism preserved.
-DECIDE: spring/damper constants; travel clamping; load estimate fidelity.
+DECIDE: spring/damper constants; travel clamping; load estimate fidelity. Follow-up completion 2026-12-09: sim-level wiring done - reset places the car at the static equilibrium, step applies suspension forces + ground-level thrust/brake with the CG_HEIGHT lever arm (D-S2b-6/7); damper length-rate artifact fixed in engine + reference (D-S2b-8); system tests system_ground_tracking / system_weight_transfer / system_determinism_mixed_inputs added, all suites green. Item 4 (suspension length into the spec 8.1 wheel state) still pending S2c; tyre shear (creep fix) is S2c.
 
 ---
 

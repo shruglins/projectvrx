@@ -105,7 +105,25 @@ pitch 120 deg) - engine re-verified correct by probe BEFORE the fixes and
 left untouched. Follow-up (not gating the [x], first action in
 memory/CURRENT_STATE.md): sim-level wiring - vrx_sim_reset ride height via
 vrx_phys_suspension_static + suspension forces in vrx_sim_step - so the
-accel/brake weight-transfer exit demo lands with S2c/S2e integration.
+accel/brake weight-transfer exit demo lands with S2c/S2e integration. Follow-up completion 2026-12-09 (D-S2b-6/7/8): sim-level wiring landed -
+vrx_sim_reset places the car at the static-equilibrium height/pitch from
+vrx_phys_suspension_static (not y=0); vrx_sim_step applies suspension
+forces along the body up-axis plus placeholder thrust/brake at ground
+level with the CG_HEIGHT lever arm and the no-reverse clamp. Probe-found
+artifact fixed in the engine: the damper compression rate was the full
+v_mount . down_axis dot product, which adds v_z*sin(pitch) - the ray
+contact point slides along the ground as the car moves and that sliding is
+not suspension compression (63 m/s + 0.25 deg pitch = ~745 N/wheel
+spurious; ride height drifted 28 mm under accel, settled 25 mm low at
+terminal velocity). comp_rate is now v_mount.y / down_axis.y (D-S2b-8);
+engine and double reference updated together. After the fix: ride height
+holds within ~3 mm through 6 s accel; a 60 s full-throttle run returns to
+exact static equilibrium. Documented placeholder behavior: the tilted
+up-axis leaves an unbalanced horizontal component (nose-heavy static
+pitch -> ~0.044 m/s^2 forward creep, drag-capped ~5 m/s) until S2c tyre
+shear lands. System-level tests added (system_ground_tracking,
+system_weight_transfer, system_determinism_mixed_inputs); all suites green.
+
 #### S2c - Tyres                                             [ ]
 #### S2d - Drivetrain and steering                           [ ]
 #### S2e - Integration, telemetry view, Milestone 2 exit     [ ]

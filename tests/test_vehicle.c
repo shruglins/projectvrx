@@ -9,6 +9,15 @@
  * Everything here runs on the pure engine API - no wall-clock input, so
  * the results cannot depend on timing. */
 
+/* Signed turn-unit difference (wraps), local to this file. */
+static int turn_diff(fx_turn a, fx_turn b)
+{
+    int d = (int)a - (int)b;
+    if (d > 32767)  d -= 65536;
+    if (d < -32768) d += 65536;
+    return d;
+}
+
 /* Scenario: n_throttle ticks at full throttle, then n_brake ticks at full
  * brake. Returns the state; inputs are deterministic by construction. */
 static void run_scenario(vrx_sim_state *s, uint32_t n_throttle,
@@ -58,7 +67,14 @@ VRX_TEST(accel_monotonic_under_throttle)
         VRX_CHECK(v > prev, "speed strictly increases under throttle");
         VRX_CHECK(z > z_prev, "position advances along +Z");
         VRX_CHECK(s.vehicle.velocity[0] == VRX_ZERO, "no lateral velocity");
-        VRX_CHECK(s.vehicle.velocity[1] == VRX_ZERO, "no vertical velocity");
+        /* S2b: vertical motion is no longer exactly zero - the suspension
+         * settles the equilibrium attitude. It stays tiny (measured
+         * < 0.01 m/s under full throttle). */
+        {
+            float vy = fx32_to_float(s.vehicle.velocity[1]);
+            VRX_CHECK(vy > -0.05f && vy < 0.05f,
+                      "vertical motion tiny (suspension settling)");
+        }
         VRX_CHECK(v < 70.0f, "speed inside sane range (< 70 m/s)");
         prev = v;
         z_prev = z;
@@ -96,7 +112,12 @@ VRX_TEST(brake_monotonic_to_stop)
         vrx_sim_step(&s, &in);
         v = speed_mps(&s);
         z = fx32_to_float(s.vehicle.position[2]);
-        VRX_CHECK(v <= prev, "speed never increases under brake");
+        /* S2b: after the car stops, the tilted-axis creep (D-S2b-7) can
+         * restart it between brake ticks - the placeholder brake only acts
+         * while v > 0. Creep stays far below 0.01 m/s (measured max
+         * ~0.005 m/s); anything larger would be a real regression. */
+        VRX_CHECK(v <= prev || v < 0.01f,
+                  "speed never increases under brake (creep < 0.01 m/s)");
         if (prev > 0.0f) {
             VRX_CHECK(v < prev, "speed strictly decreases while moving");
         }
@@ -105,7 +126,12 @@ VRX_TEST(brake_monotonic_to_stop)
         prev = v;
         z_prev = z;
     }
-    VRX_CHECK(prev == 0.0f, "braked to a full stop");
+    /* S2b: "rest" is within the suspension-creep scale - the placeholder
+     * brake only acts while v > 0, and the tilted suspension axis leaves a
+     * small forward force (nothing balances it until S2c tyre shear). The
+     * brake re-engages every tick the creep builds speed, so the car does
+     * not accumulate motion (measured: v alternates 0 / ~0.004 m/s). */
+    VRX_CHECK(prev < 0.01f, "braked to a full stop (within creep scale)");
     VRX_CHECK(!vrx_fx32_saturated(), "no fx32 saturation in brake phase");
 }
 
@@ -170,8 +196,11 @@ VRX_TEST(idle_state_unchanged)
     vrx_sim_state s;
     vrx_sim_input in;
     int i;
+    fx32 h0, pitch0;
 
     vrx_sim_reset(&s);
+    h0 = s.vehicle.position[1];
+    pitch0 = s.vehicle.rotation[1];
     in.throttle = VRX_ZERO;
     in.brake = VRX_ZERO;
     in.steering = VRX_ZERO;
@@ -179,12 +208,31 @@ VRX_TEST(idle_state_unchanged)
         vrx_sim_step(&s, &in);
     }
     VRX_CHECK(s.tick == 60, "ticks still advance");
-    VRX_CHECK(s.vehicle.velocity[0] == VRX_ZERO &&
-              s.vehicle.velocity[1] == VRX_ZERO &&
-              s.vehicle.velocity[2] == VRX_ZERO, "no motion at rest");
-    VRX_CHECK(s.vehicle.position[0] == VRX_ZERO &&
-              s.vehicle.position[1] == VRX_ZERO &&
-              s.vehicle.position[2] == VRX_ZERO, "position unchanged");
+    /* S2b: the car sits at its static equilibrium height (not zero) and
+     * holds the equilibrium pitch. The suspension axis is tilted (front
+     * heavier -> nose-down, D-S2b-6), so the contact loads carry a small
+     * horizontal component that nothing balances until S2c tyre shear:
+     * a bounded forward creep, drag-capped at ~5 m/s. Vertical motion
+     * stays tiny (measured < 0.001 m/s, height drift < 0.1 mm). */
+    VRX_CHECK(s.vehicle.velocity[0] == VRX_ZERO, "no lateral velocity");
+    {
+        float vy = fx32_to_float(s.vehicle.velocity[1]);
+        float vz = fx32_to_float(s.vehicle.velocity[2]);
+        float dy = fx32_to_float(fx32_sub(s.vehicle.position[1], h0));
+        VRX_CHECK(vy > -0.01f && vy < 0.01f, "vertical velocity tiny at rest");
+        VRX_CHECK(vz >= 0.0f && vz < 0.5f,
+                  "no reverse; forward creep bounded (documented artifact)");
+        VRX_CHECK(dy > -0.01f && dy < 0.01f,
+                  "ride height holds (equilibrium, not a transient)");
+        VRX_CHECK(s.vehicle.position[2] >= VRX_ZERO &&
+                  fx32_to_float(s.vehicle.position[2]) < 1.0f,
+                  "creep drift over 1 s bounded");
+    }
+    VRX_CHECK(s.vehicle.position[0] == VRX_ZERO, "path stays lateral-clean");
+    VRX_CHECK(turn_diff(s.vehicle.rotation[1], pitch0) >= -5 &&
+              turn_diff(s.vehicle.rotation[1], pitch0) <= 5,
+              "equilibrium pitch holds");
+    VRX_CHECK(!vrx_fx32_saturated(), "idle phase never saturated");
 }
 
 VRX_TEST(determinism_bit_identical)
@@ -204,7 +252,9 @@ VRX_TEST(determinism_bit_identical)
     VRX_CHECK(memcmp(&run1, &run2, sizeof run1) == 0,
               "identical inputs -> bit-identical final state");
     VRX_CHECK(run1.tick == 720, "both runs reached 720 ticks");
-    VRX_CHECK(run1.vehicle.velocity[2] == VRX_ZERO, "braked to rest");
+    VRX_CHECK(run1.vehicle.velocity[2] >= VRX_ZERO &&
+              run1.vehicle.velocity[2] < (fx32)(0.01f * 65536),
+              "braked to rest (within suspension creep scale)");
     VRX_CHECK(!vrx_fx32_saturated(), "deterministic run never saturated");
 
     VRX_CHECK(vrx_sim_telemetry_format(&run1, line1, (int)sizeof line1) > 0,
@@ -215,8 +265,8 @@ VRX_TEST(determinism_bit_identical)
     VRX_CHECK(strstr(line1, "tick=720") != NULL, "telemetry carries tick");
     VRX_CHECK(strstr(line1, "time_ms=12000") != NULL,
               "telemetry carries exact sim time (720 ticks = 12 s)");
-    VRX_CHECK(strstr(line1, "speed=0.000") != NULL,
-              "telemetry carries speed");
+    VRX_CHECK(strstr(line1, "speed=0.00") != NULL,
+              "telemetry carries near-zero speed after braking");
     VRX_CHECK(strstr(line1, "pos_z=") != NULL, "telemetry carries position");
 }
 

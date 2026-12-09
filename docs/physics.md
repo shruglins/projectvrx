@@ -123,6 +123,32 @@ the heading (as the tests/demo do, and as tyres will do in S2c).
   -DVRX_FP_CHECK_OVERFLOW=1 build of the demo driver runs the whole 15 s
   scenario (accel, brake, cornering preview) without trapping.
 
+## Suspension (S2b)
+
+Four ray-cast struts (spec 8.3; engine/physics/vrx_physics.[ch]). Each
+wheel: mount at the body-frame offset (spec 8.1), ray along the body
+down-axis to the ground plane y = 0; length hard-clamped to the travel
+limits [0.10, 0.40] m, airborne when the axis misses the ground or the
+reach cutoff (down.y <= -0.1). Load = k*(FREE - L) + c*dL/dt with
+k = 30 kN/m, c = 2.7 kN s/m, FREE = 0.35 m, clamped to [0, 30 kN] in
+int64 before the single Q16.16 conversion, so the load path never
+saturates.
+
+The compression rate is the LENGTH rate of change, not the mount velocity
+dot the axis: on a static plane L depends only on the mount height, so
+dL/dt = v_mount.y / down.y. The full dot product would add
+v_z * sin(pitch) - the ray contact point slides along the ground as the
+car moves, and that sliding is not suspension compression (D-S2b-8; at
+63 m/s and 0.25 deg of pitch the artifact is ~745 N per wheel).
+
+vrx_sim_reset places the car at the vrx_phys_suspension_static
+equilibrium (lever-rule loads, spring lengths, equilibrium pitch from the
+nose-heavy split, -47 turn units). Placeholder drivetrain (D-S2b-7):
+thrust/brake act at ground level with the CG_HEIGHT lever arm (both pitch
+the car) along the body up-axis; on flat ground the tilted axis leaves a
+small unbalanced horizontal component - a documented forward creep
+(~0.044 m/s^2, drag-capped ~5 m/s) until S2c tyre shear lands.
+
 ## Known simplifications (later S2 steps)
 
 - Euler rates equal body rates (no yaw/pitch/roll coupling terms). Exact

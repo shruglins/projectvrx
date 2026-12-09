@@ -181,11 +181,15 @@ vrx_wheel_contact vrx_phys_wheel_solve(const vrx_vehicle_state *v,
         v_mount = vrx_phys_point_velocity(v_com, omega, mount);
 
         compression = fx32_sub(VRX_PHYS_SUS_FREE, c.length);
-        /* damper rate = d(compression)/dt = v_mount . down_axis (contact is
-         * on the ground).  Dot of two Q16.16 vectors -> Q32.32 sum -> Q16.16. */
-        comp_rate = fx32_from_q64_sum3((int64_t)v_mount.x * (int64_t)down_axis.x,
-                                       (int64_t)v_mount.y * (int64_t)down_axis.y,
-                                       (int64_t)v_mount.z * (int64_t)down_axis.z);
+        /* damper rate = d(compression)/dt. On a static ground plane the
+         * length depends only on the mount height (L = -M_y/axis_y), so the
+         * rate is the mount velocity along the axis, normalised by axis_y:
+         * comp_rate = v_mount.y / down_axis.y. The full dot v_mount .
+         * down_axis would add v_z * sin(pitch): the ray contact point slides
+         * along the ground as the car moves, and that sliding is not
+         * suspension compression (D-S2b-8). The d(axis_y)/dt rotation term
+         * is ~0.5 mm/s at S2b pitch rates and is dropped. */
+        comp_rate = fx32_div(v_mount.y, down_axis.y);
 
         /* F = k*compression + c*comp_rate, kept in Q32.32 (int64) and clamped
          * to [0, LOAD_MAX] before the single conversion, so it cannot

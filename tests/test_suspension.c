@@ -548,6 +548,153 @@ VRX_TEST(suspension_forces_no_saturation_extreme)
     }
 }
 
+/* ---- S2b system level: the wiring (D-S2b-6/7/8) exercised through
+ * vrx_sim_step the way the game will use it. The unit tests above verify
+ * the machinery against references and hand calculations; these tests
+ * verify the car as a whole: ground tracking at the static-equilibrium
+ * ride height, axle weight transfer under throttle/brake, and
+ * bit-identical determinism through mixed inputs. */
+
+/* Solve all four wheels of a sim state against the ground plane. */
+static void sys_solve_all(const vrx_sim_state *s,
+                          vrx_wheel_contact out[VRX_PHYS_WHEEL_COUNT])
+{
+    vrx_phys_suspension_solve(&s->vehicle, VRX_PHYS_GROUND_Y, out);
+}
+
+/* Axle load sums in newtons (front = wheels 0/1, rear = wheels 2/3). */
+static float sys_axle_loads_N(const vrx_wheel_contact wc[VRX_PHYS_WHEEL_COUNT],
+                              float *front_out, float *rear_out)
+{
+    float f = 0.0f, r = 0.0f;
+    int w;
+    for (w = 0; w < 2; w++) f += fx32_to_float(wc[w].load);
+    for (w = 2; w < 4; w++) r += fx32_to_float(wc[w].load);
+    *front_out = f;
+    *rear_out = r;
+    return f + r;
+}
+
+VRX_TEST(system_ground_tracking)
+{
+    vrx_sim_state s;
+    vrx_sim_input in;
+    vrx_wheel_contact wc[VRX_PHYS_WHEEL_COUNT];
+    fx32 h0;
+    int i, w;
+
+    vrx_sim_reset(&s);
+    h0 = s.vehicle.position[1];
+    VRX_CHECK(h0 > VRX_ZERO, "reset places the car above the ground");
+    sys_solve_all(&s, wc);
+    for (w = 0; w < VRX_PHYS_WHEEL_COUNT; w++)
+        VRX_CHECK(wc[w].in_contact, "reset: all four wheels on the ground");
+
+    /* 5 s idle: the equilibrium pose holds. The documented creep
+     * (D-S2b-7) drifts the car forward; the ride height must not move. */
+    in.throttle = VRX_ZERO;
+    in.brake = VRX_ZERO;
+    in.steering = VRX_ZERO;
+    for (i = 0; i < 300; i++) {
+        vrx_sim_step(&s, &in);
+        sys_solve_all(&s, wc);
+        for (w = 0; w < VRX_PHYS_WHEEL_COUNT; w++)
+            VRX_CHECK(wc[w].in_contact, "idle: all four wheels on the ground");
+        VRX_CHECK(fabs(fx32_to_float(fx32_sub(s.vehicle.position[1], h0)))
+                      < 0.01f,
+                  "idle: ride height holds at the static equilibrium");
+    }
+
+    /* 10 s full throttle: contact and height under sustained load
+     * transfer and thrust-moment pitch (measured excursion < 3 mm). */
+    in.throttle = VRX_ONE;
+    for (i = 0; i < 600; i++) {
+        vrx_sim_step(&s, &in);
+        sys_solve_all(&s, wc);
+        for (w = 0; w < VRX_PHYS_WHEEL_COUNT; w++)
+            VRX_CHECK(wc[w].in_contact, "accel: all four wheels on the ground");
+        VRX_CHECK(fabs(fx32_to_float(fx32_sub(s.vehicle.position[1], h0)))
+                      < 0.01f,
+                  "accel: ride height holds under load transfer");
+    }
+
+    VRX_CHECK(s.tick == 900, "ground-tracking run stepped every tick");
+    VRX_CHECK(!vrx_fx32_saturated(), "ground tracking never saturated");
+}
+
+VRX_TEST(system_weight_transfer)
+{
+    vrx_sim_state s;
+    vrx_sim_input in;
+    vrx_wheel_contact wc[VRX_PHYS_WHEEL_COUNT];
+    float front, rear, sum;
+    float mg = fx32_to_float(fx32_mul(VRX_SIM_MASS, VRX_PHYS_GRAVITY));
+    int i, w;
+
+    /* Static: the lever-rule split (front-heavy by design, ~53/47). */
+    vrx_sim_reset(&s);
+    sys_solve_all(&s, wc);
+    sum = sys_axle_loads_N(wc, &front, &rear);
+    VRX_CHECK(front > rear, "static split is nose-heavy (front > rear)");
+    VRX_CHECK(fabs(sum - mg) < 100.0f, "static loads sum to the vehicle weight");
+    VRX_CHECK(fabs(front - 6232.0f) < 250.0f
+                  && fabs(rear - 5540.0f) < 250.0f,
+              "static split matches the lever rule (53/47 of weight)");
+
+    /* 2 s full throttle: the thrust moment pitches the nose up and the
+     * rear axle takes over the load (measured 4878 N front / 6896 N rear). */
+    in.throttle = VRX_ONE;
+    in.brake = VRX_ZERO;
+    in.steering = VRX_ZERO;
+    for (i = 0; i < 120; i++) vrx_sim_step(&s, &in);
+    sys_solve_all(&s, wc);
+    sum = sys_axle_loads_N(wc, &front, &rear);
+    VRX_CHECK(rear > front, "throttle: load transfers rearward (crossover)");
+    VRX_CHECK(fabs(sum - mg) < 300.0f,
+              "throttle: axle sums still balance the weight");
+    for (w = 0; w < VRX_PHYS_WHEEL_COUNT; w++)
+        VRX_CHECK(wc[w].in_contact, "throttle: all four wheels on the ground");
+
+    /* 2 s brake: the load slams back onto the nose (measured ~8400/~3400
+     * N at 60 ticks; at 120 ticks the car is stopped or creeping). */
+    in.throttle = VRX_ZERO;
+    in.brake = VRX_ONE;
+    for (i = 0; i < 120; i++) vrx_sim_step(&s, &in);
+    sys_solve_all(&s, wc);
+    sum = sys_axle_loads_N(wc, &front, &rear);
+    VRX_CHECK(front > rear, "brake: load transfers forward");
+    VRX_CHECK(fabs(sum - mg) < 400.0f,
+              "brake: axle sums still balance the weight (creep ticks)");
+    VRX_CHECK(!vrx_fx32_saturated(), "weight-transfer run never saturated");
+}
+
+VRX_TEST(system_determinism_mixed_inputs)
+{
+    vrx_sim_state a, b;
+    vrx_sim_input in;
+    static const fx32 thr[4] = { VRX_ONE, VRX_ZERO, VRX_ZERO, VRX_ONE };
+    static const fx32 brk[4] = { VRX_ZERO, VRX_ZERO, VRX_ONE, VRX_ZERO };
+    static const fx32 str[4] = { VRX_ZERO, VRX_ZERO, VRX_ZERO, 32768 };
+    static const int len[4] = { 120, 60, 120, 120 };
+    int phase, i, run;
+
+    for (run = 0; run < 2; run++) {
+        vrx_sim_reset(run == 0 ? &a : &b);
+        for (phase = 0; phase < 4; phase++) {
+            in.throttle = thr[phase];
+            in.brake = brk[phase];
+            in.steering = str[phase];
+            for (i = 0; i < len[phase]; i++)
+                vrx_sim_step(run == 0 ? &a : &b, &in);
+        }
+    }
+
+    VRX_CHECK(a.tick == 420, "all four phases stepped");
+    VRX_CHECK(memcmp(&a, &b, sizeof a) == 0,
+              "mixed-input run is bit-identical across resets");
+    VRX_CHECK(!vrx_fx32_saturated(), "mixed-input run never saturated");
+}
+
 /* ---- system-level tests (vrx_sim wiring) are added with the wiring ---- */
 
 const vrx_test_case vrx_suspension_tests[] = {
@@ -559,6 +706,9 @@ const vrx_test_case vrx_suspension_tests[] = {
     { "suspension_static_matches_reference", suspension_static_matches_reference },
     { "suspension_forces_hand_calc", suspension_forces_hand_calc },
     { "suspension_forces_no_saturation_extreme", suspension_forces_no_saturation_extreme },
+    { "system_ground_tracking", system_ground_tracking },
+    { "system_weight_transfer", system_weight_transfer },
+    { "system_determinism_mixed_inputs", system_determinism_mixed_inputs },
 };
 
 const int vrx_suspension_count =
