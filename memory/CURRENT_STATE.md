@@ -1,108 +1,57 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-08 23:39 (S2b DONE at unit level: all 8 suspension tests
-green, ROADMAP S2b [x]. Diagnosis re-verified by probe before fixes, as the
-protocol requires; engine untouched. Sim-level wiring NOT started - it is the
-recorded Next action below.)
+Last updated: 2026-12-09 22:16 (shell clock)
 
-## Active task
+## Where we are
+S2b is COMPLETE, including the sim-level wiring follow-up:
+- Wiring (525084c): reset places the car at the static lever-rule
+  equilibrium (D-S2b-6); step applies gravity + suspension forces along
+  the body up-axis + ground-level thrust/brake with CG_HEIGHT lever arm +
+  no-reverse clamp (D-S2b-7).
+- Engine fix (D-S2b-8, uncommitted at checkpoint time - now committed):
+  damper comp_rate was v_mount . down_axis (added v_z*sin(pitch): contact
+  sliding is not compression; ~745 N/wheel at 63 m/s + 0.25 deg). Now
+  v_mount.y / down_axis.y in engine AND tests/fp_ref.c.
+- Three new system tests (test_suspension.c): system_ground_tracking,
+  system_weight_transfer, system_determinism_mixed_inputs. Suite: 11
+  tests / 155124 checks / 0 failures. ctest 1/1.
+- Docs updated: physics.md (Suspension S2b section), ROADMAP S2b note,
+  task doc (sub-items 1-2 [x]).
 
-S2b follow-up: wire the suspension into engine/core/vrx_sim.c (reset ride
-height + step forces), add system-level tests, then S2c tyres. The unit-level
-S2b work is complete and committed (d298ccc).
+## Verification commands (from repo root)
+- "C:\Program Files\CMake\bin\cmake.exe" --build build
+- "C:\Program Files\CMake\bin\ctest.exe" --test-dir build
+  (expected: 1/1 passed)
+- git log --oneline -3 / git status --short (expect clean tree after the
+  two commits below)
 
-## Verified state (facts measured this session, not from older memory)
+## Key facts learned this session (don't re-derive)
+- fx_turn is uint16_t; compare angles with a signed helper (turn_signed),
+  not raw <= bounds.
+- Ride height after the D-S2b-8 fix: |dy| < 3 mm through accel; 60 s
+  full throttle returns to exact static equilibrium (dy = 0.05 mm).
+- Idle creep is REAL and documented: ~0.044 m/s^2 forward, drag-capped
+  ~5 m/s (nose-heavy equilibrium pitch -47 turn units + up-axis forces +
+  no tyre shear). Tests allow it (< 0.01 m/s at standstill, bounded).
+- Brake test: after stopping, creep restarts the car between brake ticks
+  (brake only acts while v > 0) - v jitters 0 <-> ~200 turn units.
+- mg = 11772 N; static split front 6232 N / rear 5540 N; accel 120 t:
+  4878/6896; brake: ~8400/~3400 N.
+- probe_wire.c (tools/) has 9 debug sections incl. SL/LONG60/IDLE-detail;
+  rebuild command in git history (zig-cc -Iengine ...).
 
-- HEAD before this memory commit: d298ccc (tests green + ROADMAP/task-doc
-  [x] + tools/debug_s2b.c move). Tree was clean at commit time.
-  History: d298ccc, 02a91b7, c39c9fa, 28a2147, e695abc, 09bea68, 3711b84, a80a028.
-- Build clean; ctest "1/1 Test #1: vrx_tests ... Passed"; vrx_tests.exe:
-  RESULT: PASS everywhere; suspension suite 8 tests / 149075 checks / 0
-  failures (was 46 failures in 4 tests). Total suite: 58 tests, 8 suites.
-- Fixes applied to tests/test_suspension.c ONLY; engine/physics/vrx_physics.c
-  and engine/core/vrx_sim.c untouched (git-verified).
-- Diagnosis re-verification (throwaway probe_verify.c, deleted after the
-  run): reproduced all four failure signatures exactly, confirmed the engine
-  correct, and measured post-fix headroom (max load err 0.99 N vs TOL_LOAD
-  200 N). See D-S2b-5 for the full record.
-- Scratch hygiene done: probe files deleted; debug_s2b.c moved root -> tools/
-  (committed); tools/debug_wheel.exe/.pdb deleted (debug_wheel.c kept).
+## Remaining work (S2b: none)
+- Next roadmap task: S2c (tyres). NOT started - needs owner go-ahead.
+  Rides with S2c: item 4 (suspension length into spec 8.1 wheel state) and
+  the creep fix (tyre shear). Open question: keep up-axis force direction
+  or switch to world-vertical when the tyre model lands (see DECISIONS).
 
-## What changed in d298ccc
-
-- tests/test_suspension.c (the only functional edit):
-  1. wheel_solve_matches_reference: ref_wheel_solve now gets
-     (double)(int)v.rotation[i] / 65536.0 (fp_ref takes double turn units).
-  2. wheel_solve_travel_limits_and_clamps: 85-deg roll = raw
-     (fx_turn)(int)(85.0/360.0*65536.0) = 15473; the old ref_to_fx route
-     double-scaled to 50972 = -80 deg and exercised the wrong branch.
-  3. suspension_forces_hand_calc: restructured into two calls - all-4-wheel
-     (F.y=10000, M=(-3300,0,0), symmetry checks) then wheel 3 airborne with
-     stale load (F.y=7000, M=(+750,0,+2250), 3-wheel hand calc).
-  4. suspension_forces_no_saturation_extreme: ref angles /65536.0; the bogus
-     "|force.y| > 15000 vertical-dominance" check (false at pitch 120 deg,
-     up.y=-0.4755) replaced by the invariant |F| = sum of loads (20000 N).
-  5. TOL_LOAD comment fixed: 200.0 is NEWTONS (both check sides are N).
-- ROADMAP.md: S2b [x] (2026-12-08) + status note (unit-level scope, wiring
-  follow-up named). docs/tasks/S2_vehicle_sim.md: same [x] + status note.
-- tools/debug_s2b.c: moved from repo root (was committed in c39c9fa).
-
-## Verification commands (agent shell; cmake/ctest are NOT on PATH there)
-
-```
-"C:\Program Files\CMake\bin\cmake.exe" --build build
-"C:\Program Files\CMake\bin\ctest.exe" --test-dir build --output-on-failure
-```
-Expected when healthy: "ninja: no work to do" (or a clean build), then
-"1/1 Test #1: vrx_tests ... Passed". For per-suite detail run
-build\vrx_tests.exe and check the final "8 test(s), ... 0 failure(s)" +
-"RESULT: PASS".
-
-## Next action (exact)
-
-Sim-level wiring (the S2b exit demo + first step toward S2c):
-1. Read docs/physics.md, docs/tasks/S2_vehicle_sim.md (S2b/S2e notes),
-   engine/core/vrx_sim.c and engine/physics/vrx_physics.h.
-2. vrx_sim_reset: place the car at static ride height using
-   vrx_phys_suspension_static (D-S2b-4: near-zero start-up transient);
-   decide where per-wheel suspension length/load live (spec 8.1 wheel state
-   vs a side table in SimState) - record the choice in DECISIONS.md.
-3. vrx_sim_step: per tick build R, call vrx_phys_suspension_solve +
-   vrx_phys_suspension_forces, add the suspension force/moment to the
-   chassis integration; keep the placeholder thrust/brake for now but apply
-   them at ground level with CG_HEIGHT as lever arm (per the earlier plan)
-   so weight transfer shows up; verify no fx32 saturation.
-4. Add system-level tests (ground tracking, weight transfer under
-   accel/brake, determinism) - the hand_calc test's "weight transfer
-   preview" becomes a real demo. Then commit + ROADMAP notes.
-
-## Open questions / blockers
-
-- None blocking. For the wiring: spec 8.1 wheel-state plumbing decision (see
-  Next action step 2) and how placeholder thrust/brake coexists with
-  suspension forces until S2c/S2d replace them.
-
-## Done (recent)
-
-- 2026-12-08 23:39: S2b tests green 8/8 (d298ccc); diagnosis independently
-  re-verified before fixes (D-S2b-5); ROADMAP + task doc S2b [x] with
-  unit-level scope note; checkpoint
-  memory/checkpoints/2026-12-08_2335_S2b_tests_green.md; scratch cleanup.
-- 2026-12-08: S2b debug root-caused (c39c9fa); memory reconcile (28a2147);
-  protocol v2 (02a91b7); S2a complete (a80a028); S2b WIP (09bea68).
-
-## Handoff prompt (paste into the next session)
-
-```
+## Handoff prompt (paste this to resume)
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
 of this project's progress, not this conversation.
 1. Read memory/CURRENT_STATE.md, then memory/DECISIONS.md.
 2. Verify the recorded state against reality (git status + the verification
    commands in CURRENT_STATE.md). Reconcile memory first if it differs.
-3. Resume from the recorded "Next action". Do not restart the task.
-Current task: S2b done at unit level (tests green, ROADMAP [x], d298ccc).
-Next: wire suspension into vrx_sim_reset/_step (ride height via
-vrx_phys_suspension_static; suspension forces in step; placeholder
-thrust/brake at ground level with CG_HEIGHT lever arm), then system-level
-tests for ground tracking + weight transfer + determinism.
-```
+3. S2b is fully complete (wiring + D-S2b-8 damper fix + 3 system tests,
+   ctest 1/1). The next roadmap task is S2c (tyres) - confirm scope with
+   the owner before starting; do not restart S2b work.

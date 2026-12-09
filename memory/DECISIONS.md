@@ -116,3 +116,22 @@ items into the ROADMAP.md decision log. Earlier decisions live in ROADMAP.md
   and task-doc status notes. Rationale: engine correctness was demonstrated
   by probe + hand calc before touching tests, so the fixes could not mask an
   engine bug.
+
+## D-S2b-8 - damper compression rate: vertical projection, not full dot (2026-12-09 21:55)
+
+During S2b sim wiring, the probe showed the car riding ~28 mm high under
+acceleration and settling ~25 mm low at 63 m/s - a speed- and pitch-dependent
+ride-height artifact. Root cause: vrx_phys_wheel_solve computed the damper
+compression rate as v_mount . down_axis. On a static flat ground plane the
+suspension length depends only on the mount height (L = -M_y/axis_y); the ray
+contact point SLIDES along the ground as the car moves, and that sliding
+leaks into the dot product as v_z * sin(pitch) (~745 N/wheel at 63 m/s, 0.25 deg
+pitch - bigger than the weight-transfer loads themselves). Fix:
+comp_rate = v_mount.y / down_axis.y (exact to first order; the d(axis_y)/dt
+rotation term is ~2 mm/s at S2b pitch rates and is dropped). Level bodies are
+unaffected (both formulas give -v_mount.y); tilted axes no longer see forward
+speed. Forward creep at idle (mg*sin(pitch) horizontal force component) is a
+separate artifact of body-axis forces with no tyre shear until S2c and remains
+(drag-capped ~5 m/s). Rationale: the artifact defeated the S2b exit criteria
+(weight transfer readable in loads/height); S2b engine code is in scope to
+fix before the baseline is pinned.
