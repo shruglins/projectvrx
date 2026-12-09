@@ -48,15 +48,31 @@ state; a dirty tree with no memory is not.
 
 ## Context budget - the handoff write (do NOT wait for exhaustion)
 
-A session must always end in a resumable state. Numeric backstop:
+A session must always end in a resumable state. Detection, in order of
+preference:
 
-- If the harness reports context usage: at ~70% stop starting new multi-step
-  operations and do the handoff write below. 80% is a hard deadline: after it,
-  only state writes and commits - no new code edits.
-- If usage is NOT visible: never guess a percentage. Treat "more than one
-  milestone since the last CURRENT_STATE.md write" or "about to start a
-  long-running operation" as the signal. When in doubt, write now: a handoff
-  write costs a few hundred tokens; a lost session costs the whole task.
+- Primary: call the `get_context_status` tool (patched into the local Unsloth
+  Studio backend 2026-12-09; effective only after the Studio restart that
+  followed the patch). It reports context_limit, tokens_used and
+  usage_percent for the live prompt. Call it at session start and again
+  before starting any long-running or multi-step operation. Record the
+  reported context_limit in CURRENT_STATE.md once, so token equivalents
+  (e.g. "65% of limit") are derivable without re-measuring. The count is
+  prompt tokens only (text): always reserve headroom for the reply and any
+  tool results it triggers.
+- If the tool is unavailable or errors: never guess a percentage. Treat "more
+  than one milestone since the last CURRENT_STATE.md write" or "about to
+  start a long-running operation" as the signal, and/or ask the user for the
+  harness's own context reading. When in doubt, write now: a handoff write
+  costs a few hundred tokens; a lost session costs the whole task.
+
+Thresholds (act on usage_percent when available; thresholds are percentages,
+never absolute token counts - limits rot when the model or n_ctx changes):
+
+- 65% soft: stop starting new multi-step operations; do the handoff write
+  below.
+- 80% hard deadline: after it, only state writes and commits - no new code
+  edits.
 
 The handoff write, in order:
 
@@ -126,6 +142,10 @@ Current task: <one line copied from CURRENT_STATE.md "Active task">
 
 ## Revision history
 
+- v3 | 2026-12-09 23:20 | Context detection via the get_context_status tool
+  when available (record its context_limit in CURRENT_STATE.md), event-based
+  fallback otherwise; soft threshold lowered 70% -> 65%, 80% hard deadline
+  unchanged; percentages only, never absolute token counts. (D-MEM-3)
 - v2 | 2026-12-08 22:03 | Numeric context backstop (~70% start the handoff
   write, 80% hard deadline; event-based triggers when usage is not visible);
   handoff prompt as the final session action; timestamps with time of day

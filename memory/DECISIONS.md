@@ -22,6 +22,19 @@ items into the ROADMAP.md decision log. Earlier decisions live in ROADMAP.md
   proven in a fresh session; user reported same-day multi-session ambiguity.
   75% judged slightly late - compaction + final ops need headroom, hence
   70/80 two-stage.
+- D-MEM-3 | 2026-12-09 23:20 | Protocol v3 context detection: the
+  get_context_status tool (patched into the local Unsloth Studio backend
+  2026-12-09; backup llama_cpp.py.bak-20261209; re-apply script
+  patch_context_tool.py, untracked) is the primary usage source - call it at
+  session start and before long operations, and record its context_limit in
+  CURRENT_STATE.md once measured. When the tool is unavailable or errors, the
+  v2 event-based triggers stay primary and percentages are never guessed.
+  Soft threshold 70% -> 65% (owner instruction); 80% hard deadline unchanged.
+  Thresholds remain percentages, not absolute token counts. Rationale: the
+  model cannot self-measure without the tool (an env probe found no harness
+  metadata in the shell), the tool needs a Studio restart to go live, and an
+  absolute stop point (e.g. "65k tokens") is ~99% of a 65536 limit - far too
+  late; percentages survive model/n_ctx changes.
 
 ## S2b (provisional values confirmed 2026-12-08, tests green - see D-S2b-5)
 

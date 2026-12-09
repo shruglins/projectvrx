@@ -19,8 +19,9 @@ During work: update `memory/CURRENT_STATE.md` at every milestone, red->green
 transition, file change, blocker or decision (decisions also go to
 `memory/DECISIONS.md`); commit WIP early (`wip:` commits are fine); write a
 checkpoint under `memory/checkpoints/` when a milestone completes. Before
-context runs low (or at ~70% usage if the harness reports it; 80% is a hard
-deadline for code edits), rewrite CURRENT_STATE.md with the exact next
+context runs low (65% soft threshold, 80% hard deadline for code edits;
+detect usage via the get_context_status tool when available, per
+memory/PROTOCOL.md v3), rewrite CURRENT_STATE.md with the exact next
 action - do not wait for exhaustion. The LAST action of a session is to
 update the "Handoff prompt" section of CURRENT_STATE.md and commit `memory/`,
 so the next session resumes from a single paste.
