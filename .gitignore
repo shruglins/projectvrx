@@ -7,3 +7,4 @@ build/
 _unsloth*
 unsloth-tmp/
 _t.*
+.api_key
