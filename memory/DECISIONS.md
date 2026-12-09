@@ -35,6 +35,21 @@ items into the ROADMAP.md decision log. Earlier decisions live in ROADMAP.md
   metadata in the shell), the tool needs a Studio restart to go live, and an
   absolute stop point (e.g. "65k tokens") is ~99% of a 65536 limit - far too
   late; percentages survive model/n_ctx changes.
+- D-MEM-4 | 2026-12-10 00:54 | Protocol v4 context detection: primary source
+  is `python tools/check_context.py` - it queries the local llama-server
+  `GET /slots` (Bearer key from gitignored `.api_key` at the repo root;
+  unsloth-studio regenerates the key under %USERPROFILE%\.unsloth\studio\auth\
+  - update .api_key if it changes) and reports n_ctx / n_prompt_tokens /
+  usage percent plus 65/80 threshold hints. The get_context_status tool is
+  demoted to unused: despite the 2026-12-09 Studio patch it errors with
+  "llama-server could not render the chat template". Event-based fallback
+  and thresholds unchanged. Rationale: the tool is broken end-to-end, while
+  /slots is the server's own live accounting - no Studio internals to patch,
+  verified working against the owner's manual measurement (ContextLimit
+  113152; 12914 used / 11.41% at switch time). Caveat: n_prompt_tokens is
+  the current prompt only - keep reserving headroom for the reply and tool
+  results; on multi-slot servers the script picks the slot with the most
+  prompt tokens.
 
 ## S2b (provisional values confirmed 2026-12-08, tests green - see D-S2b-5)
 

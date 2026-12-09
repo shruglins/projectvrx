@@ -1,6 +1,6 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-09 22:16 (shell clock)
+Last updated: 2026-12-10 00:54 (shell clock)
 
 ## Where we are
 S2b is COMPLETE, including the sim-level wiring follow-up:
@@ -17,6 +17,14 @@ S2b is COMPLETE, including the sim-level wiring follow-up:
   tests / 155124 checks / 0 failures. ctest 1/1.
 - Docs updated: physics.md (Suspension S2b section), ROADMAP S2b note,
   task doc (sub-items 1-2 [x]).
+
+## Tooling (meta, updated 2026-12-10)
+- Context-usage detection: run `python tools/check_context.py` (llama-server
+  /slots; Bearer key from gitignored .api_key). Prints ContextLimit /
+  TokensUsed / TokensRemaining / UsagePercent + threshold hints.
+  get_context_status tool is BROKEN (chat-template render error) - do not
+  call it. PROTOCOL v4 / D-MEM-4. ContextLimit to reuse: 113152 (65% ~ 73.5k,
+  80% ~ 90.5k). Reading at switch time: 12914 / 11.41%.
 
 ## Verification commands (from repo root)
 - "C:\Program Files\CMake\bin\cmake.exe" --build build

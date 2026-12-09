@@ -51,20 +51,24 @@ state; a dirty tree with no memory is not.
 A session must always end in a resumable state. Detection, in order of
 preference:
 
-- Primary: call the `get_context_status` tool (patched into the local Unsloth
-  Studio backend 2026-12-09; effective only after the Studio restart that
-  followed the patch). It reports context_limit, tokens_used and
-  usage_percent for the live prompt. Call it at session start and again
-  before starting any long-running or multi-step operation. Record the
-  reported context_limit in CURRENT_STATE.md once, so token equivalents
-  (e.g. "65% of limit") are derivable without re-measuring. The count is
-  prompt tokens only (text): always reserve headroom for the reply and any
-  tool results it triggers.
-- If the tool is unavailable or errors: never guess a percentage. Treat "more
-  than one milestone since the last CURRENT_STATE.md write" or "about to
-  start a long-running operation" as the signal, and/or ask the user for the
-  harness's own context reading. When in doubt, write now: a handoff write
-  costs a few hundred tokens; a lost session costs the whole task.
+- Primary: run `python tools/check_context.py` from the repo root. It reads
+  the llama-server API key from `.api_key` (repo root, gitignored) and
+  queries `GET http://127.0.0.1:8888/slots`, printing ContextLimit /
+  TokensUsed / TokensRemaining / UsagePercent for the live prompt plus a
+  65%/80% threshold hint. Call it at session start and before starting any
+  long-running or multi-step operation. Record the reported ContextLimit in
+  CURRENT_STATE.md once, so token equivalents (e.g. "65% of limit") are
+  derivable without re-measuring. The count is prompt tokens only (text):
+  always reserve headroom for the reply and any tool results it triggers.
+  This replaces the `get_context_status` tool (Studio patch 2026-12-09),
+  which errors with "llama-server could not render the chat template" -
+  do not waste a call on it (D-MEM-4).
+- If the script exits non-zero (stale key, server down): never guess a
+  percentage. Treat "more than one milestone since the last CURRENT_STATE.md
+  write" or "about to start a long-running operation" as the signal, and/or
+  ask the user for the harness's own context reading. When in doubt, write
+  now: a handoff write costs a few hundred tokens; a lost session costs the
+  whole task.
 
 Thresholds (act on usage_percent when available; thresholds are percentages,
 never absolute token counts - limits rot when the model or n_ctx changes):
@@ -142,6 +146,11 @@ Current task: <one line copied from CURRENT_STATE.md "Active task">
 
 ## Revision history
 
+- v4 | 2026-12-10 00:54 | Context detection primary source switched to
+  `python tools/check_context.py` (llama-server /slots endpoint; Bearer key
+  from gitignored .api_key) after the get_context_status tool proved broken
+  (chat-template render error, D-MEM-4); event-based fallback and the 65/80
+  thresholds unchanged.
 - v3 | 2026-12-09 23:20 | Context detection via the get_context_status tool
   when available (record its context_limit in CURRENT_STATE.md), event-based
   fallback otherwise; soft threshold lowered 70% -> 65%, 80% hard deadline
