@@ -20,8 +20,9 @@ transition, file change, blocker or decision (decisions also go to
 `memory/DECISIONS.md`); commit WIP early (`wip:` commits are fine); write a
 checkpoint under `memory/checkpoints/` when a milestone completes. Before
 context runs low (65% soft threshold, 80% hard deadline for code edits;
-detect usage via the get_context_status tool when available, per
-memory/PROTOCOL.md v3), rewrite CURRENT_STATE.md with the exact next
+detect usage via `python tools/check_context.py` (llama-server /slots; the
+get_context_status tool is broken - chat-template render error), per
+memory/PROTOCOL.md v4), rewrite CURRENT_STATE.md with the exact next
 action - do not wait for exhaustion. The LAST action of a session is to
 update the "Handoff prompt" section of CURRENT_STATE.md and commit `memory/`,
 so the next session resumes from a single paste.
