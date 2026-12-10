@@ -1,6 +1,6 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-10 20:19 (shell clock)
+Last updated: 2026-12-10 22:36 (shell clock)
 
 ## Where we are
 S2b is COMPLETE, including the sim-level wiring follow-up:
@@ -23,9 +23,12 @@ S2b is COMPLETE, including the sim-level wiring follow-up:
   /slots; Bearer key from gitignored .api_key). Prints ContextLimit /
   TokensUsed / TokensRemaining / UsagePercent + threshold hints.
   get_context_status tool is BROKEN (chat-template render error) - do not
-  call it. PROTOCOL v4 / D-MEM-4. ContextLimit to reuse: 120576 (65% ~ 78.4k,
-  80% ~ 96.5k) - limit rotated 2026-12-10 (was 113152; n_ctx changes).
-  Latest reading: 10336 / 8.57%.
+  call it. PROTOCOL v4 / D-MEM-4. ContextLimit to reuse: 115456 (65% ~
+  75.0k, 80% ~ 92.4k) - limit rotated again 2026-12-10 22:36 (was 120576;
+  n_ctx changes). Latest reading: 23866 / 20.67%.
+  Session-start verification 2026-12-10 22:36: build up-to-date (ninja no
+  work to do), ctest 1/1, tree clean except documented-untracked
+  patch_context_tool.py; S2b commits 525084c/e84c53d/ae14634 in history.
 
 ## Verification commands (from repo root)
 - "C:\Program Files\CMake\bin\cmake.exe" --build build
