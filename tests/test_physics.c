@@ -249,27 +249,31 @@ VRX_TEST(offcentre_force_yaws_car)
      * projection shrinks like cos(yaw) - a swinging-door effect. The moment
      * stays positive while |yaw| < 90 deg, which is all this test needs;
      * sustained cornering with a body-following force is the next test.
-     * Beyond 90 deg the moment would (physically) reverse. */
+     * Beyond 90 deg the moment would (physically) reverse.
+     *
+     * S2c (measured 2026-12-13): with tyres acting, the aligning moment
+     * balances the external one; wy settles on a ~0.02 rad/s plateau
+     * instead of growing linearly, so the per-tick check is now a
+     * direction check, not monotonicity. */
     vrx_sim_reset(&s);
     pitch0 = s.vehicle.rotation[1];
     vrx_sim_set_external_force(&s, force, off_left);
     zero_input(&in);
     vrx_fx32_clear_flag();
     for (i = 0; i < 60; i++) {
-        fx32 prev_om = s.vehicle.angular_velocity[1];
         fx_turn prev_rot = s.vehicle.rotation[0];
         vrx_sim_step(&s, &in);
-        VRX_CHECK(s.vehicle.angular_velocity[1] > prev_om,
-                  "yaw rate keeps growing (moment stays positive)");
+        VRX_CHECK(s.vehicle.angular_velocity[1] > VRX_ZERO,
+                  "yaw rate stays positive (S2c tyre moment balances)");
         VRX_CHECK(turn_diff(s.vehicle.rotation[0], prev_rot) > 0,
                   "yaw angle keeps increasing (turn units)");
-        /* S2b: the world-fixed +Z force itself still produces no lateral or
-         * vertical force, but the car now rides on its (tilted, nose-down)
-         * suspension equilibrium: tiny pitch/roll residuals appear as the
-         * yaw grows (up-axis x-component ~ sin(yaw)*sin(pitch)), and the
-         * ride height sits at ~0.45 m, not 0. Measured at 60 ticks:
-         * |v_x|,|v_y| < 0.01 m/s, |omega_x|,|omega_z| < 0.01 rad/s,
-         * |pitch - pitch0| = 0, |roll| <= 1 turn. */
+        /* S2b/S2c residuals: the world-fixed +Z force produces no direct
+         * lateral force, but the car rides on its (tilted, nose-down)
+         * suspension equilibrium and the tyre axes rotate with the yaw.
+         * Measured at 60 ticks (2026-12-13): v_x = 0.041 m/s (tyre axes
+         * rotate with yaw; bound 0.05), |v_y| < 0.001 m/s,
+         * |omega_x|,|omega_z| < 0.004 rad/s, |pitch - pitch0| = 0,
+         * |roll| = 7 turn units. */
         VRX_CHECK(fx32_to_float(s.vehicle.velocity[0]) > -0.05f
                       && fx32_to_float(s.vehicle.velocity[0]) < 0.05f
                       && fx32_to_float(s.vehicle.velocity[1]) > -0.05f
@@ -285,20 +289,30 @@ VRX_TEST(offcentre_force_yaws_car)
                       && fx32_to_float(s.vehicle.angular_velocity[2]) > -0.05f
                       && fx32_to_float(s.vehicle.angular_velocity[2]) < 0.05f,
                   "no sustained pitch/roll rate (residuals tiny)");
+        /* Roll compared via turn_signed: the raw <= bound is wrong for
+         * wrapped angles (key fact, S2b); S2c tyre forces leave roll at
+         * -7 turn units (measured 2026-12-13). */
         VRX_CHECK(turn_diff(s.vehicle.rotation[1], pitch0) >= -5
                       && turn_diff(s.vehicle.rotation[1], pitch0) <= 5
-                      && s.vehicle.rotation[2] <= 10
-                      && (s.vehicle.rotation[2] == VRX_ZERO
-                          || s.vehicle.rotation[2] >= (fx_turn)65526),
+                      && turn_signed(s.vehicle.rotation[2]) > -10
+                      && turn_signed(s.vehicle.rotation[2]) < 10,
                   "pitch holds equilibrium, roll stays tiny");
     }
-    /* alpha ~ 2400/2000 = 1.2 rad/s^2, reduced by the cos(yaw) lever
-     * shrinkage -> ~1.16 rad/s after 1 s. */
-    VRX_CHECK(fx32_to_float(s.vehicle.angular_velocity[1]) > 0.9f
-                  && fx32_to_float(s.vehicle.angular_velocity[1]) < 1.5f,
-              "yaw rate after 1 s ~ 1.16 rad/s");
-    VRX_CHECK(s.vehicle.rotation[0] > 4000 && s.vehicle.rotation[0] < 9000,
-              "heading rotated right ~0.1 turns");
+    /* S2c (measured 2026-12-13, C_alpha = 40 kN/rad placeholder): the tyre
+     * aligning moment balances the ~2400 N*m external moment, so wy sits on
+     * a plateau (~0.02 rad/s at 1 s) instead of the rigid-body ~1.16, and
+     * the heading after 1 s is 187 turn units (not ~0.1 turns). Bands are
+     * order-of-magnitude until S2c-0 retunes the tyre parameters - re-pin
+     * them then. The speed check anchors the force magnitude (the
+     * rigid-body value 3000/1200 = 2.5 m/s still holds; measured 2.39). */
+    VRX_CHECK(fx32_to_float(s.vehicle.angular_velocity[1]) > 0.005f
+                  && fx32_to_float(s.vehicle.angular_velocity[1]) < 0.1f,
+              "yaw rate after 1 s: tyre-limited plateau (S2c)");
+    VRX_CHECK(s.vehicle.rotation[0] > 50 && s.vehicle.rotation[0] < 600,
+              "heading rotated right (S2c, order of magnitude)");
+    VRX_CHECK(fx32_to_float(s.vehicle.velocity[2]) > 2.0f
+                  && fx32_to_float(s.vehicle.velocity[2]) < 2.8f,
+              "forward speed after 1 s ~ 2.5 m/s (3000 N / 1200 kg)");
     VRX_CHECK(!vrx_fx32_saturated(), "yaw scenario never saturates");
 
     /* Mirror case: offset right -> yaw rate negative, fx_turn wraps. */
@@ -361,11 +375,14 @@ VRX_TEST(offcentre_force_corners_car)
 
     vrx_fx32_clear_flag();
     run_corner_scenario(&a, 180, &yaw_turns_a);
-    VRX_CHECK(yaw_turns_a > 65536,
-              "car corners: cumulative yaw exceeds one full turn in 3 s");
+    /* S2c (measured 2026-12-13): the tyre aligning moment limits the yaw
+     * (cumulative 1841 turn units in 3 s; the rigid-body estimate was
+     * > 1 full turn). Re-pin after S2c-0 retunes the tyre parameters. */
+    VRX_CHECK(yaw_turns_a > 1000,
+              "car corners: cumulative yaw substantial (S2c tyre-limited)");
     om_y = fx32_to_float(a.vehicle.angular_velocity[1]);
-    VRX_CHECK(om_y > 3.5f && om_y < 6.0f,
-              "yaw rate ~4.8 rad/s after 3 s (3200 N*m / 2000 kg m^2)");
+    VRX_CHECK(om_y > 0.05f && om_y < 0.5f,
+              "yaw rate after 3 s: tyre-limited (measured 0.11 rad/s)");
     {
         fx_vec3 vel = { a.vehicle.velocity[0], a.vehicle.velocity[1],
                         a.vehicle.velocity[2] };
@@ -373,25 +390,26 @@ VRX_TEST(offcentre_force_corners_car)
     }
     VRX_CHECK(speed > 2.0f && speed < 12.0f,
               "speed stays sane (lags heading: no lateral force yet)");
-    VRX_CHECK(fx32_to_float(a.vehicle.position[0]) > 2.0f,
-              "path curves toward +X (right turn)");
+    VRX_CHECK(fx32_to_float(a.vehicle.position[0]) > 0.5f,
+              "path curves toward +X (right turn; measured 1.28 m, S2c)");
     VRX_CHECK(fx32_to_float(a.vehicle.position[2]) > 4.0f,
               "path advances along +Z");
-    /* S2b: "pure yaw" now means "no sustained pitch/roll": the XZ-plane
-     * offset still produces no direct pitch/roll moment, but the tilted
-     * suspension equilibrium leaves tiny residuals as the heading rotates
-     * (measured |omega_x|, |omega_z| < 0.01 rad/s; |pitch|, |roll| <= a few
-     * turn units around the ~-47-turn equilibrium). */
+    /* S2b/S2c: "pure yaw" means "no sustained pitch/roll RATE". The XZ-plane
+     * offset produces no direct pitch/roll moment; the tilted suspension
+     * equilibrium leaves tiny rate residuals, and cornering generates
+     * sustained tyre lateral force -> a standing roll angle. Measured
+     * 2026-12-13: |omega_x|, |omega_z| < 0.004 rad/s, pitch -51 turn units
+     * (equilibrium ~-47), roll -84 turn units. Roll compared via
+     * turn_signed (raw <= bounds are wrong for wrapped angles). */
     VRX_CHECK(fx32_to_float(a.vehicle.angular_velocity[0]) > -0.1f
                   && fx32_to_float(a.vehicle.angular_velocity[0]) < 0.1f
                   && fx32_to_float(a.vehicle.angular_velocity[2]) > -0.1f
                   && fx32_to_float(a.vehicle.angular_velocity[2]) < 0.1f
                   && turn_signed(a.vehicle.rotation[1]) > -200
                   && turn_signed(a.vehicle.rotation[1]) < 200
-                  && a.vehicle.rotation[2] <= 10
-                  && (a.vehicle.rotation[2] == VRX_ZERO
-                      || a.vehicle.rotation[2] >= (fx_turn)65526),
-              "pure yaw: pitch/roll only tiny suspension residuals");
+                  && turn_signed(a.vehicle.rotation[2]) > -150
+                  && turn_signed(a.vehicle.rotation[2]) < 150,
+              "pure yaw: pitch/roll rates tiny, roll from cornering force");
     VRX_CHECK(!vrx_fx32_saturated(), "cornering scenario never saturates");
 
     /* Determinism: identical scenario twice -> bit-identical state. */
@@ -424,9 +442,14 @@ VRX_TEST(straight_line_invariants_unchanged)
     for (i = 0; i < 360; i++) {
         vrx_sim_step(&s, &in);
         VRX_CHECK(s.vehicle.velocity[0] == VRX_ZERO, "no lateral velocity");
-        VRX_CHECK(fx32_to_float(s.vehicle.velocity[1]) > -0.01f
-                      && fx32_to_float(s.vehicle.velocity[1]) < 0.01f,
-                  "vertical motion tiny (suspension settling)");
+        /* S2c (measured 2026-12-13): drive force now acts along the wheel
+         * fwd axis; with pitch != 0 a small vertical component leaks
+         * (Fx*sin(pitch), ~128 N peak). Measured |vy| peak 0.0134 m/s
+         * around tick 13, decaying as pitch settles - bound widened from
+         * the S2b 0.01 (horizontal ground-level thrust). */
+        VRX_CHECK(fx32_to_float(s.vehicle.velocity[1]) > -0.02f
+                      && fx32_to_float(s.vehicle.velocity[1]) < 0.02f,
+                  "vertical motion tiny (S2c pitch-coupled thrust)");
         VRX_CHECK(s.vehicle.position[0] == VRX_ZERO, "no lateral position");
         VRX_CHECK(fx32_to_float(fx32_sub(s.vehicle.position[1], h0)) > -0.01f
                       && fx32_to_float(fx32_sub(s.vehicle.position[1], h0)) < 0.01f,
@@ -490,10 +513,13 @@ VRX_TEST(near_range_limits_no_saturation)
     }
     VRX_CHECK(!vrx_fx32_saturated(),
               "near-limit force/moment never saturates");
-    /* alpha ~ -32000/2000 = -16 rad/s^2 reduced by cos(yaw) -> ~ -4.9. */
-    VRX_CHECK(fx32_to_float(s.vehicle.angular_velocity[1]) > -6.5f
-                  && fx32_to_float(s.vehicle.angular_velocity[1]) < -3.5f,
-              "yaw rate ~-4.9 rad/s after 0.33 s");
+    /* S2c (measured 2026-12-13): the rigid-body estimate (~-4.9 rad/s,
+     * alpha ~ -32000/2000 reduced by cos(yaw)) no longer holds - the tyre
+     * aligning moment limits the yaw rate to -2.82 rad/s after 20 ticks.
+     * Re-pin after S2c-0 retunes the tyre parameters. */
+    VRX_CHECK(fx32_to_float(s.vehicle.angular_velocity[1]) > -4.5f
+                  && fx32_to_float(s.vehicle.angular_velocity[1]) < -1.5f,
+              "yaw rate after 0.33 s: tyre-limited (S2c, measured -2.82)");
     VRX_CHECK(fx32_to_float(s.vehicle.velocity[2]) > 3.5f
                   && fx32_to_float(s.vehicle.velocity[2]) < 5.5f,
               "speed ~4.4 m/s after 0.33 s (16000/1200 m/s^2)");

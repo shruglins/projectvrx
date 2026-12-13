@@ -186,9 +186,14 @@ VRX_TEST(input_clamping_and_passthrough)
     VRX_CHECK(a.vehicle.throttle == VRX_ONE, "throttle clamped to 1");
     VRX_CHECK(a.vehicle.brake == VRX_ZERO, "brake clamped to 0");
     VRX_CHECK(a.vehicle.steering_angle == (fx32)1024,
-              "steering recorded (no force until S2)");
-    VRX_CHECK(a.vehicle.position[0] == VRX_ZERO,
-              "steering does not deflect the straight line");
+              "steering recorded");
+    /* S2c (D-S2c-3, measured 2026-12-13): steering steers the front
+     * wheels, so the slip-angle lateral force deflects the path: after 60
+     * ticks of full throttle + quarter-turn right steer, position[0] =
+     * +0.35 m (right) and yaw = +1288 turn units. Magnitude is
+     * drivetrain-dependent (S2d); direction is the tyre contract. */
+    VRX_CHECK(a.vehicle.position[0] > VRX_ZERO,
+              "steering right deflects the path right (S2c tyres)");
 }
 
 VRX_TEST(idle_state_unchanged)
