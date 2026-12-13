@@ -1,4 +1,5 @@
 #include "physics/vrx_physics.h"
+#include "math/fx_trig.h"   /* fx_atan2 (S2c slip angle, D-S2c-3) */
 
 /* Advance one Euler angle by omega*dt radians, returning the delta in
  * 16-bit turn units.
@@ -354,7 +355,11 @@ void vrx_phys_tyre_solve(const vrx_vehicle_state *v, fx32 dt, fx32 mu,
         if (a_u >= (fx32)32768) a_u = (fx32)((int)a_u - 65536);
         out[i].alpha = a_u;
         {
-            int64_t fy_q = (int64_t)VRX_PHYS_CORNER_STIFF * (int64_t)a_u;
+            /* D-S2c-3: Fy = -C_alpha * alpha. The minus sign is the model:
+             * a_u carries the sign of the lateral slip, and the force must
+             * oppose it. (A positive product here is positive feedback -
+             * the tyre amplifies the slide instead of resisting it.) */
+            int64_t fy_q = -((int64_t)VRX_PHYS_CORNER_STIFF * (int64_t)a_u);
             if (fy_q > (int64_t)VRX_INT32_MAX_FX) {
                 fy_t = VRX_INT32_MAX_FX;
             } else if (fy_q < -((int64_t)VRX_INT32_MAX_FX + 1)) {
@@ -362,6 +367,25 @@ void vrx_phys_tyre_solve(const vrx_vehicle_state *v, fx32 dt, fx32 mu,
             } else {
                 fy_t = (fx32)fy_q;
             }
+        }
+
+        /* D-S2c-5: low-speed blend. Scale Fy by min(1, |v_p| / V_LOW) so
+         * the noise-amplified alpha near zero patch speed cannot deliver
+         * a friction-budget-scale kick in a noise-determined direction,
+         * and the closed tyre/vehicle loop stays stable at low speed;
+         * at |v_p| >= 2 m/s the factor is 1 and D-S2c-3 is unchanged.
+         * alpha itself stays the raw atan2 value in the state. Applied
+         * before the friction circle (the tyre simply makes less force;
+         * the circle never has to absorb the blend). */
+        {
+            fx32 vlen = fx_vec3_len(vp);
+            fx32 blend;
+            if (vlen >= VRX_PHYS_TYRE_V_LOW) {
+                blend = VRX_ONE; /* full D-S2c-3 model at speed */
+            } else {
+                blend = fx32_div(vlen, VRX_PHYS_TYRE_V_LOW);
+            }
+            fy_t = fx32_mul(fy_t, blend);
         }
 
         /* Longitudinal: slip velocity s = u - v_long, backwards-Euler

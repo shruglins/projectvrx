@@ -370,7 +370,6 @@ VRX_TEST(suspension_static_matches_reference)
      * by left/right symmetry. Hand calc: 2*3115.8*1.2 - 2*2770.2*1.35
      * = 7477.9 - 7478.5 ~ -0.6 N*m. */
     {
-        fx_mat3 R = fx_mat3_identity();
         vrx_wheel_contact contacts[VRX_PHYS_WHEEL_COUNT];
         fx_vec3 force = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
         fx_vec3 moment = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
@@ -386,7 +385,7 @@ VRX_TEST(suspension_static_matches_reference)
             contacts[i].load = loads[i];
             contacts[i].in_contact = 1;
         }
-        vrx_phys_suspension_forces(R, contacts, &force, &moment);
+        vrx_phys_suspension_forces(contacts, &force, &moment);
         CHK_NEAR_D(ref_from_fx(moment.x), -0.6, 5.0,
                    "static pitch moment ~0 (lever rule)");
         VRX_CHECK(moment.y == VRX_ZERO && moment.z == VRX_ZERO,
@@ -405,7 +404,6 @@ VRX_TEST(suspension_forces_hand_calc)
      * (perfect left/right symmetry); call 2 then marks wheel 3 airborne
      * with a stale nonzero load, which the accumulator must ignore - that
      * breaks the symmetry and leaves a lone rear-left wheel. */
-    fx_mat3 R = fx_mat3_identity();
     vrx_wheel_contact contacts[VRX_PHYS_WHEEL_COUNT];
     fx_vec3 force = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
     fx_vec3 moment = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
@@ -424,7 +422,7 @@ VRX_TEST(suspension_forces_hand_calc)
         contacts[i].in_contact = 1;
     }
     /* Call 1 - all four wheels in contact. */
-    vrx_phys_suspension_forces(R, contacts, &force, &moment);
+    vrx_phys_suspension_forces(contacts, &force, &moment);
 
     VRX_CHECK(force.x == VRX_ZERO && force.z == VRX_ZERO,
               "no lateral/longitudinal suspension force at identity");
@@ -450,7 +448,7 @@ VRX_TEST(suspension_forces_hand_calc)
     contacts[3].in_contact = 0;
     force.x = force.y = force.z = VRX_ZERO;
     moment.x = moment.y = moment.z = VRX_ZERO;
-    vrx_phys_suspension_forces(R, contacts, &force, &moment);
+    vrx_phys_suspension_forces(contacts, &force, &moment);
 
     CHK_NEAR_D(ref_from_fx(force.y), 2000.0 + 2000.0 + 3000.0, 1.0,
                "airborne wheel contributes nothing (force.y = 7000 N)");
@@ -468,22 +466,16 @@ VRX_TEST(suspension_forces_hand_calc)
 
 VRX_TEST(suspension_forces_no_saturation_extreme)
 {
-    /* Extreme attitude and loads: the accumulator must stay within fx32
-     * range (no sticky flag) and match the double reference. r_contact is
-     * set directly in world frame, so the expected force/moment is computed
+    /* Extreme loads: the accumulator must stay within fx32 range (no
+     * sticky flag) and match the double reference. r_contact is set
+     * directly in world frame, so the expected force/moment is computed
      * from the very same values (no solver, no matrix round-trip). Loads
      * are ~1.6x the quasi-static maximum yet keep |sum F| and |moment|
      * inside fx32 range; the point is to stress the accumulator well past
-     * normal operation without tripping saturation. */
+     * normal operation without tripping saturation. With the world-vertical
+     * loads (D-S2c-1) the result no longer depends on the body attitude -
+     * an old body-up-axis version would have been attitude-sensitive. */
     vrx_wheel_contact contacts[4];
-    fx_mat3 R = fx_mat3_from_euler((fx_turn)10923, (fx_turn)21845,
-                                   (fx_turn)3277);
-    /* fp_ref takes DOUBLE turn units (1.0 = one full turn), so the ref
-     * angles must be scaled by 1/65536 like every other ref call; raw turn
-     * counts degenerate Rr to ~identity. */
-    ref_mat3 Rr = ref_mat3_from_euler(10923.0 / 65536.0, 21845.0 / 65536.0,
-                                      3277.0 / 65536.0);
-    ref_vec3 up = ref_mat3_xform(Rr, (ref_vec3){ 0.0, 1.0, 0.0 });
     fx_vec3 force = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
     fx_vec3 moment = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
     double ref_force[3] = { 0.0, 0.0, 0.0 };
@@ -509,16 +501,17 @@ VRX_TEST(suspension_forces_no_saturation_extreme)
             else contacts[i].r_contact.z = q;
         }
     }
-    vrx_phys_suspension_forces(R, contacts, &force, &moment);
+    vrx_phys_suspension_forces(contacts, &force, &moment);
 
-    /* Double reference from the identical (rounded) inputs. */
+    /* Double reference from the identical (rounded) inputs. D-S2c-1: each
+     * load acts along WORLD +Y, independent of attitude. */
     for (i = 0; i < 4; i++) {
         ref_vec3 F, M, rc;
         double load = ref_from_fx(contacts[i].load);
         rc.x = ref_from_fx(contacts[i].r_contact.x);
         rc.y = ref_from_fx(contacts[i].r_contact.y);
         rc.z = ref_from_fx(contacts[i].r_contact.z);
-        F.x = load * up.x; F.y = load * up.y; F.z = load * up.z;
+        F.x = 0.0; F.y = load; F.z = 0.0;
         ref_force[0] += F.x; ref_force[1] += F.y; ref_force[2] += F.z;
         M = ref_phys_moment(F, rc);
         ref_moment[0] += M.x; ref_moment[1] += M.y; ref_moment[2] += M.z;
@@ -526,25 +519,23 @@ VRX_TEST(suspension_forces_no_saturation_extreme)
 
     VRX_CHECK(!vrx_fx32_saturated(),
               "extreme-load accumulator never saturates");
-    CHK_NEAR_D(ref_from_fx(force.x), ref_force[0], 5.0, "force.x vs ref");
+    VRX_CHECK(force.x == VRX_ZERO && force.z == VRX_ZERO,
+              "world-vertical loads: force.x/force.z exactly zero");
     CHK_NEAR_D(ref_from_fx(force.y), ref_force[1], 5.0, "force.y vs ref");
-    CHK_NEAR_D(ref_from_fx(force.z), ref_force[2], 5.0, "force.z vs ref");
     CHK_NEAR_D(ref_from_fx(moment.x), ref_moment[0], 8.0, "moment.x vs ref");
     CHK_NEAR_D(ref_from_fx(moment.y), ref_moment[1], 8.0, "moment.y vs ref");
     CHK_NEAR_D(ref_from_fx(moment.z), ref_moment[2], 8.0, "moment.z vs ref");
 
-    /* Sanity: all four loads act along the SAME unit up axis, so the
-     * accumulated force magnitude equals the sum of the loads regardless of
-     * attitude. (At this extreme attitude - pitch 120 deg - up.y = -0.4755,
-     * so the vertical component (9510 N) does NOT dominate and no "|up.y|
-     * large" expectation is possible here; the roll/yaw moments still cancel
-     * because sum(r_contact) = 0, which the ref moment checks above pin.) */
+    /* Sanity: all four loads act along WORLD +Y, so the accumulated force
+     * magnitude equals the sum of the loads exactly. The roll/yaw moments
+     * still cancel because sum(r_contact) = 0, which the ref moment checks
+     * above pin. */
     {
         double fx_ = ref_from_fx(force.x), fy_ = ref_from_fx(force.y),
                fz_ = ref_from_fx(force.z);
         double fmag = sqrt(fx_ * fx_ + fy_ * fy_ + fz_ * fz_);
         CHK_NEAR_D(fmag, 5000.0 * 4.0, 5.0,
-                   "force magnitude = sum of loads (unit up axis)");
+                   "force magnitude = sum of loads (world-vertical loads)");
     }
 }
 

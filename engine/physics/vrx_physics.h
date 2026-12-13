@@ -162,8 +162,9 @@ void vrx_phys_suspension_static(const vrx_vehicle_state *v,
  * drive side, S2e brings per-surface mu. */
 
 /* Cornering stiffness: 40000 N/rad = 3.835 N per turn unit. Stored as the
- * Q16.16 raw of N/turn-unit, so Fy_raw (Q16.16 N) = CORNER_STIFF * alpha_raw
- * with no shift (see vrx_phys_tyre_solve). */
+ * Q16.16 raw of N/turn-unit, so Fy_raw (Q16.16 N) = -CORNER_STIFF *
+ * alpha_raw with no shift (sign per D-S2c-3: the force opposes the slip;
+ * see vrx_phys_tyre_solve). */
 #define VRX_PHYS_CORNER_STIFF  ((fx32)251327)   /* 40000*2*pi = 251327.4 N/turn */
 
 /* Longitudinal slip stiffness: 30000 N per (m/s) of slip velocity, Q16.16. */
@@ -175,6 +176,20 @@ void vrx_phys_suspension_static(const vrx_vehicle_state *v,
 
 /* Placeholder friction coefficient, passed as a parameter (S2e: per-surface). */
 #define VRX_PHYS_MU_DEFAULT    ((fx32)65536)    /* 1.0 */
+
+/* Low-speed blend reference (D-S2c-5). The slip angle
+ * alpha = atan2(v_lat, |v_long|) is ill-conditioned as the patch speed
+ * tends to zero: ~1e-4 m/s state noise extrapolates to several degrees
+ * of alpha, and the closed tyre/vehicle loop (Fy -> body motion -> patch
+ * velocity -> Fy) overshoots within a tick: at V_LOW = 0.5 m/s a 2-tick
+ * limit cycle flips vyaw/wz/vx sign every tick (measured). The blend
+ * factor scales the loop gain as blend/|v_long|, so a linear blend keeps
+ * the gain constant inside the blend region; V_LOW = 2.0 m/s puts the
+ * gain below 1 everywhere (measured gain ~0.6) and removes the oscillation.
+ * Fy is scaled by min(1, |v_p| / V_LOW) before the friction circle, so
+ * tyre forces vanish smoothly at zero patch speed and the full D-S2c-3
+ * model applies for |v_p| >= 2 m/s. */
+#define VRX_PHYS_TYRE_V_LOW    ((fx32)131072)   /* 2.0 m/s */
 
 /* Per-wheel tyre result. Forces are N along the wheel axes (+fx forward,
  * +fy right); alpha is the signed slip angle in turn units; wheel_speed is
