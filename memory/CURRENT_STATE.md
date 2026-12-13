@@ -1,65 +1,79 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-10 22:36 (shell clock)
+Last updated: 2026-12-13 21:27 (shell clock)
 
 ## Where we are
-S2b is COMPLETE, including the sim-level wiring follow-up:
-- Wiring (525084c): reset places the car at the static lever-rule
-  equilibrium (D-S2b-6); step applies gravity + suspension forces along
-  the body up-axis + ground-level thrust/brake with CG_HEIGHT lever arm +
-  no-reverse clamp (D-S2b-7).
-- Engine fix (D-S2b-8, uncommitted at checkpoint time - now committed):
-  damper comp_rate was v_mount . down_axis (added v_z*sin(pitch): contact
-  sliding is not compression; ~745 N/wheel at 63 m/s + 0.25 deg). Now
-  v_mount.y / down_axis.y in engine AND tests/fp_ref.c.
-- Three new system tests (test_suspension.c): system_ground_tracking,
-  system_weight_transfer, system_determinism_mixed_inputs. Suite: 11
-  tests / 155124 checks / 0 failures. ctest 1/1.
-- Docs updated: physics.md (Suspension S2b section), ROADMAP S2b note,
-  task doc (sub-items 1-2 [x]).
+Baseline session A is COMPLETE: the tree is GREEN (ctest 1/1, 11 tests)
+and the S2c WIP is landed. The 2026-12-10 interrupted session had
+committed a build-broken WIP (d9cbea3); 93e8520 adds the build fixes
+(fx_atan2 include, tyre sign fix D-S2c-3, low-speed blend D-S2c-5) +
+test_suspension call sites; 664c574 updates the 5 test expectations the
+S2c tyres invalidated (all measured values; tunable bands marked for
+re-pin). Scratch probes deleted (D-BASE-1).
 
-## Tooling (meta, updated 2026-12-10)
-- Context-usage detection: run `python tools/check_context.py` (llama-server
-  /slots; Bearer key from gitignored .api_key). Prints ContextLimit /
-  TokensUsed / TokensRemaining / UsagePercent + threshold hints.
-  get_context_status tool is BROKEN (chat-template render error) - do not
-  call it. PROTOCOL v4 / D-MEM-4. ContextLimit to reuse: 115456 (65% ~
-  75.0k, 80% ~ 92.4k) - limit rotated again 2026-12-10 22:36 (was 120576;
-  n_ctx changes). Latest reading: 23866 / 20.67%.
-  Session-start verification 2026-12-10 22:36: build up-to-date (ninja no
-  work to do), ctest 1/1, tree clean except documented-untracked
-  patch_context_tool.py; S2b commits 525084c/e84c53d/ae14634 in history.
+What S2c now contains (landed, green):
+- vrx_phys_tyre_solve (D-S2c-3): slip-angle Fy (-C_alpha*alpha,
+  C_alpha = 40 kN/rad placeholder), slip-velocity Fx (C_x = 30
+  kN/(m/s), backwards-Euler wheel speed), friction circle (mu = 1.0,
+  squared comparison, conditional sqrt), low-speed blend (D-S2c-5,
+  V_LOW = 2 m/s).
+- World-vertical suspension forces (D-S2c-1); suspension_length wheel
+  state field written (S2b leftover item 4 done).
+- Axle-proportional drive/brake split (D-S2c-4); steering steers the
+  front wheels (minimal steer lands in S2c, D-S2c-2).
+
+## Tooling (meta)
+- Context detection: `python tools/check_context.py`. ContextLimit has
+  rotated repeatedly (115456 -> 120832 on 2026-12-13 21:27); the script
+  is the source of truth. Latest reading: 79400 / 65.71% (soft threshold
+  reached at baseline end - handoff write done).
 
 ## Verification commands (from repo root)
 - "C:\Program Files\CMake\bin\cmake.exe" --build build
 - "C:\Program Files\CMake\bin\ctest.exe" --test-dir build
   (expected: 1/1 passed)
-- git log --oneline -3 / git status --short (expect clean tree after the
-  two commits below)
+- git log --oneline -5 / git status --short (expect clean except the
+  intentionally-untracked patch_context_tool.py)
 
-## Key facts learned this session (don't re-derive)
-- fx_turn is uint16_t; compare angles with a signed helper (turn_signed),
-  not raw <= bounds.
-- Ride height after the D-S2b-8 fix: |dy| < 3 mm through accel; 60 s
-  full throttle returns to exact static equilibrium (dy = 0.05 mm).
-- Idle creep is REAL and documented: ~0.044 m/s^2 forward, drag-capped
-  ~5 m/s (nose-heavy equilibrium pitch -47 turn units + up-axis forces +
-  no tyre shear). Tests allow it (< 0.01 m/s at standstill, bounded).
-- Brake test: after stopping, creep restarts the car between brake ticks
-  (brake only acts while v > 0) - v jitters 0 <-> ~200 turn units.
-- mg = 11772 N; static split front 6232 N / rear 5540 N; accel 120 t:
-  4878/6896; brake: ~8400/~3400 N.
-- probe_wire.c (tools/) has 9 debug sections incl. SL/LONG60/IDLE-detail;
-  rebuild command in git history (zig-cc -Iengine ...).
+## Key facts learned (don't re-derive)
+- S2c tyres limit yaw heavily vs rigid body: offcentre 3000 N test wy
+  plateaus ~0.02 rad/s (rigid ~1.16); cornering test wy 0.11 rad/s after
+  3 s (rigid ~4.8); near-range 16000 N wy -2.82 rad/s after 20 ticks
+  (rigid ~-4.9). The tyre aligning moment balances the external moment.
+  Whether C_alpha = 40 kN/rad is simcade-plausible is UNVALIDATED - it
+  needs a steady-state cornering (skidpad) test.
+- S2c drive force acts along the wheel fwd axis: with pitch != 0 a small
+  vertical component leaks (Fx*sin(pitch), ~128 N peak; |vy| peak 0.0134
+  m/s around tick 13 in the straight-line test). Candidate refinement:
+  ground-plane-constrain the tyre force - decide in the validation pass.
+- fx_turn wrap: compare angles with turn_signed/turn_diff, never raw <=
+  bounds (caused 2 of the 5 stale checks).
+- Low-speed blend: without it, a 2-tick limit cycle flips vyaw/wz/vx sign
+  every tick at ~0.5 m/s (measured); with V_LOW = 2 m/s loop gain ~0.6
+  everywhere. No dedicated reproducing test yet.
+- Idle creep (S2b leftover): NOT yet verified whether tyre shear fixes
+  it; idle_state_unchanged passes either way (bound allows creep).
 
-## Remaining work
-- S2c (tyres) STARTED 2026-12-10 22:40, owner-approved scope:
-  (1) task-doc scope as written; (2) minimal steer-angle input lands in S2c
-  (slip angle needs it; full steering/rack stays S2d); (3) S2b leftovers ride
-  along: spec 8.1 suspension-length wheel state field (S2b item 4) AND the
-  idle-creep fix via tyre shear. Open question to settle during design: keep
-  up-axis suspension force direction or switch to world-vertical when the
-  tyre model lands.
+## Remaining work (S2c validation pass, then S2d)
+The assessment's S2c-1/2/3 implementation slices were overtaken by events
+- the interrupted session implemented the tyre model wholesale. What is
+left is validation/tuning:
+1. Steady-state cornering (skidpad) test: measure whether cornering
+   stiffness 40 kN/rad gives plausible cornering; retune if needed, then
+   RE-PIN the 5 updated test bands (marked in test_physics.c /
+   test_vehicle.c comments).
+2. Low-speed blend reproducing test (microtask; the blend has no repro
+   test of its own).
+3. Idle-creep check: does tyre shear resolve it or not? (S2b leftover;
+   decide keep-or-document.)
+4. Tyre-force direction: ground-plane-constrain Fx/Fy or keep the
+   pitch-coupled leak? (vy finding above.)
+Then S2d (drivetrain) per ROADMAP.
+
+## Active task
+S2c validation pass (items 1-4 above), sized to finish green in one
+session; if the skidpad retune moves numbers, re-pin the marked bands in
+the same session (test ownership rule, PROTOCOL v5).
 
 ## Handoff prompt (paste this to resume)
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
@@ -67,6 +81,6 @@ of this project's progress, not this conversation.
 1. Read memory/CURRENT_STATE.md, then memory/DECISIONS.md.
 2. Verify the recorded state against reality (git status + the verification
    commands in CURRENT_STATE.md). Reconcile memory first if it differs.
-3. S2b is fully complete (wiring + D-S2b-8 damper fix + 3 system tests,
-   ctest 1/1). The next roadmap task is S2c (tyres) - confirm scope with
-   the owner before starting; do not restart S2b work.
+3. Resume from the recorded "Active task": S2c validation pass (skidpad
+   test, blend repro test, idle-creep check, tyre-force direction). Do
+   not restart S2c implementation - it is landed and green.

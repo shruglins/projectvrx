@@ -232,3 +232,90 @@ force inside fx32; the slip-velocity path is self-bounded (above).
 DECIDE log: cornering stiffness 40 kN/rad; C_x 30 kN/(m/s); mu 1.0;
 combined slip = proportional scaling; squared-comparison friction circle
 with conditional sqrt.
+
+## D-S2c-4 - axle-proportional drive/brake split (2026-12-10 ~23:01, reconstructed 2026-12-13)
+
+RECONSTRUCTED ENTRY: vrx_sim.c:109 cites D-S2c-4 but the entry was never
+written (interrupted session); content recovered from the code comment.
+
+throttle*THRUST and brake*BRAKE split over the four contact patches in
+proportion to the STATIC axle loads (lever rule): front share =
+WB_REAR/(WB_FRONT+WB_REAR) ~ 0.529, rear = WB_FRONT/(WB_FRONT+WB_REAR)
+~ 0.471 - the same 53/47 ratio as the static weight (front 6232 N / rear
+5540 N). Rationale: an even 50/50 split would leave a yaw couple on the
+off-centre CoM (front/rear contact levers 1.20/1.35 m); the static-load
+split cancels that couple, so straight-line acceleration stays straight.
+Brake only opposes motion (vz > 0); the no-reverse clamp stays until S2d.
+S2d replaces both the source and the distribution with the drivetrain.
+DECIDE log: split proportional to static axle loads; per-wheel half-shares.
+
+## D-S2c-5 - low-speed tyre blend (2026-12-10 ~23:30, reconstructed 2026-12-13)
+
+RECONSTRUCTED ENTRY: vrx_physics.c:372 and vrx_physics.h cite D-S2c-5 but
+the entry was never written; content recovered from the code comments.
+
+alpha = atan2(v_lat, |v_long|) is ill-conditioned as patch speed tends to
+zero: ~1e-4 m/s state noise extrapolates to several degrees of alpha, and
+the closed tyre/vehicle loop (Fy -> body motion -> patch velocity -> Fy)
+overshoots within a tick: at V_LOW = 0.5 m/s a 2-tick limit cycle flips
+vyaw/wz/vx sign every tick (measured). Fix: scale Fy by
+min(1, |v_p| / VRX_PHYS_TYRE_V_LOW) BEFORE the friction circle, so tyre
+forces vanish smoothly at zero patch speed; the full D-S2c-3 model applies
+for |v_p| >= 2 m/s. A linear blend keeps the loop gain constant inside the
+blend region (gain scales as blend/|v_long|); V_LOW = 2.0 m/s puts the
+gain below 1 everywhere (measured ~0.6) and removes the oscillation.
+alpha itself stays the raw atan2 value in the state (no blend on alpha).
+DECIDE log: V_LOW = 2.0 m/s; blend scales Fy (not alpha); applied before
+the friction circle. OPEN: no dedicated reproducing test yet (planned
+microtask); existing tests pass with it landed.
+
+## D-BASE-1 - baseline session A: keep S2c WIP, update 5 stale expectations, delete scratch probes (2026-12-13 21:27)
+
+Session A (baseline, per the session-partition plan): one session, one
+outcome - green-or-documented tree.
+
+KEEP (committed slice-named, 93e8520):
+- engine/physics/vrx_physics.{c,h}: fx_atan2 include fix (build), tyre
+  sign fix (D-S2c-3: Fy = -C_alpha*alpha; the positive product was
+  positive feedback - the tyre amplified the slide), low-speed blend
+  (D-S2c-5). Completes the d9cbea3 WIP.
+- tests/test_suspension.c: call sites for the D-S2c-1 suspension_forces
+  signature (R parameter removed).
+
+TRIAGE - all 5 red checks were invalidated expectations, no engine bug
+(80 failed checks across 2 tests; suite green after update, 664c574):
+1. test_vehicle.c input_clamping: "steering does not deflect" was an S1c
+   placeholder; steering now steers the front wheels (measured: px=+0.35 m,
+   yaw=+1288 turn units after 60 ticks). Check is now direction-only.
+2. test_physics.c offcentre_force_yaws_car: monotonic yaw no longer holds -
+   the tyre aligning moment balances the external moment (wy plateaus
+   ~0.02 rad/s vs rigid-body 1.16); roll bound fixed to turn_signed
+   (measured -7 tu). Bands marked for re-pin after S2c tuning.
+3. test_physics.c offcentre_force_corners_car: rigid-body estimates
+   replaced by measured tyre-limited values (cumulative yaw 1841 tu,
+   wy 0.11 rad/s, px 1.28 m; roll -84 tu via turn_signed).
+4. test_physics.c straight_line_invariants: |vy| bound 0.01 -> 0.02; S2c
+   drive force acts along the wheel fwd axis, so pitch != 0 leaks a small
+   vertical component (Fx*sin(pitch), ~128 N peak; |vy| peak 0.0134 m/s
+   around tick 13, decaying).
+5. test_physics.c near_range_limits: wy -2.82 rad/s (tyre-limited) vs
+   rigid-body -4.9; vz check unchanged (passes).
+
+DELETE: scratch probes after use (their headers said so): tools/
+probe_s2c.c, probe_lowspeed.c, probe_straight_vx.c, probe_baseline_values.c,
+fx32_spy.c. Findings recorded in test comments + D-S2c-4/5 + CURRENT_STATE.
+patch_context_tool.py stays intentionally untracked (environment tool).
+
+TEST OWNERSHIP + RIGOR (now PROTOCOL v5): the task that changes physics
+owns updating the tests it invalidates in the same session; determinism +
+fixed-point saturation tests stay (requirements); fp_ref exhaustive
+verification goes on-demand; hand-computed expected values are debt when
+physics changes - update with measured values + date, mark tunable bands
+for re-pin.
+
+SLICE PLAN (assessment 2026-12-13, partially overtaken by events): the
+interrupted 2026-12-10 session implemented the S2c tyre model wholesale
+(D-S2c-3 covers what the plan split into S2c-1/2/3). Remaining S2c work is
+VALIDATION/TUNING, not implementation: steady-state cornering (skidpad)
+test, low-speed blend reproducing test, idle-creep check (S2b leftover),
+tyre-parameter retune + re-pin of the updated bands. See CURRENT_STATE.

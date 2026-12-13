@@ -107,6 +107,41 @@ The handoff write, in order:
 - DECISIONS.md is the live log; at milestone end, curate the durable items
   into the ROADMAP.md decision log (that curation is a separate edit).
 
+## Session partitioning and test ownership (v5)
+
+Rules adopted 2026-12-13 (D-BASE-1) after the 4M-token S2c session. The
+baseline session A (2026-12-13) is the worked example: keep-or-revert per
+WIP file + triage of red tests + green tree, one session, one outcome.
+
+- Slice sizing: one slice = one deliverable that finishes GREEN (build +
+  ctest) inside one context window. A slice that cannot finish green in
+  one session is too big - split it.
+- Decision pass before code: a slice with open design questions starts
+  with a no-code pass that settles every DECIDE candidate in one go and
+  records it in DECISIONS.md. Cheap in tokens; prevents re-litigating
+  mid-implementation. If code cites a D-id missing from DECISIONS.md,
+  reconstruct the entry from the code comment and mark it RECONSTRUCTED
+  (see D-S2c-4/D-S2c-5).
+- Test ownership: any task that changes physics owns updating every test
+  its change touches, in the same session, as an exit criterion. Stale
+  expectations are updated with measured values + date, never silently
+  deleted; bands that depend on tunable parameters are marked for re-pin.
+- Test-rigor tiers (simcade): determinism (integer tick, fx32-only, pure
+  step function) and fixed-point saturation/overflow checks are
+  requirements - keep. Double-precision fp_ref verification is
+  one-time/on-demand, not standing maintenance. Hand-computed expected
+  values are test-maintenance debt the moment physics changes.
+- Exploration budget: if one unknown costs more than ~3-4 build-run-probe
+  cycles, stop; write the finding plus a minimal repro into
+  CURRENT_STATE.md as an open question and hand off. Probe programs are
+  scratch: in tools/ only while active, deleted after use (findings go
+  into tests/comments/DECISIONS instead).
+- Bounded session-start reads: CURRENT_STATE.md + the active task doc +
+  the verification commands only. Curate DECISIONS.md into ROADMAP.md at
+  milestone end (existing rule) so re-derivation cost stays flat.
+- WIP commits are small and slice-named ("S2c-1: slip angle + Fy, tests
+  red: ..."), so a dead session leaves a self-describing resumable state.
+
 ## Checkpoint template
 
 ```
@@ -146,6 +181,13 @@ Current task: <one line copied from CURRENT_STATE.md "Active task">
 
 ## Revision history
 
+- v5 | 2026-12-13 21:27 | Session partitioning + test ownership: slice
+  sizing (green in one context window), decision pass before code, test
+  ownership (physics-change tasks update their invalidated tests in-task),
+  test-rigor tiers for the simcade, exploration budget (~3-4 probe cycles
+  per unknown), bounded session-start reads, slice-named WIP commits.
+  Adopted after the 4M-token S2c session; session A baseline is the worked
+  example. (D-BASE-1)
 - v4 | 2026-12-10 00:54 | Context detection primary source switched to
   `python tools/check_context.py` (llama-server /slots endpoint; Bearer key
   from gitignored .api_key) after the get_context_status tool proved broken
