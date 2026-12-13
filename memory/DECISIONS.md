@@ -163,3 +163,72 @@ separate artifact of body-axis forces with no tyre shear until S2c and remains
 (drag-capped ~5 m/s). Rationale: the artifact defeated the S2b exit criteria
 (weight transfer readable in loads/height); S2b engine code is in scope to
 fix before the baseline is pinned.
+
+## D-S2c-1 - suspension force direction: world-vertical, not body up axis (2026-12-10 23:01)
+
+The S2b ray-solve suspension applies its load along the body up axis, which
+is tilted by the static equilibrium pitch (~-47 turn units, nose down); the
+residual horizontal component (~mg*sin|p| ~ 53 N forward at the static
+attitude) is the documented idle creep (drag-capped ~5 m/s). Tyre shear was
+the hoped-for fix, but analysis shows a free-rolling wheel cannot hold a
+steady horizontal force with shear: at rolling equilibrium the slip-based
+longitudinal force is ~0, so the 53 N keeps dragging the car (only wheel
+lock, brake drag, or a static-friction stick band could hold it - all
+machinery S2c should not add). Decision: apply the solved suspension load
+along WORLD +Y at the contact offset instead of along the body up axis
+(vrx_phys_suspension_forces). Rationale: the strut tilt is a ray-solve
+simplification - a real multi-link suspension does not transmit that
+horizontal component to the chassis this way - and world-vertical force is
+the artifact's root fix. This resolves the CURRENT_STATE open question
+("keep up-axis or switch to world-vertical when the tyre model lands").
+Unchanged: the length/load solve, travel clamps, D-S2b-8 comp_rate, and the
+lever-rule reset (the static attitude is now a cleaner equilibrium: the
+~11 N*m tilted-moment residual also disappears). Known cost: the suspension
+no longer tilts with the body - accepted, documented in docs/physics.md.
+
+## D-S2c-2 - minimal steering lands in S2c (2026-12-10 23:01, owner)
+
+S2c's exit criterion needs a steered car cornering, and slip angle is
+meaningless without a wheel heading, so the front wheels (0=FL, 1=FR) are
+steered about the body up axis by input->steering (turn units, + = right,
+same convention as state.steering_angle). Wheel axes: fwd = R*Ry(steer)*
+(0,0,1), lat = R*Ry(steer)*(1,0,0) (flat ground; ground normal = world +Y
+until S2e). Full steering rack / column dynamics stay S2d.
+
+## D-S2c-3 - tyre model: linear slip + slip-velocity longitudinal with
+## implicit wheel-speed update (2026-12-10 23:01)
+
+Per wheel (spec 8.2), on the PRE-UPDATE state:
+- Patch velocity v_p = vrx_phys_point_velocity(v_com, omega, r_contact);
+  v_long = v_p . fwd_axis, v_lat = v_p . lat_axis (wheel frame).
+- Slip angle alpha = atan2(v_lat, |v_long|), turn units, unwrapped to
+  (-32768, +32768); fx_atan2 LUT error <= 1 turn unit => Fy error <= ~4 N.
+- Lateral force Fy = -C_alpha * alpha, C_alpha = 40000 N/rad placeholder
+  (= 3.835 N per turn unit; Q16.16 raw 251327; product via int64 Q32.32).
+- Longitudinal: slip velocity s = wheel_speed - v_long (m/s; wheel_speed is
+  the spec 8.1 state field, + = forward rolling). Fx = clamp(C_x * s,
+  +/- mu*Fz), C_x = 30000 N/(m/s) placeholder. Wheel speed integrated with
+  a BACKWARDS-EULER update, s_new = (s + dt*K*Fx_req) / (1 + dt*K*C_x),
+  K = r_w^2/I_w (r_w = 0.30 m, I_w = 1.2 kg m^2 placeholders): unconditionally
+  stable for the stiff tyre mode (explicit Euler at 60 Hz would need
+  C_x < ~1200 N/(m/s)), and s is self-bounded (|s| <= ~0.1 m/s at the
+  placeholder brake split). Fx_req = per-wheel drive/brake request, the S2d
+  interface: S2c sources it from the throttle/brake placeholders
+  (throttle*THRUST/4 - brake*BRAKE/4 when moving); S2d replaces the source
+  with drivetrain torque. The S1c ground-level thrust/brake APPLICATION is
+  retired in S2c (same constants, same CG lever arm via r_contact.y);
+  quadratic drag stays chassis-level; the no-reverse clamp stays until S2d.
+- Friction circle: budget = mu * Fz per wheel (Fz = S2b solved load; airborne
+  => Fz = 0 => no tyre force). Squared int64 comparison; the two forces are
+  scaled proportionally (combined-slip simplification) by budget/hypot only
+  when over budget (fx32_sqrt is a docs/fixed_point.md allowed op; 4 wheels
+  x 60 Hz, saturation branch only - no LUT needed). mu = 1.0 placeholder,
+  passed as a parameter (per-surface mu arrives with S2e scenarios).
+- Force applied to the chassis at the contact patch along the wheel axes
+  (fx_vec3 scale + add), moment via the S2a generator form.
+Range safety: |Fy|, |Fx| pre-clamp products are computed in int64 and the
+friction budget (mu*Fz <= 30 kN with the S2b load clamp) keeps every final
+force inside fx32; the slip-velocity path is self-bounded (above).
+DECIDE log: cornering stiffness 40 kN/rad; C_x 30 kN/(m/s); mu 1.0;
+combined slip = proportional scaling; squared-comparison friction circle
+with conditional sqrt.

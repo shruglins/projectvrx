@@ -42,10 +42,11 @@ void vrx_sim_reset(vrx_sim_state *s)
      * The angle uses tan(p) in place of p (|p| ~ 0.005 rad for this car,
      * cubic error ~3e-8 rad - far below turn quantisation). The static
      * lengths go into the spec 8.1 wheel state; the first step's solve
-     * reproduces them to within rounding. Residual: the suspension axis is
-     * not vertical at equilibrium (~53 N rearward force, ~11 N*m moment),
-     * both absorbed by the placeholder clamp / first steps (docs/physics.md
-     * known simplifications). */
+     * reproduce them to within rounding. With the world-vertical suspension
+     * loads (D-S2c-1) the equilibrium is exact to within rounding: gravity
+     * and the contact loads cancel with (near-)zero residual force and
+     * moment, so a fresh run no longer creeps (the old body-up-axis loads
+     * left a ~53 N rearward residual the clamp had to absorb). */
     vrx_phys_suspension_static(&s->vehicle, lengths, loads);
     dlen = fx32_sub(lengths[0], lengths[2]);          /* L_f - L_r */
     tan_p = fx32_div(dlen, fx32_add(VRX_PHYS_WB_FRONT, VRX_PHYS_WB_REAR));
@@ -73,19 +74,18 @@ void vrx_sim_step(vrx_sim_state *s, const vrx_sim_input *input)
 {
     vrx_vehicle_state *v = &s->vehicle;
     vrx_wheel_contact contacts[VRX_PHYS_WHEEL_COUNT];
-    fx_mat3 R;
-    fx_vec3 r_ground;
-    fx_vec3 f_drive;
+    vrx_wheel_tire tyres[VRX_PHYS_WHEEL_COUNT];
+    fx32 steer[VRX_PHYS_WHEEL_COUNT];
+    fx32 fx_req[VRX_PHYS_WHEEL_COUNT];
     fx32 throttle = clamp01(input->throttle);
     fx32 brake = clamp01(input->brake);
     fx32 vz = v->velocity[2];
-    fx32 force_z;
     fx_vec3 force = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
     fx_vec3 moment = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
     int i;
 
-    /* Record the applied inputs. Straight-line placeholder: steering is
-     * passed through to the state but applies no force until S2. */
+    /* Record the applied inputs. Steering turns the front wheels about the
+     * body up axis (S2c, D-S2c-2); the full rack/column dynamics stay S2d. */
     v->throttle = throttle;
     v->brake = brake;
     v->steering_angle = input->steering;
@@ -94,41 +94,65 @@ void vrx_sim_step(vrx_sim_state *s, const vrx_sim_input *input)
      * which the suspension loads push the chassis. */
     force.y = fx32_sub(VRX_ZERO, fx32_mul(v->mass, VRX_PHYS_GRAVITY));
 
-    /* Suspension (S2b, spec 8.3): solve all four wheels against the ground
-     * plane on the PRE-UPDATE state and sum the contact loads - each along
-     * the body up axis at its contact offset (S2a generator moment form) -
-     * into force + moment. The solved lengths land in the spec 8.1 wheel
-     * state (D-S2b-7a); per-wheel loads stay local (S2c consumes the same
-     * solve for tyre forces). */
+    /* Suspension (S2b/S2c, spec 8.3): solve all four wheels against the
+     * ground plane on the PRE-UPDATE state and sum the contact loads - each
+     * along WORLD +Y at its contact offset (D-S2c-1; S2a generator moment
+     * form) - into force + moment. The solved lengths land in the spec 8.1
+     * wheel state (D-S2b-7a); the per-wheel loads feed the tyre friction
+     * circles below. */
     vrx_phys_suspension_solve(v, VRX_PHYS_GROUND_Y, contacts);
-    R = fx_mat3_from_euler(v->rotation[0], v->rotation[1], v->rotation[2]);
-    vrx_phys_suspension_forces(R, contacts, &force, &moment);
+    vrx_phys_suspension_forces(contacts, &force, &moment);
     for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
         v->suspension_length[i] = contacts[i].length;
     }
 
-    /* Longitudinal placeholder force along world +Z (forward), spec S1c
-     * task B; S2d replaces it with the drivetrain. Applied at GROUND LEVEL
-     * directly below the CoM (D-S2b-7c): the CG_HEIGHT lever arm pitches
-     * the car (thrust -> nose-up, brake -> nose-down) so the suspension
-     * sees weight transfer - the S2b exit demo. All products stay in
-     * Q16.16 range by construction (see header + docs/physics.md range
-     * table). */
-    force_z = fx32_mul(throttle, VRX_SIM_MAX_THRUST);
-    if (vz > VRX_ZERO) {
-        /* Brake opposes motion; the vz >= 0 clamp below prevents reverse. */
-        force_z = fx32_sub(force_z, fx32_mul(brake, VRX_SIM_MAX_BRAKE));
-        /* Quadratic drag: -c * v * |v| (v >= 0 in this branch). */
-        force_z = fx32_sub(force_z, fx32_mul(VRX_SIM_DRAG_C, fx32_mul(vz, vz)));
+    /* Drive/brake request per wheel (S2c placeholder, D-S2c-3/D-S2c-4):
+     * throttle*THRUST / brake*BRAKE split over the four contact patches in
+     * proportion to the STATIC axle loads (lever rule). That split cancels
+     * the yaw couple an even split would give an off-centre CoM (front and
+     * rear share 1.20/1.35 m of lever arm in the same 53/47 ratio as the
+     * weight), so straight-line acceleration stays straight; S2d replaces
+     * both the source and the distribution with the drivetrain. Brake only
+     * opposes motion (vz > 0); the no-reverse clamp below keeps that
+     * consistent. */
+    {
+        fx32 wb_sum = fx32_add(VRX_PHYS_WB_FRONT, VRX_PHYS_WB_REAR);
+        fx32 axle_f = fx32_div(VRX_PHYS_WB_REAR, wb_sum);  /* ~0.529 */
+        fx32 axle_r = fx32_div(VRX_PHYS_WB_FRONT, wb_sum); /* ~0.471 */
+        fx32 half = fx32_from_int(2);
+        fx32 power_f = fx32_div(fx32_mul(fx32_mul(throttle, VRX_SIM_MAX_THRUST),
+                                         axle_f), half);
+        fx32 power_r = fx32_div(fx32_mul(fx32_mul(throttle, VRX_SIM_MAX_THRUST),
+                                         axle_r), half);
+        fx32 stop_f = fx32_div(fx32_mul(fx32_mul(brake, VRX_SIM_MAX_BRAKE),
+                                        axle_f), half);
+        fx32 stop_r = fx32_div(fx32_mul(fx32_mul(brake, VRX_SIM_MAX_BRAKE),
+                                        axle_r), half);
+        if (vz > VRX_ZERO) {
+            power_f = fx32_sub(power_f, stop_f);
+            power_r = fx32_sub(power_r, stop_r);
+        }
+        steer[0] = steer[1] = input->steering;
+        steer[2] = steer[3] = VRX_ZERO;
+        fx_req[0] = fx_req[1] = power_f;
+        fx_req[2] = fx_req[3] = power_r;
     }
-    force.z = fx32_add(force.z, force_z);
-    r_ground.x = VRX_ZERO;
-    r_ground.y = fx32_sub(VRX_ZERO, VRX_PHYS_CG_HEIGHT);
-    r_ground.z = VRX_ZERO;
-    f_drive.x = VRX_ZERO;
-    f_drive.y = VRX_ZERO;
-    f_drive.z = force_z;
-    moment = fx_vec3_add(moment, vrx_phys_moment(f_drive, r_ground));
+
+    /* Quadratic drag (S1c, kept): chassis-level world -Z while moving
+     * forward; S2e may rework it per-wheel / as aero. */
+    if (vz > VRX_ZERO) {
+        force.z = fx32_sub(force.z,
+                           fx32_mul(VRX_SIM_DRAG_C, fx32_mul(vz, vz)));
+    }
+
+    /* Tyres (S2c, spec 8.2): per-wheel slip-angle / slip-velocity forces at
+     * the contact patches, friction-circle limited; the updated wheel speeds
+     * land in the spec 8.1 wheel state. */
+    vrx_phys_tyre_solve(v, VRX_SIM_DT, VRX_PHYS_MU_DEFAULT, steer, fx_req,
+                        contacts, tyres, &force, &moment);
+    for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
+        v->wheel_speed[i] = tyres[i].wheel_speed;
+    }
 
     /* S2a external test force: a world-space force applied at a body-space
      * offset. The offset is transformed to world on demand (fx_mat3/fx_trig)
@@ -150,9 +174,9 @@ void vrx_sim_step(vrx_sim_state *s, const vrx_sim_input *input)
     vrx_phys_integrate_velocities(v, force, moment, VRX_SIM_DT);
 
     /* Placeholder no-reverse clamp, retained from S1c until S2d replaces the
-     * brake with a tyre-based model (ROADMAP decision log). Applied between
-     * the two integration phases so position uses the clamped velocity,
-     * exactly as the S1c integrator did. */
+     * drive/brake placeholder with the drivetrain (ROADMAP decision log).
+     * Applied between the two integration phases so position uses the
+     * clamped velocity, exactly as the S1c integrator did. */
     if (v->velocity[2] < VRX_ZERO) {
         v->velocity[2] = VRX_ZERO;
     }

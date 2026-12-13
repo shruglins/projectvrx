@@ -77,8 +77,8 @@ typedef struct vrx_sim_state {
 } vrx_sim_state;
 
 /* Deterministic input: throttle/brake dimensionless 0..1 (clamped in
- * step), steering in turn units (+ = right). Straight-line placeholder
- * records steering but applies no turning force until S2. */
+ * step), steering in turn units (+ = right). S2c: steering turns the front
+ * wheels about the body up axis; the full rack/column dynamics stay S2d. */
 typedef struct vrx_sim_input {
     fx32 throttle;
     fx32 brake;

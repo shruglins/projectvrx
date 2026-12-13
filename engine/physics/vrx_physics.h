@@ -138,11 +138,14 @@ vrx_wheel_contact vrx_phys_wheel_solve(const vrx_vehicle_state *v,
 void vrx_phys_suspension_solve(const vrx_vehicle_state *v, fx32 ground_y,
                                vrx_wheel_contact out[VRX_PHYS_WHEEL_COUNT]);
 
-/* Sum the four contact forces - each along the body up axis, magnitude =
+/* Sum the four contact forces - each along WORLD +Y (D-S2c-1), magnitude =
  * load, applied at the contact offset - into force + moment (S2a generator
- * moment form). */
-void vrx_phys_suspension_forces(fx_mat3 R,
-                                const vrx_wheel_contact out[VRX_PHYS_WHEEL_COUNT],
+ * moment form). The body rotation is deliberately NOT used for the force
+ * direction: applying the load along the (tilted) strut axis left a net
+ * rearward residual that crept the car at idle; a world-vertical load
+ * cancels gravity exactly at equilibrium. R is gone from the signature for
+ * the same reason - nothing here needs the body frame any more. */
+void vrx_phys_suspension_forces(const vrx_wheel_contact out[VRX_PHYS_WHEEL_COUNT],
                                 fx_vec3 *force, fx_vec3 *moment);
 
 /* Static equilibrium (lever rule): per-wheel loads and suspension lengths
@@ -152,5 +155,50 @@ void vrx_phys_suspension_forces(fx_mat3 R,
 void vrx_phys_suspension_static(const vrx_vehicle_state *v,
                                 fx32 lengths[VRX_PHYS_WHEEL_COUNT],
                                 fx32 loads[VRX_PHYS_WHEEL_COUNT]);
+
+/* ---- S2c: tyres (spec 8.2, D-S2c-3) ---------------------------------
+ * Linear slip-angle / slip-velocity tyre per wheel, applied at the contact
+ * patch. Constants are S2c placeholders (owner-confirmed); S2d refines the
+ * drive side, S2e brings per-surface mu. */
+
+/* Cornering stiffness: 40000 N/rad = 3.835 N per turn unit. Stored as the
+ * Q16.16 raw of N/turn-unit, so Fy_raw (Q16.16 N) = CORNER_STIFF * alpha_raw
+ * with no shift (see vrx_phys_tyre_solve). */
+#define VRX_PHYS_CORNER_STIFF  ((fx32)251327)   /* 40000*2*pi = 251327.4 N/turn */
+
+/* Longitudinal slip stiffness: 30000 N per (m/s) of slip velocity, Q16.16. */
+#define VRX_PHYS_SLIP_STIFF    ((fx32)1966080000)
+
+/* Wheel roll radius / inertia for the backwards-Euler wheel-speed update. */
+#define VRX_PHYS_WHEEL_RADIUS  ((fx32)19661)    /* 0.30 m */
+#define VRX_PHYS_WHEEL_INERTIA ((fx32)78643)    /* 1.2 kg*m^2 */
+
+/* Placeholder friction coefficient, passed as a parameter (S2e: per-surface). */
+#define VRX_PHYS_MU_DEFAULT    ((fx32)65536)    /* 1.0 */
+
+/* Per-wheel tyre result. Forces are N along the wheel axes (+fx forward,
+ * +fy right); alpha is the signed slip angle in turn units; wheel_speed is
+ * the POST-update rolling speed written back to the state. */
+typedef struct {
+    fx32 fx;           /* longitudinal force (N) */
+    fx32 fy;           /* lateral force (N) */
+    fx32 alpha;        /* slip angle, turn units, signed (-32768..32767) */
+    fx32 slip_vel;     /* longitudinal slip velocity s = u - v_long (m/s) */
+    fx32 wheel_speed;  /* updated rolling speed u' (m/s) */
+} vrx_wheel_tire;
+
+/* Solve all four tyres on the PRE-UPDATE state and accumulate their contact
+ * forces + moments into force/moment (S2a generator form). steer[] is the
+ * per-wheel steer angle in turn units (+ = right; 0 for the rear axle in
+ * S2c, D-S2c-2); fx_req[] is the per-wheel drive/brake force request (N)
+ * that S2d will replace with drivetrain torque. Airborne wheels (load == 0)
+ * contribute nothing and keep their wheel speed. Deterministic: no branches
+ * depend on anything but the inputs. */
+void vrx_phys_tyre_solve(const vrx_vehicle_state *v, fx32 dt, fx32 mu,
+                         const fx32 steer[VRX_PHYS_WHEEL_COUNT],
+                         const fx32 fx_req[VRX_PHYS_WHEEL_COUNT],
+                         const vrx_wheel_contact contacts[VRX_PHYS_WHEEL_COUNT],
+                         vrx_wheel_tire out[VRX_PHYS_WHEEL_COUNT],
+                         fx_vec3 *force, fx_vec3 *moment);
 
 #endif /* VRX_PHYSICS_VRX_PHYSICS_H */

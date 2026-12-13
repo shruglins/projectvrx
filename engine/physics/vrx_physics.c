@@ -217,24 +217,25 @@ void vrx_phys_suspension_solve(const vrx_vehicle_state *v, fx32 ground_y,
     }
 }
 
-void vrx_phys_suspension_forces(fx_mat3 R,
-                                const vrx_wheel_contact out[VRX_PHYS_WHEEL_COUNT],
+void vrx_phys_suspension_forces(const vrx_wheel_contact out[VRX_PHYS_WHEEL_COUNT],
                                 fx_vec3 *force, fx_vec3 *moment)
 {
-    /* Each in-contact wheel pushes the chassis up along the body up axis with
-     * magnitude = load, reacted at the contact offset.  Because r_contact -
-     * mount is parallel to up_axis, applying the force at the contact gives
-     * the same pitch moment as at the mount; the contact point is the standard
-     * tyre-force location.  Accumulates into *force / *moment. */
-    fx_vec3 body_up = { VRX_ZERO, VRX_ONE, VRX_ZERO };
-    fx_vec3 up_axis = fx_mat3_xform(R, body_up);
+    /* Each in-contact wheel pushes the chassis up along WORLD +Y with
+     * magnitude = load, reacted at the contact offset. D-S2c-1: the load is
+     * deliberately NOT along the (tilted) strut axis - that left a net
+     * rearward residual (~53 N) that crept the car at idle, and a tilted
+     * load cannot cancel a world-vertical gravity exactly. With the load
+     * world-vertical, gravity and the contact forces cancel at equilibrium
+     * and the lever-rule loads produce (near-)zero net moment (the static
+     * split balances 1.20/1.35 lever arms by construction). Accumulates
+     * into *force / *moment. */
     int i;
     for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
         fx_vec3 F, M;
         if (!out[i].in_contact || out[i].load == VRX_ZERO) continue;
-        F.x = fx32_mul(out[i].load, up_axis.x);
-        F.y = fx32_mul(out[i].load, up_axis.y);
-        F.z = fx32_mul(out[i].load, up_axis.z);
+        F.x = VRX_ZERO;
+        F.y = out[i].load;
+        F.z = VRX_ZERO;
         force->x = fx32_add(force->x, F.x);
         force->y = fx32_add(force->y, F.y);
         force->z = fx32_add(force->z, F.z);
@@ -267,4 +268,138 @@ void vrx_phys_suspension_static(const vrx_vehicle_state *v,
     loads[2] = loads[3] = load_r;
     lengths[0] = lengths[1] = len_f;
     lengths[2] = lengths[3] = len_r;
+}
+
+/* ---- S2c: tyres (spec 8.2, D-S2c-3) ----------------------------------
+ * Integer sqrt for the friction-circle hypot: digit-by-digit, same shape as
+ * fx_vec3.c's static isqrt but valid over the full int64 range the squared
+ * friction budget can reach (hx <= 2*(2^31-1)^2 < 2^63). Only ever called on
+ * the saturation branch, never on the hot path (task doc: "no sqrt on the
+ * hot path if avoidable"). */
+static int64_t tyre_isqrt(int64_t n)
+{
+    int64_t res = 0;
+    int64_t bit = (int64_t)1 << 62;
+    while (bit > n) bit >>= 2;
+    while (bit != 0) {
+        if (n >= res + bit) {
+            n -= res + bit;
+            res = (res >> 1) + bit;
+        } else {
+            res >>= 1;
+        }
+        bit >>= 2;
+    }
+    return res;
+}
+
+void vrx_phys_tyre_solve(const vrx_vehicle_state *v, fx32 dt, fx32 mu,
+                         const fx32 steer[VRX_PHYS_WHEEL_COUNT],
+                         const fx32 fx_req[VRX_PHYS_WHEEL_COUNT],
+                         const vrx_wheel_contact contacts[VRX_PHYS_WHEEL_COUNT],
+                         vrx_wheel_tire out[VRX_PHYS_WHEEL_COUNT],
+                         fx_vec3 *force, fx_vec3 *moment)
+{
+    fx_mat3 R = fx_mat3_from_euler(v->rotation[0], v->rotation[1],
+                                   v->rotation[2]);
+    fx_vec3 v_com = { v->velocity[0], v->velocity[1], v->velocity[2] };
+    fx_vec3 omega = { v->angular_velocity[0], v->angular_velocity[1],
+                      v->angular_velocity[2] };
+    fx_vec3 body_fwd = { VRX_ZERO, VRX_ZERO, VRX_ONE };
+    fx_vec3 body_lat = { VRX_ONE, VRX_ZERO, VRX_ZERO };
+    /* Backwards-Euler wheel dynamics (D-S2c-3): s' = (s + dt*K*Fx_req) /
+     * (1 + dt*K*C_x), K = r_w^2 / I_w. Unconditionally stable for the stiff
+     * tyre mode (explicit Euler at 60 Hz would need C_x < ~1200 N/(m/s)). */
+    fx32 K = fx32_div(fx32_mul(VRX_PHYS_WHEEL_RADIUS, VRX_PHYS_WHEEL_RADIUS),
+                      VRX_PHYS_WHEEL_INERTIA);
+    fx32 dtk = fx32_mul(dt, K);
+    fx32 denom = fx32_add(VRX_ONE, fx32_mul(dtk, VRX_PHYS_SLIP_STIFF));
+    int i;
+
+    for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
+        fx_mat3 Rw;
+        fx_vec3 fwd, lat, vp;
+        fx32 v_long, v_lat, a_u, s0, s1, fx_t, fy_t, budget;
+        fx_vec3 F, M;
+
+        out[i].fx = VRX_ZERO;
+        out[i].fy = VRX_ZERO;
+        out[i].alpha = VRX_ZERO;
+        out[i].slip_vel = VRX_ZERO;
+        out[i].wheel_speed = v->wheel_speed[i];
+        if (!contacts[i].in_contact || contacts[i].load == VRX_ZERO) {
+            continue; /* airborne: no tyre force, wheel speed unchanged */
+        }
+
+        /* Wheel heading (D-S2c-2): steer the front wheels about the body up
+         * axis; flat ground so the ground normal is world +Y until S2e. */
+        Rw = fx_mat3_mul(R, fx_mat3_rot_y(steer[i]));
+        fwd = fx_mat3_xform(Rw, body_fwd);
+        lat = fx_mat3_xform(Rw, body_lat);
+
+        /* Patch velocity on the PRE-UPDATE state (S2a generator form). */
+        vp = vrx_phys_point_velocity(v_com, omega, contacts[i].r_contact);
+        v_long = fx_vec3_dot(vp, fwd);
+        v_lat = fx_vec3_dot(vp, lat);
+
+        /* Slip angle: alpha = atan2(v_lat, |v_long|), unwrapped to signed
+         * turn units. Fy = -C_alpha * alpha opposes lateral slip. The
+         * Q16.16 product needs no shift: CORNER_STIFF is stored as N per
+         * turn unit, so raw*raw is already Q16.16 newtons. Clamp silently:
+         * |Fy| beyond ~32.7 kN is friction-circle territory anyway (budget
+         * <= mu * 30 kN load clamp), so the circle below dominates before
+         * this can bite - and a reported saturation here would poison the
+         * no-saturation exit criterion on legitimate hard-slip inputs. */
+        a_u = (fx32)fx_atan2(v_lat, v_long >= VRX_ZERO ? v_long : -v_long);
+        if (a_u >= (fx32)32768) a_u = (fx32)((int)a_u - 65536);
+        out[i].alpha = a_u;
+        {
+            int64_t fy_q = (int64_t)VRX_PHYS_CORNER_STIFF * (int64_t)a_u;
+            if (fy_q > (int64_t)VRX_INT32_MAX_FX) {
+                fy_t = VRX_INT32_MAX_FX;
+            } else if (fy_q < -((int64_t)VRX_INT32_MAX_FX + 1)) {
+                fy_t = VRX_INT32_MIN_FX;
+            } else {
+                fy_t = (fx32)fy_q;
+            }
+        }
+
+        /* Longitudinal: slip velocity s = u - v_long, backwards-Euler
+         * update, Fx = C_x * s'. */
+        s0 = fx32_sub(v->wheel_speed[i], v_long);
+        s1 = fx32_div(fx32_add(s0, fx32_mul(dtk, fx_req[i])), denom);
+        out[i].slip_vel = s1;
+        out[i].wheel_speed = fx32_add(v_long, s1);
+        fx_t = fx32_from_q32((int64_t)VRX_PHYS_SLIP_STIFF * (int64_t)s1);
+
+        /* Friction circle: squared int64 comparison in Q16.16 (each force
+         * is an fx32, so the sum of squares cannot overflow int64); scale
+         * both forces proportionally only when over budget. */
+        budget = fx32_mul(mu, contacts[i].load);
+        {
+            int64_t hx = (int64_t)fx_t * fx_t + (int64_t)fy_t * fy_t;
+            int64_t b2 = (int64_t)budget * budget;
+            if (hx > b2) {
+                int64_t h = tyre_isqrt(hx);            /* hypot, Q16.16 */
+                fx32 scale = (fx32)(((int64_t)budget << 16) / h);
+                fx_t = fx32_mul(fx_t, scale);
+                fy_t = fx32_mul(fy_t, scale);
+            }
+        }
+        out[i].fx = fx_t;
+        out[i].fy = fy_t;
+
+        /* Apply at the contact patch along the wheel axes; offset moment via
+         * the S2a power-consistent generator form. */
+        F.x = fx32_add(fx32_mul(fwd.x, fx_t), fx32_mul(lat.x, fy_t));
+        F.y = fx32_add(fx32_mul(fwd.y, fx_t), fx32_mul(lat.y, fy_t));
+        F.z = fx32_add(fx32_mul(fwd.z, fx_t), fx32_mul(lat.z, fy_t));
+        M = vrx_phys_moment(F, contacts[i].r_contact);
+        force->x = fx32_add(force->x, F.x);
+        force->y = fx32_add(force->y, F.y);
+        force->z = fx32_add(force->z, F.z);
+        moment->x = fx32_add(moment->x, M.x);
+        moment->y = fx32_add(moment->y, M.y);
+        moment->z = fx32_add(moment->z, M.z);
+    }
 }

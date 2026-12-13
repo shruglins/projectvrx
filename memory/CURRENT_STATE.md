@@ -52,11 +52,14 @@ S2b is COMPLETE, including the sim-level wiring follow-up:
 - probe_wire.c (tools/) has 9 debug sections incl. SL/LONG60/IDLE-detail;
   rebuild command in git history (zig-cc -Iengine ...).
 
-## Remaining work (S2b: none)
-- Next roadmap task: S2c (tyres). NOT started - needs owner go-ahead.
-  Rides with S2c: item 4 (suspension length into spec 8.1 wheel state) and
-  the creep fix (tyre shear). Open question: keep up-axis force direction
-  or switch to world-vertical when the tyre model lands (see DECISIONS).
+## Remaining work
+- S2c (tyres) STARTED 2026-12-10 22:40, owner-approved scope:
+  (1) task-doc scope as written; (2) minimal steer-angle input lands in S2c
+  (slip angle needs it; full steering/rack stays S2d); (3) S2b leftovers ride
+  along: spec 8.1 suspension-length wheel state field (S2b item 4) AND the
+  idle-creep fix via tyre shear. Open question to settle during design: keep
+  up-axis suspension force direction or switch to world-vertical when the
+  tyre model lands.
 
 ## Handoff prompt (paste this to resume)
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
