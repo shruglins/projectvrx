@@ -319,3 +319,60 @@ interrupted 2026-12-10 session implemented the S2c tyre model wholesale
 VALIDATION/TUNING, not implementation: steady-state cornering (skidpad)
 test, low-speed blend reproducing test, idle-creep check (S2b leftover),
 tyre-parameter retune + re-pin of the updated bands. See CURRENT_STATE.
+
+## D-S2c-6 - S2c validation pass: C_alpha confirmed, blend test landed, idle creep resolved, tyre-force direction stays wheel-axis (2026-12-14 09:33)
+
+Validation pass (CURRENT_STATE items 1-4). All four answered; no retune,
+no engine change - S2c stays as landed. Throwaway probes tools/probe_val*.c
+used, findings below, probes deleted after the memory commit (their headers
+said DELETE AFTER USE; D-BASE-1 precedent).
+
+1. SKIDPAD - C_alpha = 40 kN/rad is plausible, no retune; the 5 bands
+   pinned in 664c574 stay. Full-throttle skidpad, steer = 740 tu (4.06 deg):
+   linear region t = 0.5-2.5 s (|v| 3.2-13.1 m/s, ay 0.28-4.9 m/s^2,
+   friction usage 0.05-0.15): measured ay = |v|*wy matches the steady-state
+   bicycle prediction ay = delta/(L/v^2 + K) within 0.3-8.6%
+   (ratios 0.997, 1.005, 1.028, 1.061, 1.086), radius steady 35-36 m.
+   Measured sits slightly above the simple model, consistent with the model
+   ignoring load transfer. Beyond t >= 3 s the friction circle / load
+   transfer dominates (ratio 1.34 -> 5.6), the car spins at the limit and
+   full throttle scrubs it to a stop - physically correct envelope
+   behaviour, not a model error. Coasting skidpad (probe_val3, zero
+   throttle in the corner) behaved the same way.
+
+2. BLEND REPRODUCING TEST - landed: tests/test_physics.c
+   tyre_low_speed_blend_scales_fy (commit 7e9991d), closes the D-S2c-5
+   OPEN. Direct vrx_phys_tyre_solve coverage: identity attitude, wheel 0
+   only contact, zero slip velocity (fx = 0, friction circle inert); all
+   cases share slip ratio -0.1 so alpha is identical. Pins: blend linear
+   in |v_p| below V_LOW (ratio 2.0 +/- 6%), cap at V_LOW (1.990x),
+   identity above V_LOW (2 vs 5 m/s within 3 N), D-S2c-3 sign (Fy > 0
+   against leftward slip), alpha = -1040 tu +/- 6, fx = 0 at zero slip,
+   no saturation. Physics suite 11 tests; full ctest PASS.
+
+3. IDLE CREEP (S2b leftover) - RESOLVED, keep. Zero input, 600 ticks
+   (10 s): pos_z drift 0.000000 m, vz = 0, vy = 0.000183 m/s constant
+   (negligible), attitude held (pitch 65489 tu equilibrium, roll 0).
+   D-S2c-1 world-vertical suspension forces removed the ~53 N rearward
+   strut-tilt force; no tyre-shear machinery needed. The old question
+   ("does tyre shear resolve it?") is moot - the root fix already landed.
+
+4. TYRE-FORCE DIRECTION - keep the wheel-axis application (D-S2c-2);
+   the pitch-coupled vertical leak stays, documented, bounded. Measured
+   (full-throttle straight 6 s): |vy| peak 0.0134 m/s at tick 13, decaying;
+   final pitch 143 tu; saturated = 0. The leak is bounded (33% margin to
+   the 0.02 m/s straight_line_invariants bound) and self-decaying, and the
+   linear-region skidpad (item 1) matches the 2D in-plane bicycle model
+   within ~9% - the wheel-axis approximation is validated where cornering
+   accuracy matters. Ground-plane-constraining Fx/Fy is deferred to S2e,
+   where the ground normal stops being world +Y (D-S2c-2 scoped exactly
+   this). Changing the direction now would invalidate the 5 bands re-pinned
+   two days ago (test-ownership rule) for a second-order effect. Rationale:
+   the leak is not a bug but a small real coupling, absorbed by the
+   suspension.
+
+Known observations (not blockers): a full-throttle spin at the limit can
+end in a rollover (probe_val2: pos_y -> -1.0); the state stays finite
+through it (no NaN/explosion), and rollover/roll refinement belongs to S2e
+with per-surface mu.
+
