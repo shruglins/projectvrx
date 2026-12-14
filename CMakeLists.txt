@@ -17,6 +17,7 @@ add_library(vrx_core
   engine/math/fx_trig.c
   engine/math/fx_vec3.c
   engine/math/fx_mat3.c
+  engine/physics/vrx_drivetrain.c
   engine/physics/vrx_physics.c
 )
 target_include_directories(vrx_core PUBLIC engine)

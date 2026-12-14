@@ -92,7 +92,13 @@ mu per surface; combined-slip handling.
 
 ---
 
-## S2d  Drivetrain                                           [ ]
+## S2d  Drivetrain                                           [~]  (S2d-lean, D-S2d-10)
+Status note (2026-12-14 20:14, D-S2d-10): re-scoped lean per owner
+instruction - focus is the minimal path to S2e/S3 (PC iteration): finalize
+S2d-1 (re-pin the 5 stale bands + 3 minimal tests: brake hold, launch,
+gear progression); the S2d-2 steering rack and the rest of the test battery
+below are BACKLOG to revisit after PC iteration starts; docs fold into S2e.
+The original task list is kept unchanged (backlog).
 Dependencies: S2a (retires the S1c placeholder thrust/brake). Spec 8.4.
 - [ ] Engine torque curve; engine_rpm state.
 - [ ] Automatic 5-speed gearbox; gear selection.
@@ -106,6 +112,9 @@ DECIDE: torque curve shape; shift points; differential model; brake model.
 ---
 
 ## S2e  Integration + PC test environment + debug telemetry  [ ]
+Status note (2026-12-14 20:14, D-S2d-10): lean order - (a) keyboard-driven
+PC driver + extended telemetry (gear/rpm/speed) first (the PC iteration
+loop), (b) scenario tests + handling balance second.
 Dependencies: S2a-S2d. Spec 14, spec 8.5 handling characteristics.
 - [ ] Full vehicle integration on the PC platform; drive/steer test environment.
 - [ ] Debug telemetry view (spec 14): forces, slip, normal load, gear, rpm.

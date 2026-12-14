@@ -125,11 +125,20 @@ shear lands. System-level tests added (system_ground_tracking,
 system_weight_transfer, system_determinism_mixed_inputs); all suites green.
 
 #### S2c - Tyres                                             [ ]
-#### S2d - Drivetrain and steering                           [ ]
+#### S2d - Drivetrain and steering                           [~]  (2026-12-14, S2d-lean D-S2d-10)
+Status note: re-scoped lean (D-S2d-10) - focus: finalize S2d-1 (drivetrain WIP
++ re-pin the 5 stale bands + 3 minimal tests) -> S2e lean -> S3 renderer
+first, so the car is drivable on PC sooner. Backlog (revisit): S2d-2
+rate-limited steering rack, full D-S2d-9 test battery, docs updates.
+S2c frozen and validated (D-S2c-6).
 #### S2e - Integration, telemetry view, Milestone 2 exit     [ ]
+Lean order (D-S2d-10): (a) keyboard PC driver + telemetry (gear/rpm/speed)
+first - the PC iteration loop; (b) scenario tests + handling balance second.
 
 ### S3 - PC renderer and track (spec Milestone 3)           [ ]
 To be split further when reached (renderer / track generation / camera / HUD).
+Lean order (D-S2d-10): renderer first (window/track/car drawn from sim
+state), then camera/HUD/track generation.
 Exit: complete playable lap on test circuit (Prototype 01, spec section 14).
 
 ### S4 - Saturn port (Milestone 4)                          [ ] deferred

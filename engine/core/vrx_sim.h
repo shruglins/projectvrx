@@ -31,16 +31,19 @@
  * where floor(ms * 3 / 50) >= k. */
 #define vrx_sim_ticks_due(elapsed_ms) ((int64_t)(elapsed_ms) * 3 / 50)
 
-/* ---- Placeholder physics constants (S2 replaces these) -------------- */
+/* ---- Physics constants ---------------------------------------------- */
 
 #define VRX_SIM_MASS     ((fx32)(1200 * 65536)) /* 1200 kg   */
-#define VRX_SIM_MAX_THRUST ((fx32)(8000 * 65536)) /* 8000 N */
-#define VRX_SIM_MAX_BRAKE  ((fx32)(12000 * 65536)) /* 12000 N */
 #define VRX_SIM_DRAG_C     ((fx32)(2 * 65536))    /* 2.0 N/(m/s)^2 */
 
-/* With these constants the net force stays within +/-12000 N and speeds
- * stay below ~64 m/s, so v^2 (< 32768 for v <= 181 m/s) and every force
- * product remain inside Q16.16 range without saturation (docs/sim_harness.md). */
+/* S2d (D-S2d-6/D-S2d-8): the placeholder drive/brake constants are
+ * retired - drive torque comes from the drivetrain curve
+ * (vrx_drivetrain.h, peak 8750 N wheel force) and brake capability
+ * from VRX_DRIVETRAIN_BRAKE_MAX (12000 N). Drag stays.
+ * Range: the largest single force is the 12000 N brake and the
+ * drag-limited speed stays below ~40 m/s, so v^2 (< 32768 for
+ * v <= 181 m/s) and every force product remain inside Q16.16 range
+ * without saturation (docs/sim_harness.md, D-S2d-1/2 range checks). */
 
 /* ---- State ----------------------------------------------------------- */
 
@@ -52,7 +55,8 @@ typedef struct vrx_vehicle_state {
     fx32 velocity[3];          /* m/s, world frame */
     fx_turn rotation[3];       /* turn units: yaw, pitch, roll (S2) */
     fx32 angular_velocity[3];  /* rad/s (S2) */
-    fx32 engine_rpm;           /* rpm (S2) */
+    fx32 engine_rpm;           /* rpm (S2d: kinematic, idle-floored) */
+    fx32 gear;                 /* 1..VRX_DRIVETRAIN_GEARS (S2d, D-S2d-4; reset -> 1) */
     fx32 steering_angle;       /* turn units, + = right */
     fx32 throttle;             /* 0..1, last applied input */
     fx32 brake;                /* 0..1, last applied input */

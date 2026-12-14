@@ -562,3 +562,39 @@ Slices: S2d-1 = drivetrain core (green), S2d-2 = steering rack (green).
 The skidpad regression microtask stays deferred to S2e (not a blocker per
 CURRENT_STATE; the drive change retunes skidpad numbers anyway).
 
+## D-S2d-10 - S2d-lean re-scope: minimal path to S2e/S3; full D-S2d scope to backlog (2026-12-14 20:14)
+
+Decision (owner instruction): S2d proceeds in a lean scope so the car can
+be driven and iterated on PC sooner; the full D-S2d-9 scope is demoted to
+a backlog to revisit, not discarded.
+
+In focus now:
+1. Finalize S2d-1 (WIP in the tree, wip-committed): re-pin the 5 stale
+   checks with probe-measured values + dated comments (tests/test_vehicle.c:84,156,158;
+   tests/test_physics.c:474,477 - exactly the D-S2d-9 re-pin list), add the
+   3 minimal tests (brake hold vz == 0 exactly, launch from rest, gear
+   progression), build + ctest green, delete the probe after use.
+2. Defer S2d-2 rate-limited steering rack (D-S2d-7): instant steering from
+   S2c is enough for PC iteration; the rack returns as a feel refinement.
+3. Defer the rest of the D-S2d-9 battery (drivetrain unit tests,
+   reverse-under-external-force, extended reset test); docs updates fold
+   into S2e.
+4. S2e lean, two bites: (a) keyboard-driven PC driver + extended telemetry
+   line (gear, rpm, speed) - the PC iteration loop; (b) scenario tests
+   (accelerate/brake/corner/slide) + handling balance.
+5. S3: renderer first (window/track/car drawn from sim state), then
+   camera/HUD/track generation.
+
+Backlog (revisit after PC iteration starts): S2d-2 rack; full D-S2d-9 test
+battery; docs updates if not folded into S2e.
+
+Rationale: the D-S2d decisions were already deliberately minimal (instant
+shifts, no converter/engine braking, open diff) - the design is done and
+the drivetrain code (~150 lines pure fx32) exists in the tree. The tree is
+red only on the 5 stale S1c-era bands D-S2d-9 predicted; re-pinning them
+is mechanical, not design work. The owner's goal is to start PC testing/
+iteration sooner; deferring polish keeps the green-tree precondition (the
+re-pins) while cutting the surface that does not gate driving. Mandatory-
+tier tests (determinism, saturation) are never deferred; the re-pinned
+bands pin the driving feel during the deferral.
+

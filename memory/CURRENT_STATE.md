@@ -1,56 +1,46 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-14 10:44 (session 3)
+Last updated: 2026-12-14 20:14 (session 4)
 
 ## Where we are
-Milestone 2, S2d. The no-code DECISION pass is COMPLETE: D-S2d-1..D-S2d-9
-are recorded in memory/DECISIONS.md - the full implementation contract
-(torque curve, 5-speed AT gearbox, AWD open-diff split, brake model +
-static hold, clamp retirement, rate-limited steering rack, module
-boundary, test re-pin list, slice plan). S2c stays frozen (D-S2c-6);
-tyre_solve and the fx_req interface are UNCHANGED by S2d (D-S2d-1).
-
-Session 3 made NO code edits: context reached 59.26% after the decision
-pass, and PROTOCOL v5 says a slice must finish green inside one context
-window (65% soft: stop starting new multi-step operations). S2d-1 is the
-first slice of a fresh window. Tree clean at handoff (HEAD f0039bb + the
-memory commit below, only the intentionally-untracked
-patch_context_tool.py).
+Milestone 2, S2d - re-scoped to S2d-lean (D-S2d-10): a minimal path to
+S2e/S3 so the car can be driven and iterated on PC sooner; the full
+D-S2d-9 scope is kept as a backlog to revisit. The S2d-1 WIP (drivetrain
+module + sim rewiring + probe) is committed as a wip commit; S2d-1 is NOT
+final - see Active task. S2c stays frozen (D-S2c-6); tyre_solve and the
+fx_req interface are unchanged by S2d (D-S2d-1).
 
 ## Active task / Next action
-S2d-1 implementation (drivetrain core) per D-S2d-1..D-S2d-9:
-1. Create engine/physics/vrx_drivetrain.h/.c (pure fx32, no state):
-   torque-curve evaluation (D-S2d-2 points), kinematic rpm with idle
-   floor (D-S2d-4), gear selection up>=5500/down<=2000 with no-hunt
-   properties, per-wheel fx_req assembly = drive torque T(rpm)*ratio*
-   split/r_w plus brake opposing vz, zero below V_EPS_BRAKE=0.25 m/s
-   (D-S2d-5). Constants: ratios [3.0 2.0 1.5 1.0 0.75], FD 3.5, idle
-   800, redline 6500, brake capability 12000 N, splits 0.529/0.471.
-   Add the source to CMakeLists.txt.
-2. vrx_sim.h: add fx32 gear to vrx_vehicle_state (reset -> 1); retire
-   VRX_SIM_MAX_THRUST/VRX_SIM_MAX_BRAKE. vrx_sim.c: replace the
-   placeholder thrust/brake block with drivetrain calls; apply the
-   brake hold (vz=0, wheel_speed=0) between the integration phases;
-   RETIRE the v>=0 clamp (D-S2d-6, also fix the stale comment in
-   vrx_phys_integrate_positions); verify drag sign under reverse.
-3. Tests (test ownership, D-S2d-9): measure first, then re-pin
-   straight_line_invariants_unchanged, accel_monotonic_under_throttle,
-   sane_ranges_long_run (dated comments; check the monotonicity
-   asymptote); verify the expected-green list (offcentre_force_*,
-   near_range_limits, idle_state_unchanged, input_clamping,
-   system_determinism_mixed_inputs, determinism_bit_identical,
-   system_weight_transfer, system_ground_tracking, blend test); add
-   drivetrain unit tests + system tests (gear progression, brake hold
-   v=0 exactly, launch from rest, reverse under external force);
-   extend the reset test (gear == 1). Build + ctest GREEN.
-4. Docs: docs/physics.md, docs/sim_harness.md. Update memory +
-   checkpoint; tick ROADMAP S2d checklist items as they land.
-Then S2d-2 (steering rack, D-S2d-7) as its own green slice.
+Finalize S2d-1, then S2e lean (D-S2d-10):
+1. Build + run tools/probe_s2d1.c (build line in its header) and capture
+   the measured values: straight-line bands, gear trace, 60 s asymptote,
+   brake hold, launch, rolling brake.
+2. Re-pin the 5 stale checks with measured values + dated comments (the
+   exact D-S2d-9 re-pin list): tests/test_vehicle.c:84 (6 s accel band),
+   :156 (top speed), :158 (60 s distance); tests/test_physics.c:474 (6 s
+   speed), :477 (6 s distance). D-S2d-9 caveat: the 60 s asymptote
+   monotonicity is thin (net force ~29 N at ~38 m/s).
+3. Add the 3 minimal tests: brake hold (vz == 0 exactly + z constant at
+   rest), launch from rest, gear progression. The rest of the D-S2d-9
+   battery is backlog (D-S2d-10).
+4. Build + ctest GREEN; delete the probe after use (protocol); commit
+   "S2d-1 final" (re-pinned bands + minimal tests).
+Then S2e lean (D-S2d-10): (a) keyboard PC driver + telemetry (gear/rpm/
+speed) replacing the scripted demo - the PC iteration loop; (b) scenario
+tests (accelerate/brake/corner/slide) + handling balance. S2d-2 rack:
+backlog.
+
+## Backlog (D-S2d-10 - revisit after PC iteration starts)
+- S2d-2 rate-limited steering rack (D-S2d-7; instant steering is enough for now).
+- Full D-S2d-9 test battery beyond the 3 minimal tests (drivetrain unit
+  tests, reverse under external force, extended reset test).
+- Docs updates (docs/physics.md, docs/sim_harness.md) fold into S2e.
 
 ## Verification commands (from repo root)
 - "C:\Program Files\CMake\bin\cmake.exe" --build build
 - "C:\Program Files\CMake\bin\ctest.exe" --test-dir build
-  (expected: 1/1 passed; suite prints RESULT: PASS, 0 failures)
+  (before S2d-1 final: 3 red checks in test_vehicle.c + 2 in test_physics.c
+  - the stale S1c-era bands, not bugs. After final: 1/1 passed, RESULT: PASS.)
 - git log --oneline -5 / git status --short (expect clean except the
   intentionally-untracked patch_context_tool.py)
 
@@ -68,10 +58,11 @@ Then S2d-2 (steering rack, D-S2d-7) as its own green slice.
   at placeholder drag c=2.0) - documented in D-S2d-4, not a defect.
 - No test references VRX_SIM_MAX_THRUST/MAX_BRAKE by name (audit
   2026-12-14); platforms/pc/main.c is the only external consumer.
+- S2d-1 WIP compiles clean; the tree is red on exactly the 5 stale bands
+  (verified 2026-12-14 20:14) - re-pin via probe_s2d1.c, no engine fix needed.
 
 ## Tooling (meta)
 - Context detection: `python tools/check_context.py`. ContextLimit=114944.
-  Session 3: 24.74% at start, 59.26% after the decision pass (10:31).
 
 ## Handoff prompt (paste this to resume)
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
@@ -79,8 +70,7 @@ of this project's progress, not this conversation.
 1. Read memory/CURRENT_STATE.md, then memory/DECISIONS.md.
 2. Verify the recorded state against reality (git status + the verification
    commands in CURRENT_STATE.md). Reconcile memory first if it differs.
-3. Resume from the recorded "Active task": S2d-1 implementation per
-   D-S2d-1..D-S2d-9 in DECISIONS.md (drivetrain core; tyre_solve and the
-   fx_req interface unchanged). Do not re-litigate the decision pass.
-   S2c is landed, validated (D-S2c-6) and green - do not restart or
-   retune it.
+3. Resume from the recorded "Active task": finalize S2d-1 (re-pin the 5
+   stale bands + add the 3 minimal tests) per D-S2d-10, then S2e lean.
+   Do not re-litigate the decision pass; S2c is landed, validated and green
+   - do not restart or retune it.

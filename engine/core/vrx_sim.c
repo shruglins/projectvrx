@@ -5,6 +5,7 @@
 
 #include "math/fx_trig.h"
 #include "math/fx_vec3.h"
+#include "physics/vrx_drivetrain.h"
 #include "physics/vrx_physics.h"
 
 static fx32 clamp01(fx32 x)
@@ -23,6 +24,10 @@ void vrx_sim_reset(vrx_sim_state *s)
 
     memset(s, 0, sizeof *s);
     s->vehicle.mass = VRX_SIM_MASS;
+    /* S2d (D-S2d-4): the gearbox starts in 1st; engine rpm and the
+     * wheel speeds come up from zero on the first step (kinematic
+     * rpm, idle floor). */
+    s->vehicle.gear = fx32_from_int(1);
     /* Diagonal placeholder inertias, guaranteed non-zero (docs/physics.md);
      * also clears any external test force stored in the state. */
     s->vehicle.yaw_inertia = VRX_PHYS_YAW_INERTIA_DEFAULT;
@@ -106,43 +111,42 @@ void vrx_sim_step(vrx_sim_state *s, const vrx_sim_input *input)
         v->suspension_length[i] = contacts[i].length;
     }
 
-    /* Drive/brake request per wheel (S2c placeholder, D-S2c-3/D-S2c-4):
-     * throttle*THRUST / brake*BRAKE split over the four contact patches in
-     * proportion to the STATIC axle loads (lever rule). That split cancels
-     * the yaw couple an even split would give an off-centre CoM (front and
-     * rear share 1.20/1.35 m of lever arm in the same 53/47 ratio as the
-     * weight), so straight-line acceleration stays straight; S2d replaces
-     * both the source and the distribution with the drivetrain. Brake only
-     * opposes motion (vz > 0); the no-reverse clamp below keeps that
-     * consistent. */
+    /* Drivetrain (S2d, D-S2d-1..5): gear state advanced from the
+     * kinematic engine rpm (mean wheel speed, idle floor; at most one
+     * shift per tick), then the per-wheel drive/brake force requests
+     * fx_req = T_wheel / r_w (D-S2d-1: the fx_req interface and the
+     * tyre solve are UNCHANGED - the drivetrain plugs into the frozen
+     * force interface). The 52.9/47.1 axle split keeps straight-line
+     * acceleration straight (D-S2d-3 lever rule); the brake opposes vz
+     * and is zero inside the standstill epsilon (D-S2d-5). Steering
+     * still passes through untouched - the rate-limited rack lands in
+     * S2d-2 (D-S2d-7). */
     {
-        fx32 wb_sum = fx32_add(VRX_PHYS_WB_FRONT, VRX_PHYS_WB_REAR);
-        fx32 axle_f = fx32_div(VRX_PHYS_WB_REAR, wb_sum);  /* ~0.529 */
-        fx32 axle_r = fx32_div(VRX_PHYS_WB_FRONT, wb_sum); /* ~0.471 */
-        fx32 half = fx32_from_int(2);
-        fx32 power_f = fx32_div(fx32_mul(fx32_mul(throttle, VRX_SIM_MAX_THRUST),
-                                         axle_f), half);
-        fx32 power_r = fx32_div(fx32_mul(fx32_mul(throttle, VRX_SIM_MAX_THRUST),
-                                         axle_r), half);
-        fx32 stop_f = fx32_div(fx32_mul(fx32_mul(brake, VRX_SIM_MAX_BRAKE),
-                                        axle_f), half);
-        fx32 stop_r = fx32_div(fx32_mul(fx32_mul(brake, VRX_SIM_MAX_BRAKE),
-                                        axle_r), half);
-        if (vz > VRX_ZERO) {
-            power_f = fx32_sub(power_f, stop_f);
-            power_r = fx32_sub(power_r, stop_r);
-        }
+        fx32 v_mean = fx32_div(
+            fx32_add(fx32_add(v->wheel_speed[0], v->wheel_speed[1]),
+                     fx32_add(v->wheel_speed[2], v->wheel_speed[3])),
+            fx32_from_int(VRX_PHYS_WHEEL_COUNT));
+        int gear = (int)fx32_to_float(v->gear);
+        fx32 ratio = vrx_drivetrain_ratio(gear);
+        fx32 rpm = vrx_drivetrain_kinematic_rpm(v_mean, ratio);
+        gear = vrx_drivetrain_shift(gear, rpm);
+        v->gear = fx32_from_int(gear);
+        ratio = vrx_drivetrain_ratio(gear);
+        rpm = vrx_drivetrain_kinematic_rpm(v_mean, ratio);
+        v->engine_rpm = rpm;
+        vrx_drivetrain_wheel_requests(rpm, throttle, brake, vz, gear, fx_req);
         steer[0] = steer[1] = input->steering;
         steer[2] = steer[3] = VRX_ZERO;
-        fx_req[0] = fx_req[1] = power_f;
-        fx_req[2] = fx_req[3] = power_r;
     }
 
-    /* Quadratic drag (S1c, kept): chassis-level world -Z while moving
-     * forward; S2e may rework it per-wheel / as aero. */
-    if (vz > VRX_ZERO) {
+    /* Quadratic drag (S1c, kept; D-S2d-6: drag must oppose motion, so
+     * it also acts in reverse under an external force): force -= c*v*|v|,
+     * identical to vz^2 drag while moving forward. S2e may rework it
+     * per-wheel / as aero. */
+    if (vz != VRX_ZERO) {
+        fx32 avz = (vz > VRX_ZERO) ? vz : fx32_sub(VRX_ZERO, vz);
         force.z = fx32_sub(force.z,
-                           fx32_mul(VRX_SIM_DRAG_C, fx32_mul(vz, vz)));
+                           fx32_mul(VRX_SIM_DRAG_C, fx32_mul(vz, avz)));
     }
 
     /* Tyres (S2c, spec 8.2): per-wheel slip-angle / slip-velocity forces at
@@ -173,12 +177,23 @@ void vrx_sim_step(vrx_sim_state *s, const vrx_sim_input *input)
      * rotations. Semi-implicit Euler; see docs/physics.md for the order. */
     vrx_phys_integrate_velocities(v, force, moment, VRX_SIM_DT);
 
-    /* Placeholder no-reverse clamp, retained from S1c until S2d replaces the
-     * drive/brake placeholder with the drivetrain (ROADMAP decision log).
-     * Applied between the two integration phases so position uses the
-     * clamped velocity, exactly as the S1c integrator did. */
-    if (v->velocity[2] < VRX_ZERO) {
+    /* Static brake hold (D-S2d-5/D-S2d-6; replaces the S1c no-reverse
+     * clamp): with the brake applied and the car at (near-)standstill
+     * the brake request is zero below V_EPS_BRAKE, so zero the vertical
+     * velocity and the wheel speeds here - between the two integration
+     * phases, exactly where the clamp sat, so position uses the held
+     * velocity. The hold applies regardless of throttle (brake wins at
+     * rest) and is what makes reverse impossible without an external
+     * force (D-S2d-6). |vz| can never undershoot past -eps first: the
+     * max brake deceleration (12000/1200 = 10 m/s^2, plus drag) moves
+     * vz by less than one tick's worth of the 0.25 m/s epsilon. */
+    if (brake > VRX_ZERO &&
+        v->velocity[2] <= VRX_DRIVETRAIN_V_EPS_BRAKE &&
+        v->velocity[2] >= fx32_sub(VRX_ZERO, VRX_DRIVETRAIN_V_EPS_BRAKE)) {
         v->velocity[2] = VRX_ZERO;
+        for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
+            v->wheel_speed[i] = VRX_ZERO;
+        }
     }
 
     vrx_phys_integrate_positions(v, VRX_SIM_DT);
