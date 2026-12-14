@@ -1,27 +1,53 @@
-/* PC development driver (S1c, extended S2a): accumulator-based
- * fixed-timestep loop (spec section 7). The wall clock is integer
- * milliseconds only; every sim step is a pure engine-core call.
- * Simulation time is the tick counter - no double is used for simulation
- * time anywhere.
+/* PC development driver (S2e lean (a), D-S2d-10): keyboard-driven
+ * real-time loop - the PC iteration harness for the S2d car.
  *
- * Scheduling: ticks_due = floor(elapsed_ms * 3 / 50) (exact, drift-free).
- * A frame that runs late simply owes more ticks, which the next frames
- * catch up on, capped at MAX_TICKS_PER_FRAME per iteration so one slow
- * frame cannot freeze the driver.
+ * Replaces the S1c scripted demo: the car is driven from the keyboard
+ * (W/Up throttle, S/Down brake, A/D or Left/Right steer, R reset,
+ * Esc/Q quit) while the simulation runs in real time against the wall
+ * clock. The accumulator-based fixed-timestep loop is unchanged
+ * (spec section 7): ticks_due = floor(elapsed_ms * 3 / 50), catch-up
+ * capped at MAX_TICKS_PER_FRAME per iteration so one slow frame cannot
+ * freeze the driver.
  *
- * Demo run (15 s): 6 s full throttle, full brake to rest, then a 3 s
- * cornering preview - an external 4000 N force along the body heading,
- * applied 0.75 m left of the CoM, so the offset moment yaws the car
- * right (S2a rigid-body integration; docs/physics.md). Telemetry to
- * stdout at 10 Hz (spec 18 item 7; extended view lands with S2). */
+ * Telemetry: the engine formatter line (tick, sim time, position,
+ * speed - pure, no I/O in the library) plus the S2d gear/rpm
+ * extension, dumped at 10 Hz (spec 18 item 7). The full spec 14 debug
+ * view (forces, slip, normal loads) stays a later S2e item.
+ *
+ * Keyboard backends: Windows polls the physical key state
+ * (GetAsyncKeyState - exact held semantics, no event loop needed).
+ * POSIX puts stdin in raw mode and maps key events; a terminal
+ * reports presses (with auto-repeat) but never releases, so a key
+ * counts as held while its last event is younger than KEY_HOLD_MS
+ * (long enough to span the typical auto-repeat delay).
+ */
 
 #include <stdint.h>
 #include <stdio.h>
 
 #include "core/vrx_core.h"
 #include "core/vrx_sim.h"
-#include "math/fx_trig.h"
-#include "math/fx_vec3.h"
+
+/* ---- Driver constants (feel knobs; not engine physics) -------------- */
+
+#define MAX_TICKS_PER_FRAME 8    /* catch-up cap per driver iteration */
+#define TELEMETRY_EVERY     6    /* ticks -> 10 Hz telemetry dump */
+
+/* Keyboard steer command: +/- 2048 turn units = +/- 11.25 deg front
+ * wheel. Instant steering (the rate-limited rack is deferred backlog,
+ * D-S2d-10/D-S2d-7); this magnitude is a driver feel constant to tune
+ * during PC iteration, not an engine limit. */
+#define STEER_LOCK          ((fx32)2048)
+
+/* ---- Platform-neutral driver input ---------------------------------- */
+
+typedef struct pc_keys {
+    fx32 throttle;   /* VRX_ZERO / VRX_ONE */
+    fx32 brake;      /* VRX_ZERO / VRX_ONE */
+    fx32 steering;   /* turn units, + = right (D-S2c-2) */
+    int reset;       /* edge since last poll */
+    int quit;        /* edge since last poll */
+} pc_keys;
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -38,8 +64,45 @@ static void pc_sleep_ms(int64_t ms)
         Sleep((DWORD)ms);
     }
 }
+
+static int pc_key_down(int vk)
+{
+    return (GetAsyncKeyState(vk) & 0x8000) != 0;
+}
+
+static void pc_kb_init(void) { }
+static void pc_kb_done(void) { }
+
+static void pc_keys_poll(pc_keys *keys)
+{
+    static int prev_reset, prev_quit;
+    int up = pc_key_down(VK_UP) || pc_key_down('W');
+    int down = pc_key_down(VK_DOWN) || pc_key_down('S');
+    int left = pc_key_down(VK_LEFT) || pc_key_down('A');
+    int right = pc_key_down(VK_RIGHT) || pc_key_down('D');
+    int reset_key = pc_key_down('R');
+    int quit_key = pc_key_down(VK_ESCAPE) || pc_key_down('Q');
+
+    keys->throttle = up ? VRX_ONE : VRX_ZERO;
+    keys->brake = down ? VRX_ONE : VRX_ZERO;
+    if (left && !right) {
+        keys->steering = -STEER_LOCK;
+    } else if (right && !left) {
+        keys->steering = STEER_LOCK;
+    } else {
+        keys->steering = VRX_ZERO;
+    }
+    keys->reset = reset_key && !prev_reset;
+    keys->quit = quit_key && !prev_quit;
+    prev_reset = reset_key;
+    prev_quit = quit_key;
+}
 #else
 #include <time.h>
+#include <termios.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <ctype.h>
 
 static int64_t pc_now_ms(void)
 {
@@ -58,79 +121,178 @@ static void pc_sleep_ms(int64_t ms)
     req.tv_nsec = (long)(ms % 1000) * 1000000L;
     nanosleep(&req, NULL);
 }
+
+/* A terminal reports key presses (with auto-repeat) but never releases,
+ * so a control key counts as held while its last event is younger than
+ * KEY_HOLD_MS - long enough to span the typical auto-repeat delay, so
+ * a held key stays held and a released key expires. */
+#define KEY_HOLD_MS 700
+
+enum { K_UP, K_DOWN, K_LEFT, K_RIGHT, K_N };
+static int64_t g_last_event_ms[K_N];
+static int g_esc;               /* 1 = ESC seen, 2 = ESC '[' seen */
+static int g_pending_reset, g_pending_quit;
+static struct termios g_tio_saved;
+static int g_raw;
+
+static void pc_kb_init(void)
+{
+    int i;
+    int fl;
+    struct termios raw;
+
+    for (i = 0; i < K_N; i++) {
+        g_last_event_ms[i] = -(int64_t)KEY_HOLD_MS - 1;
+    }
+    if (tcgetattr(STDIN_FILENO, &g_tio_saved) == 0) {
+        raw = g_tio_saved;
+        raw.c_lflag &= ~(ICANON | ECHO);
+        raw.c_cc[VMIN] = 0;
+        raw.c_cc[VTIME] = 0;
+        g_raw = (tcsetattr(STDIN_FILENO, TCSANOW, &raw) == 0);
+    }
+    /* Belt and braces: never block on stdin even if raw setup failed. */
+    fl = fcntl(STDIN_FILENO, F_GETFL, 0);
+    if (fl != -1) {
+        fcntl(STDIN_FILENO, F_SETFL, fl | O_NONBLOCK);
+    }
+}
+
+static void pc_kb_done(void)
+{
+    if (g_raw) {
+        tcsetattr(STDIN_FILENO, TCSANOW, &g_tio_saved);
+    }
+}
+
+static void pc_key_event(int key)
+{
+    g_last_event_ms[key] = pc_now_ms();
+}
+
+static int pc_key_held(int key)
+{
+    int64_t age = pc_now_ms() - g_last_event_ms[key];
+    return age >= 0 && age < KEY_HOLD_MS;
+}
+
+static void pc_keys_poll(pc_keys *keys)
+{
+    char buf[64];
+    ssize_t n;
+    int j;
+
+    while ((n = read(STDIN_FILENO, buf, sizeof buf)) > 0) {
+        for (j = 0; j < (int)n; j++) {
+            unsigned char c = (unsigned char)buf[j];
+            if (g_esc == 1) {
+                g_esc = (c == (unsigned char)'[') ? 2 : 0;
+                continue;
+            }
+            if (g_esc == 2) {
+                g_esc = 0;
+                if (c == 'A') { pc_key_event(K_UP); }
+                else if (c == 'B') { pc_key_event(K_DOWN); }
+                else if (c == 'C') { pc_key_event(K_RIGHT); }
+                else if (c == 'D') { pc_key_event(K_LEFT); }
+                continue;
+            }
+            if (c == 27) {
+                g_esc = 1;
+                continue;
+            }
+            switch (tolower(c)) {
+            case 'w': pc_key_event(K_UP); break;
+            case 's': pc_key_event(K_DOWN); break;
+            case 'a': pc_key_event(K_LEFT); break;
+            case 'd': pc_key_event(K_RIGHT); break;
+            case 'r': g_pending_reset = 1; break;
+            case 'q': g_pending_quit = 1; break;
+            default: break;
+            }
+        }
+    }
+
+    keys->throttle = pc_key_held(K_UP) ? VRX_ONE : VRX_ZERO;
+    keys->brake = pc_key_held(K_DOWN) ? VRX_ONE : VRX_ZERO;
+    if (pc_key_held(K_LEFT) && !pc_key_held(K_RIGHT)) {
+        keys->steering = -STEER_LOCK;
+    } else if (pc_key_held(K_RIGHT) && !pc_key_held(K_LEFT)) {
+        keys->steering = STEER_LOCK;
+    } else {
+        keys->steering = VRX_ZERO;
+    }
+    keys->reset = g_pending_reset;
+    keys->quit = g_pending_quit;
+    g_pending_reset = 0;
+    g_pending_quit = 0;
+}
 #endif
 
-#define SIM_RUN_MS        15000  /* demo length: 15 s at 60 Hz */
-#define MAX_TICKS_PER_FRAME 8    /* catch-up cap per driver iteration */
-#define TELEMETRY_EVERY     6    /* ticks -> 10 Hz telemetry dump */
-#define BRAKE_AT_TICK    360     /* 6 s of full throttle, then full brake */
-#define CORNER_AT_TICK  720      /* 12 s mark: cornering preview starts */
-#define CORNER_END_TICK 900      /* preview runs 3 s, then force removed */
-#define CORNER_FORCE_N  4000     /* N along the body heading */
-#define CORNER_OFFSET_X ((fx32)-49152)  /* -0.75 m, body X (left of CoM) */
+/* ---- Telemetry: engine line + S2d gear/rpm extension ---------------- */
 
 static void telemetry(const vrx_sim_state *sim)
 {
     char line[256];
-    vrx_sim_telemetry_format(sim, line, (int)sizeof line);
+    int n = vrx_sim_telemetry_format(sim, line, (int)sizeof line);
+    int gear, rpm;
+
+    if (n > 0 && n < (int)sizeof line) {
+        gear = (int)(fx32_to_float(sim->vehicle.gear) + 0.5f);
+        rpm = (int)(fx32_to_float(sim->vehicle.engine_rpm) + 0.5f);
+        snprintf(line + n, sizeof line - (size_t)n,
+                 " gear=%d rpm=%d", gear, rpm);
+    }
     printf("%s\n", line);
 }
 
 int main(void)
 {
     vrx_sim_state sim;
-    vrx_sim_input input;
+    vrx_sim_input input = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
+    pc_keys keys;
     int64_t start_ms;
-    int ticks_target;
     uint32_t last_telemetry_tick = 0;
+    int quit = 0;
+
+    /* Line-buffered stdout so the 10 Hz telemetry shows up live when
+     * redirected/piped as well as on a console. */
+    setvbuf(stdout, NULL, _IOLBF, 0);
 
     printf("%s %s (PC development build)\n",
            vrx_core_name(), vrx_core_version());
+#ifdef _WIN32
+    printf("drive: W/Up=throttle  S/Down=brake  A/D or Left/Right=steer"
+           "  R=reset  Esc/Q=quit\n");
+#else
+    printf("drive: W/Up=throttle  S/Down=brake  A/D or Left/Right=steer"
+           "  R=reset  Q=quit\n");
+#endif
 
+    pc_kb_init();
     vrx_sim_reset(&sim);
-    input.throttle = VRX_ONE;
-    input.brake = VRX_ZERO;
-    input.steering = VRX_ZERO;
-
-    ticks_target = (int)vrx_sim_ticks_due(SIM_RUN_MS);
     start_ms = pc_now_ms();
 
-    while ((int64_t)ticks_target > (int64_t)sim.tick) {
+    while (!quit) {
         int64_t now_ms = pc_now_ms() - start_ms;
         int64_t due = vrx_sim_ticks_due(now_ms);
         int64_t want = due - (int64_t)sim.tick;
         int i;
 
+        pc_keys_poll(&keys);
+        quit = keys.quit;
+        if (keys.reset) {
+            vrx_sim_reset(&sim);
+            last_telemetry_tick = 0;
+        }
+        input.throttle = keys.throttle;
+        input.brake = keys.brake;
+        input.steering = keys.steering;
+
         if (want > MAX_TICKS_PER_FRAME) {
             want = MAX_TICKS_PER_FRAME;
         }
         for (i = 0; i < want; i++) {
-            if (sim.tick == BRAKE_AT_TICK) {
-                input.throttle = VRX_ZERO;
-                input.brake = VRX_ONE;
-            }
-            if (sim.tick == CORNER_AT_TICK) {
-                input.throttle = VRX_ZERO;
-                input.brake = VRX_ZERO;
-            }
-            if (sim.tick >= CORNER_AT_TICK && sim.tick < CORNER_END_TICK) {
-                /* External force follows the body heading (fx32 trig in
-                 * the driver; the engine path stays pure fx32). */
-                fx_vec3 fwd;
-                fx_vec3 F;
-                fx_vec3 corner_off;
-                fwd.x = fx_sin(sim.vehicle.rotation[0]);
-                fwd.y = VRX_ZERO;
-                fwd.z = fx_cos(sim.vehicle.rotation[0]);
-                F = fx_vec3_scale(fwd, fx32_from_int(CORNER_FORCE_N));
-                corner_off.x = CORNER_OFFSET_X;
-                corner_off.y = VRX_ZERO;
-                corner_off.z = VRX_ZERO;
-                vrx_sim_set_external_force(&sim, F, corner_off);
-            } else if (sim.tick == CORNER_END_TICK) {
-                fx_vec3 zero = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
-                vrx_sim_set_external_force(&sim, zero, zero);
-            }
             vrx_sim_step(&sim, &input);
             if (sim.tick - last_telemetry_tick >= TELEMETRY_EVERY) {
                 telemetry(&sim);
@@ -142,10 +304,8 @@ int main(void)
         }
     }
 
-    if (last_telemetry_tick != sim.tick) {
-        telemetry(&sim);
-    }
-    printf("done: %u ticks (%d ms at %d Hz)\n",
-           sim.tick, (int)(SIM_RUN_MS), VRX_SIM_HZ);
+    pc_kb_done();
+    printf("quit: %u ticks (%lld ms wall)\n",
+           sim.tick, (long long)(pc_now_ms() - start_ms));
     return 0;
 }
