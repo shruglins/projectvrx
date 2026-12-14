@@ -134,7 +134,10 @@ S2c frozen and validated (D-S2c-6).
 #### S2e - Integration, telemetry view, Milestone 2 exit     [~]  (2026-12-14, S2e-a done)
 Lean order (D-S2d-10): (a) keyboard PC driver + telemetry (gear/rpm/speed)
 first - the PC iteration loop [DONE 2026-12-14, d462914, D-S2e-1: driver-side
-only, live drive test verified]; (b) scenario tests + handling balance second.
+only, live drive test verified]; (b) scenario tests + handling balance second
+- decision pass DONE 2026-12-14 (D-S2e-2/3/4: 4 M2-exit scenarios + balance
+test in tests/test_scenarios.c, zero engine code; balance = characterize +
+pin, no retune; spec 14 debug view deferred to S3). Implementation next.
 
 ### S3 - PC renderer and track (spec Milestone 3)           [ ]
 To be split further when reached (renderer / track generation / camera / HUD).

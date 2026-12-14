@@ -111,10 +111,18 @@ DECIDE: torque curve shape; shift points; differential model; brake model.
 
 ---
 
-## S2e  Integration + PC test environment + debug telemetry  [ ]
-Status note (2026-12-14 20:14, D-S2d-10): lean order - (a) keyboard-driven
-PC driver + extended telemetry (gear/rpm/speed) first (the PC iteration
-loop), (b) scenario tests + handling balance second.
+## S2e  Integration + PC test environment + debug telemetry  [~]  (2026-12-14, S2e-a done)
+Status note (2026-12-14 22:16, S2e decision pass D-S2e-2/3/4): lean order
+confirmed - (a) keyboard PC driver + extended telemetry DONE (d462914,
+D-S2e-1); (b) scenario tests + handling balance next: 4 M2-exit scenarios +
+1 balance test in a new tests/test_scenarios.c (zero engine code,
+state-only observables, measured-then-pinned bands); handling balance =
+characterize + pin + document, NO retune of the frozen S2c/S2d (spec 8.5
+scoped: power oversteer / grass / uneven track / setup params out of M2,
+backlog); the full spec 14 debug view is deferred to S3 (needs engine
+plumbing; M2 exit doesn't require it). Docs updates (docs/physics.md,
+docs/sim_harness.md) fold into the (b) slice. DECIDE candidates below are
+settled - see memory/DECISIONS.md D-S2e-2/3/4.
 Dependencies: S2a-S2d. Spec 14, spec 8.5 handling characteristics.
 - [ ] Full vehicle integration on the PC platform; drive/steer test environment.
 - [ ] Debug telemetry view (spec 14): forces, slip, normal load, gear, rpm.
