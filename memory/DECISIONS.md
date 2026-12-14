@@ -598,3 +598,42 @@ re-pins) while cutting the surface that does not gate driving. Mandatory-
 tier tests (determinism, saturation) are never deferred; the re-pinned
 bands pin the driving feel during the deferral.
 
+## D-S2e-1 - S2e-a keyboard PC driver: design + live verification (2026-12-14 21:57)
+
+Decision: implement S2e lean item (a) driver-side only - zero engine
+changes, so the frozen S2c/S2d physics (tyre solve, fx_req interface,
+drivetrain) carry zero regression risk. The engine telemetry formatter
+stays pure (no I/O in the library); the driver appends gear/rpm to its
+line. Commit d462914.
+
+Design:
+- Controls: W/Up throttle, S/Down brake, A/D or Left/Right steer, R reset,
+  Esc/Q quit (POSIX: Q only - ESC is the arrow-sequence escape prefix).
+- Windows backend: GetAsyncKeyState polling (exact held semantics, no
+  event loop). POSIX backend: termios raw mode + non-blocking reads with a
+  700 ms hold timeout (KEY_HOLD_MS) - terminals report presses and
+  auto-repeat but never releases.
+- Steering: STEER_LOCK = 2048 turn units (~±11.25 deg front) as a
+  driver-feel constant; the engine passes steering through unclamped
+  (rate-limited rack deferred to S2d-2, D-S2d-7).
+- Telemetry: engine formatter line + " gear=%d rpm=%d" appended, dumped at
+  10 Hz (TELEMETRY_EVERY 6 ticks). Full spec 14 debug view (forces, slip,
+  normal loads) deferred to a later S2e item.
+- S1c scripted-demo constants and the S2a cornering-force preview removed
+  (superseded by keyboard control).
+
+Verification (2026-12-14 21:50-21:57):
+- Build clean with -Wall -Wextra -Werror on both branches (Windows native
+  via zig-cc; linux cross via zig cc -target x86_64-linux-gnu; note:
+  `zig cc -fsyntax-only` cross-compiles hit a cache rename quirk - compile
+  to a real .o instead). ctest 1/1 green after the change.
+- Live drive test (SendInput key holds, 2026-12-14 ~21:52): idle gear=1
+  rpm=800 (idle floor correct; ride height pos_y=0.452); W held 4 s ->
+  20.7 m/s with 1->2 upshift at ~16.6 m/s (matches the D-S2d-4 5500 rpm
+  shift speeds); D held 2 s -> right turn, pos_x 0->19 m, speed bleeding
+  20.7->12.4 m/s (steer scrub, no throttle); Q -> clean exit
+  "quit: 831 ticks (13859 ms wall)".
+- Follow-up candidate: the `vrx` exe CMake target has no warning flags
+  (only vrx_core/vrx_tests do); strictness was verified by manual zig-cc
+  compile. Adding -Wall -Wextra -Werror to the target is cheap follow-up.
+
