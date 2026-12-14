@@ -559,6 +559,98 @@ VRX_TEST(reset_sets_inertias_and_clears_force)
               "reset clears a previously set force");
 }
 
+/* ---- S2c tyre low-speed blend (D-S2c-5) ------------------------------
+ * Direct vrx_phys_tyre_solve coverage. The blend scales Fy by
+ * min(1, |v_p| / V_LOW) before the friction circle; the reproduction
+ * property (its absence produced the ~0.5 m/s 2-tick limit cycle, see
+ * vrx_physics.h): at a fixed slip angle Fy is proportional to patch
+ * speed inside the blend region and constant above V_LOW.
+ *
+ * Setup: identity attitude, zero omega, wheel 0 the only contact (the
+ * others are airborne -> skipped), zero slip velocity (wheel_speed =
+ * v_long, fx_req = 0) so fx = 0 exactly and the friction circle never
+ * activates - the blend scaling is isolated. All cases share the slip
+ * ratio v_lat/v_long = -0.1, so alpha is identical and only the blend
+ * factor changes. Hand calc: alpha = atan2(-0.1, 1) = -0.099669 rad =
+ * -1039.8 turn units; unblended Fy = 40000 N/rad * 0.099669 rad =
+ * +3986.7 N (positive: opposes the leftward slip, D-S2c-3 sign). */
+
+static double tyre_blend_case(double v_lat, double v_long,
+                              int *alpha_tu, fx32 *fx_raw)
+{
+    vrx_vehicle_state v;
+    vrx_wheel_contact contacts[VRX_PHYS_WHEEL_COUNT];
+    vrx_wheel_tire tyres[VRX_PHYS_WHEEL_COUNT];
+    fx32 steer[VRX_PHYS_WHEEL_COUNT];
+    fx32 fx_req[VRX_PHYS_WHEEL_COUNT];
+    fx_vec3 force = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
+    fx_vec3 moment = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
+    int i;
+
+    memset(&v, 0, sizeof v);
+    v.mass = VRX_SIM_MASS;
+    v.velocity[0] = ref_to_fx(v_lat);     /* body +X = right */
+    v.velocity[2] = ref_to_fx(v_long);    /* body +Z = fwd */
+    v.wheel_speed[0] = ref_to_fx(v_long); /* zero slip velocity */
+    memset(contacts, 0, sizeof contacts);
+    contacts[0].in_contact = 1;
+    contacts[0].load = ref_to_fx(5000.0);   /* friction budget 5 kN */
+    contacts[0].r_contact = mkfx(-0.75, -0.20, 1.20); /* FL mount */
+    for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
+        steer[i] = VRX_ZERO;
+        fx_req[i] = VRX_ZERO;
+    }
+
+    vrx_fx32_clear_flag();
+    vrx_phys_tyre_solve(&v, VRX_SIM_DT, VRX_PHYS_MU_DEFAULT, steer, fx_req,
+                        contacts, tyres, &force, &moment);
+    *alpha_tu = (int)tyres[0].alpha;
+    *fx_raw = tyres[0].fx;
+    /* Identity attitude + steer 0: the force lands on the body axes. */
+    CHK_NEAR_D(ref_from_fx(force.x), ref_from_fx(tyres[0].fy), 1.0,
+               "force accumulates along the wheel lat axis");
+    CHK_NEAR_D(ref_from_fx(force.y), 0.0, 1.0,
+               "identity attitude: no vertical tyre force");
+    return ref_from_fx(tyres[0].fy);       /* newtons */
+}
+
+VRX_TEST(tyre_low_speed_blend_scales_fy)
+{
+    /* cases: (v_lat, v_long) -> |v_p| -> blend = min(1, |v_p| / 2) */
+    int alpha_a = 0, alpha_a2 = 0, alpha_b = 0, alpha_c = 0;
+    int fx_a = 0, fx_a2 = 0, fx_b = 0, fx_c = 0;
+    double fy_a, fy_a2, fy_b, fy_c;
+
+    fy_a2 = tyre_blend_case(-0.05, 0.5, &alpha_a2, &fx_a2); /* |vp| 0.5025 */
+    fy_a  = tyre_blend_case(-0.1,  1.0, &alpha_a,  &fx_a);  /* |vp| 1.0050 */
+    fy_b  = tyre_blend_case(-0.2,  2.0, &alpha_b,  &fx_b);  /* |vp| 2.0100 */
+    fy_c  = tyre_blend_case(-0.5,  5.0, &alpha_c,  &fx_c);  /* |vp| 5.0250 */
+
+    /* Blend region: Fy proportional to patch speed (same alpha). */
+    CHK_NEAR_D(fy_a / fy_a2, 2.0, 0.06, "blend linear in |v_p| (0.5 -> 1 m/s)");
+    /* Cap: |v_p| 2.01 vs 1.005 -> full force = 1/0.5025 = 1.990x case A. */
+    CHK_NEAR_D(fy_b / fy_a, 1.990, 0.06, "blend caps at V_LOW = 2 m/s");
+    /* Above V_LOW the blend is exactly 1: both cases get full Fy. */
+    CHK_NEAR_D(fy_b, fy_c, 3.0, "blend == 1 above V_LOW (2 vs 5 m/s)");
+    /* Sign per D-S2c-3: Fy opposes the (leftward, alpha < 0) slip. */
+    VRX_CHECK(fy_a > 0.0 && fy_a2 > 0.0 && fy_b > 0.0 && fy_c > 0.0,
+              "Fy positive against leftward slip (D-S2c-3 sign)");
+    /* Slip angle sanity: atan2(-0.1, 1) = -1039.8 turn units (all cases
+     * share the ratio, so all alphas agree within rounding). */
+    CHK_NEAR_D(alpha_a, -1040, 6, "alpha = atan2(v_lat, |v_long|), turn units");
+    VRX_CHECK(abs(alpha_b + 1040) <= 6 && abs(alpha_c + 1040) <= 6
+                  && abs(alpha_a2 + 1040) <= 6,
+              "same slip ratio -> same alpha across cases");
+    /* Zero slip velocity -> zero longitudinal force; the blend does not
+     * fabricate fx (the fx path is exercised via the friction circle). */
+    VRX_CHECK(fx_a == VRX_ZERO && fx_a2 == VRX_ZERO && fx_b == VRX_ZERO
+                  && fx_c == VRX_ZERO,
+              "fx = 0 at zero slip velocity");
+    /* Friction budget (5 kN) not reached: the blend is tested isolated. */
+    VRX_CHECK(fabs(fy_b) < 5000.0, "forces stay below the friction budget");
+    VRX_CHECK(!vrx_fx32_saturated(), "blend cases never saturate");
+}
+
 const vrx_test_case vrx_physics_tests[] = {
     { "moment_matches_reference", moment_matches_reference },
     { "moment_relation_to_cross_product", moment_relation_to_cross_product },
@@ -571,6 +663,7 @@ const vrx_test_case vrx_physics_tests[] = {
     { "near_range_limits_no_saturation", near_range_limits_no_saturation },
     { "reset_sets_inertias_and_clears_force",
       reset_sets_inertias_and_clears_force },
+    { "tyre_low_speed_blend_scales_fy", tyre_low_speed_blend_scales_fy },
 };
 
 const int vrx_physics_count =
