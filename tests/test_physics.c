@@ -466,15 +466,15 @@ VRX_TEST(straight_line_invariants_unchanged)
                       && turn_signed(s.vehicle.rotation[1]) < 400,
                   "pitch tracks the thrust-moment equilibrium (bounded)");
     }
-    /* S1c: 6 s of full throttle reaches ~35.4 m/s; S2b's suspension axis
-     * tilt subtracts ~0.5 m/s by 6 s (measured 34.9) - lower bound widened
-     * accordingly, upper bound and distance unchanged. */
-    VRX_CHECK(fx32_to_float(s.vehicle.velocity[2]) > 33.0f
-                  && fx32_to_float(s.vehicle.velocity[2]) < 37.0f,
-              "6 s throttle speed matches S1c within suspension effect");
-    VRX_CHECK(fx32_to_float(s.vehicle.position[2]) > 100.0f
-                  && fx32_to_float(s.vehicle.position[2]) < 125.0f,
-              "6 s distance matches S1c (~113 m)");
+    /* S2d-1 re-pin (measured 2026-12-14, probe_s2d1): the drivetrain
+     * replaces the S1c 8000 N placeholder - 6 s of full throttle reaches
+     * 27.03 m/s / 89.8 m (torque curve + 5sp AT, D-S2d-2..4). */
+    VRX_CHECK(fx32_to_float(s.vehicle.velocity[2]) > 25.0f
+                  && fx32_to_float(s.vehicle.velocity[2]) < 30.0f,
+              "6 s throttle speed ~27 m/s (S2d measured 27.03)");
+    VRX_CHECK(fx32_to_float(s.vehicle.position[2]) > 80.0f
+                  && fx32_to_float(s.vehicle.position[2]) < 100.0f,
+              "6 s distance ~90 m (S2d measured 89.8)");
     VRX_CHECK(!vrx_fx32_saturated(), "straight-line run never saturates");
 }
 

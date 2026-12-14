@@ -45,6 +45,12 @@ static float speed_mps(const vrx_sim_state *s)
     return fx32_to_float(s->vehicle.velocity[2]);
 }
 
+/* fx32 -> int for the gear field (integer part of the Q16.16 value). */
+static int gear_of(const vrx_sim_state *s)
+{
+    return (int32_t)(s->vehicle.gear) >> 16;
+}
+
 VRX_TEST(accel_monotonic_under_throttle)
 {
     vrx_sim_state s;
@@ -80,8 +86,12 @@ VRX_TEST(accel_monotonic_under_throttle)
         z_prev = z;
     }
     VRX_CHECK(s.tick == 360, "tick counter counts steps");
-    /* Placeholder top speed: thrust = drag -> sqrt(8000/2) ~= 63.2 m/s. */
-    VRX_CHECK(prev > 30.0f && prev < 70.0f, "6 s accel reaches ~30..70 m/s");
+    /* S2d-1 re-pin (measured 2026-12-14, probe_s2d1): the drivetrain
+     * (torque curve + 5sp AT, D-S2d-2/4) replaces the 8000 N S1c
+     * placeholder - 6 s of full throttle reaches 27.03 m/s (3rd gear;
+     * upshifts at ticks 179/303). */
+    VRX_CHECK(prev > 25.0f && prev < 30.0f,
+              "6 s accel reaches ~25..30 m/s (S2d measured 27.0)");
     VRX_CHECK(!vrx_fx32_saturated(), "no fx32 saturation in accel phase");
 }
 
@@ -152,10 +162,15 @@ VRX_TEST(sane_ranges_long_run)
         vrx_sim_step(&s, &in);
     }
     VRX_CHECK(s.tick == 3600, "tick counter matches steps");
-    VRX_CHECK(speed_mps(&s) > 55.0f && speed_mps(&s) < 70.0f,
-              "drag-limited top speed ~63 m/s");
+    /* S2d-1 re-pin (measured 2026-12-14, probe_s2d1): force-limited
+     * asymptote - the 4th-gear equilibrium sits at ~38.2 m/s with the
+     * placeholder drag c=2.0 (D-S2d-4); 5th gear is unreachable there,
+     * which is documented, not a defect. */
+    VRX_CHECK(speed_mps(&s) > 37.0f && speed_mps(&s) < 40.0f,
+              "force-limited top speed ~38 m/s in 4th (S2d)");
     z = fx32_to_float(s.vehicle.position[2]);
-    VRX_CHECK(z > 2500.0f && z < 4500.0f, "60 s distance sane (~2.5-4.5 km)");
+    VRX_CHECK(z > 1900.0f && z < 2300.0f,
+              "60 s distance sane (~2.08 km measured)");
     VRX_CHECK(s.vehicle.mass == VRX_SIM_MASS, "mass preserved");
     VRX_CHECK(!vrx_fx32_saturated(), "no saturation over 60 s run");
 }
@@ -299,6 +314,117 @@ VRX_TEST(tick_scheduler_is_pure_integer)
     VRX_CHECK(vrx_sim_ticks_due(60000) == 3600, "60 s -> 3600 ticks exactly");
 }
 
+/* S2d-1 (D-S2d-5, D-S2d-10): brake hold at rest. While brake > 0 and
+ * |vz| <= V_EPS_BRAKE the drivetrain static hold zeroes vz and the wheel
+ * speeds between integration phases, so the car does not move at all
+ * (measured 2026-12-14, probe_s2d1: vz exactly 0, position unchanged over
+ * 120 ticks). The hold applies regardless of throttle - brake wins at
+ * rest (D-S2d-5). */
+VRX_TEST(brake_hold_at_rest)
+{
+    vrx_sim_state s;
+    vrx_sim_input in;
+    fx32 z0;
+    int i;
+
+    vrx_fx32_clear_flag();
+    vrx_sim_reset(&s);
+    z0 = s.vehicle.position[2];
+    in.throttle = VRX_ZERO;
+    in.brake = VRX_ONE;
+    in.steering = VRX_ZERO;
+    for (i = 0; i < 120; i++) {
+        vrx_sim_step(&s, &in);
+    }
+    VRX_CHECK(s.vehicle.velocity[2] == VRX_ZERO,
+              "vz exactly zero under brake hold");
+    VRX_CHECK(s.vehicle.position[2] == z0,
+              "no displacement under brake hold");
+    for (i = 0; i < 4; i++) {
+        VRX_CHECK(s.vehicle.wheel_speed[i] == VRX_ZERO,
+                  "wheels locked under brake hold");
+    }
+
+    /* Brake beats throttle at rest (D-S2d-5). */
+    vrx_sim_reset(&s);
+    z0 = s.vehicle.position[2];
+    in.throttle = VRX_ONE;
+    in.brake = VRX_ONE;
+    for (i = 0; i < 120; i++) {
+        vrx_sim_step(&s, &in);
+    }
+    VRX_CHECK(s.vehicle.velocity[2] == VRX_ZERO,
+              "vz exactly zero when brake + throttle at rest");
+    VRX_CHECK(s.vehicle.position[2] == z0,
+              "no displacement when brake + throttle at rest");
+    VRX_CHECK(!vrx_fx32_saturated(), "brake hold never saturates");
+}
+
+/* S2d-1 (D-S2d-10): launch from rest. The idle-floor torque (D-S2d-4)
+ * moves the car immediately; speed strictly increases from zero with no
+ * reverse (measured 2026-12-14, probe_s2d1: 0.07 m/s after the first
+ * tick, 10.09 m/s at 2 s, still 1st gear). */
+VRX_TEST(launch_from_rest)
+{
+    vrx_sim_state s;
+    vrx_sim_input in;
+    float prev = 0.0f;
+    uint32_t i;
+
+    vrx_fx32_clear_flag();
+    vrx_sim_reset(&s);
+    in.throttle = VRX_ONE;
+    in.brake = VRX_ZERO;
+    in.steering = VRX_ZERO;
+    for (i = 0; i < 120; i++) { /* 2 s */
+        float v;
+        vrx_sim_step(&s, &in);
+        v = speed_mps(&s);
+        VRX_CHECK(v > prev, "speed strictly increases from rest");
+        VRX_CHECK(v >= 0.0f, "no reverse on launch");
+        prev = v;
+    }
+    VRX_CHECK(prev > 9.0f && prev < 11.0f,
+              "launch speed after 2 s (S2d measured 10.1 m/s)");
+    VRX_CHECK(gear_of(&s) == 1, "still 1st gear after 2 s of launch");
+    VRX_CHECK(!vrx_fx32_saturated(), "launch never saturates");
+}
+
+/* S2d-1 (D-S2d-4, D-S2d-10): gear progression. Full throttle from rest:
+ * the AT upshifts 1->2->3->4 exactly one gear per shift, never downshifts
+ * or hunts (measured 2026-12-14, probe_s2d1: shifts at ticks 179/303/533
+ * at 16.6/24.8/32.9 m/s - the D-S2d-4 5500 rpm shift speeds). */
+VRX_TEST(gear_progression_under_throttle)
+{
+    vrx_sim_state s;
+    vrx_sim_input in;
+    int gear_prev, shifts = 0;
+    uint32_t i;
+
+    vrx_fx32_clear_flag();
+    vrx_sim_reset(&s);
+    in.throttle = VRX_ONE;
+    in.brake = VRX_ZERO;
+    in.steering = VRX_ZERO;
+    gear_prev = gear_of(&s);
+    VRX_CHECK(gear_prev == 1, "reset selects 1st gear");
+    for (i = 0; i < 600; i++) { /* 10 s */
+        int gear;
+        vrx_sim_step(&s, &in);
+        gear = gear_of(&s);
+        VRX_CHECK(gear >= gear_prev, "gear never decreases");
+        if (gear != gear_prev) {
+            VRX_CHECK(gear == gear_prev + 1,
+                      "upshift moves exactly one gear");
+            shifts++;
+            gear_prev = gear;
+        }
+    }
+    VRX_CHECK(gear_prev == 4, "reaches 4th gear within 10 s");
+    VRX_CHECK(shifts == 3, "exactly three upshifts (1->2->3->4)");
+    VRX_CHECK(!vrx_fx32_saturated(), "gear progression never saturates");
+}
+
 const vrx_test_case vrx_vehicle_tests[] = {
     { "accel_monotonic_under_throttle", accel_monotonic_under_throttle },
     { "brake_monotonic_to_stop", brake_monotonic_to_stop },
@@ -308,6 +434,9 @@ const vrx_test_case vrx_vehicle_tests[] = {
     { "determinism_bit_identical", determinism_bit_identical },
     { "telemetry_truncation_safe", telemetry_truncation_safe },
     { "tick_scheduler_is_pure_integer", tick_scheduler_is_pure_integer },
+    { "brake_hold_at_rest", brake_hold_at_rest },
+    { "launch_from_rest", launch_from_rest },
+    { "gear_progression_under_throttle", gear_progression_under_throttle },
 };
 
 const int vrx_vehicle_count =
