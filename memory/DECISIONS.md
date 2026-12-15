@@ -796,3 +796,41 @@ Backlog additions from this pass: power-oversteer/balance retune pass
 grass (S3 track); suspension/uneven-track response (S3); runtime setup
 parameters (post-M2); full spec 14 debug view (S3, D-S2e-4).
 
+## D-S2e-5 - M2 exit declared; S2 closed; records reconciled (2026-12-15 21:58)
+
+Decision (owner-approved, session 9): Milestone 2 is exited; S2 (S2a-S2e)
+closed. Exit criterion verified met before the declaration: accelerate,
+brake, corner and slide demonstrated by tests/test_scenarios.c (b72d885)
+- deterministic (memcmp in scenario_slide + suite-level determinism
+tests), no fx32 saturation (sticky-flag checks in every scenario), ctest
+green (9 suites / 70 tests / 160708 checks, 0 failures, re-verified at
+close 2026-12-15 21:58). Spec 8.5 handling balance characterized +
+pinned per D-S2e-3 (K ~ +0.00095 rad/(m/s^2), near-neutral,
+speed-stable). PC drive/steer environment = S2e-a keyboard driver
+(d462914, live drive test verified).
+
+Dispositions carried forward (unchanged, recorded here for the milestone
+record): full spec 14 debug view -> S3 (D-S2e-4); steering rack (D-S2d-7)
++ full D-S2d-9 battery -> backlog (D-S2d-10); per-surface mu -> S3 track
+(D-S2e-3); balance retune candidate only if a later milestone wants it
+(D-S2e-3); runtime setup params -> post-M2.
+
+Record reconciliation done at close (companion edits in the same commit
+pair): docs/tasks/S2_vehicle_sim.md - S2a heading ticked (was stale
+"[ ] (this session)"); S2b follow-up boxes ticked (landed D-S2b-6/7a);
+S2c boxes ticked + status note (implemented D-S2c-3, validated + frozen
+D-S2c-6; per-surface mu deferred); S2d feature boxes ticked
+(D-S2d-1..8, 876597c) + [x] with backlog note; S2e PC-integration +
+spec 8.5 boxes ticked, spec 14 box left open as deferred-to-S3; M2 EXIT
+line added at the top. ROADMAP.md - S2/S2c/S2d/S2e -> [x] with status
+notes; decision-log entry appended. Note: the previous CURRENT_STATE
+claim "no ROADMAP.md exists" was stale - ROADMAP.md exists and is the
+subproject map; corrected in this close.
+
+Rationale: every M2-exit element was mechanically met and independently
+re-verified at close (build + ctest + per-suite counts); the only open
+S2e items were the spec 14 view (explicitly deferred by D-S2e-4) and
+backlog refinements that M2's exit does not require. Owner confirmed
+close in session 9 (2026-12-15). Next: S3 kickoff (task doc + decision
+pass).
+
