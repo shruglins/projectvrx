@@ -9,9 +9,14 @@ Milestone 2 spans the whole of S2. Exit criterion (whole S2): accelerate,
 brake, corner and slide in a physics test environment, deterministic, no
 fx32 saturation, ctest green.
 
+M2 EXIT: DECLARED 2026-12-15 (D-S2e-5, owner-approved) - exit criteria
+verified met at close (tests/test_scenarios.c accelerate/brake/corner/
+slide, deterministic, no fx32 saturation, ctest green: 9 suites / 70
+tests / 160708 checks). S2 closed. See memory/DECISIONS.md D-S2e-5.
+
 ---
 
-## S2a  Rigid-body chassis integration                     [ ]  (this session)
+## S2a  Rigid-body chassis integration                     [x]  (2026-12-08)
 Task list below. Dependencies: S1a/S1b/S1c done (fx32 core, vec3/mat3/trig,
 60 Hz harness + placeholder physics + telemetry + determinism tests).
 
@@ -69,22 +74,34 @@ and the accel/brake weight-transfer exit demo need the sim-level wiring
 memory/CURRENT_STATE.md "Next action".
 - [x] Four wheel contact points (body-frame offsets -> world on demand).
 - [x] Simplified suspension: spring/damper, travel limits, per-wheel normal load.
-- [ ] Normal load estimation feeding the tyre model (S2c).
-- [ ] Suspension length into the spec 8.1 wheel state.
+- [x] Normal load estimation feeding the tyre model (S2c) - landed via
+      D-S2b-7a: the tyre solve consumes the same per-step load solve.
+- [x] Suspension length into the spec 8.1 wheel state - landed in D-S2b-6
+      (vrx_sim_reset records static lengths; every step writes
+      suspension_length[] from the pre-update solve).
+      (2026-12-15 M2-exit record reconciliation: both follow-ups landed.)
 Exit: wheels track the ground plane, normal loads redistribute under accel/brake
 (weight transfer preview), no fx32 saturation. Determinism preserved.
 DECIDE: spring/damper constants; travel clamping; load estimate fidelity. Follow-up completion 2026-12-09: sim-level wiring done - reset places the car at the static equilibrium, step applies suspension forces + ground-level thrust/brake with the CG_HEIGHT lever arm (D-S2b-6/7); damper length-rate artifact fixed in engine + reference (D-S2b-8); system tests system_ground_tracking / system_weight_transfer / system_determinism_mixed_inputs added, all suites green. Item 4 (suspension length into the spec 8.1 wheel state) still pending S2c; tyre shear (creep fix) is S2c.
 
 ---
 
-## S2c  Tyre forces                                          [ ]
+## S2c  Tyre forces                                          [x]  (2026-12-14, frozen)
 Dependencies: S2b. Spec 8.2.
-- [ ] Slip angle + longitudinal slip per wheel.
-- [ ] Lateral force Fy = -C * slip_angle (cornering stiffness).
-- [ ] Longitudinal force from slip / drive-brake torque (interface to S2d).
-- [ ] Fixed-point-safe friction circle (squared comparison or lookup, no sqrt on
-      the hot path if avoidable); per-surface friction coefficient mu.
-- [ ] Apply per-wheel force + moment to the chassis (offset moments via S2a).
+Status note (2026-12-15, M2-exit reconciliation): implemented wholesale in
+the 2026-12-10 session (D-S2c-3), validated + frozen by D-S2c-6 (skidpad
+within ~9% of the bicycle model in the linear region, blend reproducing
+test, idle creep resolved, force direction kept). Doc boxes reconciled to
+reality at M2 exit. C_alpha = 40 kN/rad VALIDATED - do not retune.
+- [x] Slip angle + longitudinal slip per wheel (D-S2c-3).
+- [x] Lateral force Fy = -C * slip_angle (D-S2c-3; sign fixed in 93e8520).
+- [x] Longitudinal force from slip / drive-brake torque (D-S2c-3
+      slip-velocity model; fx_req interface for S2d, D-S2d-1).
+- [x] Fixed-point-safe friction circle (squared int64 comparison +
+      conditional sqrt, D-S2c-3); per-surface mu DEFERRED to S3 track
+      (D-S2e-3).
+- [x] Apply per-wheel force + moment to the chassis (D-S2c-3, generator
+      moment form, D-S2a).
 Exit: a steered car at speed generates lateral force and yaws into the corner;
 friction circle limits combined force; no fx32 saturation. Determinism preserved.
 DECIDE: cornering stiffness; friction-circle approximation (squared vs lookup);
@@ -92,26 +109,36 @@ mu per surface; combined-slip handling.
 
 ---
 
-## S2d  Drivetrain                                           [~]  (S2d-lean, D-S2d-10)
+## S2d  Drivetrain                                           [x]  (2026-12-14, S2d-lean, D-S2d-10)
 Status note (2026-12-14 20:14, D-S2d-10): re-scoped lean per owner
 instruction - focus is the minimal path to S2e/S3 (PC iteration): finalize
 S2d-1 (re-pin the 5 stale bands + 3 minimal tests: brake hold, launch,
 gear progression); the S2d-2 steering rack and the rest of the test battery
-below are BACKLOG to revisit after PC iteration starts; docs fold into S2e.
-The original task list is kept unchanged (backlog).
+below are BACKLOG to revisit after PC iteration starts; docs fold into
+S2e. The original task list is kept unchanged (backlog).
+2026-12-15 (M2-exit reconciliation): S2d-1 finalized green (876597c); the
+five feature boxes below are done per D-S2d-1..8 and ticked. Deferred
+scope stays backlog (NOT discarded, D-S2d-10): steering rack (D-S2d-7),
+full D-S2d-9 test battery.
 Dependencies: S2a (retires the S1c placeholder thrust/brake). Spec 8.4.
-- [ ] Engine torque curve; engine_rpm state.
-- [ ] Automatic 5-speed gearbox; gear selection.
-- [ ] Differential approximation; wheel torques.
-- [ ] Replace the S1c placeholder thrust/brake/drag with drivetrain + tyre forces.
-- [ ] Retire the v>=0 clamp (proper brake model holds/reverses via tyres).
+- [x] Engine torque curve; engine_rpm state (D-S2d-2; kinematic rpm with
+      idle floor, D-S2d-4).
+- [x] Automatic 5-speed gearbox; gear selection (D-S2d-4; instantaneous
+      shifts, no hunting).
+- [x] Differential approximation; wheel torques (D-S2d-3; open diff per
+      axle, 53/47 static-load split, fx_req = T_wheel / r_w, D-S2d-1).
+- [x] Replace the S1c placeholder thrust/brake/drag with drivetrain + tyre
+      forces (thrust/brake retired; quadratic drag stays chassis-level,
+      D-S2d-8).
+- [x] Retire the v>=0 clamp (D-S2d-6; brake hold at rest replaces it,
+      D-S2d-5).
 Exit: accelerate/brake through the gears; engine_rpm/gear sane; placeholder
 constants retired; no fx32 saturation. Determinism preserved.
 DECIDE: torque curve shape; shift points; differential model; brake model.
 
 ---
 
-## S2e  Integration + PC test environment + debug telemetry  [~]  (2026-12-15, S2e-a + S2e-b-1 done)
+## S2e  Integration + PC test environment + debug telemetry  [x]  (2026-12-15, M2 exit declared)
 Status note (2026-12-14 22:16, S2e decision pass D-S2e-2/3/4): lean order
 confirmed - (a) keyboard PC driver + extended telemetry DONE (d462914,
 D-S2e-1); (b) scenario tests + handling balance next: 4 M2-exit scenarios +
@@ -137,11 +164,25 @@ throttle); brake-into-corner recipes measured robust but rejected (stop
 cleanly, no sustained slide). Probe tools/probe_s2e.c deleted after use.
 M2-exit scenario criteria met; remaining S2e items stay open (spec 14
 view deferred to S3 per D-S2e-4).
+Status note (2026-12-15, M2 exit): S2e CLOSED; Milestone 2 declared
+exited (D-S2e-5, owner-approved). Exit evidence: tests/test_scenarios.c
+(b72d885) - accelerate/brake/corner/slide deterministic, no fx32
+saturation, ctest green (9 suites / 70 tests / 160708 checks,
+0 failures); handling balance characterized + pinned (K ~ +0.00095
+rad/(m/s^2), near-neutral, speed-stable). PC drive/steer environment =
+S2e-a keyboard driver (d462914, live drive test verified). Spec 14 debug
+view -> S3 (D-S2e-4); steering rack + full D-S2d-9 battery -> backlog
+(D-S2d-10).
 Dependencies: S2a-S2d. Spec 14, spec 8.5 handling characteristics.
-- [ ] Full vehicle integration on the PC platform; drive/steer test environment.
-- [ ] Debug telemetry view (spec 14): forces, slip, normal load, gear, rpm.
-- [ ] Spec 8.5 handling characteristics (understeer/oversteer balance):
-      steady-state balance characterized + pinned 2026-12-15; extended
+- [x] Full vehicle integration on the PC platform; drive/steer test
+      environment (S2e-a keyboard driver, d462914; live drive test
+      verified 2026-12-14, D-S2e-1).
+- [ ] Debug telemetry view (spec 14): forces, slip, normal load, gear, rpm
+      - DEFERRED to S3 (D-S2e-4); not an M2-exit requirement. Shipped
+      telemetry = driver line (speed + gear + rpm at 10 Hz, D-S2e-1).
+- [x] Spec 8.5 handling characteristics (understeer/oversteer balance):
+      steady-state balance characterized + pinned 2026-12-15 (M2 scope
+      per D-S2e-3: characterized + pinned + documented); extended
       spec 8.5 (power oversteer, surfaces, setup) is backlog.
 - [x] Scenario tests: accelerate, brake, corner, slide (Milestone 2 exit)
       (done 2026-12-15, S2e-b-1).

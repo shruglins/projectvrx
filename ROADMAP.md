@@ -66,12 +66,18 @@ scenario runs memcmp-equal + byte-identical telemetry; two PC runs
 byte-identical stdout. Conventions in docs/sim_harness.md. No spec
 deviations.
 
-### S2 - Vehicle simulation (spec Milestone 2)              [~]
+### S2 - Vehicle simulation (spec Milestone 2)              [x]  (2026-12-15)
 Task list: docs/tasks/S2_vehicle_sim.md (split S2 into S2a-S2e, 2026-12-08)
 - Chassis integration, 4 wheel contacts, tyre forces + friction circle,
   simplified suspension, automatic 5-speed drivetrain, debug telemetry view.
 Exit: car accelerates, brakes, corners and slides in a test environment;
 handling characteristics of spec 8.5 demonstrable.
+Status note: M2 EXIT declared 2026-12-15 (D-S2e-5, owner-approved): exit
+criteria verified met - accelerate/brake/corner/slide scenario tests
+(deterministic, no fx32 saturation), ctest green (9 suites / 70 tests /
+160708 checks), spec 8.5 balance characterized + pinned (near-neutral,
+K ~ +0.00095 rad/(m/s^2)). Debug telemetry view (spec 14) deferred to S3
+(D-S2e-4); steering rack + full D-S2d-9 battery in backlog (D-S2d-10).
 
 #### S2a - Rigid-body chassis integration                   [x]  (2026-12-08)
 Status note: done, 10 new tests in tests/test_physics.c (suite: 50 tests,
@@ -124,20 +130,29 @@ pitch -> ~0.044 m/s^2 forward creep, drag-capped ~5 m/s) until S2c tyre
 shear lands. System-level tests added (system_ground_tracking,
 system_weight_transfer, system_determinism_mixed_inputs); all suites green.
 
-#### S2c - Tyres                                             [ ]
-#### S2d - Drivetrain and steering                           [~]  (2026-12-14, S2d-lean D-S2d-10)
+#### S2c - Tyres                                          [x]  (2026-12-14, frozen)
+Status note: landed 2026-12-10 (D-S2c-3), validated + frozen (D-S2c-6:
+C_alpha 40 kN/rad confirmed, skidpad within ~9% of the bicycle model in
+the linear region, blend reproducing test, idle creep resolved). Doc
+boxes reconciled at M2 exit (2026-12-15). Per-surface mu deferred to S3
+(D-S2e-3). Do not retune.
+#### S2d - Drivetrain and steering                           [x]  (2026-12-14, S2d-lean D-S2d-10)
 Status note: re-scoped lean (D-S2d-10) - focus: finalize S2d-1 (drivetrain WIP
 + re-pin the 5 stale bands + 3 minimal tests) -> S2e lean -> S3 renderer
 first, so the car is drivable on PC sooner. Backlog (revisit): S2d-2
 rate-limited steering rack, full D-S2d-9 test battery, docs updates.
-S2c frozen and validated (D-S2c-6).
-#### S2e - Integration, telemetry view, Milestone 2 exit     [~]  (2026-12-14, S2e-a done)
+S2c frozen and validated (D-S2c-6). S2d-1 finalized green (876597c);
+feature scope done per D-S2d-1..8. S2 closed at M2 exit (D-S2e-5);
+deferred scope stays backlog, not discarded.
+#### S2e - Integration, telemetry view, Milestone 2 exit     [x]  (2026-12-15, M2 exit declared)
 Lean order (D-S2d-10): (a) keyboard PC driver + telemetry (gear/rpm/speed)
 first - the PC iteration loop [DONE 2026-12-14, d462914, D-S2e-1: driver-side
 only, live drive test verified]; (b) scenario tests + handling balance second
 - decision pass DONE 2026-12-14 (D-S2e-2/3/4: 4 M2-exit scenarios + balance
 test in tests/test_scenarios.c, zero engine code; balance = characterize +
-pin, no retune; spec 14 debug view deferred to S3). Implementation next.
+pin, no retune; spec 14 debug view deferred to S3). S2e-b-1 landed
+(b72d885); M2 exit declared 2026-12-15 (D-S2e-5). Spec 14 debug view -> S3
+(D-S2e-4).
 
 ### S3 - PC renderer and track (spec Milestone 3)           [ ]
 To be split further when reached (renderer / track generation / camera / HUD).
@@ -252,3 +267,15 @@ Exit: complete playable lap on test circuit (Prototype 01, spec section 14).
   moment/rotation path too. Range limits and the full derivation are in
   docs/physics.md; verified no sticky-flag saturation anywhere and a clean
   overflow-build demo run.
+- 2026-12-15 (M2 exit): Milestone 2 declared exited - S2 closed
+  (D-S2e-5, owner-approved). Exit evidence: tests/test_scenarios.c
+  accelerate/brake/corner/slide (deterministic, no fx32 saturation),
+  ctest green (9 suites / 70 tests / 160708 checks), spec 8.5 handling
+  balance characterized + pinned (K ~ +0.00095 rad/(m/s^2), near-neutral,
+  speed-stable). Full S2b-S2e decision detail: memory/DECISIONS.md
+  (D-S2b-* through D-S2e-5); task-doc + ROADMAP records reconciled at
+  close (S2a stale heading, S2c/S2d boxes, S2e dispositions). Deferred
+  to S3: spec 14 debug view (D-S2e-4), per-surface mu, track. Backlog:
+  steering rack (D-S2d-7), full D-S2d-9 battery, balance-retune
+  candidate (only if a later milestone wants stronger tuning), runtime
+  setup params.
