@@ -131,7 +131,8 @@ and lateral motion are S2.
   60 Hz sim). Tests format into buffers and compare bytes - the two
   determinism runs must produce byte-identical telemetry.
 - The full debug telemetry view of spec section 14 (RPM, gear, slip,
-  suspension, tyre forces, frame times) lands with S2.
+  suspension, tyre forces, frame times) is deferred to S3 (D-S2e-4); the
+  S2e-a driver telemetry line is the only telemetry until then.
 
 ## Determinism guarantees
 
@@ -142,3 +143,18 @@ and lateral motion are S2.
 - Verified by tests: same input sequence twice -> `memcmp`-identical final
   state and byte-identical telemetry; the PC driver run twice produces
   byte-identical stdout.
+
+## Scenario tests (S2e-b)
+
+`tests/test_scenarios.c` (suite `scenarios`, 5 tests) pins the M2-exit
+scenarios + handling balance per D-S2e-2/3/4: full-throttle acceleration
+(10 s), brake-to-stop + brake hold, steady 1024 tu corner, power-on slide
+(steer 740 tu + full throttle, recipe A), and steady-state handling
+balance. Conventions: `vrx_fx32_clear_flag()` before every run,
+`!vrx_fx32_saturated()` at the end, state-only observables (slip angles /
+tyre forces are per-step locals, D-S2b-7a). All bands are measured values
+pinned 2026-12-15 (tools/probe_s2e.c throwaway probe, deleted after the
+slice). The slide window (210 ticks) ends before the documented
+ground-loss artifact zone (rollover tick 253, fx32 saturation tick 286);
+the corner windows end 1.5 s before their artifact zone. Zero engine
+code in this suite (D-S2e-2).

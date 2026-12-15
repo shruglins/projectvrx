@@ -161,6 +161,24 @@ small unbalanced horizontal component - a documented forward creep
 - No-reverse vz clamp kept from S1c between the integration phases so the
   straight-line path stays bit-identical; retired in S2d (drivetrain).
 
+## Handling balance (S2e-b, measured 2026-12-15)
+
+Characterized + pinned by `tests/test_scenarios.c`
+(`handling_balance_steady_state`); no retune (D-S2e-3/D-S2e-4). Steady
+corner at steer 1024 tu, two entry speeds, steady window = corner ticks
+60-300 (before the documented ground-loss artifact zone):
+
+| Entry speed | ay mean (m/s^2) | R mean (m) | K = (delta - L/R)/ay |
+|-------------|-----------------|------------|----------------------|
+| 6.9 m/s     | 1.6914          | 26.4109    | +0.000960 rad/(m/s^2) |
+| 10.0 m/s    | 3.3399          | 26.8319    | +0.000940 rad/(m/s^2) |
+
+delta = 0.09817 rad (1024 tu), L = 2.55 m (WB_FRONT 1.20 + WB_REAR 1.35).
+K ~ +0.00095, speed-stable: near-neutral with a trace of understeer, ~10x
+milder than the static friction-ellipse estimate and consistent with the
+D-S2c-6 skidpad fit. The static prediction is superseded by this
+measurement (measured-deviation record in the test file header).
+
 ## Verification
 
 `tests/test_physics.c` (10 tests): moment vs `ref_phys_moment` (double)

@@ -111,7 +111,7 @@ DECIDE: torque curve shape; shift points; differential model; brake model.
 
 ---
 
-## S2e  Integration + PC test environment + debug telemetry  [~]  (2026-12-14, S2e-a done)
+## S2e  Integration + PC test environment + debug telemetry  [~]  (2026-12-15, S2e-a + S2e-b-1 done)
 Status note (2026-12-14 22:16, S2e decision pass D-S2e-2/3/4): lean order
 confirmed - (a) keyboard PC driver + extended telemetry DONE (d462914,
 D-S2e-1); (b) scenario tests + handling balance next: 4 M2-exit scenarios +
@@ -123,11 +123,28 @@ backlog); the full spec 14 debug view is deferred to S3 (needs engine
 plumbing; M2 exit doesn't require it). Docs updates (docs/physics.md,
 docs/sim_harness.md) fold into the (b) slice. DECIDE candidates below are
 settled - see memory/DECISIONS.md D-S2e-2/3/4.
+Status note (2026-12-15, S2e-b-1 done): tests/test_scenarios.c landed with
+5 tests (scenario_accelerate / brake / corner / slide +
+handling_balance_steady_state), suite 'scenarios' registered; ctest green
+(9 suites / 70 tests / 160708 checks, 0 failures). Zero engine code,
+state-only observables, all bands measured-then-pinned 2026-12-15.
+Handling balance characterized + pinned: K ~ +0.00095 rad/(m/s^2),
+near-neutral with a trace of understeer (docs/physics.md; measured
+deviations from the static predictions recorded in the test file header -
+no launch wheelspin, no rear lockup, K ~10x milder than the static
+friction-ellipse estimate). Slide = recipe A (steer 740 tu + full
+throttle); brake-into-corner recipes measured robust but rejected (stop
+cleanly, no sustained slide). Probe tools/probe_s2e.c deleted after use.
+M2-exit scenario criteria met; remaining S2e items stay open (spec 14
+view deferred to S3 per D-S2e-4).
 Dependencies: S2a-S2d. Spec 14, spec 8.5 handling characteristics.
 - [ ] Full vehicle integration on the PC platform; drive/steer test environment.
 - [ ] Debug telemetry view (spec 14): forces, slip, normal load, gear, rpm.
-- [ ] Spec 8.5 handling characteristics (understeer/oversteer balance).
-- [ ] Scenario tests: accelerate, brake, corner, slide (Milestone 2 exit).
+- [ ] Spec 8.5 handling characteristics (understeer/oversteer balance):
+      steady-state balance characterized + pinned 2026-12-15; extended
+      spec 8.5 (power oversteer, surfaces, setup) is backlog.
+- [x] Scenario tests: accelerate, brake, corner, slide (Milestone 2 exit)
+      (done 2026-12-15, S2e-b-1).
 Exit (Milestone 2): accelerate, brake, corner and slide in a physics test
 environment, deterministic, no fx32 saturation, ctest green.
 DECIDE: telemetry view layout; scenario definitions; handling balance targets.

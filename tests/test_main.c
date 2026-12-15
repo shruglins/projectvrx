@@ -27,6 +27,9 @@ extern const int vrx_physics_count;
 extern const vrx_test_case vrx_suspension_tests[];
 extern const int vrx_suspension_count;
 
+extern const vrx_test_case vrx_scenarios_tests[];
+extern const int vrx_scenarios_count;
+
 int main(void)
 {
     printf("Project VRX test runner\n\n");
@@ -39,6 +42,7 @@ int main(void)
     vrx_run_all(vrx_vehicle_tests, vrx_vehicle_count);
     vrx_run_all(vrx_physics_tests, vrx_physics_count);
     vrx_run_all(vrx_suspension_tests, vrx_suspension_count);
+    vrx_run_all(vrx_scenarios_tests, vrx_scenarios_count);
 
     return vrx_failures == 0 ? 0 : 1;
 }
