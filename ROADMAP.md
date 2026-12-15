@@ -155,9 +155,12 @@ pin, no retune; spec 14 debug view deferred to S3). S2e-b-1 landed
 (D-S2e-4).
 
 ### S3 - PC renderer and track (spec Milestone 3)           [ ]
-To be split further when reached (renderer / track generation / camera / HUD).
-Lean order (D-S2d-10): renderer first (window/track/car drawn from sim
-state), then camera/HUD/track generation.
+Split 2026-12-16 (D-S3-5, task doc docs/tasks/S3_pc_renderer.md): S3a
+renderer foundation / S3b track generation / S3c camera+HUD+lap timing /
+S3d debug view+car model+scenery. Renderer = CPU software rasterizer on
+small3dlib (Proposal 1, owner-approved, D-S3-1; Vulkan rejected: no SDK
+on this machine + would hide the Saturn CPU pipeline). Lean order
+(D-S2d-10): renderer first (window/track/car drawn from sim state).
 Exit: complete playable lap on test circuit (Prototype 01, spec section 14).
 
 ### S4 - Saturn port (Milestone 4)                          [ ] deferred
@@ -279,3 +282,14 @@ Exit: complete playable lap on test circuit (Prototype 01, spec section 14).
   steering rack (D-S2d-7), full D-S2d-9 battery, balance-retune
   candidate (only if a later milestone wants stronger tuning), runtime
   setup params.
+- 2026-12-16 (S3 kickoff): S3 split into S3a-S3d; decision pass recorded
+  (memory/DECISIONS.md D-S3-1..7). Proposal 1 owner-approved: CPU
+  software renderer on small3dlib (CC0, single header, C99, 32-bit
+  integer math, pixel-callback output; Windows among tested platforms);
+  Vulkan rejected (no VulkanSDK here, experimental sokol Vulkan backend,
+  hides the CPU-side Saturn pipeline). SDL2 present layer via CMake
+  FetchContent; renderer interface engine/graphics/vrx_render.h reading
+  sim state read-only; portable headless render core + smoke test
+  (suite 10); fixed 640x480 internal buffer; explicit pipeline stages +
+  per-stage CPU timing (threading out of S3); Windows-first present
+  guard. Task doc docs/tasks/S3_pc_renderer.md.

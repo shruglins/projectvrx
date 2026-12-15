@@ -1,0 +1,171 @@
+# S3 - PC renderer and track  (spec Milestone 3)
+
+Split into sub-subprojects, one per session. Each has its own task list,
+dependencies, exit criterion and DECIDE candidates. Work through ONE per
+session. Numeric conventions: docs/fixed_point.md, docs/coordinate_system.md.
+
+Milestone 3 spans the whole of S3. Exit criterion (whole S3): a complete,
+playable lap on the test circuit (Prototype 01, spec section 14 acceptance
+criteria).
+
+Renderer direction (owner decision, Proposal 1, 2026-12-15): a super simple
+CPU software renderer built on small3dlib (CC0/public domain, single header,
+pure C99, 32-bit integer math, no dependencies, no heap allocation, pixel
+callback output). Chosen over a Vulkan/GPU backend because the Saturn target
+has no conventional GPU: the CPU-side pipeline (visibility, clipping, polygon
+prep, explicit ordering - spec sections 10/11) is what S4 must port, and a
+CPU renderer on PC rehearses exactly that, including where parallelism
+(SH-2 master/slave) can later be introduced. Vulkan rejected: no VulkanSDK
+on the dev machine, sokol's Vulkan backend is experimental with X11-only
+window glue, raw Vulkan is ~1-2k lines of plumbing, and a GPU would hide the
+CPU pipeline Saturn needs. See memory/DECISIONS.md D-S3-1.
+
+The renderer may convert fx32 sim state to floats/integers for drawing; the
+core stays fx32 (spec principle 1). Renderer reads sim state, never writes
+it; the frozen S2c/S2d physics is not modified.
+
+---
+
+## S3a  Renderer foundation (window + small3dlib + car from sim state)
+
+Dependencies: S2 done (M2 exit declared, D-S2e-5). Sim state readable via
+vrx_sim_step/vrx_vehicle_state; S2e-a keyboard driver in platforms/pc/main.c.
+
+Task list:
+- [ ] Probe first: verify small3dlib compiles cleanly under zig cc on
+      Windows with -Wall -Wextra -Werror (upstream lists Windows among
+      tested platforms, but not under this toolchain) - one throwaway
+      probe before CMake wiring (exploration budget, PROTOCOL v5).
+- [ ] Vendor small3dlib (single header) under third_party/small3dlib/
+      (spec section 13 layout); pin the upstream commit in a comment.
+- [ ] CMake: FetchContent SDL2 (pinned release tag) linked to the PC
+      renderer; vrx_core stays SDL-free (spec principle 1, CMakeLists
+      comment). First configure needs network (documented). Fold in
+      -Wall -Wextra -Werror on the `vrx` exe target (D-S2e-1 backlog).
+- [ ] engine/graphics/vrx_render.h + vrx_render.c: minimal engine-facing
+      renderer interface (spec principle 2): init/resize/frame/shutdown +
+      scene struct (car state, track mesh, camera). Portable framebuffer
+      render path (small3dlib, stdint-only, no SDL) so it is headless-
+      testable; separate CMake target linked into vrx + vrx_tests.
+- [ ] platforms/pc/pc_render.c: PC present glue - SDL2 window + scaled
+      blit of the fixed 640x480 internal buffer (D-S3-4), flat-shaded
+      triangles (spec section 10 baseline); _WIN32-guarded (D-S3-7).
+- [ ] tests/test_render.c: headless smoke test - render one frame through
+      the interface with a counting pixel function, assert geometry was
+      rasterized; register as suite 10 (runs on all platforms).
+- [ ] Pipeline stage separation for later parallelism (D-S3-6): scene
+      collect -> transform/cull -> rasterize -> present, each with per-stage
+      CPU timing output (spec section 16). Threading itself is OUT of S3.
+- [ ] Placeholder car mesh (box/low-poly) drawn from vrx_vehicle_state
+      (position, attitude); ground plane/grid; simple follow camera (if
+      integer-math camera jitter appears: S3L_USE_WIDER_TYPES, README
+      "Known issues").
+- [ ] main.c: fixed-timestep sim loop unchanged; render each frame with the
+      latest state.
+- [ ] Windows-first guard (D-S3-7): renderer compiled on _WIN32; Linux
+      cross-build of the `vrx` exe keeps the existing terminal driver.
+      vrx_core + vrx_tests remain fully cross-platform.
+- [ ] ROADMAP: S3a ticked when done.
+
+Exit criterion: a window opens; the car visibly moves/rotates with keyboard
+input; ground + car render flat-shaded at a stable frame rate; per-stage
+frame timings print; ctest green (10 suites); Linux cross-build of vrx_core +
+tests still green; no change to frozen S2c/S2d physics.
+
+DECIDE candidates (settled in the 2026-12-16 decision pass, D-S3-1..7): backend
+library (D-S3-1), windowing (D-S3-2), interface placement + read-only sim
+coupling (D-S3-3), internal resolution (D-S3-4), slice plan (D-S3-5).
+
+---
+
+## S3b  Track generation (splines + surfaces + boundaries)
+
+Dependencies: S3a done. Spec section 9; docs/track_format.md (stub -> write
+now). Spec principle 4 (data-driven content).
+
+- [ ] Write docs/track_format.md: editable source data -> compact runtime
+      format (fields decided in the S3b decision pass).
+- [ ] Spline-based closed circuit generation (spec section 9, M3): control
+      points -> road mesh (segments, banking/elevation per spec section 9).
+- [ ] Track rendering: road mesh from the runtime format via the S3a
+      interface.
+- [ ] Per-surface mu groundwork (backlog carry): road vs grass surfaces;
+      grass = meaningful grip reduction (spec 14 criterion 5). mu is
+      already a tyre-model parameter (D-S2c-3) - no physics retune.
+- [ ] Track boundary collision: the car cannot drive off indefinitely
+      (spec 14 criterion 6); surface detection feeds mu into the sim.
+- [ ] Track geometry/collision tests (spec section 16 required testing).
+- [ ] One test circuit (Prototype 01 test circuit, spec section 14).
+
+Exit criterion: the closed spline circuit renders and is drivable; grass
+reduces grip measurably in tests; boundaries contain the car; track tests
+in ctest; ctest green.
+
+DECIDE candidates (settle in the S3b decision pass before code): track
+format v1 field set; spline type (Catmull-Rom vs Bezier) + sampling density;
+collision approach (segment-based vs signed distance).
+
+---
+
+## S3c  Camera + HUD + lap timing
+
+Dependencies: S3b done. Spec M3 (chase camera, lap timing, HUD) + section
+14 (speed/RPM/gear/lap-time HUD).
+
+- [ ] Third-person chase camera: follow distance/height, smoothing,
+      look-ahead (camera model settled in the S3c decision pass).
+- [ ] HUD: speed, RPM, gear, lap time.
+- [ ] Lap timing: checkpoints/finish line from the track format; lap
+      counter + last/best lap.
+- [ ] HUD rendering path (overlay in the pixel buffer vs ortho pass -
+      settled in the S3c decision pass).
+
+Exit criterion: chase camera stable at speed; HUD shows speed/RPM/gear/lap
+time; lap detection works on the test circuit; ctest green.
+
+DECIDE candidates: camera model (spring-damped follow vs rigid offset); HUD
+draw method; lap-checkpoint representation.
+
+---
+
+## S3d  Debug view + car model + scenery (spec 14 / M3 remainder)
+
+Dependencies: S3c done. Carries the D-S2e-4 deferral (full spec 14 debug
+view) into S3.
+
+- [ ] Spec 14 debug telemetry view (D-S2e-4): per-tyre slip angle +
+      longitudinal slip, suspension travel, tyre force estimates, physics
+      update time, rendering frame time. Needs engine plumbing - slip/
+      forces/loads are per-step locals (D-S2b-7a); expose via an additive
+      read-only telemetry snapshot (mechanism settled in the S3d decision
+      pass; must not perturb the frozen step).
+- [ ] Car model: low-poly mesh replacing the placeholder box (spec M3);
+      basic scenery (spec M3).
+- [ ] Spec section 16 per-frame CPU timing + memory accounting for the
+      render path.
+- [ ] Prototype 01 acceptance check against spec section 14 (all 8
+      criteria).
+
+Exit criterion: all 8 spec section 14 acceptance criteria demonstrable;
+debug view toggleable; ctest green. M3 EXIT: complete playable lap on the
+test circuit.
+
+DECIDE candidates: telemetry exposure mechanism; debug-view toggle key; car
+mesh authoring (hand-written C arrays vs converter tool - spec section 13
+mentions tools/model_converter, likely overkill for low-poly).
+
+---
+
+## Backlog carried into S3 (not S3-gating)
+
+- Steering rack (D-S2d-7) + full D-S2d-9 battery.
+- Balance retune only if a later milestone wants it (D-S2e-3).
+- Runtime setup parameters - post-S3.
+
+## Out of scope for S3 (spec discipline)
+
+- AI opponents, multiple cars, multiple tracks, elaborate scenery until the
+  spec section 14 criteria are met (spec section 14 explicit).
+- Saturn work (S4), 32X (S6).
+- Threading/parallelism implementation - S3 instruments only (D-S3-6);
+  threading experiments follow profiling, with Saturn prep in mind.
