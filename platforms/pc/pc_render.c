@@ -20,6 +20,12 @@ static SDL_Window *g_window;
 static SDL_Renderer *g_renderer;
 static SDL_Texture *g_texture;
 
+/* RGBA32 upload staging (D-S3-11): the internal framebuffer is 3
+ * bytes/pixel RGB; the texture wants a 4-byte platform-native RGBA
+ * byte array (SDL_PIXELFORMAT_RGBA32 is its portable spelling), so
+ * present expands into this buffer before uploading. */
+static uint8_t g_upload_rgba[VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT * 4];
+
 int pc_render_init(void)
 {
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
@@ -45,7 +51,7 @@ int pc_render_init(void)
         return -1;
     }
 
-    g_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_RGB888,
+    g_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_RGBA32,
                                   SDL_TEXTUREACCESS_STREAMING,
                                   VRX_RENDER_WIDTH, VRX_RENDER_HEIGHT);
     if (g_texture == NULL) {
@@ -69,10 +75,18 @@ int pc_render_poll_quit(void)
 
 void pc_render_present(const uint8_t *framebuffer_rgb)
 {
-    /* Upload the internal framebuffer and stretch it to the window
-     * (SDL_RenderCopy scales to the full renderer target). */
-    if (SDL_UpdateTexture(g_texture, NULL, framebuffer_rgb,
-                          (int)(VRX_RENDER_WIDTH * VRX_RENDER_BYTES_PER_PIXEL)) != 0) {
+    /* Expand the 3-byte RGB framebuffer to the texture's 4-byte RGBA
+     * layout, then upload it and stretch to the window (SDL_RenderCopy
+     * scales to the full renderer target). */
+    const int pixels = VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT;
+    for (int i = 0; i < pixels; i++) {
+        g_upload_rgba[4 * i + 0] = framebuffer_rgb[3 * i + 0];
+        g_upload_rgba[4 * i + 1] = framebuffer_rgb[3 * i + 1];
+        g_upload_rgba[4 * i + 2] = framebuffer_rgb[3 * i + 2];
+        g_upload_rgba[4 * i + 3] = 0xFF;
+    }
+    if (SDL_UpdateTexture(g_texture, NULL, g_upload_rgba,
+                          (int)(VRX_RENDER_WIDTH * 4)) != 0) {
         return;
     }
     SDL_RenderClear(g_renderer);
