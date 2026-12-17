@@ -1,48 +1,76 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-17 20:55 (session 13)
+Last updated: 2026-12-17 21:50 (session 14)
 
 ## Where we are
-S3a implementation COMPLETE and committed (dc03caa, 2026-12-17). The
-dead session's S3a work (renderer core, SDL2 present layer, suite 10,
-CMake wiring) was inherited uncommitted with vrx_tests SEGFAULT; this
-session root-caused and fixed it (DECISIONS.md D-S3-10) and committed
-the whole verified state. Build clean (-Wall -Wextra -Werror);
-vrx_tests exit 0; ctest 1/1 PASS. Suite 10 (tests/test_render.c):
-6 tests / 19 checks, all green (follow-camera smoke, yaw sign,
-behind-camera cull, ground toggle, stage timings, resize no-op + null
-clock). Remaining: the S3a verification pass (next action) - reconcile
-the task-doc checklist against reality, runtime window check, ROADMAP
-tick, checkpoint. The task-doc checkboxes are still unticked; do not
-treat the items as pending work until that pass says so.
+S3a implementation COMPLETE and committed (dc03caa; memory 2f52cc8).
+Build clean (-Wall -Wextra -Werror); vrx_tests exit 0; ctest 1/1;
+suite 10 green (6 tests / 19 checks).
+
+Session 14 = S3a verification pass, STOPPED at the runtime check per
+the user constraint ("if there's any issue when running vrx.exe,
+stop"):
+- Checklist reconciliation: all 11 task-doc items verified against
+  code/build (items 1-10 confirmed; item 11 ROADMAP tick is part of
+  the final step).
+- Runtime check found a PRESENT-STEP BUG (root-caused, NOT fixed):
+  - Launch 1 failed: SDL2d.dll not found next to the exe (SDL_SHARED
+    puts it in build/_deps/sdl2-build/). Copied manually to build/
+    next to vrx.exe - a DEPLOYMENT GAP (CMake does not copy it;
+    consider a POST_BUILD copy later).
+  - Launch 2 (with DLL deployed): process stable, window "Project VRX
+    (S3a renderer foundation)" opens, 10 Hz telemetry OK, stage
+    timings print (render: collect/cull/rasterize/present).
+  - BUG: displayed scene is scrambled - ground shows a repeating
+    (0,90,0)/(0,0,90)/(90,0,0) stripe pattern (period 6 px after the
+    2x blit) instead of solid green; car smeared into channel-
+    rotated colors. ROOT CAUSE: pc_render.c creates the streaming
+    texture with SDL_PIXELFORMAT_RGB888, which in SDL2 is an alias
+    for XRGB8888 = 4 bytes/pixel (SDL_pixels.h:253-256), while we
+    upload 3-byte/pixel data (pitch 640*3). SDL consumes 2560 bytes
+    per texture row from a 1920-byte source row = 3->4 byte packing
+    mismatch. Observed pattern matches the byte-level analysis
+    exactly. Framebuffer/renderer are CORRECT (ctest green); the bug
+    is solely in the present step.
+  - Fix options (user decides):
+    A) One-line: SDL_PIXELFORMAT_RGB24 (ARRAYU8, RGB array order,
+       24 bits, 3 bytes - SDL_pixels.h:247-249; exact match to our
+       byte layout). RISK: the accelerated D3D backend makes no
+       explicit mention of 24-bit support - needs an empirical test;
+       fallback = B.
+    B) Expand to RGBA in pc_render_present (static 640*480*4 scratch,
+       ~10 lines), texture format RGBA32/ABGR32. No driver risk;
+       small extra cost inside present_ms.
+- Keyboard test NOT performed (stopped at the bug). Linux
+  cross-build not started. ROADMAP tick not done.
+- vrx.exe (pid 26656 at the time) was LEFT RUNNING with the scrambled
+  window so the user can inspect it; close with Q or taskkill.
 
 ## Active task / Next action
-S3a verification pass (user constraint: one task at a time, stop when
-each is completed):
-1. Reconcile the 11 S3a checklist items (task doc lines 35-68) against
-   reality. Implemented per code inspection: 1 probe, 2 vendor, 3 CMake
-   SDL2, 4 vrx_render interface, 5 pc_render SDL2 glue, 6 test_render
-   suite 10, 8 placeholder mesh, 9 main.c render hook, 10 Windows
-   guard (_WIN32). Verify 7 (per-stage timing: vrx_render_timings has
-   collect/cull/rasterize/present_ms - confirm the PC exe prints/uses
-   them) and 10's Linux side (vrx_core SDL-free; _WIN32 guards on
-   pc_render only).
-2. Runtime check: run build/vrx.exe - window opens, car visibly
-   moves/rotates with keyboard input, stage timings appear (task-doc
-   S3a exit criteria). Opens a visible window - coordinate with user.
-3. Linux cross-build of vrx_core + tests still green (zig cc can
-   cross-compile; never run by any session so far).
-4. Tick the task-doc boxes, mark ROADMAP S3a, write checkpoint,
-   commit memory.
+BLOCKED on the user's decision for the present-step bug (option A,
+option B, or stop here). After the decision:
+1. Apply the fix in platforms/pc/pc_render.c; rebuild; run vrx.exe;
+   verify the scene visually (expect: black sky, solid green ground,
+   red car; verify with the pixel-classification method - renderer
+   contract: clear black, car (200,0,0), ground (0,90,0)).
+2. Finish the runtime check: keyboard (W accelerates - telemetry
+   speed/pos change; A/D steer), stage timings confirmed printing.
+3. Linux cross-build of vrx_core + tests (zig cc; vrx_core stays
+   SDL-free; pc_render.c/_WIN32 guard keeps Linux headless).
+4. Tick the task-doc boxes, mark ROADMAP S3a, checkpoint, commit
+   memory.
 Exit (S3a): window opens; car visibly moves/rotates with keyboard
-input; stage timings print; ctest green (10 suites); Linux cross-build
-of vrx_core + tests still green; frozen S2c/S2d physics untouched.
-Bounded reads: this file + docs/tasks/S3_pc_renderer.md + DECISIONS.md
-D-S3-1..10. Do not reopen S2 scope; do not retune S2c/S2d (frozen,
-validated, green).
+input; stage timings print; ctest green (10 suites); Linux
+cross-build of vrx_core + tests still green; frozen S2c/S2d physics
+untouched. Bounded reads: this file + docs/tasks/S3_pc_renderer.md +
+DECISIONS.md D-S3-1..10. Do not reopen S2 scope; do not retune S2c/
+S2d (frozen, validated, green).
 
 ## Backlog (carried; not S3-gating)
-- Steering rack: rate-limited rack (D-S2d-7); full D-S2d-9 test battery.
+- SDL2d.dll deployment: CMake POST_BUILD copy next to vrx.exe (the
+  manual copy in build/ is session-local; a clean build dir loses it).
+- Steering rack: rate-limited rack (D-S2d-7); full D-S2d-9 test
+  battery.
 - Balance-retune candidate - ONLY if a later milestone wants stronger
   tuning (measured K near-neutral, D-S2e-3; handling numbers + slide
   recipes pinned in test_scenarios.c and DECISIONS.md D-S2e-3/D-S2c-6/
@@ -65,6 +93,24 @@ HUD + lap timing -> S3c.
   llama-server helper, NOT project code; leave untracked)
 
 ## Key facts learned (don't re-derive)
+- SDL2 texture-format trap (session 14): SDL_PIXELFORMAT_RGB888 is an
+  ALIAS FOR XRGB8888 - PACKED32, 4 bytes/pixel, despite the 24-bit-
+  sounding name. Uploading 24-bit data (pitch W*3) to such a texture
+  scrambles the image as a 3->4 byte packing mismatch (period-6
+  GG/BB/RR stripes after a 2x blit). True 24-bit format:
+  SDL_PIXELFORMAT_RGB24 (ARRAYU8, RGB array order, 24 bits, 3 bytes).
+  RULE: texture format bytes/pixel * width must equal the upload
+  pitch before SDL_UpdateTexture.
+- SDL_SHARED=ON puts SDL2d.dll in build/_deps/sdl2-build/, NOT next
+  to the exe -> launch fails with "cannot open shared object file".
+  Manual copy next to vrx.exe works; clean build dir loses it (see
+  backlog POST_BUILD item).
+- Visual verification without a vision model (this env has none):
+  classify framebuffer pixels with Python/PIL (renderer contract:
+  black clear, car (200,0,0), ground (0,90,0)); a spatial ASCII map +
+  raw pixel dump localized the packing bug. A uniform region turning
+  into a period-N stripe pattern always means a packing/stride
+  mismatch, never a capture or color issue.
 - small3dlib count semantics (D-S3-10): S3L_model3DInit takes VERTEX
   and TRIANGLE counts and multiplies by 3 internally; passing component
   counts = OOB index reads = SIGSEGV on the first drawScene.
@@ -111,7 +157,9 @@ HUD + lap timing -> S3c.
 - Probe build line (throwaway probes): "C:/Users/admin/tools/
   vrx-toolchain/zig-cc.bat" -Iengine <probe> engine/core/*.c
   engine/math/*.c engine/physics/*.c -o build/x.exe (zig-cc not on
-  PATH; -fsyntax-only cross-compiles fail - compile .o).
+  PATH; -fsyntax-only cross-compiles fail - compile .o). NOTE:
+  zig-cc.bat hardcodes -target x86_64-windows-gnu; a Linux cross-build
+  must call zig.exe directly with a Linux target.
 - Test helpers (speed_mps/gear_of/turn_signed/mkfx) are file-local
   statics; test_scenarios.c has its own copies (self-contained style).
 - Test-suite registration: extern const vrx_test_case vrx_X_tests[] +
@@ -130,10 +178,12 @@ HUD + lap timing -> S3c.
   refused). Fall back to event-based threshold management per
   PROTOCOL.md v4 (soft 65% / hard 80% on code edits). ContextLimit=
   124160 when the counter works.
+- No vision model in this environment (vision_analyze errors: model
+  server "started without a vision encoder"); verify rendered output
+  programmatically (PIL pixel classification, see key facts).
 - web_extract is broken in this environment - fetch external docs with
   curl to an ABSOLUTE scratch path ($TMPDIR does not persist between
-  terminal calls): C:/Users/admin/AppData/Local/Temp/unsloth-hermes-
-  z99ygx21/cache/scratch
+  terminal calls).
 
 ## Handoff prompt (paste this to resume)
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
@@ -142,11 +192,14 @@ of this project's progress, not this conversation.
 2. Verify the recorded state against reality (git status + the
    verification commands in CURRENT_STATE.md). Reconcile memory first
    if it differs.
-3. Resume from the recorded "Next action": the S3a verification pass
-   per docs/tasks/S3_pc_renderer.md (checklist reconciliation, runtime
-   window check, Linux cross-build, ROADMAP tick + checkpoint). The
-   renderer implementation is committed (dc03caa) and ctest is green -
+3. Resume from the recorded "Next action": the S3a runtime check is
+   BLOCKED on the user's decision about the present-step display bug
+   (SDL_PIXELFORMAT_RGB888 = XRGB8888 4-byte texture vs our 24-bit
+   upload in pc_render.c; options A = one-line RGB24 switch, B =
+   expand to RGBA; full root cause in CURRENT_STATE "Where we are").
+   Renderer implementation is committed (dc03caa) and ctest is green -
    do NOT re-fix the SEGFAULT (D-S3-10). Milestone 2 is CLOSED
    (D-S2e-5). Bounded reads: this file + the task doc + DECISIONS.md
    D-S3-1..10.
-Current task: S3a verification pass; M2 closed; renderer committed + green.
+Current task: S3a verification pass, stopped at the runtime check
+(present-step display bug root-caused, awaiting fix decision).
