@@ -32,40 +32,48 @@ Dependencies: S2 done (M2 exit declared, D-S2e-5). Sim state readable via
 vrx_sim_step/vrx_vehicle_state; S2e-a keyboard driver in platforms/pc/main.c.
 
 Task list:
-- [ ] Probe first: verify small3dlib compiles cleanly under zig cc on
+- [x] Probe first: verify small3dlib compiles cleanly under zig cc on
       Windows with -Wall -Wextra -Werror (upstream lists Windows among
       tested platforms, but not under this toolchain) - one throwaway
       probe before CMake wiring (exploration budget, PROTOCOL v5).
-- [ ] Vendor small3dlib (single header) under third_party/small3dlib/
+- [x] Vendor small3dlib (single header) under third_party/small3dlib/
       (spec section 13 layout); pin the upstream commit in a comment.
-- [ ] CMake: FetchContent SDL2 (pinned release tag) linked to the PC
+- [x] CMake: FetchContent SDL2 (pinned release tag) linked to the PC
       renderer; vrx_core stays SDL-free (spec principle 1, CMakeLists
       comment). First configure needs network (documented). Fold in
       -Wall -Wextra -Werror on the `vrx` exe target (D-S2e-1 backlog).
-- [ ] engine/graphics/vrx_render.h + vrx_render.c: minimal engine-facing
+- [x] engine/graphics/vrx_render.h + vrx_render.c: minimal engine-facing
       renderer interface (spec principle 2): init/resize/frame/shutdown +
       scene struct (car state, track mesh, camera). Portable framebuffer
       render path (small3dlib, stdint-only, no SDL) so it is headless-
       testable; separate CMake target linked into vrx + vrx_tests.
-- [ ] platforms/pc/pc_render.c: PC present glue - SDL2 window + scaled
+- [x] platforms/pc/pc_render.c: PC present glue - SDL2 window + scaled
       blit of the fixed 640x480 internal buffer (D-S3-4), flat-shaded
       triangles (spec section 10 baseline); _WIN32-guarded (D-S3-7).
-- [ ] tests/test_render.c: headless smoke test - render one frame through
+- [x] tests/test_render.c: headless smoke test - render one frame through
       the interface with a counting pixel function, assert geometry was
       rasterized; register as suite 10 (runs on all platforms).
-- [ ] Pipeline stage separation for later parallelism (D-S3-6): scene
+- [x] Pipeline stage separation for later parallelism (D-S3-6): scene
       collect -> transform/cull -> rasterize -> present, each with per-stage
       CPU timing output (spec section 16). Threading itself is OUT of S3.
-- [ ] Placeholder car mesh (box/low-poly) drawn from vrx_vehicle_state
+- [x] Placeholder car mesh (box/low-poly) drawn from vrx_vehicle_state
       (position, attitude); ground plane/grid; simple follow camera (if
       integer-math camera jitter appears: S3L_USE_WIDER_TYPES, README
       "Known issues").
-- [ ] main.c: fixed-timestep sim loop unchanged; render each frame with the
+- [x] main.c: fixed-timestep sim loop unchanged; render each frame with the
       latest state.
-- [ ] Windows-first guard (D-S3-7): renderer compiled on _WIN32; Linux
+- [x] Windows-first guard (D-S3-7): renderer compiled on _WIN32; Linux
       cross-build of the `vrx` exe keeps the existing terminal driver.
       vrx_core + vrx_tests remain fully cross-platform.
 - [ ] ROADMAP: S3a ticked when done.
+      (2026-12-18: 6 of 7 exit criteria verified - scene render
+      owner-confirmed (D-S3-11, commit 8e8b7da), stage timings print,
+      ctest green, Linux cross-build green after tests/test_physics.c
+      got its missing <stdlib.h> (commit 4998a4a). Keyboard runtime
+      check PENDING owner test: synthetic key injection cannot reach
+      GetAsyncKeyState from the agent session (0/800 sightings via
+      keybd_event and SendInput - session isolation). On owner
+      confirmation, tick this + ROADMAP -> S3a complete.)
 
 Exit criterion: a window opens; the car visibly moves/rotates with keyboard
 input; ground + car render flat-shaded at a stable frame rate; per-stage
