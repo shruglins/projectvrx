@@ -12,7 +12,7 @@ fx32 saturation, ctest green.
 M2 EXIT: DECLARED 2026-12-15 (D-S2e-5, owner-approved) - exit criteria
 verified met at close (tests/test_scenarios.c accelerate/brake/corner/
 slide, deterministic, no fx32 saturation, ctest green: 9 suites / 70
-tests / 160708 checks). S2 closed. See memory/DECISIONS.md D-S2e-5.
+tests / 160708 checks). S2 closed. See memory/decisions/s2e.md D-S2e-5.
 
 ---
 
@@ -149,7 +149,7 @@ scoped: power oversteer / grass / uneven track / setup params out of M2,
 backlog); the full spec 14 debug view is deferred to S3 (needs engine
 plumbing; M2 exit doesn't require it). Docs updates (docs/physics.md,
 docs/sim_harness.md) fold into the (b) slice. DECIDE candidates below are
-settled - see memory/DECISIONS.md D-S2e-2/3/4.
+settled - see memory/decisions/s2e.md D-S2e-2/3/4.
 Status note (2026-12-15, S2e-b-1 done): tests/test_scenarios.c landed with
 5 tests (scenario_accelerate / brake / corner / slide +
 handling_balance_steady_state), suite 'scenarios' registered; ctest green

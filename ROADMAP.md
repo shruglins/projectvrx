@@ -275,7 +275,7 @@ Exit: complete playable lap on test circuit (Prototype 01, spec section 14).
   accelerate/brake/corner/slide (deterministic, no fx32 saturation),
   ctest green (9 suites / 70 tests / 160708 checks), spec 8.5 handling
   balance characterized + pinned (K ~ +0.00095 rad/(m/s^2), near-neutral,
-  speed-stable). Full S2b-S2e decision detail: memory/DECISIONS.md
+  speed-stable). Full S2b-S2e decision detail: memory/decisions/ (index: memory/DECISIONS.md)
   (D-S2b-* through D-S2e-5); task-doc + ROADMAP records reconciled at
   close (S2a stale heading, S2c/S2d boxes, S2e dispositions). Deferred
   to S3: spec 14 debug view (D-S2e-4), per-surface mu, track. Backlog:
@@ -283,7 +283,7 @@ Exit: complete playable lap on test circuit (Prototype 01, spec section 14).
   candidate (only if a later milestone wants stronger tuning), runtime
   setup params.
 - 2026-12-16 (S3 kickoff): S3 split into S3a-S3d; decision pass recorded
-  (memory/DECISIONS.md D-S3-1..7). Proposal 1 owner-approved: CPU
+  (memory/decisions/s3.md D-S3-1..7). Proposal 1 owner-approved: CPU
   software renderer on small3dlib (CC0, single header, C99, 32-bit
   integer math, pixel-callback output; Windows among tested platforms);
   Vulkan rejected (no VulkanSDK here, experimental sokol Vulkan backend,

@@ -9,12 +9,15 @@ project progress. The conversation is not.
 | File | Role | Rules |
 |---|---|---|
 | CURRENT_STATE.md | working set | overwrite in place; <= ~120 lines; always has an exact "Next action" and a copy-pasteable "Handoff prompt" for the next session |
-| DECISIONS.md | decision log | append-only; one entry per decision (id, date-time, decision, rationale) |
+| DECISIONS.md | decision INDEX | index only (file -> ID range -> contents); never rewrite it to hold entries; add an index row only when a new decisions/ file starts |
+| decisions/ | decision entries | one file per milestone (meta.md, s2b.md, ...); append-only; one entry per decision (id, date-time, decision, rationale); new decisions go to the CURRENT milestone file |
 | checkpoints/ | milestone snapshots | never edit old ones; add new; naming YYYY-MM-DD_HHMM_<task>_<slug>.md (HHMM = 24 h local time from the shell); use the template below |
 
 ## Before starting work (every session, and after any compaction)
 
-1. Read this file, then CURRENT_STATE.md, then DECISIONS.md.
+1. Read this file, then CURRENT_STATE.md, then the DECISIONS.md index - then
+   open ONLY the decisions/<milestone>.md file(s) the task cites (v6: never
+   read the whole decision history).
 2. VERIFY the recorded state against reality - memory can be stale if a
    session died between doing work and updating the files:
    - `git log --oneline -3` and `git status --short`
@@ -32,7 +35,8 @@ project progress. The conversation is not.
 - a file is created, modified or deleted (list paths; add the commit hash once
   committed);
 - a relevant discovery is made, or a blocker is hit;
-- an important decision is made (record it in DECISIONS.md as well);
+- an important decision is made (record it in the current
+  memory/decisions/<milestone>.md file);
 - you are about to start a long-running operation;
 - more than one milestone has passed since the last state write.
 
@@ -83,7 +87,9 @@ The handoff write, in order:
 1. Finish or safely pause the current operation.
 2. Rewrite CURRENT_STATE.md: done / in progress / remaining / exact next
    action / verification commands / open questions.
-3. Append any new decisions to DECISIONS.md.
+3. Append any new decisions to the current memory/decisions/<milestone>.md
+   file (new index row in DECISIONS.md only when a new milestone file
+   starts).
 4. If a milestone completed, write a checkpoint file.
 5. Update the "Handoff prompt" section of CURRENT_STATE.md (template below).
    This is the LAST action of the session: the next session should be able to
@@ -104,8 +110,9 @@ The handoff write, in order:
   while active; record them in CURRENT_STATE.md; delete them or move them
   under tools/ when done.
 - memory/ is committed to git on purpose. Do not gitignore it.
-- DECISIONS.md is the live log; at milestone end, curate the durable items
-  into the ROADMAP.md decision log (that curation is a separate edit).
+- The decisions/ files are the live log; DECISIONS.md is their index; at
+  milestone end, curate the durable items into the ROADMAP.md decision log
+  (that curation is a separate edit).
 
 ## Session partitioning and test ownership (v5)
 
@@ -118,10 +125,10 @@ WIP file + triage of red tests + green tree, one session, one outcome.
   one session is too big - split it.
 - Decision pass before code: a slice with open design questions starts
   with a no-code pass that settles every DECIDE candidate in one go and
-  records it in DECISIONS.md. Cheap in tokens; prevents re-litigating
-  mid-implementation. If code cites a D-id missing from DECISIONS.md,
-  reconstruct the entry from the code comment and mark it RECONSTRUCTED
-  (see D-S2c-4/D-S2c-5).
+  records it in the current decisions/<milestone>.md file. Cheap in tokens;
+  prevents re-litigating mid-implementation. If code cites a D-id missing
+  from the decisions log, reconstruct the entry from the code comment and
+  mark it RECONSTRUCTED (see D-S2c-4/D-S2c-5).
 - Test ownership: any task that changes physics owns updating every test
   its change touches, in the same session, as an exit criterion. Stale
   expectations are updated with measured values + date, never silently
@@ -136,9 +143,11 @@ WIP file + triage of red tests + green tree, one session, one outcome.
   CURRENT_STATE.md as an open question and hand off. Probe programs are
   scratch: in tools/ only while active, deleted after use (findings go
   into tests/comments/DECISIONS instead).
-- Bounded session-start reads: CURRENT_STATE.md + the active task doc +
-  the verification commands only. Curate DECISIONS.md into ROADMAP.md at
-  milestone end (existing rule) so re-derivation cost stays flat.
+- Bounded session-start reads: CURRENT_STATE.md + the active task doc + the
+  cited decisions/<milestone>.md file(s) + the verification commands only
+  (v6: DECISIONS.md is an index - never read the whole history). Curate
+  decisions into ROADMAP.md at milestone end (existing rule) so
+  re-derivation cost stays flat.
 - WIP commits are small and slice-named ("S2c-1: slip angle + Fy, tests
   red: ..."), so a dead session leaves a self-describing resumable state.
 
@@ -172,7 +181,8 @@ Keep it short - the files carry the detail, the prompt only points:
 ```
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
 of this project's progress, not this conversation.
-1. Read memory/CURRENT_STATE.md, then memory/DECISIONS.md.
+1. Read memory/CURRENT_STATE.md, then the memory/DECISIONS.md index + only
+   the decisions/ file(s) the task cites.
 2. Verify the recorded state against reality (git status + the verification
    commands in CURRENT_STATE.md). Reconcile memory first if it differs.
 3. Resume from the recorded "Next action". Do not restart the task.
@@ -181,6 +191,12 @@ Current task: <one line copied from CURRENT_STATE.md "Active task">
 
 ## Revision history
 
+- v6 | 2026-12-17 23:49 | DECISIONS.md split: it is now an index; entries
+  live in per-milestone files memory/decisions/{meta,s2b,s2c,s2d,s2e,s3}.md
+  (moved verbatim, IDs unchanged, concatenation verified byte-identical);
+  sessions open only the milestone files the task cites. Backfilled the v5
+  protocol decision (D-MEM-4, 2026-12-17 21:07, RECONSTRUCTED) that session
+  14 never logged. (D-MEM-5)
 - v5 | 2026-12-13 21:27 | Session partitioning + test ownership: slice
   sizing (green in one context window), decision pass before code, test
   ownership (physics-change tasks update their invalidated tests in-task),

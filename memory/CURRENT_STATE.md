@@ -1,6 +1,7 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-17 21:50 (session 14)
+Last updated: 2026-12-17 23:49 (session 15 - memory housekeeping only;
+no project code changed by session 15)
 
 ## Where we are
 S3a implementation COMPLETE and committed (dc03caa; memory 2f52cc8).
@@ -13,7 +14,8 @@ stop"):
 - Checklist reconciliation: all 11 task-doc items verified against
   code/build (items 1-10 confirmed; item 11 ROADMAP tick is part of
   the final step).
-- Runtime check found a PRESENT-STEP BUG (root-caused, NOT fixed):
+- Runtime check found a PRESENT-STEP BUG (root-caused, NOT fixed by
+  session 14):
   - Launch 1 failed: SDL2d.dll not found next to the exe (SDL_SHARED
     puts it in build/_deps/sdl2-build/). Copied manually to build/
     next to vrx.exe - a DEPLOYMENT GAP (CMake does not copy it;
@@ -45,14 +47,28 @@ stop"):
   cross-build not started. ROADMAP tick not done.
 - vrx.exe (pid 26656 at the time) was LEFT RUNNING with the scrambled
   window so the user can inspect it; close with Q or taskkill.
+- TREE NOTE (session 15, 2026-12-17 23:49): platforms/pc/pc_render.c
+  carries UNCOMMITTED changes matching present-fix option B (RGBA32
+  staging expansion in pc_render_present; code comment cites D-S3-11,
+  which is NOT in the decisions log yet). Not verified (no build/run
+  in session 15). Do NOT discard or commit it silently - confirm with
+  the owner which fix was chosen, then verify and record D-S3-11.
+- MEMORY SPLIT (session 15, D-MEM-5, PROTOCOL v6): DECISIONS.md is now
+  an INDEX; entries live in memory/decisions/{meta,s2b,s2c,s2d,s2e,
+  s3}.md (moved verbatim, IDs unchanged). Read decisions from the
+  per-milestone files only; new decisions append to decisions/s3.md
+  until S3 closes. Older checkpoints reference the pre-split
+  DECISIONS.md paths - resolve their D-ids via the DECISIONS.md index.
 
 ## Active task / Next action
-BLOCKED on the user's decision for the present-step bug (option A,
-option B, or stop here). After the decision:
-1. Apply the fix in platforms/pc/pc_render.c; rebuild; run vrx.exe;
-   verify the scene visually (expect: black sky, solid green ground,
-   red car; verify with the pixel-classification method - renderer
-   contract: clear black, car (200,0,0), ground (0,90,0)).
+Present-step fix: the tree now carries an UNCOMMITTED option-B
+candidate (see TREE NOTE). Next action:
+0. Confirm with the owner that option B was chosen and the change is
+   to be kept; record D-S3-11 in memory/decisions/s3.md.
+1. Rebuild; run vrx.exe; verify the scene visually (expect: black sky,
+   solid green ground, red car; verify with the pixel-classification
+   method - renderer contract: clear black, car (200,0,0), ground
+   (0,90,0)).
 2. Finish the runtime check: keyboard (W accelerates - telemetry
    speed/pos change; A/D steer), stage timings confirmed printing.
 3. Linux cross-build of vrx_core + tests (zig cc; vrx_core stays
@@ -63,8 +79,8 @@ Exit (S3a): window opens; car visibly moves/rotates with keyboard
 input; stage timings print; ctest green (10 suites); Linux
 cross-build of vrx_core + tests still green; frozen S2c/S2d physics
 untouched. Bounded reads: this file + docs/tasks/S3_pc_renderer.md +
-DECISIONS.md D-S3-1..10. Do not reopen S2 scope; do not retune S2c/
-S2d (frozen, validated, green).
+memory/decisions/s3.md D-S3-1..10. Do not reopen S2 scope; do not
+retune S2c/S2d (frozen, validated, green).
 
 ## Backlog (carried; not S3-gating)
 - SDL2d.dll deployment: CMake POST_BUILD copy next to vrx.exe (the
@@ -73,10 +89,10 @@ S2d (frozen, validated, green).
   battery.
 - Balance-retune candidate - ONLY if a later milestone wants stronger
   tuning (measured K near-neutral, D-S2e-3; handling numbers + slide
-  recipes pinned in test_scenarios.c and DECISIONS.md D-S2e-3/D-S2c-6/
-  D-S2d-1 - do not re-derive).
+  recipes pinned in test_scenarios.c and the decisions log
+  (D-S2e-3/D-S2c-6/D-S2d-1) - do not re-derive).
 - Runtime setup parameters (post-S3).
-- Housekeeping (optional): curate durable DECISIONS.md items into the
+- Housekeeping (optional): curate durable decisions/ items into the
   ROADMAP decision log (milestone end, separate edit).
 S3-scoped items now live in the task doc: spec-14 debug view -> S3d
 (D-S2e-4); track format + per-surface mu -> S3b; full chase camera +
@@ -88,9 +104,10 @@ HUD + lap timing -> S3c.
   (expect 1/1 PASS, exit 0; cumulative ~76 tests / 160727 checks /
   0 failures - render suite adds 6 tests / 19 checks on the 70-test /
   160708-check baseline)
-- git log --oneline -3 / git status --short (expect clean except the
-  intentionally-untracked patch_context_tool.py - an Unsloth Studio
-  llama-server helper, NOT project code; leave untracked)
+- git log --oneline -3 / git status --short (expect: pc_render.c
+  modified-uncommitted = the option-B candidate fix; patch_context_
+  tool.py untracked - an Unsloth Studio llama-server helper, NOT
+  project code; leave untracked)
 
 ## Key facts learned (don't re-derive)
 - SDL2 texture-format trap (session 14): SDL_PIXELFORMAT_RGB888 is an
@@ -153,7 +170,8 @@ HUD + lap timing -> S3c.
   vrx_sim_step (D-S2b-7a), not state fields - the S3d debug view needs
   additive plumbing for these.
 - Handling balance + slide recipes: pinned in test_scenarios.c and
-  DECISIONS.md (D-S2e-3, D-S2c-6, D-S2d-1) - do not re-derive or retune.
+  the decisions log (D-S2e-3, D-S2c-6, D-S2d-1) - do not re-derive or
+  retune.
 - Probe build line (throwaway probes): "C:/Users/admin/tools/
   vrx-toolchain/zig-cc.bat" -Iengine <probe> engine/core/*.c
   engine/math/*.c engine/physics/*.c -o build/x.exe (zig-cc not on
@@ -188,18 +206,24 @@ HUD + lap timing -> S3c.
 ## Handoff prompt (paste this to resume)
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
 of this project's progress, not this conversation.
-1. Read memory/CURRENT_STATE.md, then memory/DECISIONS.md.
+1. Read memory/CURRENT_STATE.md, then the memory/DECISIONS.md index +
+   only the decisions/ file(s) the task cites.
 2. Verify the recorded state against reality (git status + the
    verification commands in CURRENT_STATE.md). Reconcile memory first
    if it differs.
-3. Resume from the recorded "Next action": the S3a runtime check is
-   BLOCKED on the user's decision about the present-step display bug
-   (SDL_PIXELFORMAT_RGB888 = XRGB8888 4-byte texture vs our 24-bit
-   upload in pc_render.c; options A = one-line RGB24 switch, B =
-   expand to RGBA; full root cause in CURRENT_STATE "Where we are").
-   Renderer implementation is committed (dc03caa) and ctest is green -
-   do NOT re-fix the SEGFAULT (D-S3-10). Milestone 2 is CLOSED
-   (D-S2e-5). Bounded reads: this file + the task doc + DECISIONS.md
-   D-S3-1..10.
-Current task: S3a verification pass, stopped at the runtime check
-(present-step display bug root-caused, awaiting fix decision).
+3. Resume from the recorded "Next action": the present-step display bug
+   (SDL_PIXELFORMAT_RGB888 = XRGB8888 vs our 24-bit upload in
+   pc_render.c) is root-caused (CURRENT_STATE "Where we are"), and the
+   tree carries an UNCOMMITTED option-B candidate fix in
+   platforms/pc/pc_render.c (RGBA32 staging; cites D-S3-11, which is
+   NOT in the log yet). Confirm with the owner that B was chosen and
+   the change kept; then rebuild, run vrx.exe, pixel-classification
+   check, record D-S3-11 in memory/decisions/s3.md, and finish the
+   runtime checklist (keyboard, timings, ROADMAP tick, Linux
+   cross-build). Renderer implementation is committed (dc03caa) and
+   ctest is green - do NOT re-fix the SEGFAULT (D-S3-10). Milestone 2
+   is CLOSED (D-S2e-5). Bounded reads: this file + the task doc +
+   memory/decisions/s3.md D-S3-1..10.
+Current task: S3a verification pass - tree carries an uncommitted
+option-B present-step fix (cites D-S3-11); confirm with owner, verify,
+record, finish checklist.

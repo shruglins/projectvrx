@@ -18,7 +18,7 @@ CPU renderer on PC rehearses exactly that, including where parallelism
 (SH-2 master/slave) can later be introduced. Vulkan rejected: no VulkanSDK
 on the dev machine, sokol's Vulkan backend is experimental with X11-only
 window glue, raw Vulkan is ~1-2k lines of plumbing, and a GPU would hide the
-CPU pipeline Saturn needs. See memory/DECISIONS.md D-S3-1.
+CPU pipeline Saturn needs. See memory/decisions/s3.md D-S3-1.
 
 The renderer may convert fx32 sim state to floats/integers for drawing; the
 core stays fx32 (spec principle 1). Renderer reads sim state, never writes

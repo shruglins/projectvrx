@@ -6,7 +6,8 @@ are context-limited and tasks (e.g. S2b+) can exhaust one mid-flight.
 Mandatory, before doing anything else:
 
 1. Read `memory/PROTOCOL.md` and follow it.
-2. Read `memory/CURRENT_STATE.md`, then `memory/DECISIONS.md`.
+2. Read `memory/CURRENT_STATE.md`, then `memory/DECISIONS.md` (index),
+   then only the `memory/decisions/<milestone>.md` files the task cites.
 3. VERIFY the recorded state against reality: `git log --oneline -3`,
    `git status --short`, and the verification commands listed in
    CURRENT_STATE.md (build + ctest). Reconcile the memory files first if
@@ -16,8 +17,9 @@ Mandatory, before doing anything else:
    operation succeeded without checking its result.
 
 During work: update `memory/CURRENT_STATE.md` at every milestone, red->green
-transition, file change, blocker or decision (decisions also go to
-`memory/DECISIONS.md`); commit WIP early (`wip:` commits are fine); write a
+transition, file change, blocker or decision (decisions also go to the
+current `memory/decisions/<milestone>.md` file; `memory/DECISIONS.md` is
+the index); commit WIP early (`wip:` commits are fine); write a
 checkpoint under `memory/checkpoints/` when a milestone completes. Before
 context runs low (65% soft threshold, 80% hard deadline for code edits;
 detect usage via `python tools/check_context.py` (llama-server /slots; the
