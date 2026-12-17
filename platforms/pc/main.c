@@ -28,6 +28,10 @@
 #include "core/vrx_core.h"
 #include "core/vrx_sim.h"
 
+#ifdef _WIN32
+#include "pc_render.h" /* S3a: SDL2 present glue (D-S3-7: _WIN32 only) */
+#endif
+
 /* ---- Driver constants (feel knobs; not engine physics) -------------- */
 
 #define MAX_TICKS_PER_FRAME 8    /* catch-up cap per driver iteration */
@@ -229,6 +233,50 @@ static void pc_keys_poll(pc_keys *keys)
 }
 #endif
 
+#ifdef _WIN32
+/* ---- S3a render hook (Windows only, D-S3-7) --------------------------
+ * The portable core (engine/graphics/vrx_render.c) reads the sim state
+ * (READ-only; the renderer never writes it) and draws the fixed 640x480
+ * internal framebuffer; pc_render blits it scaled to the window. The
+ * Linux cross-build keeps the S2e-a terminal driver and does not render.
+ */
+
+/* Build the render scene from sim state. rotation = (yaw, pitch, roll)
+ * in turn units (vrx_sim.h); +yaw = right, +pitch = nose up, +roll =
+ * right side down. */
+static void scene_from_sim(vrx_render_scene *scene, const vrx_sim_state *sim)
+{
+    scene->car_position[0] = sim->vehicle.position[0];
+    scene->car_position[1] = sim->vehicle.position[1];
+    scene->car_position[2] = sim->vehicle.position[2];
+    scene->car_yaw = sim->vehicle.rotation[0];
+    scene->car_pitch = sim->vehicle.rotation[1];
+    scene->car_roll = sim->vehicle.rotation[2];
+    scene->draw_ground = 1;
+    scene->camera_follow = 1;
+    scene->camera_position[0] = 0;
+    scene->camera_position[1] = 0;
+    scene->camera_position[2] = 0;
+    scene->camera_yaw = 0;
+    scene->camera_pitch = 0;
+}
+
+static uint8_t g_render_fb[VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT *
+                           VRX_RENDER_BYTES_PER_PIXEL];
+static vrx_render_timings g_render_timings;
+static unsigned g_render_frames;
+
+/* D-S3-6: per-stage CPU timing, dumped at ~1 Hz with the render. */
+static void render_dump_timings(void)
+{
+    if (++g_render_frames % 60 == 0) {
+        printf("render: collect=%ums cull=%ums rasterize=%ums present=%ums\n",
+               g_render_timings.collect_ms, g_render_timings.cull_ms,
+               g_render_timings.rasterize_ms, g_render_timings.present_ms);
+    }
+}
+#endif
+
 /* ---- Telemetry: engine line + S2d gear/rpm extension ---------------- */
 
 static void telemetry(const vrx_sim_state *sim)
@@ -254,6 +302,9 @@ int main(void)
     int64_t start_ms;
     uint32_t last_telemetry_tick = 0;
     int quit = 0;
+#ifdef _WIN32
+    int have_window = 0; /* S3a: render window created? */
+#endif
 
     /* Line-buffered stdout so the 10 Hz telemetry shows up live when
      * redirected/piped as well as on a console. */
@@ -270,6 +321,16 @@ int main(void)
 #endif
 
     pc_kb_init();
+#ifdef _WIN32
+    /* S3a: render window + portable core. If the window cannot be
+     * created (no display/driver), keep driving headless - the sim
+     * loop and telemetry are unaffected. */
+    have_window = (pc_render_init() == 0);
+    if (!have_window) {
+        fprintf(stderr, "pc_render: window unavailable; running headless\n");
+    }
+    vrx_render_init(pc_now_ms);
+#endif
     vrx_sim_reset(&sim);
     start_ms = pc_now_ms();
 
@@ -281,6 +342,9 @@ int main(void)
 
         pc_keys_poll(&keys);
         quit = keys.quit;
+#ifdef _WIN32
+        quit |= pc_render_poll_quit(); /* window close == Esc/Q */
+#endif
         if (keys.reset) {
             vrx_sim_reset(&sim);
             last_telemetry_tick = 0;
@@ -299,12 +363,29 @@ int main(void)
                 last_telemetry_tick = sim.tick;
             }
         }
+#ifdef _WIN32
+        /* Render every driver iteration with the latest state (S3a):
+         * fixed 640x480 internal framebuffer, scaled blit to the
+         * window. The loop is wall-clock driven, so render time
+         * naturally caps the frame rate. */
+        if (have_window) {
+            vrx_render_scene scene;
+            scene_from_sim(&scene, &sim);
+            vrx_render_frame(&scene, g_render_fb, &g_render_timings);
+            pc_render_present(g_render_fb);
+            render_dump_timings();
+        }
+#endif
         if (want == 0) {
             pc_sleep_ms(1);
         }
     }
 
     pc_kb_done();
+#ifdef _WIN32
+    vrx_render_shutdown();
+    pc_render_shutdown();
+#endif
     printf("quit: %u ticks (%lld ms wall)\n",
            sim.tick, (long long)(pc_now_ms() - start_ms));
     return 0;

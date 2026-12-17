@@ -23,11 +23,42 @@ add_library(vrx_core
 target_include_directories(vrx_core PUBLIC engine)
 target_compile_options(vrx_core PRIVATE -Wall -Wextra -Werror)
 
-# Minimal PC executable (S0 scope).
+# Portable render core (S3a, D-S3-1..3): small3dlib framebuffer path.
+# SDL-free, no heap, headless - linked into vrx_tests on every platform
+# (suite 10, D-S3-3). Single-TU rule: engine/graphics/vrx_render.c is
+# the ONLY file that includes third_party/small3dlib/small3dlib.h.
+add_library(vrx_render
+  engine/graphics/vrx_render.c
+)
+target_include_directories(vrx_render PUBLIC engine)
+target_include_directories(vrx_render PRIVATE third_party/small3dlib)
+target_compile_options(vrx_render PRIVATE -Wall -Wextra -Werror)
+
+# Minimal PC executable (S2e-a scope + S3a render hook).
 add_executable(vrx
   platforms/pc/main.c
 )
-target_link_libraries(vrx PRIVATE vrx_core)
+target_compile_options(vrx PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(vrx PRIVATE vrx_core vrx_render)
+
+if(WIN32)
+  # SDL2 present glue (D-S3-2, D-S3-7): window + scaled blit of the
+  # fixed 640x480 internal framebuffer. FetchContent pinned to a
+  # release tag - NOTE: the FIRST configure needs network access to
+  # fetch SDL2 (cached under build/_deps afterwards).
+  include(FetchContent)
+  FetchContent_Declare(sdl2
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+    GIT_TAG release-2.32.10
+    GIT_SHALLOW TRUE
+  )
+  set(SDL_TEST OFF CACHE BOOL "" FORCE)
+  set(SDL_SHARED ON CACHE BOOL "" FORCE)
+  set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+  FetchContent_MakeAvailable(sdl2)
+  target_sources(vrx PRIVATE platforms/pc/pc_render.c)
+  target_link_libraries(vrx PRIVATE SDL2::SDL2)
+endif()
 
 # Automated test runner.
 add_executable(vrx_tests
@@ -42,10 +73,11 @@ add_executable(vrx_tests
   tests/test_physics.c
   tests/test_suspension.c
   tests/test_scenarios.c
+  tests/test_render.c
   tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)
-target_link_libraries(vrx_tests PRIVATE vrx_core)
+target_link_libraries(vrx_tests PRIVATE vrx_core vrx_render)
 
 enable_testing()
 add_test(NAME vrx_tests COMMAND vrx_tests)

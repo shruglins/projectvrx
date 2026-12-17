@@ -1,0 +1,250 @@
+#include "test_harness.h"
+
+#include <string.h>
+
+#include "graphics/vrx_render.h"
+#include "math/fx32.h"
+
+/* S3a renderer foundation tests (suite 10, D-S3-1..3): headless smoke
+ * tests for the portable small3dlib core - counting pixel function via
+ * the public framebuffer interface. No SDL, no window: runs on every
+ * platform (D-S3-3), including the Saturn-target CI path.
+ *
+ * Pixel colors are the core's flat-shading constants (spec section 10
+ * baseline): car = (200, 0, 0) red, ground = (0, 90, 0) green. */
+
+static uint8_t fb[VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT * VRX_RENDER_BYTES_PER_PIXEL];
+
+/* Deterministic clock: +10 ms per call, so stage timings are exact
+ * (five now_ms_or_zero calls per frame => 10 ms per stage). */
+static int64_t fake_clock(void)
+{
+    static int64_t ms;
+    ms += 10;
+    return ms;
+}
+
+static vrx_render_scene base_scene(void)
+{
+    vrx_render_scene s;
+    memset(&s, 0, sizeof s);
+    s.draw_ground = 1;
+    s.camera_follow = 1;
+    return s;
+}
+
+/* Fixed camera at (0, 2, -8) m looking +Z (toward the origin): used by
+ * the sign/cull tests where the camera must NOT follow the car. */
+static void fixed_cam_at_origin(vrx_render_scene *s)
+{
+    s->camera_follow = 0;
+    s->camera_position[0] = fx32_from_int(0);
+    s->camera_position[1] = fx32_from_int(2);
+    s->camera_position[2] = fx32_from_int(-8);
+    s->camera_yaw = 0;   /* look +Z */
+    s->camera_pitch = 0;
+}
+
+static int count_color(uint8_t r_lo, uint8_t g_lo, uint8_t b_lo,
+                       uint8_t r_hi, uint8_t g_hi, uint8_t b_hi)
+{
+    int n = 0;
+    size_t i;
+    for (i = 0; i < sizeof fb; i += VRX_RENDER_BYTES_PER_PIXEL) {
+        if (fb[i + 0] >= r_lo && fb[i + 0] <= r_hi &&
+            fb[i + 1] >= g_lo && fb[i + 1] <= g_hi &&
+            fb[i + 2] >= b_lo && fb[i + 2] <= b_hi) {
+            n++;
+        }
+    }
+    return n;
+}
+
+static int count_car(void)
+{
+    return count_color(150, 0, 0, 255, 50, 50); /* red-dominant */
+}
+
+static int count_ground(void)
+{
+    return count_color(0, 60, 0, 50, 150, 50); /* green-dominant */
+}
+
+/* Mean x of the car pixels (centroid approximation for sign checks). */
+static int car_centroid_x(void)
+{
+    long sum = 0;
+    int n = 0;
+    size_t i, px;
+    for (i = 0; i < sizeof fb; i += VRX_RENDER_BYTES_PER_PIXEL) {
+        if (fb[i + 0] >= 150 && fb[i + 0] <= 255 &&
+            fb[i + 1] <= 50 && fb[i + 2] <= 50) {
+            px = (i / VRX_RENDER_BYTES_PER_PIXEL) % VRX_RENDER_WIDTH;
+            sum += (long)px;
+            n++;
+        }
+    }
+    return n > 0 ? (int)(sum / n) : -1;
+}
+
+VRX_TEST(render_follow_camera_smoke)
+{
+    vrx_render_scene scene = base_scene();
+    memset(fb, 0, sizeof fb);
+    vrx_render_init(fake_clock);
+    vrx_render_frame(&scene, fb, NULL);
+
+    /* The car must rasterize (follow camera looks straight at it). */
+    VRX_CHECK(count_car() > 500, "car rasterizes with follow camera");
+    /* The ground quad fills most of the frame (probe finding: the large
+     * quad only renders with S3L_NEAR_CROSS_STRATEGY 2). */
+    VRX_CHECK(count_ground() > 10000, "ground quad rasterizes");
+    /* lookAt centers the car: centroid within +/- 60 px of screen center
+     * (probe measured ~2% residual offset). */
+    {
+        int cx = car_centroid_x();
+        VRX_CHECK(cx >= 260 && cx <= 380, "car centroid near screen center");
+    }
+}
+
+/* Right-half vs left-half car pixel counts (screen split at x=320). */
+static void count_car_halves(int *left, int *right)
+{
+    int i, x;
+    *left = 0;
+    *right = 0;
+    for (i = 0; i < VRX_RENDER_HEIGHT; i++) {
+        for (x = 0; x < VRX_RENDER_WIDTH; x++) {
+            size_t off = ((size_t)i * VRX_RENDER_WIDTH + x) * VRX_RENDER_BYTES_PER_PIXEL;
+            if (fb[off + 0] >= 150 && fb[off + 0] <= 255 &&
+                fb[off + 1] <= 50 && fb[off + 2] <= 50) {
+                if (x >= VRX_RENDER_WIDTH / 2) {
+                    (*right)++;
+                } else {
+                    (*left)++;
+                }
+            }
+        }
+    }
+}
+
+VRX_TEST(render_yaw_sign_right)
+{
+    /* Engine +yaw = right (nose toward +X). The core sign-flips yaw for
+     * small3dlib (verified empirically); this test pins the mapping:
+     * +90 deg must push the raised nose box to the screen RIGHT half. */
+    vrx_render_scene scene = base_scene();
+    fixed_cam_at_origin(&scene);
+    int right0, left0;
+
+    /* yaw = 0: car centered and symmetric -> halves balanced. */
+    scene.car_yaw = 0;
+    memset(fb, 0, sizeof fb);
+    vrx_render_init(fake_clock);
+    vrx_render_frame(&scene, fb, NULL);
+    count_car_halves(&left0, &right0);
+    VRX_CHECK(count_car() > 500, "car visible with fixed camera");
+    VRX_CHECK(left0 > 0 && right0 > 0, "car spans both halves at yaw=0");
+    VRX_CHECK(left0 - right0 < 200 && right0 - left0 < 200,
+              "car symmetric at yaw=0 (|L-R| < 200 px)");
+
+    /* yaw = +90 deg (turn units: 65536/4): nose toward +X = screen right. */
+    scene.car_yaw = (fx_turn)(65536 / 4);
+    memset(fb, 0, sizeof fb);
+    vrx_render_frame(&scene, fb, NULL);
+    {
+        int left, right;
+        count_car_halves(&left, &right);
+        VRX_CHECK(right > left + 100,
+                  "+yaw puts the nose on screen right (sign flip correct)");
+    }
+}
+
+VRX_TEST(render_cull_behind_camera)
+{
+    vrx_render_scene scene = base_scene();
+    fixed_cam_at_origin(&scene);
+
+    /* Car 20 m AHEAD of the fixed camera: visible. */
+    scene.car_position[2] = fx32_from_int(20);
+    memset(fb, 0, sizeof fb);
+    vrx_render_init(fake_clock);
+    vrx_render_frame(&scene, fb, NULL);
+    VRX_CHECK(count_car() > 100, "car ahead of camera is visible");
+
+    /* Car 12 m BEHIND the camera (camera looks +Z from z=-8): culled by
+     * the model-level cull stage; ground still renders. */
+    scene.car_position[2] = fx32_from_int(-20);
+    memset(fb, 0, sizeof fb);
+    vrx_render_frame(&scene, fb, NULL);
+    VRX_CHECK(count_car() == 0, "car behind camera is culled");
+    VRX_CHECK(count_ground() > 0, "ground still renders when car is culled");
+}
+
+VRX_TEST(render_ground_toggle)
+{
+    vrx_render_scene scene = base_scene();
+    memset(fb, 0, sizeof fb);
+    vrx_render_init(fake_clock);
+
+    scene.draw_ground = 0;
+    vrx_render_frame(&scene, fb, NULL);
+    VRX_CHECK(count_ground() == 0, "draw_ground=0 removes the ground");
+    VRX_CHECK(count_car() > 0, "car still renders without ground");
+
+    scene.draw_ground = 1;
+    memset(fb, 0, sizeof fb);
+    vrx_render_frame(&scene, fb, NULL);
+    VRX_CHECK(count_ground() > 0, "draw_ground=1 restores the ground");
+}
+
+VRX_TEST(render_timings_exact)
+{
+    vrx_render_scene scene = base_scene();
+    vrx_render_timings timings;
+    memset(&timings, 0xFF, sizeof timings); /* poison: must be overwritten */
+    memset(fb, 0, sizeof fb);
+    vrx_render_init(fake_clock);
+    vrx_render_frame(&scene, fb, &timings);
+
+    /* fake_clock advances 10 ms per call; the five stage timestamps
+     * bracket exactly one 10 ms span per stage. */
+    VRX_CHECK(timings.collect_ms == 10, "collect stage timing");
+    VRX_CHECK(timings.cull_ms == 10, "cull stage timing");
+    VRX_CHECK(timings.rasterize_ms == 10, "rasterize stage timing");
+    VRX_CHECK(timings.present_ms == 10, "present stage timing");
+}
+
+VRX_TEST(render_resize_is_noop_and_null_clock)
+{
+    vrx_render_scene scene = base_scene();
+    vrx_render_timings timings;
+    memset(&timings, 0xFF, sizeof timings);
+    memset(fb, 0, sizeof fb);
+
+    /* D-S3-4: resize is part of the interface (D-S3-3) but the S3a core
+     * keeps the fixed 640x480 grid - any request is accepted, grid stays. */
+    vrx_render_init(fake_clock);
+    vrx_render_resize(1280, 720);
+    vrx_render_frame(&scene, fb, NULL);
+    VRX_CHECK(count_car() > 0, "frame renders after resize request (fixed grid)");
+
+    /* NULL clock disables timing: the timings struct is zeroed. */
+    vrx_render_init(NULL);
+    vrx_render_frame(&scene, fb, &timings);
+    VRX_CHECK(timings.collect_ms == 0 && timings.cull_ms == 0 &&
+              timings.rasterize_ms == 0 && timings.present_ms == 0,
+              "NULL clock zeroes the timings");
+}
+
+const vrx_test_case vrx_render_tests[] = {
+    { "render_follow_camera_smoke", render_follow_camera_smoke },
+    { "render_yaw_sign_right", render_yaw_sign_right },
+    { "render_cull_behind_camera", render_cull_behind_camera },
+    { "render_ground_toggle", render_ground_toggle },
+    { "render_timings_exact", render_timings_exact },
+    { "render_resize_is_noop_and_null_clock", render_resize_is_noop_and_null_clock }
+};
+
+const int vrx_render_count =
+    (int)(sizeof(vrx_render_tests) / sizeof(vrx_render_tests[0]));

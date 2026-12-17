@@ -1,0 +1,77 @@
+#ifndef VRX_GRAPHICS_VRX_RENDER_H
+#define VRX_GRAPHICS_VRX_RENDER_H
+
+/* S3a renderer foundation (D-S3-1..7, D-S3-3).
+ *
+ * Spec principle 2: the PC, Saturn and 32X backends implement the same
+ * interface. The portable core (engine/graphics/vrx_render.c) is SDL-free
+ * and headless-testable (spec principle 1: vrx_core stays SDL-free); the
+ * PC present glue (platforms/pc/pc_render.c) wraps the fixed internal
+ * framebuffer in an SDL2 window.
+ *
+ * The renderer READS sim state and NEVER writes it; the frozen S2c/S2d
+ * physics is not modified. fx32 -> drawing-unit conversion happens inside
+ * the render core (the renderer may convert sim state for drawing).
+ */
+
+#include <stdint.h>
+
+#include "math/fx32.h"
+
+/* Internal resolution is fixed (D-S3-4): the PC backend scales/blits this
+ * buffer to the window; the Saturn target uses the same grid. */
+#define VRX_RENDER_WIDTH           640
+#define VRX_RENDER_HEIGHT          480
+#define VRX_RENDER_BYTES_PER_PIXEL 3
+
+/* Scene input for one frame: everything the renderer needs. S3a scope is
+ * car + ground only; the track mesh lands in S3b. */
+typedef struct vrx_render_scene {
+    fx32 car_position[3]; /* m, world frame: +X right, +Y up, +Z fwd */
+    fx_turn car_yaw;      /* turn units; + = right (nose toward +X) */
+    fx_turn car_pitch;    /* turn units; + = nose up */
+    fx_turn car_roll;     /* turn units; + = right side down */
+
+    int draw_ground; /* 1 = draw the ground plane (tests may disable) */
+
+    int camera_follow; /* 1 = follow camera behind the car (S3a default) */
+    fx32 camera_position[3]; /* m; used when camera_follow == 0 */
+    fx_turn camera_yaw;      /* turn units; used when camera_follow == 0 */
+    fx_turn camera_pitch;    /* turn units; used when camera_follow == 0 */
+} vrx_render_scene;
+
+/* Per-stage CPU timing (D-S3-6, spec section 16). The core never does
+ * I/O; it records stage durations in ms here and the host prints them.
+ * Note: small3dlib fuses transform/project/visibility/rasterize inside
+ * S3L_drawScene, so the explicit stages are: collect (scene -> models +
+ * camera), cull (model-level visibility), rasterize (the whole
+ * drawScene call) and present (framebuffer handoff). Splitting the
+ * library-internal stages would mean forking small3dlib - out of S3a
+ * scope (see CURRENT_STATE "Key facts learned"). */
+typedef struct vrx_render_timings {
+    uint32_t collect_ms;   /* scene input -> render models + camera */
+    uint32_t cull_ms;      /* model-level visibility cull */
+    uint32_t rasterize_ms; /* S3L_newFrame + S3L_drawScene */
+    uint32_t present_ms;   /* framebuffer handoff (core: no extra work) */
+} vrx_render_timings;
+
+/* Clock hook: returns milliseconds. Injected by the host so the library
+ * stays pure (no wall-clock calls inside the engine). NULL disables
+ * timing (the timings struct is then zeroed). */
+typedef int64_t (*vrx_render_clock_fn)(void);
+
+/* Init/shutdown. resize is part of the interface (D-S3-3) but the S3a
+ * core keeps the fixed 640x480 grid (D-S3-4): it is a no-op for now. */
+void vrx_render_init(vrx_render_clock_fn now_ms);
+void vrx_render_resize(uint32_t width, uint32_t height);
+void vrx_render_shutdown(void);
+
+/* Render one frame into framebuffer_rgb: VRX_RENDER_WIDTH *
+ * VRX_RENDER_HEIGHT * VRX_RENDER_BYTES_PER_PIXEL bytes, RGB888,
+ * caller-owned. timings may be NULL. The framebuffer is cleared first,
+ * so unrasterized pixels are black. */
+void vrx_render_frame(const vrx_render_scene *scene,
+                      uint8_t *framebuffer_rgb,
+                      vrx_render_timings *timings);
+
+#endif /* VRX_GRAPHICS_VRX_RENDER_H */
