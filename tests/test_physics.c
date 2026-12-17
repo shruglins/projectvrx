@@ -5,6 +5,9 @@
 #include "math/fx_trig.h"
 
 #include <math.h>
+#include <stdlib.h> /* abs() - declared here per C99; mingw pulled it in
+                     * transitively, strict musl (Linux cross-build) did
+                     * not (found by the S3a Linux cross-build) */
 #include <string.h>
 
 /* S2a rigid-body chassis integration tests (spec 8.1; docs/physics.md).
