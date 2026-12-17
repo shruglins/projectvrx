@@ -1,40 +1,45 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-16 00:36 (session 10)
+Last updated: 2026-12-17 20:55 (session 13)
 
 ## Where we are
-S3 KICKOFF COMPLETE (2026-12-16). M2 closed (D-S2e-5, session 9). Owner
-approved Proposal 1 (CPU software renderer; gate lifted 2026-12-15) +
-small3dlib. Task doc docs/tasks/S3_pc_renderer.md written (S3a-S3d
-slices, D-S3-5); no-code decision pass recorded as D-S3-1..7 in
-DECISIONS.md; ROADMAP S3 section + decision log reconciled. Tree green
-at kickoff: build no-op, ctest 1/1 (9 suites / 70 tests / 160708
-checks).
+S3a implementation COMPLETE and committed (dc03caa, 2026-12-17). The
+dead session's S3a work (renderer core, SDL2 present layer, suite 10,
+CMake wiring) was inherited uncommitted with vrx_tests SEGFAULT; this
+session root-caused and fixed it (DECISIONS.md D-S3-10) and committed
+the whole verified state. Build clean (-Wall -Wextra -Werror);
+vrx_tests exit 0; ctest 1/1 PASS. Suite 10 (tests/test_render.c):
+6 tests / 19 checks, all green (follow-camera smoke, yaw sign,
+behind-camera cull, ground toggle, stage timings, resize no-op + null
+clock). Remaining: the S3a verification pass (next action) - reconcile
+the task-doc checklist against reality, runtime window check, ROADMAP
+tick, checkpoint. The task-doc checkboxes are still unticked; do not
+treat the items as pending work until that pass says so.
 
 ## Active task / Next action
-S3a - renderer foundation (task doc "S3a" section). In order:
-1. Probe: fetch the small3dlib single header, compile a throwaway probe
-   under zig cc with -Wall -Wextra -Werror (upstream lists Windows
-   among tested platforms; this toolchain unverified) - exploration
-   budget item, PROTOCOL v5.
-2. Vendor the header under third_party/small3dlib/ (pin upstream commit
-   in a comment).
-3. CMake: FetchContent SDL2 (pinned release tag; first configure needs
-   network); new portable render target (engine/graphics/vrx_render.c,
-   no SDL, linked into vrx + vrx_tests); platforms/pc/pc_render.c =
-   SDL2 present glue (_WIN32-guarded, D-S3-7); add -Wall -Wextra
-   -Werror to the vrx exe target (D-S2e-1 backlog).
-4. vrx_render.h/.c interface (init/resize/frame/shutdown + scene
-   struct; reads vrx_sim_state, NEVER writes); tests/test_render.c
-   headless smoke test (suite 10, all platforms); placeholder box car +
-   ground/grid from sim state; minimal follow camera; per-stage CPU
-   timing output (collect/transform/rasterize/present, D-S3-6).
+S3a verification pass (user constraint: one task at a time, stop when
+each is completed):
+1. Reconcile the 11 S3a checklist items (task doc lines 35-68) against
+   reality. Implemented per code inspection: 1 probe, 2 vendor, 3 CMake
+   SDL2, 4 vrx_render interface, 5 pc_render SDL2 glue, 6 test_render
+   suite 10, 8 placeholder mesh, 9 main.c render hook, 10 Windows
+   guard (_WIN32). Verify 7 (per-stage timing: vrx_render_timings has
+   collect/cull/rasterize/present_ms - confirm the PC exe prints/uses
+   them) and 10's Linux side (vrx_core SDL-free; _WIN32 guards on
+   pc_render only).
+2. Runtime check: run build/vrx.exe - window opens, car visibly
+   moves/rotates with keyboard input, stage timings appear (task-doc
+   S3a exit criteria). Opens a visible window - coordinate with user.
+3. Linux cross-build of vrx_core + tests still green (zig cc can
+   cross-compile; never run by any session so far).
+4. Tick the task-doc boxes, mark ROADMAP S3a, write checkpoint,
+   commit memory.
 Exit (S3a): window opens; car visibly moves/rotates with keyboard
 input; stage timings print; ctest green (10 suites); Linux cross-build
 of vrx_core + tests still green; frozen S2c/S2d physics untouched.
-Bounded reads for the next session: this file + docs/tasks/
-S3_pc_renderer.md + DECISIONS.md D-S3-1..7. Do not reopen S2 scope;
-do not retune S2c/S2d (frozen, validated, green).
+Bounded reads: this file + docs/tasks/S3_pc_renderer.md + DECISIONS.md
+D-S3-1..10. Do not reopen S2 scope; do not retune S2c/S2d (frozen,
+validated, green).
 
 ## Backlog (carried; not S3-gating)
 - Steering rack: rate-limited rack (D-S2d-7); full D-S2d-9 test battery.
@@ -52,11 +57,17 @@ HUD + lap timing -> S3c.
 ## Verification commands (from repo root)
 - "C:\Program Files\CMake\bin\cmake.exe" --build build
 - "C:\Program Files\CMake\bin\ctest.exe" --test-dir build
-  (expect 1/1 PASS; 9 suites / 70 tests / 160708 checks)
+  (expect 1/1 PASS, exit 0; cumulative ~76 tests / 160727 checks /
+  0 failures - render suite adds 6 tests / 19 checks on the 70-test /
+  160708-check baseline)
 - git log --oneline -3 / git status --short (expect clean except the
-  intentionally-untracked patch_context_tool.py)
+  intentionally-untracked patch_context_tool.py - an Unsloth Studio
+  llama-server helper, NOT project code; leave untracked)
 
 ## Key facts learned (don't re-derive)
+- small3dlib count semantics (D-S3-10): S3L_model3DInit takes VERTEX
+  and TRIANGLE counts and multiplies by 3 internally; passing component
+  counts = OOB index reads = SIGSEGV on the first drawScene.
 - small3dlib (grounded 2026-12-16, README fetched): CC0 1.0 + patent/
   trademark waiver; single header; pure C99; ONLY 32-bit integer math
   (S3L_Unit, S3L_FRACTIONS_PER_UNIT scale), no float by default; deps =
@@ -67,6 +78,27 @@ HUD + lap timing -> S3c.
   DRAWN (sort-mode triangle cap). No subpixel accuracy (PS1-style -
   acceptable for the flat-shaded target). Windows IS listed among
   tested platforms. PC examples use SDL (programs/level.c).
+- Probe-verified small3dlib facts (session 11, zig cc): config macros
+  S3L_RESOLUTION_X/Y, S3L_Z_BUFFER, S3L_FLAT (forces
+  S3L_PERSPECTIVE_CORRECTION 0), S3L_PIXEL_FUNCTION (fn + args defined
+  BEFORE include); U = S3L_F = 512 = 1 library unit ("like 1 meter");
+  angles full circle = 512 units; left-handed +X right +Y up +Z fwd =
+  EXACT match to docs/coordinate_system.md; camera unrotated looks
+  along +z; S3L_Model3D.transform gives per-model world transform
+  (no per-vertex CPU work needed for a moving car); S3L_drawScene is
+  the ONLY public draw entry - transform/project/cull/rasterize are
+  fused inside it (stage-timing consequence: our explicit stages are
+  collect / model-cull / drawScene / present); default
+  backfaceCulling = 2 (CCW culled) - ground planes need winding
+  flipped or per-model culling off; ground quad must start in front
+  of the camera (quad straddling the camera position fails near-clip)
+  - AMENDED: with S3L_NEAR_CROSS_STRATEGY 2 (the S3a config) the quad
+  may straddle the camera: the follow cam sits inside the +-98304-unit
+  ground and renders green in ctest; S3L_USE_WIDER_TYPES 0 =>
+  S3L_ScreenCoord is int16 (screen-coord wrap class of bugs; the
+  rasterizer clips x to [0,RES_X] and guards y >= 0, and the pixel
+  callback now bounds-checks defensively). Header is single-TU by
+  design (include once, in vrx_render.c).
 - Renderer contract: reads sim state, never writes; vrx_sim_step stays
   a pure function of (state, input); frozen S2c/S2d physics untouched.
 - Steering is PASS-THROUGH (vrx_sim.c:96,138; rack deferred) - steer
@@ -85,11 +117,19 @@ HUD + lap timing -> S3c.
 - Test-suite registration: extern const vrx_test_case vrx_X_tests[] +
   vrx_X_count in test_main.c + source in the vrx_tests list in
   CMakeLists.txt.
+- Debugger state (D-S3-10): LLVM lldb BROKEN here (missing
+  python311.dll; machine python = 3.14); no gdb; winpty unusable in
+  non-tty shells. Crash-localization without a debugger:
+  setvbuf(stdout, NULL, _IONBF, 0) at main() start - the last [RUN]
+  line survives a SIGSEGV. If a live backtrace is ever needed: install
+  MSYS2 + mingw-w64 gdb, or Python 3.11 x64 to repair lldb.
 
 ## Tooling (meta)
-- Context detection: `python tools/check_context.py`. ContextLimit=124160.
-  Session 10: 46% at kickoff (post-compaction reset); hard deadline
-  >=80% = state writes + commits only, no new code edits.
+- Context detection: `python tools/check_context.py` - BROKEN since
+  2026-12-17: local llama-server (127.0.0.1:8888) down (connection
+  refused). Fall back to event-based threshold management per
+  PROTOCOL.md v4 (soft 65% / hard 80% on code edits). ContextLimit=
+  124160 when the counter works.
 - web_extract is broken in this environment - fetch external docs with
   curl to an ABSOLUTE scratch path ($TMPDIR does not persist between
   terminal calls): C:/Users/admin/AppData/Local/Temp/unsloth-hermes-
@@ -102,9 +142,11 @@ of this project's progress, not this conversation.
 2. Verify the recorded state against reality (git status + the
    verification commands in CURRENT_STATE.md). Reconcile memory first
    if it differs.
-3. Resume from the recorded "Next action": S3a - renderer foundation
-   per docs/tasks/S3_pc_renderer.md + decisions D-S3-1..7. Start with
-   the small3dlib zig cc compile probe, then vendor + CMake wiring.
-   Milestone 2 is CLOSED (D-S2e-5): do not reopen S2 scope. Bounded
-   reads: this file + the task doc + DECISIONS.md D-S3-1..7.
-Current task: S3a renderer foundation; M2 closed; S3 decision pass done.
+3. Resume from the recorded "Next action": the S3a verification pass
+   per docs/tasks/S3_pc_renderer.md (checklist reconciliation, runtime
+   window check, Linux cross-build, ROADMAP tick + checkpoint). The
+   renderer implementation is committed (dc03caa) and ctest is green -
+   do NOT re-fix the SEGFAULT (D-S3-10). Milestone 2 is CLOSED
+   (D-S2e-5). Bounded reads: this file + the task doc + DECISIONS.md
+   D-S3-1..10.
+Current task: S3a verification pass; M2 closed; renderer committed + green.

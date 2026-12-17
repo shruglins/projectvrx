@@ -954,3 +954,68 @@ need, while the headless smoke test keeps renderer coverage in ctest on
 all platforms. Revisit if a Linux desktop target appears.
 
 
+
+## D-S3-8 - small3dlib angle conventions verified empirically; render core sign-flips yaw (2026-12-17 01:28)
+
+Decision: the S3a render core (engine/graphics/vrx_render.c) sign-flips
+yaw when mapping engine state to small3dlib rotations. Verified facts
+(throwaway sign probe, zig cc, 640x480, S3L_NEAR_CROSS_STRATEGY 2,
+2026-12-16; findings also in CURRENT_STATE "Key facts learned"):
+- +rotation.y turns the nose (+Z) toward -X = screen LEFT: OPPOSITE of
+  the engine's +yaw = right. The core negates yaw to compensate.
+- +rotation.x (nose up) and +rotation.z (right side down) MATCH the
+  engine's +pitch / +roll. No flip needed.
+- S3L_lookAt points the camera AT the target (small residual off-centre
+  offset ~2% of screen width; fine for the S3a follow camera).
+- Model-transform translation applies AFTER rotation: any offset that
+  must rotate with the model (e.g. the car nose box) belongs in VERTEX
+  space, not transform.translation. The S3a car mesh is therefore two
+  static axis-aligned boxes authored in library units (body + raised
+  forward nose), built once at init.
+Suite 10 (tests/test_render.c: render_yaw_sign_right) pins the mapping
+in ctest: +90 deg yaw must move the nose pixels to the screen RIGHT
+half; the follow-camera smoke test additionally checks centroid
+centring and the behind-camera cull stage.
+
+## D-S3-9 - SDL2 FetchContent build: windres -> `zig rc` shim as CMAKE_RC_COMPILER (2026-12-17 01:28)
+
+Decision: on this machine, SDL2 (FetchContent, release-2.32.10) is
+configured with CMAKE_RC_COMPILER=C:/Users/admin/tools/vrx-toolchain/
+windres.bat, a batch shim translating CMake's windres CLI (-O coff,
+-DNAME[=VAL], -I<dir>, positional INPUT OUTPUT) to `zig rc` (Zig 0.17.1
+ships a drop-in Win32 resource compiler).
+Rationale: no mingw binutils (windres) installed; zig is the project's
+sole toolchain (zig-cc.bat). The shim was hand-verified against SDL's
+version.rc (produces a valid .obj) before wiring. Machine-level fact -
+the shim lives outside the repo, next to zig-cc.bat; a fresh machine
+needs the same shim or a real windres.
+
+## D-S3-10 - S3a SEGFAULT root-caused: S3L_model3DInit counts are vertex/triangle counts, not component counts (2026-12-17 20:55)
+
+Decision: vrx_render_init passes VERTEX and TRIANGLE counts to
+S3L_model3DInit (car: 16/24, ground: 4/2), never component counts.
+Root cause of the render_follow_camera_smoke SEGFAULT (exit 139, first
+vrx_render_frame call): the inherited init passed component counts
+(48/72 car, 12/6 ground). small3dlib multiplies internally -
+_S3L_projectVertex reads model->triangles[triangleIndex*3 + corner] and
+then model->vertices[vertexIndex*3 + axis] - so triangleCount=72 made
+drawScene read index entries up to 215 from the 72-entry car table;
+garbage uint16 indices (up to 65535) dereferenced ~786 KB past
+g_car_verts -> SIGSEGV inside the first S3L_drawScene.
+Related fixes in the same commit (dc03caa):
+- Car mesh triangle table completed: the inherited initializer held only
+  the 12 body-box triangles (36 entries); the declared [72] zero-filled
+  12 degenerate triangles and left the nose box (verts 8-15)
+  unreferenced, so render_yaw_sign_right (D-S3-8) could never pass.
+  Added the 12 nose triangles mirroring the body winding (+8 offset).
+- Defensive bounds guard in vrx_render_pixel: out-of-viewport pixels are
+  ignored, never written (a bad coordinate must not corrupt the
+  framebuffer).
+Verified: build clean (-Wall -Wextra -Werror), vrx_tests exit 0, ctest
+1/1; suite 10 = 6 tests / 19 checks, all green.
+Debugging note (no debugger on this machine): the crash was localized
+with setvbuf(stdout, NULL, _IONBF, 0) at main() start - the last [RUN]
+line survives a SIGSEGV. Machine facts: LLVM lldb is broken here
+(missing python311.dll; machine python = 3.14), no gdb, winpty unusable
+in non-tty shells. If a live backtrace is ever needed: install MSYS2 +
+mingw-w64 gdb, or Python 3.11 x64 to repair lldb.
