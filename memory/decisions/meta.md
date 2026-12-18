@@ -61,4 +61,13 @@
   the current milestone file. Rationale: the log reached 63 KB (~15k
   tokens) and PROTOCOL v5's bounded-reads rule still had every session
   read the whole file. Owner-requested.
+- D-MEM-6 | 2026-12-18 20:05 | Task-per-session mode, PROTOCOL v7: for
+  task lists the owner splits per-session (first use: S3b S3b-1..7 in
+  docs/tasks/S3_pc_renderer.md), each session does exactly one item,
+  commits it once (code commit named "S3b-N: ..."), then the standard
+  handoff write scoped to the next item, then stops - the next item is
+  never started in the same session, even with context left. Rationale:
+  the owner wants one commit + one session stop per task so each task is
+  a small verifiable step; the scoped handoff prompt is the enforcement
+  point. Owner-requested.
 

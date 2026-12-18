@@ -94,19 +94,30 @@ coupling (D-S3-3), internal resolution (D-S3-4), slice plan (D-S3-5).
 Dependencies: S3a done. Spec section 9; docs/track_format.md (stub -> write
 now). Spec principle 4 (data-driven content).
 
-- [ ] Write docs/track_format.md: editable source data -> compact runtime
-      format (fields decided in the S3b decision pass).
-- [ ] Spline-based closed circuit generation (spec section 9, M3): control
-      points -> road mesh (segments, banking/elevation per spec section 9).
-- [ ] Track rendering: road mesh from the runtime format via the S3a
-      interface.
-- [ ] Per-surface mu groundwork (backlog carry): road vs grass surfaces;
-      grass = meaningful grip reduction (spec 14 criterion 5). mu is
-      already a tyre-model parameter (D-S2c-3) - no physics retune.
-- [ ] Track boundary collision: the car cannot drive off indefinitely
-      (spec 14 criterion 6); surface detection feeds mu into the sim.
-- [ ] Track geometry/collision tests (spec section 16 required testing).
-- [ ] One test circuit (Prototype 01 test circuit, spec section 14).
+Session split (owner, 2026-12-18, D-MEM-6 / PROTOCOL v7): each item below
+is its own session - one code commit per item, then the handoff write and
+stop; do not start the next item in the same session.
+
+- [ ] S3b-1  Write docs/track_format.md: editable source data -> compact
+      runtime format (fields decided in the S3b decision pass). The
+      decision pass (D-S3-12+: format field set, spline type + sampling
+      density, collision approach) runs first in this session, no code.
+- [ ] S3b-2  Spline-based closed circuit generation (spec section 9, M3):
+      control points -> road mesh (segments, banking/elevation per spec
+      section 9).
+- [ ] S3b-3  Track rendering: road mesh from the runtime format via the
+      S3a interface.
+- [ ] S3b-4  Per-surface mu groundwork (backlog carry): road vs grass
+      surfaces; grass = meaningful grip reduction (spec 14 criterion 5).
+      mu is already a tyre-model parameter (D-S2c-3) - no physics retune.
+- [ ] S3b-5  Track boundary collision: the car cannot drive off
+      indefinitely (spec 14 criterion 6); surface detection feeds mu into
+      the sim.
+- [ ] S3b-6  Track geometry/collision tests (spec section 16 required
+      testing).
+- [ ] S3b-7  One test circuit (Prototype 01 test circuit, spec section
+      14). "Drivable" verification needs the owner - keyboard injection
+      is blocked from agent sessions.
 
 Exit criterion: the closed spline circuit renders and is drivable; grass
 reduces grip measurably in tests; boundaries contain the car; track tests

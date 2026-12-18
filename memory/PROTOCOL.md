@@ -151,6 +151,28 @@ WIP file + triage of red tests + green tree, one session, one outcome.
 - WIP commits are small and slice-named ("S2c-1: slip angle + Fy, tests
   red: ..."), so a dead session leaves a self-describing resumable state.
 
+## Task-per-session mode (v7)
+
+When the owner splits a task list into per-session items (first use: S3b,
+items S3b-1..S3b-7 in docs/tasks/S3_pc_renderer.md; D-MEM-6), each numbered
+item is its own session:
+
+- Scope: exactly one item per session. Do NOT start the next item even if
+  context remains and it looks small - leftover work goes into
+  CURRENT_STATE.md (open items) and the next handoff prompt.
+- A decision pass cited by the item runs first, in the same session,
+  no-code (existing v5 rule); its decisions are recorded before the code
+  commit.
+- The item must leave build + tests green (the verification commands in
+  CURRENT_STATE.md) before its commit.
+- End-of-session order: (1) one code commit for the item, slice-named
+  ("S3b-N: ..."); (2) the standard handoff write - CURRENT_STATE.md next
+  action = the NEXT item, decisions appended, checkpoint if a milestone
+  closed; (3) handoff prompt scoped to the next item only (template
+  below); (4) commit memory/. Then stop.
+- The handoff prompt states the scope explicitly ("exactly one task:
+  S3b-N"), so a resumed session cannot drift into later items.
+
 ## Checkpoint template
 
 ```
@@ -187,10 +209,19 @@ of this project's progress, not this conversation.
    commands in CURRENT_STATE.md). Reconcile memory first if it differs.
 3. Resume from the recorded "Next action". Do not restart the task.
 Current task: <one line copied from CURRENT_STATE.md "Active task">
+Scope (task-per-session mode, v7; drop this line otherwise): exactly one
+task - <id>: <name>. After committing it, do the handoff write for the next
+task and stop - do not start later tasks even if context remains.
 ```
 
 ## Revision history
 
+- v7 | 2026-12-18 20:05 | Task-per-session mode (owner request): when a
+  task list is split per-session (first use: S3b items S3b-1..7), each
+  session does exactly one item, makes one code commit for it, then the
+  handoff write scoped to the next item and stops - no drift into later
+  items even with context left. Handoff prompt template gains a Scope
+  line. (D-MEM-6)
 - v6 | 2026-12-17 23:49 | DECISIONS.md split: it is now an index; entries
   live in per-milestone files memory/decisions/{meta,s2b,s2c,s2d,s2e,s3}.md
   (moved verbatim, IDs unchanged, concatenation verified byte-identical);
