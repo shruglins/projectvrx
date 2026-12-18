@@ -1,4 +1,5 @@
 #include "test_harness.h"
+#include "core/vrx_sim.h"
 #include "world/vrx_track.h"
 #include "world/vrx_track_mesh.h"
 #include "world/track_circuit_v1.h"
@@ -273,11 +274,185 @@ VRX_TEST(test_track_mesh_build)
                                    verts) == 0, "over-cap count rejected");
 }
 
+/* ---- S3b-4 (D-S3-19..21): surface detection + sim-level grip -------- */
+
+/* Point at fraction `frac` (Q16.16, 0..1) along segment i's slab,
+ * plus the mesh-builder right vector at that segment (D-S3-17 frame).
+ * frac 0.25 (not 0.5) keeps the slab-clamp tie between segments i and
+ * i+1 away from the query point, so the expected segment is exact. */
+static void seg_point_at(const vrx_track_segment *segs, uint16_t count,
+                         uint16_t i, fx32 frac, fx32 out[3],
+                         fx_vec3 *right_out)
+{
+    const vrx_track_segment *s = &segs[i];
+    const vrx_track_segment *sn = &segs[(uint16_t)((i + 1) % count)];
+    fx_vec3 t = { s->tangent[0], s->tangent[1], s->tangent[2] };
+    fx_vec3 c = { s->center[0], s->center[1], s->center[2] };
+    fx_vec3 d = fx_vec3_sub((fx_vec3){ sn->center[0], sn->center[1],
+                                       sn->center[2] }, c);
+    fx32 len = fx_vec3_len(d);
+    fx_vec3 y = { VRX_ZERO, VRX_ONE, VRX_ZERO };
+
+    out[0] = fx32_add(c.x, fx32_mul(t.x, fx32_mul(len, frac)));
+    out[1] = fx32_add(c.y, fx32_mul(t.y, fx32_mul(len, frac)));
+    out[2] = fx32_add(c.z, fx32_mul(t.z, fx32_mul(len, frac)));
+    fx_vec3 right = fx_vec3_cross(t, y);
+    fx_vec3_normalize(&right);
+    *right_out = right;
+}
+
+/* Detection sanity (D-S3-19): on-road hit, off-road -> grass, the
+ * wrap-around window, the stale-hint full-scan fallback, rejections. */
+VRX_TEST(test_track_surface_detect)
+{
+    vrx_track_hit hit;
+    const vrx_track_segment *segs;
+    fx32 pos[3];
+    fx_vec3 right;
+    fx32 quarter = (fx32)(65536 / 4);
+    uint16_t n;
+
+    n = vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
+    VRX_CHECK(n == 256, "circuit generates 256 segments for detection");
+    if (n == 0) {
+        return;
+    }
+    segs = vrx_track_segments();
+
+    /* Rejections. */
+    seg_point_at(segs, n, 100, quarter, pos, &right);
+    VRX_CHECK(vrx_track_detect(NULL, 0, &hit) == 0, "NULL pos rejected");
+    VRX_CHECK(vrx_track_detect(pos, 0, NULL) == 0, "NULL out rejected");
+    VRX_CHECK(vrx_track_detect(pos, 256, &hit) == 0,
+              "hint >= segment_count rejected");
+
+    /* On-road at segment 100: windowed hit, segment surface + friction
+     * from the table, ~zero lateral on the centerline. */
+    VRX_CHECK(vrx_track_detect(pos, 100, &hit) == 1, "windowed detect ok");
+    VRX_CHECK(hit.segment == 100, "nearest segment = 100");
+    VRX_CHECK(hit.surface_type == segs[100].surface_type,
+              "on-road surface = segment surface_type (D-S3-14)");
+    VRX_CHECK(hit.friction == vrx_surface_friction[segs[100].surface_type],
+              "friction = surface table entry (D-S3-12)");
+    VRX_CHECK(hit.lateral_offset > -256 && hit.lateral_offset < 256,
+              "lateral ~ 0 on the centerline");
+
+    /* Off-road: width/2 + 5 m to the right -> grass (enum 2) until
+     * shoulder surfaces exist (D-S3-14). */
+    {
+        fx32 off[3];
+        fx32 reach = fx32_add(fx32_div(segs[100].width, (fx32)(2 * 65536)),
+                              FXM(5));
+        fx_vec3 r = fx_vec3_scale(right, reach);
+        off[0] = fx32_add(pos[0], r.x);
+        off[1] = fx32_add(pos[1], r.y);
+        off[2] = fx32_add(pos[2], r.z);
+        VRX_CHECK(vrx_track_detect(off, 100, &hit) == 1, "off-road detect ok");
+        VRX_CHECK(hit.segment == 100, "off-road keeps nearest segment");
+        VRX_CHECK(hit.surface_type == VRX_SURFACE_GRASS,
+                  "off-road -> grass (D-S3-14)");
+        VRX_CHECK(hit.friction == vrx_surface_friction[VRX_SURFACE_GRASS],
+                  "grass friction = 0.45 table entry");
+    }
+
+    /* Wrap-around window: hint 255 (last segment) must reach segment 1
+     * across the loop closure. */
+    seg_point_at(segs, n, 1, quarter, pos, &right);
+    VRX_CHECK(vrx_track_detect(pos, 255, &hit) == 1, "wrap window detect ok");
+    VRX_CHECK(hit.segment == 1, "wrap-around window finds segment 1");
+
+    /* Stale hint -> full-scan fallback: the car sits ~half the lap from
+     * the hint-0 window; the 64 m margin must trigger the rescan. */
+    seg_point_at(segs, n, 128, quarter, pos, &right);
+    VRX_CHECK(vrx_track_detect(pos, 0, &hit) == 1, "stale-hint detect ok");
+    VRX_CHECK(hit.segment == 128, "stale hint falls back to full scan");
+}
+
+/* S3b-4 grip circuit: closed loop whose segment-0 tangent is +Z
+ * (tangent at cp0 = (cp1 - cp_last)/2, and cp1.x == cp_last.x), so the
+ * yaw-0 car drives straight down it. The first span bulges <= ~0.05 m
+ * off the x=0 line over the ~15 m the car travels (x(t) = h11(t)*300 m,
+ * h11(0.04) ~ -1.3e-4) - far inside the 12 m road. */
+static const vrx_track_cp grip_circuit[4] = {
+    { { FXM(0),   FXM(0), FXM(0)   }, FXM(12), 0, VRX_SURFACE_DRY_ASPHALT },
+    { { FXM(0),   FXM(0), FXM(400) }, FXM(12), 0, VRX_SURFACE_DRY_ASPHALT },
+    { { FXM(600), FXM(0), FXM(400) }, FXM(12), 0, VRX_SURFACE_DRY_ASPHALT },
+    { { FXM(0),   FXM(0), FXM(-400) }, FXM(12), 0, VRX_SURFACE_DRY_ASPHALT },
+};
+
+/* Grass = meaningful grip reduction (spec 14 criterion 5): brake from
+ * 10 m/s to a stop on dry asphalt vs grass (|offset| > width/2, D-S3-14).
+ * The brake request (VRX_DRIVETRAIN_BRAKE_MAX, 12000 N/wheel) exceeds
+ * the friction budget on BOTH surfaces (mu*load ~ 2940 N road / ~1320 N
+ * grass), so both runs are friction-limited and the stopping-distance
+ * ratio tracks 1/mu ~ 2.2. MEASURED 2026-12-18 (pinned bands, D-S3-21;
+ * re-pin if VRX_DRIVETRAIN_BRAKE_MAX, the mass or the friction table
+ * changes): road 5.96 m / 75 ticks, grass 11.09 m / 130 ticks, ratio
+ * 1.86. Also proves the S3b-4 wiring: the sim's detected `surface`
+ * field tracks the placement (dry asphalt on-road, grass off-road). */
+VRX_TEST(test_track_grass_reduces_grip)
+{
+    vrx_sim_state on, off;
+    vrx_sim_input in;
+    float d_on, d_off;
+    uint32_t i;
+    int w;
+
+    VRX_CHECK(vrx_track_init(grip_circuit, 4) == 64,
+              "grip circuit: 4 control points -> 64 segments");
+
+    vrx_fx32_clear_flag();
+    in.throttle = VRX_ZERO;
+    in.brake = VRX_ONE;
+    in.steering = VRX_ZERO;
+
+    vrx_sim_reset(&on);
+    vrx_sim_reset(&off);
+    /* Both at 10 m/s at the start of segment 0 (centerline x=0, z=0),
+     * wheel speeds matched to kill the transient. Off-road: 9 m right
+     * of centerline > width/2 = 6 m (grass); the circuit's first span
+     * stays within ~0.05 m of x=0 over the ~11 m the grass car travels,
+     * so the placement holds for the whole run. */
+    off.vehicle.position[0] = FXM(9);
+    on.vehicle.velocity[2] = FXM(10);
+    off.vehicle.velocity[2] = FXM(10);
+    for (w = 0; w < 4; w++) {
+        on.vehicle.wheel_speed[w] = FXM(10);
+        off.vehicle.wheel_speed[w] = FXM(10);
+    }
+
+    for (i = 0; i < 300; i++) { /* 5 s cap; both stop by ~2.2 s */
+        vrx_sim_step(&on, &in);
+        vrx_sim_step(&off, &in);
+        if (on.vehicle.velocity[2] <= VRX_ZERO &&
+            off.vehicle.velocity[2] <= VRX_ZERO) {
+            break;
+        }
+    }
+
+    d_on = fx32_to_float(on.vehicle.position[2]);
+    d_off = fx32_to_float(off.vehicle.position[2]);
+
+    VRX_CHECK(on.surface == VRX_SURFACE_DRY_ASPHALT,
+              "on-road run detects dry asphalt (wiring proof)");
+    VRX_CHECK(off.surface == VRX_SURFACE_GRASS,
+              "off-road run detects grass (wiring proof)");
+    VRX_CHECK(d_on > 4.0f && d_on < 8.0f,
+              "road braking distance sane (measured 5.96 m, pinned)");
+    VRX_CHECK(d_off > 1.7f * d_on,
+              "grass stopping distance meaningfully longer (measured ratio 1.86)");
+    VRX_CHECK(d_off < 16.0f,
+              "grass stopping distance bounded (measured 11.09 m, pinned)");
+    VRX_CHECK(!vrx_fx32_saturated(), "brake runs never saturate");
+}
+
 const vrx_test_case vrx_track_tests[] = {
     { "track: provisional circuit generation sanity", test_track_generation_sanity },
     { "track: triangle (minimum control points)", test_track_generation_triangle },
     { "track: invalid input rejected", test_track_generation_rejects },
     { "track: road mesh build (S3b-3)", test_track_mesh_build },
+    { "track: surface detection (S3b-4)", test_track_surface_detect },
+    { "track: grass reduces grip (S3b-4)", test_track_grass_reduces_grip },
 };
 const int vrx_track_count = (int)(sizeof(vrx_track_tests) /
                                   sizeof(vrx_track_tests[0]));

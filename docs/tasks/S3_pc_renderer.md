@@ -123,9 +123,14 @@ stop; do not start the next item in the same session.
       provisional circuit and sets draw_track. Tests: render_track_mesh
       (suite 10 -> 7) + track road-mesh build (suite 11 -> 4); decisions
       D-S3-17..18 in memory/decisions/s3.md.)
-- [ ] S3b-4  Per-surface mu groundwork (backlog carry): road vs grass
+- [x] S3b-4  Per-surface mu groundwork (backlog carry): road vs grass
       surfaces; grass = meaningful grip reduction (spec 14 criterion 5).
       mu is already a tyre-model parameter (D-S2c-3) - no physics retune.
+      (2026-12-18: done - decision pass D-S3-19..21; stateless windowed
+      vrx_track_detect() in engine/world (D-S3-19), hint+surface in
+      vrx_sim_state with mu at the vrx_sim.c tyre-solve call (D-S3-20),
+      suite-11 tests incl. brake-to-stop grip comparison: road 5.96 m vs
+      grass 11.09 m, ratio 1.86 (D-S3-21); no physics retune.)
 - [ ] S3b-5  Track boundary collision: the car cannot drive off
       indefinitely (spec 14 criterion 6); surface detection feeds mu into
       the sim.

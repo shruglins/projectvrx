@@ -221,3 +221,149 @@ const vrx_track_segment *vrx_track_segments(void)
     }
     return g_segments;
 }
+/* ---- Surface detection (S3b-4, D-S3-14/D-S3-19) ----------------------
+ * Stateless windowed nearest-segment query. The caller owns the hint
+ * (the sim keeps it in vrx_sim_state, D-S3-20); nothing here is hidden
+ * state, so a sim reset cannot leave a stale window behind.
+ *
+ * Distance ranking uses raw int64 Q32 units (dx*dx + dz*dz of the XZ
+ * gap), NOT fx_vec3_len_sq: the latter saturates above ~32768 m^2
+ * (S3b-2 note) and would tie-rank distant candidates during a
+ * stale-hint scan. The margin (64 m) squares to ~1.76e13 in Q32, far
+ * inside int64. */
+
+/* Rank one candidate segment: slab-clamped closest point on
+ * [center[i], center[i+1]], its XZ squared distance (int64 Q32) and
+ * the signed lateral offset (fx32, mesh-builder right frame). */
+static void vrx_track_rank(const fx32 pos[3],
+                           const vrx_track_segment *segs,
+                           uint16_t count, int i,
+                           int64_t *dist2_out, fx32 *lateral_out)
+{
+    const vrx_track_segment *s = &segs[i];
+    const vrx_track_segment *sn = &segs[(uint16_t)((i + 1) % count)];
+    fx_vec3 t = { s->tangent[0], s->tangent[1], s->tangent[2] };
+    fx_vec3 c = { s->center[0], s->center[1], s->center[2] };
+    fx_vec3 p = { pos[0], pos[1], pos[2] };
+    fx_vec3 d = fx_vec3_sub(p, c);
+    fx32 s_par = fx_vec3_dot(d, t);          /* along-track, Q16.16 */
+    fx32 len = fx_vec3_len(fx_vec3_sub(
+        (fx_vec3){ sn->center[0], sn->center[1], sn->center[2] }, c));
+    fx32 sc = s_par;                          /* clamp to the slab */
+    if (sc < VRX_ZERO) {
+        sc = VRX_ZERO;
+    } else if (sc > len) {
+        sc = len;
+    }
+    fx_vec3 closest = fx_vec3_add(c, fx_vec3_scale(t, sc));
+    fx_vec3 q = fx_vec3_sub(p, closest);
+
+    /* XZ gap in int64 Q32 units: |pos| <= 2000 m (format section 2),
+     * so each component gap fits int32 Q16.16 and the sum of squares
+     * fits int64 without saturation. */
+    {
+        int64_t dx = q.x;
+        int64_t dz = q.z;
+        *dist2_out = dx * dx + dz * dz;
+    }
+
+    /* Lateral offset in the mesh-builder frame (D-S3-17): right =
+     * tangent x +Y (left-handed cross; +X for a +Z tangent), so the
+     * physics query and the rendered edges cannot disagree. */
+    {
+        fx_vec3 y = { VRX_ZERO, VRX_ONE, VRX_ZERO };
+        fx_vec3 right = fx_vec3_cross(t, y);
+        fx_vec3_normalize(&right);
+        *lateral_out = fx_vec3_dot(q, right);
+    }
+}
+
+int vrx_track_detect(const fx32 pos[3], int hint, vrx_track_hit *out)
+{
+    const vrx_track *trk = vrx_track_get();
+    const vrx_track_segment *segs;
+    uint16_t count;
+    int i, best = -1;
+    int64_t best_d2 = 0;
+    fx32 best_lat = VRX_ZERO;
+    /* 64 m margin squared, Q32 units (D-S3-19). */
+    const int64_t margin_d2 =
+        (int64_t)VRX_TRACK_DETECT_MARGIN * (int64_t)VRX_TRACK_DETECT_MARGIN;
+
+    if (trk == NULL || pos == NULL || out == NULL) {
+        return 0;
+    }
+    segs = vrx_track_segments();
+    if (segs == NULL) {
+        return 0;
+    }
+    count = trk->header.segment_count;
+    if (count == 0) {
+        return 0;
+    }
+    /* Out-of-range hints are a caller bug (D-S3-19): reject. Negative
+     * hints mean "no hint" = full scan. */
+    if (hint >= (int)count) {
+        return 0;
+    }
+
+    /* Pass 1: window around the hint (loop-wrapped, ascending index
+     * order -> deterministic tie-break). A hint that is out of range
+     * or a track too small to window goes straight to the full scan. */
+    if (hint >= 0 && hint < (int)count &&
+        count > 2 * VRX_TRACK_DETECT_WINDOW) {
+        for (i = hint - VRX_TRACK_DETECT_WINDOW;
+             i <= hint + VRX_TRACK_DETECT_WINDOW; i++) {
+            int idx = i;
+            int64_t d2;
+            fx32 lat;
+            if (idx < 0) {
+                idx += count;
+            } else if (idx >= (int)count) {
+                idx -= count;
+            }
+            vrx_track_rank(pos, segs, count, idx, &d2, &lat);
+            if (best < 0 || d2 < best_d2) {
+                best = idx;
+                best_d2 = d2;
+                best_lat = lat;
+            }
+        }
+        if (best_d2 <= margin_d2) {
+            goto hit; /* windowed hit - the common case */
+        }
+    }
+
+    /* Pass 2: stale hint (or no hint) - full rescan, global best. */
+    best = -1;
+    for (i = 0; i < (int)count; i++) {
+        int64_t d2;
+        fx32 lat;
+        vrx_track_rank(pos, segs, count, i, &d2, &lat);
+        if (best < 0 || d2 < best_d2) {
+            best = i;
+            best_d2 = d2;
+            best_lat = lat;
+        }
+    }
+
+hit:
+    {
+        const vrx_track_segment *s = &segs[best];
+        fx32 half = s->width >> 1; /* exact in fx32 */
+        fx32 lat_abs = (best_lat < VRX_ZERO) ? fx32_sub(VRX_ZERO, best_lat)
+                                             : best_lat;
+        uint16_t surf;
+
+        out->segment = (uint16_t)best;
+        out->lateral_offset = best_lat;
+        if (lat_abs <= half) {
+            surf = s->surface_type;      /* on road (D-S3-14) */
+        } else {
+            surf = VRX_SURFACE_GRASS;    /* off road until shoulders */
+        }
+        out->surface_type = surf;
+        out->friction = vrx_surface_friction[surf];
+        return 1;
+    }
+}

@@ -7,6 +7,7 @@
 #include "math/fx_vec3.h"
 #include "physics/vrx_drivetrain.h"
 #include "physics/vrx_physics.h"
+#include "world/vrx_track.h"
 
 static fx32 clamp01(fx32 x)
 {
@@ -85,9 +86,28 @@ void vrx_sim_step(vrx_sim_state *s, const vrx_sim_input *input)
     fx32 throttle = clamp01(input->throttle);
     fx32 brake = clamp01(input->brake);
     fx32 vz = v->velocity[2];
+    fx32 mu = VRX_PHYS_MU_DEFAULT;
     fx_vec3 force = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
     fx_vec3 moment = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
+    vrx_track_hit track_hit;
     int i;
+
+    /* S3b-4 (D-S3-19/20, D-S3-14 wiring point): per-surface mu. Detect
+     * the surface under the car on the immutable-after-init track
+     * singleton (windowed nearest-segment query; the PRE-integration
+     * position - the car moves <= ~0.7 m/tick) and pass its grip
+     * multiplier as the tyre model's mu argument. No track initialised
+     * -> VRX_PHYS_MU_DEFAULT, bit-identical to the pre-S3b-4 path.
+     * mu stays a tyre-model parameter (D-S2c-3): NO physics retune.
+     * Determinism: the singleton is written once at startup before any
+     * step, so (state, input, singleton) still maps to one output -
+     * the same engine-internal read-only coupling D-S3-18 recorded for
+     * the render core. */
+    if (vrx_track_detect(v->position, s->track_hint, &track_hit)) {
+        s->track_hint = (int16_t)track_hit.segment;
+        s->surface = track_hit.surface_type;
+        mu = track_hit.friction;
+    }
 
     /* Record the applied inputs. Steering turns the front wheels about the
      * body up axis (S2c, D-S2c-2); the full rack/column dynamics stay S2d. */
@@ -152,7 +172,7 @@ void vrx_sim_step(vrx_sim_state *s, const vrx_sim_input *input)
     /* Tyres (S2c, spec 8.2): per-wheel slip-angle / slip-velocity forces at
      * the contact patches, friction-circle limited; the updated wheel speeds
      * land in the spec 8.1 wheel state. */
-    vrx_phys_tyre_solve(v, VRX_SIM_DT, VRX_PHYS_MU_DEFAULT, steer, fx_req,
+    vrx_phys_tyre_solve(v, VRX_SIM_DT, mu, steer, fx_req,
                         contacts, tyres, &force, &moment);
     for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
         v->wheel_speed[i] = tyres[i].wheel_speed;

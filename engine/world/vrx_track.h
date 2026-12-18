@@ -124,4 +124,35 @@ const vrx_track *vrx_track_get(void);
  * successful vrx_track_init. */
 const vrx_track_segment *vrx_track_segments(void);
 
+/* ---- Surface detection (S3b-4, D-S3-14/D-S3-19) ----------------------
+ * Stateless nearest-segment query: the CALLER owns the window hint, so
+ * nothing hidden is reset behind the caller's back (the sim keeps the
+ * hint in vrx_sim_state, D-S3-20). Windowed search around `hint`
+ * (+/- VRX_TRACK_DETECT_WINDOW segments, loop-wrapped); if the best
+ * windowed candidate is farther than VRX_TRACK_DETECT_MARGIN metres
+ * (stale hint - reset/teleport), all segments are rescanned. On-road
+ * (|lateral_offset| <= width/2) -> the segment's surface_type; off-road
+ * -> VRX_SURFACE_GRASS until shoulder surfaces exist (D-S3-14).
+ * Deterministic: candidates in ascending index order, ties keep the
+ * first. No heap, no I/O; fx32 outputs (int64 used only for distance
+ * ranking - fx_vec3_len_sq saturates above ~32768 m^2). */
+
+#define VRX_TRACK_DETECT_WINDOW ((int)8)
+#define VRX_TRACK_DETECT_MARGIN ((fx32)(64 * 65536)) /* 64 m */
+
+typedef struct vrx_track_hit {
+    uint16_t segment;      /* nearest segment index (loop-wrapped) */
+    fx32 lateral_offset;   /* m, signed lateral from the centerline
+                              (+ = the mesh builder's "right" side) */
+    uint16_t surface_type; /* on-road: segment surface_type; off-road:
+                              VRX_SURFACE_GRASS (D-S3-14) */
+    fx32 friction;         /* Q16.16 grip multiplier of surface_type
+                              (vrx_surface_friction, D-S3-12) */
+} vrx_track_hit;
+
+/* Detect the track surface under `pos`. Returns 0 when the track is
+ * uninitialised, pos/out NULL, or hint >= segment_count; otherwise 1
+ * and *out is filled. hint < 0 means "no hint" = full scan. */
+int vrx_track_detect(const fx32 pos[3], int hint, vrx_track_hit *out);
+
 #endif /* VRX_WORLD_VRX_TRACK_H */

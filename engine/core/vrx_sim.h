@@ -78,6 +78,15 @@ typedef struct vrx_sim_state {
      * (state, input). */
     fx_vec3 ext_force_world;
     fx_vec3 ext_offset_body;
+    /* S3b-4 (D-S3-19/20): track-surface tracking. track_hint is the
+     * window centre of the last vrx_track_detect() call (a stale hint
+     * is recovered by the 64 m margin full-scan fallback); surface is
+     * the vrx_surface of the car's current position. vrx_sim_reset's
+     * memset clears both: hint 0 is a valid window centre and surface
+     * 0 = dry asphalt = VRX_PHYS_MU_DEFAULT, so the cleared state is
+     * physically identical to "no track". */
+    int16_t track_hint;
+    uint16_t surface;
 } vrx_sim_state;
 
 /* Deterministic input: throttle/brake dimensionless 0..1 (clamped in
