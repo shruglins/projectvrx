@@ -1,9 +1,9 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-18 23:29 (session 22 - PLAN CHANGE, no code:
-owner deferred S3b-5 (boundary collision) + S3b-6 (geometry/collision
-tests) to backlog and moves straight to S3b-7 so a playable circuit
-exists sooner - D-S3-22; handoff scoped to S3b-7 only)
+Last updated: 2026-12-18 23:55 (session 23 - S3b-7 IN PROGRESS:
+decision pass recorded as D-S3-23..24 (stadium "0" circuit, spawn-on-road
+placement, owner-run drivable check + pinned suite-11 invariants); code
+next. S3b-5/6 stay deferred to backlog (D-S3-22).)
 
 ## Where we are
 M3 / S3a (renderer foundation) is CLOSED - do not reopen (checkpoint
@@ -63,9 +63,25 @@ S3b progress:
   constraints, brake-hold ordering, D-S3-19/20 wiring) is preserved in
   this file's git history (session-21 handoff) and gets its own decision
   pass when un-deferred.
-- Next item: S3b-7 - the Prototype 01 test circuit (spec section 14):
-  final drivable circuit + owner drivable check (keyboard injection is
-  blocked from agent sessions - only the owner can verify "drivable").
+- S3b-7 IN PROGRESS (decision pass D-S3-23..24 recorded 2026-12-18
+  23:49): Prototype 01 test circuit = stadium "0" (owner: "really
+  simple... two straight lines and 2 curves"): two 120 m straights
+  (x = 0 / x = -80) + two R = 40 m curves, 16 control points -> 256
+  segments (sampling unchanged), constant width 12 m, banking 0, all
+  dry asphalt. cp0 = world origin with tangent +Z -> the car (spawned
+  at the origin by vrx_sim_reset) starts ON the start line facing the
+  direction of travel; same table slot (track_circuit_v1.h/.c, symbol
+  unchanged). Python probe: lap 489.48 m, min curvature radius
+  22.75 m, no self-intersections, spacing 1.78-2.05 m. Drivable check
+  is OWNER-RUN (keyboard injection blocked); agent-side evidence =
+  new suite-11 shape test (spawn-on-road, length band [440, 540] m,
+  per-segment |cross| <= 0.09 pins min radius >= ~19.8 m). Known
+  limitation stated not hidden: no boundary containment (D-S3-22),
+  grass mu is the only off-track effect, R resets.
+- Remaining S3b-7 steps: write the table + comment updates (header/.c,
+  main.c, docs/track_format.md section 10) + the new suite-11 test;
+  build + ctest + Linux cross-build green; commit "S3b-7: ..."; then
+  the handoff write for the S3 close-out + backlog pickup and STOP.
 
 ## Open items (carry-overs, NOT S3b-gating)
 1. SDL2d.dll deployment gap: CMake does not copy SDL2d.dll next to
@@ -110,27 +126,27 @@ Green as of 2026-12-18 23:1x (session 21): build clean
 (suite 10 = 7, suite 11 = 6), ctest 1/1, Linux cross-build OK.
 
 ## Next action
-S3b-7 ONLY (task-per-session mode, PROTOCOL v7 / D-MEM-6): the Prototype
-01 test circuit (docs/tasks/S3_pc_renderer.md item S3b-7; spec section 14).
-S3b-5/S3b-6 are deferred (D-S3-22) - do NOT implement boundary collision
-or the collision test suite in this session. Shape:
-1. Settle in a decision pass FIRST (no code), recorded in
-   memory/decisions/s3.md: the circuit's control points / shape (the
-   existing provisional 16-point ellipse in engine/world/
-   track_circuit_v1.h/.c is the starting candidate or gets replaced),
-   sampling density if it changes, and what "drivable" verification
-   looks like when the owner runs it (keyboard; injection blocked).
-2. Wire the circuit into the app: main.c / platform init already
-   initialises track_circuit_v1 (S3b-2/3); the final circuit replaces or
-   extends it - keep the render + detection + mu paths untouched.
-3. Tests: suite 11 (D-S3-21 precedent) - circuit shape invariants
-   (closed loop, sane lengths/widths), detection sanity on the new
-circuit, existing render tests still green.
-4. Note the known deferral in the commit/handoff: no boundary
-   containment yet (car can drive off); spec 14 criterion 6 stays open.
-Then: build + ctest green, Linux cross-build green, commit as
-"S3b-7: ...", handoff write scoped to the S3 close-out + backlog pickup
-(S3b-5, S3b-6), commit memory/, STOP.
+S3b-7 ONLY (task-per-session mode, PROTOCOL v7 / D-MEM-6) - decision
+pass DONE (D-S3-23..24 in memory/decisions/s3.md), now the code:
+1. Replace the table in engine/world/track_circuit_v1.c with the
+   stadium "0" from D-S3-23 (16 points; cp0 = (0,0,0), cp1 = (0,0,30),
+   cp_last = (0,0,-30); corners (0,60)/(−80,60)/(−80,−60)/(0,−60);
+   curve points 45 deg steps at (-11.72, 88.28)/(-40, 100)/(-68.28,
+   88.28) and mirrored; width 12, bank 0, dry). Rewrite the PROVISIONAL
+   comments in track_circuit_v1.h/.c; update the main.c init comment;
+   docs/track_format.md section 10 line.
+2. tests/test_track.c: add the S3b-7 shape test per D-S3-24 (spawn on
+   road, length band, curvature-cross bound) + register it in
+   vrx_track_tests[]; refresh the comments that still say
+   "provisional ellipse"/"widths vary 10-14 m" (checks themselves stay
+   valid unchanged - D-S3-23).
+3. Build + ctest green (expected: suite 11 = 7 tests), Linux
+   cross-build green, commit "S3b-7: ...".
+4. Handoff write scoped to the S3 close-out + backlog pickup
+   (S3b-5, S3b-6): CURRENT_STATE next action, checkpoint for S3b-7,
+   handoff prompt, commit memory/. Note for the owner: the drivable
+   check (build/vrx.exe + keyboard) is still pending - they run it.
+Then STOP - do not start S3b-5/6 or S3c in this session.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it (task-per-session mode, v7).
