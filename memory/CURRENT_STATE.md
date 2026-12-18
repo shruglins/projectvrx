@@ -64,9 +64,9 @@ conversation.
    memory/decisions/s3.md (D-S3-1..11) and the S3b section of
    docs/tasks/S3_pc_renderer.md (items S3b-1..7).
 2. Verify reality: git log --oneline -5 (expect the S3b-1 commits on top
-   of the v7 setup commit, then 4e76e37 = S3a closure), git status
-   --short (expect only ?? patch_context_tool.py), then build + ctest per
-   this file - both must be green before any edit.
+   of e4cf54f = the v7 setup commit, then 4e76e37 = S3a closure), git
+   status --short (expect only ?? patch_context_tool.py), then build +
+   ctest per this file - both must be green before any edit.
 3. Scope - EXACTLY ONE task: S3b-1 (decision pass D-S3-12+ then
    docs/track_format.md). Do NOT start S3b-2 or later items even if time
    remains; after committing S3b-1, do the handoff write for S3b-2 and
