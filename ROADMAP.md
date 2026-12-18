@@ -293,3 +293,18 @@ Exit: complete playable lap on test circuit (Prototype 01, spec section 14).
   (suite 10); fixed 640x480 internal buffer; explicit pipeline stages +
   per-stage CPU timing (threading out of S3); Windows-first present
   guard. Task doc docs/tasks/S3_pc_renderer.md.
+- 2026-12-18 (S3a done): S3a renderer foundation COMPLETE, owner-
+  verified. Present-step display scrambling fixed (D-S3-11, commit
+  8e8b7da): SDL_PIXELFORMAT_RGB888 is an XRGB8888 alias (4 bytes/px,
+  SDL_pixels.h:253-256) while the framebuffer is 3 bytes/px - present
+  now expands RGB->RGBA into a static staging buffer (texture
+  SDL_PIXELFORMAT_RGBA32). Keyboard drive owner-confirmed (car
+  accelerates on W; agent session cannot inject synthetic keys -
+  0/800 GetAsyncKeyState sightings via keybd_event + SendInput,
+  session isolation - so the owner ran the check). Linux cross-build
+  green after tests/test_physics.c got its missing <stdlib.h> for
+  abs() (commit 4998a4a; found by the new zig -target
+  x86_64-linux-gnu cross-build). ctest green, suite 10 registered;
+  frozen S2c/S2d physics untouched. Next: S3b track generation -
+  decision pass first (track format v1 field set, spline type,
+  collision approach; docs/track_format.md stub -> write now).

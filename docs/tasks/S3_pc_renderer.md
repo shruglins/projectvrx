@@ -65,15 +65,18 @@ Task list:
 - [x] Windows-first guard (D-S3-7): renderer compiled on _WIN32; Linux
       cross-build of the `vrx` exe keeps the existing terminal driver.
       vrx_core + vrx_tests remain fully cross-platform.
-- [ ] ROADMAP: S3a ticked when done.
-      (2026-12-18: 6 of 7 exit criteria verified - scene render
-      owner-confirmed (D-S3-11, commit 8e8b7da), stage timings print,
-      ctest green, Linux cross-build green after tests/test_physics.c
-      got its missing <stdlib.h> (commit 4998a4a). Keyboard runtime
-      check PENDING owner test: synthetic key injection cannot reach
-      GetAsyncKeyState from the agent session (0/800 sightings via
-      keybd_event and SendInput - session isolation). On owner
-      confirmation, tick this + ROADMAP -> S3a complete.)
+- [x] ROADMAP: S3a ticked when done.
+      (2026-12-18: S3a COMPLETE. All 7 exit criteria verified - scene
+      render owner-confirmed (D-S3-11, commit 8e8b7da); keyboard drive
+      owner-confirmed 2026-12-18 (car accelerates on W; the agent
+      session cannot inject keys - 0/800 sightings via keybd_event and
+      SendInput, session isolation - so the owner ran the test);
+      flat-shaded ground+car at stable frame rate; per-stage timings
+      print; ctest green (10 suites); Linux cross-build green after
+      tests/test_physics.c got its missing <stdlib.h> (commit
+      4998a4a); frozen S2c/S2d physics untouched. ROADMAP decision-log
+      entry 2026-12-18; checkpoint memory/checkpoints/
+      2026-12-18_0955_S3a_complete.md.)
 
 Exit criterion: a window opens; the car visibly moves/rotates with keyboard
 input; ground + car render flat-shaded at a stable frame rate; per-stage
