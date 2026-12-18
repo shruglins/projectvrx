@@ -89,8 +89,13 @@ segment geometry in S3c.
   Total segments = 16 * control-point count. Typical control-point spacing
   50-150 m gives ~3-10 m segments; a ~30-point circuit -> ~480 segments.
 - Sample tangent = spline derivative, normalized (fx_vec3_normalize).
-- width/banking/surface interpolate linearly across each span; the center
-  height comes from the interpolated control-point positions.
+- Field interpolation across each span (D-S3-15): width interpolates
+  linearly (fx32); banking interpolates linearly in turn units (integer
+  lerp, round-to-nearest, wrapping at 2^16 - no shortest-arc handling,
+  authored banking values are small); surface is NOT interpolable (u16
+  enum) and is piecewise constant per span: all 16 samples of span i
+  carry the span-starting control point's surface. The center height
+  comes from the interpolated control-point positions.
 
 ## 5. Banking sign convention
 

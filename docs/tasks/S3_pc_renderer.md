@@ -104,9 +104,14 @@ stop; do not start the next item in the same session.
       density, collision approach) runs first in this session, no code.
       (2026-12-18: done - decision pass recorded as D-S3-12..14 in
       memory/decisions/s3.md; docs/track_format.md written; no code.)
-- [ ] S3b-2  Spline-based closed circuit generation (spec section 9, M3):
+- [x] S3b-2  Spline-based closed circuit generation (spec section 9, M3):
       control points -> road mesh (segments, banking/elevation per spec
-      section 9).
+      section 9). (2026-12-18: done - engine/world/vrx_track.h/.c runtime
+      format + uniform closed Catmull-Rom sampler (16 samples/span) +
+      provisional 16-point circuit (track_circuit_v1.h/.c) + test suite
+      11 (tests/test_track.c); decision pass D-S3-15..16 recorded in
+      memory/decisions/s3.md; docs/track_format.md section 4 updated for
+      the interpolation semantics.)
 - [ ] S3b-3  Track rendering: road mesh from the runtime format via the
       S3a interface.
 - [ ] S3b-4  Per-surface mu groundwork (backlog carry): road vs grass

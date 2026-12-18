@@ -1,0 +1,127 @@
+#ifndef VRX_WORLD_VRX_TRACK_H
+#define VRX_WORLD_VRX_TRACK_H
+
+/* Track runtime format v1 (S3b-2; D-S3-12..16, docs/track_format.md).
+ *
+ * Two layers (D-S3-12): the editable source is a hand-written table of
+ * closed-circuit spline control points (vrx_track_cp); the runtime
+ * layer is a flat segment array generated at init by the uniform
+ * closed Catmull-Rom sampler (D-S3-13, docs/track_format.md section 4).
+ * v1 does no file I/O and no heap allocation: the generated track is a
+ * static singleton (D-S3-16) - multiple tracks are out of scope for v1
+ * (docs/track_format.md section 9).
+ *
+ * Conventions: fx32 = Q16.16 int32 (docs/fixed_point.md); angles are
+ * 16-bit wrapping turn units; left-handed frame +X right / +Y up / +Z
+ * forward (docs/coordinate_system.md). Track positions stay within
+ * +-2000 m (format section 2).
+ */
+
+#include <stdint.h>
+
+#include "math/fx32.h"
+
+/* Surface enum - fixed order (spec section 9 / docs/track_format.md
+ * section 6). The enum value IS the stored surface_type; the grip
+ * multipliers live in vrx_surface_friction (engine constants, D-S3-12).
+ */
+typedef enum vrx_surface {
+    VRX_SURFACE_DRY_ASPHALT = 0,
+    VRX_SURFACE_WET_ASPHALT = 1,
+    VRX_SURFACE_GRASS       = 2,
+    VRX_SURFACE_GRAVEL      = 3,
+    VRX_SURFACE_KERBS       = 4,
+    VRX_SURFACE_COUNT       = 5
+} vrx_surface;
+
+/* Effective grip multipliers (Q16.16), docs/track_format.md section 6.
+ * Defined in vrx_track.c. */
+extern const fx32 vrx_surface_friction[VRX_SURFACE_COUNT];
+
+/* Editable source layer: one control point of a closed-circuit spline
+ * (docs/track_format.md section 2). The loop closes last -> first;
+ * spans run between consecutive control points. */
+typedef struct vrx_track_cp {
+    fx32 pos[3];      /* m; point on the road centerline; elevation = pos[1] */
+    fx32 width;       /* m; full road width at this point */
+    fx_turn banking;  /* + = left edge raised (docs/track_format.md section 5) */
+    uint16_t surface; /* vrx_surface index */
+} vrx_track_cp;
+
+/* Track magic 'VRXT' as a little-endian u32: on-disk/memory bytes read
+ * 'V', 'R', 'X', 'T' in order (the struct layout is the future binary
+ * layout, docs/track_format.md section 1). */
+#define VRX_TRACK_MAGIC \
+    ((uint32_t)'V' | ((uint32_t)'R' << 8) | \
+     ((uint32_t)'X' << 16) | ((uint32_t)'T' << 24))
+
+#define VRX_TRACK_VERSION ((uint16_t)1)
+
+/* Spline sampling density (D-S3-13): 16 samples per control-point
+ * span, uniform t = k/16, k = 0..15 (span endpoint excluded; the next
+ * span starts at t = 0 of its own control point). */
+#define VRX_TRACK_SAMPLES_PER_SPAN ((uint16_t)16)
+
+/* Static-storage sizing (D-S3-16): 256 control points -> 4096 segments.
+ * A ~30-point circuit needs ~480 segments; the caps leave headroom. */
+#define VRX_TRACK_MAX_CONTROL_POINTS ((uint16_t)256)
+#define VRX_TRACK_MAX_SEGMENTS \
+    ((uint16_t)(VRX_TRACK_MAX_CONTROL_POINTS * VRX_TRACK_SAMPLES_PER_SPAN))
+
+/* Checkpoints stored in v1 (format section 3.3). Generation emits
+ * exactly one (start/finish); more arrive with the editor/binary layer
+ * (backlog) or when S3c needs them (D-S3-16). */
+#define VRX_TRACK_MAX_CHECKPOINTS ((uint16_t)8)
+
+/* Track header (docs/track_format.md section 3.1). */
+typedef struct vrx_track_header {
+    uint32_t magic;            /* VRX_TRACK_MAGIC */
+    uint16_t version;          /* VRX_TRACK_VERSION */
+    uint16_t segment_count;    /* closed loop: last segment connects to first */
+    uint16_t checkpoint_count;
+} vrx_track_header;
+
+/* Road segment (docs/track_format.md section 3.2; spec section 9 field
+ * set). Generated data - the renderer (S3b-3), physics queries and
+ * future AI all read these and cannot disagree with the visuals. */
+typedef struct vrx_track_segment {
+    fx32 center[3];       /* m; road centerline point */
+    fx32 tangent[3];      /* unit forward direction (normalized spline derivative) */
+    fx32 width;           /* m; full width; edges at center +- right * width/2 */
+    fx_turn banking;      /* + = left edge raised (banks into a right turn) */
+    fx32 elevation;       /* m; terrain height under center; v1 = 0 (flat) */
+    fx32 friction;        /* Q16.16 effective grip multiplier, from the surface table */
+    fx32 roughness;       /* reserved; v1 = 0, no physics effect */
+    uint16_t surface_type; /* vrx_surface index */
+} vrx_track_segment;
+
+/* Generated track (format sections 3.1/3.3). The segment array lives
+ * in a static array inside vrx_track.c (D-S3-16); expose it via
+ * vrx_track_segments(). */
+typedef struct vrx_track {
+    vrx_track_header header;
+    uint16_t checkpoints[VRX_TRACK_MAX_CHECKPOINTS]; /* sorted; [0] = start/finish */
+} vrx_track;
+
+/* Generate the v1 track from a closed control-point loop (format
+ * section 2) using the uniform closed Catmull-Rom sampler (D-S3-13,
+ * D-S3-15). No heap, no I/O; writes the static singleton.
+ *
+ * Rejections (return 0): cps NULL; cp_count < 3 or >
+ * VRX_TRACK_MAX_CONTROL_POINTS; any position component outside
+ * +-2000 m; width <= 0; surface >= VRX_SURFACE_COUNT; duplicate
+ * consecutive points (the wrap pair (last, first) included).
+ *
+ * Returns the segment count (VRX_TRACK_SAMPLES_PER_SPAN * cp_count) on
+ * success. */
+uint16_t vrx_track_init(const vrx_track_cp *cps, uint16_t cp_count);
+
+/* Generated track (header + checkpoints); NULL until a successful
+ * vrx_track_init. */
+const vrx_track *vrx_track_get(void);
+
+/* Generated segment array (header.segment_count entries); NULL until a
+ * successful vrx_track_init. */
+const vrx_track_segment *vrx_track_segments(void);
+
+#endif /* VRX_WORLD_VRX_TRACK_H */

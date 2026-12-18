@@ -19,6 +19,8 @@ add_library(vrx_core
   engine/math/fx_mat3.c
   engine/physics/vrx_drivetrain.c
   engine/physics/vrx_physics.c
+  engine/world/vrx_track.c
+  engine/world/track_circuit_v1.c
 )
 target_include_directories(vrx_core PUBLIC engine)
 target_compile_options(vrx_core PRIVATE -Wall -Wextra -Werror)
@@ -74,6 +76,7 @@ add_executable(vrx_tests
   tests/test_suspension.c
   tests/test_scenarios.c
   tests/test_render.c
+  tests/test_track.c
   tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)
