@@ -19,7 +19,7 @@ ROADMAP.md and docs/physics.md - do not re-litigate them.
 | decisions/s2c.md | D-S2c-1..6 | tyre model, steering, drive split, validation pass |
 | decisions/s2d.md | D-S2d-1..10 | drivetrain, gearbox, brakes, steering rack, lean re-scope |
 | decisions/s2e.md | D-S2e-1..5 | keyboard driver, scenarios, handling balance, M2 exit |
-| decisions/s3.md | D-S3-1..11 | renderer backend, SDL2, interface, resolution, slices, timing, present-step fix |
+| decisions/s3.md | D-S3-1..14 | renderer backend, SDL2, interface, resolution, slices, timing, present-step fix, track format v1 + spline + collision |
 
 Reading rule (PROTOCOL.md): read this index, then open only the
 decisions/ file(s) the current task cites. If a code comment cites a D-id
