@@ -1,3 +1,175 @@
-# Track format
+# Track format (v1)
 
-STATUS: stub - written when the track work begins (spec section 9).
+STATUS: v1 written 2026-12-18 in the S3b-1 decision pass (D-S3-12,
+D-S3-13, D-S3-14 - see memory/decisions/s3.md). Binding for S3b-2..S3b-7
+and for S3c (checkpoint consumption); changes must be recorded as
+decisions.
+
+Conventions: fx32 = Q16.16 int32 (docs/fixed_point.md); angles = 16-bit
+wrapping turn units (1 turn = 65536); left-handed frame +X right / +Y up /
++Z forward (docs/coordinate_system.md). Track positions stay within
+±2000 m.
+
+## 1. Design: two layers (D-S3-12)
+
+Spec section 9 - "editable source data -> compact runtime format" - splits
+into two layers:
+
+1. Editable source layer: a hand-written C table of closed-circuit spline
+   control points (engine/world/). This is what a human (or a future
+   editor) edits.
+2. Runtime layer: a flat segment array generated at init by the spline
+   sampler (section 4). Physics, rendering and future AI all read the
+   runtime layer, so they cannot disagree (spec section 9).
+
+v1 does no file I/O and no heap allocation: runtime data is generated in
+memory from the in-repo control-point table (the engine core has no malloc
+today and must stay Saturn-portable). The runtime struct layout IS the
+future binary layout (little-endian, POD). The spec section 9 PC track
+editor + binary export ("recommended development tool") is deferred
+backlog; the format below is designed so an exporter can target it
+directly.
+
+## 2. Editable source layer (control points)
+
+A circuit is a closed loop of control points. Each control point:
+
+| Field   | Type   | Units    | Meaning                                        |
+|---------|--------|----------|------------------------------------------------|
+| pos[3]  | fx32   | m        | point on the road centerline (elevation = pos[1]) |
+| width   | fx32   | m        | full road width at this point                  |
+| banking | fx_turn| turn u.  | banking here (+ = left edge raised, section 5) |
+| surface | u16    | -        | surface enum index (section 6)                 |
+
+Constraints: at least 3 control points; positions within ±2000 m; no
+duplicate consecutive points; the loop closes last -> first.
+
+## 3. Runtime format v1
+
+### 3.1 Track header
+
+| Field            | Type | Value                                          |
+|------------------|------|------------------------------------------------|
+| magic            | u32  | 'VRXT'                                         |
+| version          | u16  | 1                                              |
+| segment_count    | u16  | number of road segments (closed loop)          |
+| checkpoint_count | u16  | number of checkpoints                          |
+
+### 3.2 Road segment (spec section 9 field set, semantics pinned)
+
+| Field        | Type   | Units   | Meaning                                              |
+|--------------|--------|---------|------------------------------------------------------|
+| center[3]    | fx32   | m       | road centerline point                                |
+| tangent[3]   | fx32   | -       | unit forward direction (normalized, left-handed)     |
+| width        | fx32   | m       | full road width; edges at center ± right*width/2     |
+| banking      | fx_turn| turn u. | + = left edge raised (banks into a right turn)       |
+| elevation    | fx32   | m       | terrain height under segment center; v1 = 0 (flat)   |
+| friction     | fx32   | Q16.16  | effective grip multiplier; from the surface table    |
+| roughness    | fx32   | -       | reserved; v1 = 0, no physics effect                  |
+| surface_type | u16    | -       | surface enum index (section 6)                       |
+
+Closed loop: segment i connects to segment i+1; the last segment connects
+to the first (index wraps).
+
+### 3.3 Checkpoints
+
+checkpoint_count u16 segment indices, sorted ascending, each in
+[0, segment_count). Checkpoint 0 is the start/finish line (segment 0's
+center is the start-line position). S3c consumes this list for lap timing;
+the format stores indices only - crossing tests derive planes from the
+segment geometry in S3c.
+
+## 4. Spline generation (D-S3-13)
+
+- Uniform Catmull-Rom spline through the control points, closed loop
+  (control-point indices wrap), interpolating: the curve passes through
+  every control point.
+- 16 samples per control-point span, uniform parameter t = k/16,
+  k = 0..15 (span endpoint excluded - it is the next span's t = 0).
+  Total segments = 16 * control-point count. Typical control-point spacing
+  50-150 m gives ~3-10 m segments; a ~30-point circuit -> ~480 segments.
+- Sample tangent = spline derivative, normalized (fx_vec3_normalize).
+- width/banking/surface interpolate linearly across each span; the center
+  height comes from the interpolated control-point positions.
+
+## 5. Banking sign convention
+
+Positive banking raises the LEFT edge of the road (looking along +tangent,
++Y up). A positive-banking segment therefore supports a right turn
+(positive yaw, nose toward +X): the surface normal tilts toward +X and
+supplies centripetal force.
+
+Edge computation: right = fx_cross(tangent, +Y) using the binding
+left-handed cross product (docs/fixed_point.md), which yields +X when
+tangent = +Z. Edges = center ± right * width/2, rotated by the banking
+angle around the tangent.
+
+## 6. Surface enum (spec section 9 table)
+
+| Index | Surface     | Grip multiplier | fx32 (Q16.16) |
+|-------|-------------|-----------------|---------------|
+| 0     | dry asphalt | 1.00            | 65536         |
+| 1     | wet asphalt | 0.70            | 45875         |
+| 2     | grass       | 0.45            | 29491         |
+| 3     | gravel      | 0.55            | 36045         |
+| 4     | kerbs       | 0.85            | 55706         |
+
+Multipliers are engine constants (gameplay tuning starting points, spec
+section 9), not per-file data - tuning changes go through code + tests.
+v1 surface detection (D-S3-14): on road (|lateral offset| <= width/2) the
+surface is the segment's surface_type; off road it is grass (index 2)
+until shoulder surfaces exist (S3b-4).
+
+mu reaches the tyre model via the mu argument of vrx_phys_tyre_solve
+(today VRX_PHYS_MU_DEFAULT at engine/core/vrx_sim.c:155); wiring is
+S3b-4/S3b-5 - no physics retune (mu is already a tyre-model parameter,
+D-S2c-3).
+
+## 7. Collision model (D-S3-14)
+
+Segment-based, no signed-distance field, no spatial grid:
+
+- Nearest segment to the car via a windowed search around the previous
+  frame's segment (~±8 segments, widen on failure) -> lateral offset from
+  the centerline.
+- On/off road from |offset| vs width/2 (section 6).
+- Boundary (spec 14 criterion 6, "the car cannot drive off indefinitely"):
+  hard outer boundary at width/2 + shoulder margin; crossing reflects/kills
+  the outward velocity component and clamps the position. The exact
+  mechanism is settled in S3b-5.
+
+The same runtime segments feed physics, rendering (S3b-3) and future AI,
+so visual and collision geometry cannot disagree (spec section 9).
+
+## 8. Derived content (not stored)
+
+Spec section 9 "generate or provide" list, mapped to v1:
+
+- Left/right road edges: computed from center/tangent/width (section 5).
+- Road surface polygons: per-segment quads from consecutive edge pairs
+  (S3b-2 generation, S3b-3 rendering).
+- Surface properties: section 6.
+- Checkpoints / lap timing: section 3.3 (timing logic is S3c).
+- Curbs and barriers, terrain, racing line: NOT in v1 (S3d+ / backlog).
+
+## 9. Out of scope for v1
+
+- File I/O, binary track files, track editor (deferred; section 1).
+- Multiple tracks / track selection (S3 exit is one test circuit).
+- Per-segment friction overrides (friction is always the surface-table
+  value in v1).
+- Roughness / suspension-unevenness physics (field reserved, 0).
+- Wet/dry weather variation (wet asphalt exists in the enum for future
+  use).
+- Kerb strips as separate geometry (kerbs enum value exists for future
+  use).
+
+## 10. Where the code lives (S3b-2+)
+
+- engine/world/vrx_track.h/.c - runtime format structs, init/generation
+  from the control-point table, queries (nearest segment, surface lookup).
+- engine/world/track_circuit_v1.h - circuit control-point table
+  (Prototype 01 test circuit, spec section 14; final version in S3b-7,
+  S3b-2 may use a provisional circuit for generation tests).
+- Tests: new suite (S3b-6) - generation sanity (segment count, closure,
+  tangent normalization), surface detection, boundary containment.

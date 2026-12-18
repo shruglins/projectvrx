@@ -98,10 +98,12 @@ Session split (owner, 2026-12-18, D-MEM-6 / PROTOCOL v7): each item below
 is its own session - one code commit per item, then the handoff write and
 stop; do not start the next item in the same session.
 
-- [ ] S3b-1  Write docs/track_format.md: editable source data -> compact
+- [x] S3b-1  Write docs/track_format.md: editable source data -> compact
       runtime format (fields decided in the S3b decision pass). The
       decision pass (D-S3-12+: format field set, spline type + sampling
       density, collision approach) runs first in this session, no code.
+      (2026-12-18: done - decision pass recorded as D-S3-12..14 in
+      memory/decisions/s3.md; docs/track_format.md written; no code.)
 - [ ] S3b-2  Spline-based closed circuit generation (spec section 9, M3):
       control points -> road mesh (segments, banking/elevation per spec
       section 9).
