@@ -112,8 +112,17 @@ stop; do not start the next item in the same session.
       11 (tests/test_track.c); decision pass D-S3-15..16 recorded in
       memory/decisions/s3.md; docs/track_format.md section 4 updated for
       the interpolation semantics.)
-- [ ] S3b-3  Track rendering: road mesh from the runtime format via the
-      S3a interface.
+- [x] S3b-3  Track rendering: road mesh from the runtime format via the
+      S3a interface. (2026-12-18: done - engine/world/vrx_track_mesh.h/.c
+      pure-fx32 closed-loop road-mesh builder (D-S3-17) + one new scene
+      field draw_track on the S3a interface (D-S3-18): the render core
+      reads the v1 track singleton, rebuilds the mesh per frame while
+      visible, renders it one model (8192 verts max, no culling) with a
+      +0.125 m anti-z-fight lift (ground drops equally when the track is
+      on) and a per-surface flat palette; main.c initialises the
+      provisional circuit and sets draw_track. Tests: render_track_mesh
+      (suite 10 -> 7) + track road-mesh build (suite 11 -> 4); decisions
+      D-S3-17..18 in memory/decisions/s3.md.)
 - [ ] S3b-4  Per-surface mu groundwork (backlog carry): road vs grass
       surfaces; grass = meaningful grip reduction (spec 14 criterion 5).
       mu is already a tyre-model parameter (D-S2c-3) - no physics retune.

@@ -24,8 +24,9 @@
 #define VRX_RENDER_HEIGHT          480
 #define VRX_RENDER_BYTES_PER_PIXEL 3
 
-/* Scene input for one frame: everything the renderer needs. S3a scope is
- * car + ground only; the track mesh lands in S3b. */
+/* Scene input for one frame: everything the renderer needs. S3a scope
+ * is car + ground; S3b-3 adds the track road mesh (D-S3-18): the render
+ * core reads the v1 track singleton (read-only) when draw_track is set. */
 typedef struct vrx_render_scene {
     fx32 car_position[3]; /* m, world frame: +X right, +Y up, +Z fwd */
     fx_turn car_yaw;      /* turn units; + = right (nose toward +X) */
@@ -33,6 +34,9 @@ typedef struct vrx_render_scene {
     fx_turn car_roll;     /* turn units; + = right side down */
 
     int draw_ground; /* 1 = draw the ground plane (tests may disable) */
+    int draw_track;  /* 1 = draw the road mesh from the initialized v1
+                      * track singleton (S3b-3, D-S3-18); 0 keeps S3a
+                      * behaviour. No-op when no track is initialized. */
 
     int camera_follow; /* 1 = follow camera behind the car (S3a default) */
     fx32 camera_position[3]; /* m; used when camera_follow == 0 */

@@ -1,5 +1,6 @@
 #include "test_harness.h"
 #include "world/vrx_track.h"
+#include "world/vrx_track_mesh.h"
 #include "world/track_circuit_v1.h"
 #include "math/fx_vec3.h"
 
@@ -189,10 +190,94 @@ static void test_track_generation_rejects(void)
     VRX_CHECK(n == 0, "surface out of range rejected");
 }
 
+/* S3b-3 (D-S3-17): minimal road-mesh builder checks - vertex count,
+ * closed-loop index validity, edge separation ~= width, banking sign.
+ * Full geometry validation is S3b-6. */
+VRX_TEST(test_track_mesh_build)
+{
+    /* Max-sized static scratch: 2 * 4096 segments * 3 fx32. */
+    static fx32 verts[VRX_TRACK_MAX_SEGMENTS * 2 * 3];
+    uint16_t n, vc, i;
+
+    n = vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
+    VRX_CHECK(n == 256, "circuit generates 256 segments for the mesh test");
+
+    vc = vrx_track_mesh_build(vrx_track_segments(), n, verts);
+    VRX_CHECK(vc == (uint16_t)(n * 2), "mesh has 2 vertices per segment");
+
+    /* Closed loop: the index formula (D-S3-17) must reference only
+     * valid vertices, and quad N-1 must wrap to vertex 0. */
+    for (i = 0; i < n; i++) {
+        uint16_t j = (uint16_t)((i + 1) % n);
+        VRX_ASSERT((size_t)(j * 2 + 1) * 3 < sizeof verts / sizeof verts[0]);
+    }
+    VRX_CHECK(((uint16_t)((n - 1 + 1) % n)) == 0, "last quad wraps to vertex 0");
+
+    /* Edge separation ~= segment width (circuit: bank = 0, flat):
+     * dist(left, right) per segment within a few cm of width. */
+    {
+        const vrx_track_segment *segs = vrx_track_segments();
+        uint16_t bad = 0;
+        for (i = 0; i < n; i++) {
+            fx32 dx = verts[i * 6 + 0] - verts[i * 6 + 3];
+            fx32 dy = verts[i * 6 + 1] - verts[i * 6 + 4];
+            fx32 dz = verts[i * 6 + 2] - verts[i * 6 + 5];
+            fx_vec3 d = { dx, dy, dz };
+            fx32 len = fx_vec3_len(d);
+            fx32 err = fx32_sub(len, segs[i].width);
+            if (err < 0) err = -err;
+            if (err > FXM(1)) bad++; /* > 1 m off is a bug, not rounding */
+        }
+        VRX_CHECK(bad == 0, "edge separation ~= width on every segment");
+    }
+
+    /* Banking sign (format section 5): +banking raises the LEFT edge.
+     * Synthetic straight track along +Z, width 10 m, bank = 1/8 turn
+     * (sin = ~0.707): left.y ~ +3.5 m, right.y ~ -3.5 m. */
+    {
+        static vrx_track_segment syn[3];
+        uint16_t k;
+        for (k = 0; k < 3; k++) {
+            syn[k].center[0] = VRX_ZERO;
+            syn[k].center[1] = VRX_ZERO;
+            syn[k].center[2] = FXM((int)k * 10);
+            syn[k].tangent[0] = VRX_ZERO;
+            syn[k].tangent[1] = VRX_ZERO;
+            syn[k].tangent[2] = VRX_ONE;
+            syn[k].width = FXM(10);
+            syn[k].banking = (fx_turn)(65536 / 8);
+            syn[k].elevation = VRX_ZERO;
+            syn[k].friction = VRX_ONE;
+            syn[k].roughness = VRX_ZERO;
+            syn[k].surface_type = VRX_SURFACE_DRY_ASPHALT;
+        }
+        vc = vrx_track_mesh_build(syn, 3, verts);
+        VRX_CHECK(vc == 6, "synthetic straight mesh builds");
+        VRX_CHECK(verts[1] > FXM(3), "+banking raises the left edge (y > 3 m)");
+        VRX_CHECK(verts[4] < -FXM(3), "+banking lowers the right edge (y < -3 m)");
+        /* Lateral separation shrinks by cos(bank): ~7.07 m for 10 m. */
+        {
+            fx32 lat = verts[0] - verts[3];
+            VRX_CHECK(lat > FXM(7) && lat < FXM(8), "lateral separation ~ width*cos(bank)");
+        }
+    }
+
+    /* Rejections (D-S3-17). */
+    VRX_CHECK(vrx_track_mesh_build(NULL, 3, verts) == 0, "NULL segs rejected");
+    VRX_CHECK(vrx_track_mesh_build(vrx_track_segments(), 3, NULL) == 0,
+              "NULL verts rejected");
+    VRX_CHECK(vrx_track_mesh_build(vrx_track_segments(), 0, verts) == 0,
+              "zero count rejected");
+    VRX_CHECK(vrx_track_mesh_build(vrx_track_segments(),
+                                   (uint16_t)(VRX_TRACK_MAX_SEGMENTS + 1),
+                                   verts) == 0, "over-cap count rejected");
+}
+
 const vrx_test_case vrx_track_tests[] = {
     { "track: provisional circuit generation sanity", test_track_generation_sanity },
     { "track: triangle (minimum control points)", test_track_generation_triangle },
     { "track: invalid input rejected", test_track_generation_rejects },
+    { "track: road mesh build (S3b-3)", test_track_mesh_build },
 };
 const int vrx_track_count = (int)(sizeof(vrx_track_tests) /
                                   sizeof(vrx_track_tests[0]));

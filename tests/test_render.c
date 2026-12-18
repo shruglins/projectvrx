@@ -4,6 +4,8 @@
 
 #include "graphics/vrx_render.h"
 #include "math/fx32.h"
+#include "world/track_circuit_v1.h"
+#include "world/vrx_track.h"
 
 /* S3a renderer foundation tests (suite 10, D-S3-1..3): headless smoke
  * tests for the portable small3dlib core - counting pixel function via
@@ -237,13 +239,74 @@ VRX_TEST(render_resize_is_noop_and_null_clock)
               "NULL clock zeroes the timings");
 }
 
+/* S3b-3 (D-S3-18): track road mesh through the scene interface. The
+ * render core reads the v1 track singleton; the car is placed on the
+ * provisional circuit's segment 0 so the follow camera sees road. The
+ * track palette (render core, D-S3-18) is matched exactly - the entries
+ * are chosen to stay outside the car-red/ground-green bands above. */
+static const uint8_t track_pal[VRX_SURFACE_COUNT][3] = {
+    { 90,  90,  90 }, /* dry asphalt */
+    { 55,  55,  62 }, /* wet asphalt */
+    { 70, 120,  55 }, /* grass */
+    {140, 115,  70 }, /* gravel */
+    {190,  70,  60 }  /* kerbs */
+};
+
+static int count_track(void)
+{
+    int n = 0;
+    size_t i;
+    int s;
+    for (i = 0; i < sizeof fb; i += VRX_RENDER_BYTES_PER_PIXEL) {
+        for (s = 0; s < VRX_SURFACE_COUNT; s++) {
+            if (fb[i + 0] == track_pal[s][0] && fb[i + 1] == track_pal[s][1] &&
+                fb[i + 2] == track_pal[s][2]) {
+                n++;
+                break;
+            }
+        }
+    }
+    return n;
+}
+
+VRX_TEST(render_track_mesh)
+{
+    vrx_render_scene scene = base_scene();
+    uint16_t n = vrx_track_init(vrx_track_circuit_v1,
+                                VRX_TRACK_CIRCUIT_V1_COUNT);
+    const vrx_track_segment *segs = vrx_track_segments();
+
+    VRX_CHECK(n == 256 && segs != NULL, "provisional circuit for the mesh test");
+
+    /* Car on segment 0's center, nose along the circuit (+Z-ish).
+     * Follow camera 8 m behind / 3 m up: the road fills the lower frame. */
+    scene.car_position[0] = segs[0].center[0];
+    scene.car_position[1] = segs[0].center[1];
+    scene.car_position[2] = segs[0].center[2];
+    scene.car_yaw = 0;
+
+    scene.draw_track = 1;
+    memset(fb, 0, sizeof fb);
+    vrx_render_init(fake_clock);
+    vrx_render_frame(&scene, fb, NULL);
+    VRX_CHECK(count_track() > 500, "track road mesh rasterizes");
+    VRX_CHECK(count_car() > 0, "car still renders with the track on");
+
+    /* Toggle: draw_track = 0 removes every track pixel. */
+    scene.draw_track = 0;
+    memset(fb, 0, sizeof fb);
+    vrx_render_frame(&scene, fb, NULL);
+    VRX_CHECK(count_track() == 0, "draw_track=0 removes the track");
+}
+
 const vrx_test_case vrx_render_tests[] = {
     { "render_follow_camera_smoke", render_follow_camera_smoke },
     { "render_yaw_sign_right", render_yaw_sign_right },
     { "render_cull_behind_camera", render_cull_behind_camera },
     { "render_ground_toggle", render_ground_toggle },
     { "render_timings_exact", render_timings_exact },
-    { "render_resize_is_noop_and_null_clock", render_resize_is_noop_and_null_clock }
+    { "render_resize_is_noop_and_null_clock", render_resize_is_noop_and_null_clock },
+    { "render_track_mesh", render_track_mesh }
 };
 
 const int vrx_render_count =

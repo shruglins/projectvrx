@@ -20,6 +20,7 @@ add_library(vrx_core
   engine/physics/vrx_drivetrain.c
   engine/physics/vrx_physics.c
   engine/world/vrx_track.c
+  engine/world/vrx_track_mesh.c
   engine/world/track_circuit_v1.c
 )
 target_include_directories(vrx_core PUBLIC engine)
@@ -35,6 +36,9 @@ add_library(vrx_render
 target_include_directories(vrx_render PUBLIC engine)
 target_include_directories(vrx_render PRIVATE third_party/small3dlib)
 target_compile_options(vrx_render PRIVATE -Wall -Wextra -Werror)
+# S3b-3 (D-S3-18): the render core reads the v1 track singleton and the
+# road-mesh builder (engine/world) - read-only, engine-internal coupling.
+target_link_libraries(vrx_render PUBLIC vrx_core)
 
 # Minimal PC executable (S2e-a scope + S3a render hook).
 add_executable(vrx

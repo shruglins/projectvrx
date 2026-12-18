@@ -173,6 +173,10 @@ Spec section 9 "generate or provide" list, mapped to v1:
 
 - engine/world/vrx_track.h/.c - runtime format structs, init/generation
   from the control-point table, queries (nearest segment, surface lookup).
+- engine/world/vrx_track_mesh.h/.c - road-mesh builder (S3b-3, D-S3-17):
+  pure fx32 closed-loop quad mesh over the segments (left/right edges,
+  banking applied); the render core converts it to small3dlib units and
+  adds the render-only lift/colours (D-S3-18).
 - engine/world/track_circuit_v1.h - circuit control-point table
   (Prototype 01 test circuit, spec section 14; final version in S3b-7,
   S3b-2 may use a provisional circuit for generation tests).

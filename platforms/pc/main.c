@@ -27,6 +27,8 @@
 
 #include "core/vrx_core.h"
 #include "core/vrx_sim.h"
+#include "world/track_circuit_v1.h"
+#include "world/vrx_track.h"
 
 #ifdef _WIN32
 #include "pc_render.h" /* S3a: SDL2 present glue (D-S3-7: _WIN32 only) */
@@ -253,6 +255,7 @@ static void scene_from_sim(vrx_render_scene *scene, const vrx_sim_state *sim)
     scene->car_pitch = sim->vehicle.rotation[1];
     scene->car_roll = sim->vehicle.rotation[2];
     scene->draw_ground = 1;
+    scene->draw_track = 1; /* S3b-3: road mesh from the v1 track */
     scene->camera_follow = 1;
     scene->camera_position[0] = 0;
     scene->camera_position[1] = 0;
@@ -321,6 +324,14 @@ int main(void)
 #endif
 
     pc_kb_init();
+    /* S3b-3: initialize the provisional circuit so the renderer has a
+     * track to draw (the world module is portable; the Linux terminal
+     * driver ignores it). S3b-7 replaces the table in the same slot. */
+    {
+        uint16_t track_segs =
+            vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
+        printf("track: circuit_v1 -> %u segments\n", (unsigned)track_segs);
+    }
 #ifdef _WIN32
     /* S3a: render window + portable core. If the window cannot be
      * created (no display/driver), keep driving headless - the sim

@@ -17,6 +17,9 @@
 
 #include "graphics/vrx_render.h"
 
+#include "world/vrx_track.h"
+#include "world/vrx_track_mesh.h"
+
 /* --- small3dlib configuration (must precede the include) --- */
 #define S3L_RESOLUTION_X VRX_RENDER_WIDTH
 #define S3L_RESOLUTION_Y VRX_RENDER_HEIGHT
@@ -35,6 +38,16 @@
 
 #define VRX_MODEL_CAR 0
 #define VRX_MODEL_GROUND 1
+#define VRX_MODEL_TRACK 2 /* S3b-3 road mesh (D-S3-18) */
+
+/* Anti-z-fight constants (D-S3-18): the ground quad sits at y = 0 and
+ * the road surface is at y ~= 0. The road renders this far ABOVE its
+ * true geometry and the ground renders this far BELOW y = 0 whenever
+ * the track is visible - 0.25 m relative separation keeps the integer
+ * z-buffer resolvable at gameplay distances. Render-core-only: the mesh
+ * builder (D-S3-17) emits true geometry. */
+#define VRX_TRACK_LIFT_UNITS 64   /* +0.125 m road lift */
+#define VRX_GROUND_DROP_UNITS 64  /* -0.125 m ground drop when track on */
 
 /* Follow camera constants (meters). S3a tuning only. */
 #define VRX_CAM_FOLLOW_DIST 8.0f
@@ -56,12 +69,21 @@ static const S3L_Index g_car_tris[VRX_CAR_TRI_COUNT * 3] = {
     8, 10, 9, 8, 11, 10, 12, 13, 14, 12, 14, 15, 8, 12, 15, 8, 15, 11,
     9, 10, 14, 9, 14, 13, 11, 15, 14, 11, 14, 10, 8, 9, 13, 8, 13, 12
 };
-static S3L_Model3D g_models[2];
+static S3L_Model3D g_models[3];
 
 /* Ground: one large quad at y=0 (S3a), culling disabled (probe finding:
  * the winding is not guaranteed CCW under the follow camera). */
 static S3L_Unit g_ground_verts[4 * 3];
 static const S3L_Index g_ground_tris[6] = {0, 1, 2, 0, 2, 3};
+
+/* Track road mesh scratch (S3b-3, D-S3-18): max-sized for the 4096
+ * segment cap - 8192 vertices (left/right edges, fx32 -> S3L units) +
+ * 8192 triangle indices. Static, no heap; rebuilt in the collect stage
+ * while the track is visible (the track is immutable after init; the
+ * rebuild avoids stale caches across test re-inits at negligible cost). */
+static fx32 g_track_mesh_fx[VRX_TRACK_MAX_SEGMENTS * 2 * 3];
+static S3L_Unit g_track_verts[VRX_TRACK_MAX_SEGMENTS * 2 * 3];
+static uint16_t g_track_tris[VRX_TRACK_MAX_SEGMENTS * 2 * 3];
 
 /* Framebuffer target for the current frame (set in vrx_render_frame). */
 static uint8_t *g_fb;
@@ -136,7 +158,7 @@ static void vrx_render_pixel(S3L_PixelInfo *p)
         return;
 
     /* Flat shading by model index (spec section 10 baseline): car = red,
-     * ground = green. S3b adds track shading and a proper palette. */
+     * ground = green, track = per-segment surface palette (D-S3-18). */
     size_t off = ((size_t)p->y * VRX_RENDER_WIDTH + p->x) * VRX_RENDER_BYTES_PER_PIXEL;
     uint8_t r = 0, g = 0, b = 0;
     switch ((int)p->modelIndex) {
@@ -146,6 +168,30 @@ static void vrx_render_pixel(S3L_PixelInfo *p)
     case VRX_MODEL_GROUND:
         g = 90;
         break;
+    case VRX_MODEL_TRACK: {
+        /* triangleIndex -> segment (two triangles per quad) -> surface
+         * -> flat palette. Palette entries stay outside the suite-10
+         * car-red / ground-green detection bands. */
+        static const uint8_t pal[VRX_SURFACE_COUNT][3] = {
+            { 90,  90,  90 }, /* dry asphalt */
+            { 55,  55,  62 }, /* wet asphalt */
+            { 70, 120,  55 }, /* grass */
+            {140, 115,  70 }, /* gravel */
+            {190,  70,  60 }  /* kerbs */
+        };
+        const vrx_track *trk = vrx_track_get();
+        uint16_t seg = (uint16_t)(p->triangleIndex >> 1);
+        if (trk != NULL && seg < trk->header.segment_count) {
+            uint16_t surf = vrx_track_segments()[seg].surface_type;
+            if (surf < VRX_SURFACE_COUNT) {
+                r = pal[surf][0]; g = pal[surf][1]; b = pal[surf][2];
+            }
+        }
+        if (r == 0 && g == 0 && b == 0) { /* defensive fallback */
+            r = 90; g = 90; b = 90;
+        }
+        break;
+    }
     default:
         break;
     }
@@ -171,6 +217,11 @@ void vrx_render_init(vrx_render_clock_fn now_ms)
     /* Ground: no backface culling (probe finding). Car: library default
      * (CCW culled) - the probe cube rendered solid with it. */
     g_models[VRX_MODEL_GROUND].config.backfaceCulling = 0;
+    /* Track model (S3b-3): invisible until the first successful mesh
+     * build (collect stage); no backface culling - the road is seen
+     * from both sides like the ground (D-S3-18). */
+    g_models[VRX_MODEL_TRACK].config.backfaceCulling = 0;
+    g_models[VRX_MODEL_TRACK].config.visible = 0;
 }
 
 void vrx_render_resize(uint32_t width, uint32_t height)
@@ -190,6 +241,62 @@ void vrx_render_shutdown(void)
 static uint64_t now_ms_or_zero(void)
 {
     return g_clock ? (uint64_t)g_clock() : 0u;
+}
+
+/* Build (or refresh) the track road mesh model from the v1 singleton
+ * (S3b-3, D-S3-18). Read-only on track data. Returns 1 when the model
+ * is ready to draw, 0 when no track exists / the mesh was rejected.
+ * Called from the collect stage while draw_track is set: the track is
+ * immutable after init, and the per-frame rebuild avoids stale caches
+ * across re-inits (e.g. between tests) at negligible cost. */
+static int vrx_render_track_build(void)
+{
+    const vrx_track *trk = vrx_track_get();
+    const vrx_track_segment *segs;
+    uint16_t n, vc, i;
+
+    if (trk == NULL) {
+        return 0;
+    }
+    n = trk->header.segment_count;
+    segs = vrx_track_segments();
+    if (segs == NULL || n == 0) {
+        return 0;
+    }
+
+    vc = vrx_track_mesh_build(segs, n, g_track_mesh_fx);
+    if (vc == 0) {
+        return 0;
+    }
+
+    /* fx32 metres -> library units, with the render-only lift (D-S3-18;
+     * the mesh builder output stays true geometry). */
+    for (i = 0; i < vc; i++) {
+        g_track_verts[i * 3 + 0] = m_to_u(g_track_mesh_fx[i * 3 + 0]);
+        g_track_verts[i * 3 + 1] = m_to_u(g_track_mesh_fx[i * 3 + 1]) +
+                                   VRX_TRACK_LIFT_UNITS;
+        g_track_verts[i * 3 + 2] = m_to_u(g_track_mesh_fx[i * 3 + 2]);
+    }
+
+    /* Quad indices (D-S3-17 formula): vertex 2i = left edge, 2i+1 =
+     * right edge; j = (i+1) % n closes the loop. */
+    for (i = 0; i < n; i++) {
+        uint16_t j = (uint16_t)((i + 1) % n);
+        uint16_t *t = &g_track_tris[(size_t)i * 6];
+        t[0] = (uint16_t)(i * 2);
+        t[1] = (uint16_t)(i * 2 + 1);
+        t[2] = (uint16_t)(j * 2 + 1);
+        t[3] = (uint16_t)(i * 2);
+        t[4] = (uint16_t)(j * 2 + 1);
+        t[5] = (uint16_t)(j * 2);
+    }
+
+    /* D-S3-10: model3DInit takes VERTEX and TRIANGLE counts (the library
+     * multiplies by 3 internally), never component counts. */
+    S3L_model3DInit(g_track_verts, (S3L_Index)(vc / 3), g_track_tris,
+                    (S3L_Index)(n * 2), &g_models[VRX_MODEL_TRACK]);
+    g_models[VRX_MODEL_TRACK].config.backfaceCulling = 0;
+    return 1;
 }
 
 void vrx_render_frame(const vrx_render_scene *scene,
@@ -240,6 +347,16 @@ void vrx_render_frame(const vrx_render_scene *scene,
 
     g_models[VRX_MODEL_GROUND].config.visible = scene->draw_ground ? 1 : 0;
 
+    /* Track mesh (S3b-3, D-S3-18): rebuilt while requested; the ground
+     * drops below the road surface whenever the track is visible so the
+     * coplanar y = 0 pair cannot z-fight (D-S3-18). */
+    {
+        int track_on = scene->draw_track && vrx_render_track_build();
+        g_models[VRX_MODEL_TRACK].config.visible = track_on ? 1 : 0;
+        g_models[VRX_MODEL_GROUND].transform.translation.y =
+            track_on ? -VRX_GROUND_DROP_UNITS : 0;
+    }
+
     t1 = now_ms_or_zero();
 
     /* --- Stage: cull (model-level visibility) ---
@@ -261,9 +378,9 @@ void vrx_render_frame(const vrx_render_scene *scene,
     /* --- Stage: rasterize (small3dlib fuses transform/project/visibility
      * /rasterize inside S3L_drawScene; see file header) --- */
     {
-        /* g_models is the persistent model array (car + ground); the
-         * scene references it directly. */
-        S3L_sceneInit(g_models, 2, &s3l_scene);
+        /* g_models is the persistent model array (car + ground + track);
+         * the scene references it directly. */
+        S3L_sceneInit(g_models, 3, &s3l_scene);
         s3l_scene.camera.focalLength = S3L_F;
 
         s3l_scene.camera.transform.translation.x = m_to_u(cam_pos[0]);
