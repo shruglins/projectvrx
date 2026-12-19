@@ -176,7 +176,18 @@ small unbalanced horizontal component - a documented forward creep
 - No-reverse vz clamp kept from S1c between the integration phases so the
   straight-line path stays bit-identical; retired in S2d (drivetrain).
 
-## Handling balance (S2e-b, measured 2026-12-15)
+## Brake and drag direction (D-S3-32)
+
+`velocity[]` is world frame, so `velocity[2]` is the car's speed only at
+yaw 0. Over the ground plane, with v = (vx, vz):
+
+- Brake request opposes `v_fwd = sin(yaw)*vx + cos(yaw)*vz`, and is zero for
+  |v_fwd| <= 0.25 m/s.
+- Drag is the vector `-c*|v|*v`.
+- The brake hold engages when |v| <= 0.25 m/s and zeroes vx, vz and the
+  wheel speeds; a car still sliding sideways is not frozen.
+
+## Handling balance (S2e-b, re-measured 2026-12-19 after D-S3-32)
 
 Characterized + pinned by `tests/test_scenarios.c`
 (`handling_balance_steady_state`); no retune (D-S2e-3/D-S2e-4). Steady
@@ -185,8 +196,8 @@ corner at steer 1024 tu, two entry speeds, steady window = corner ticks
 
 | Entry speed | ay mean (m/s^2) | R mean (m) | K = (delta - L/R)/ay |
 |-------------|-----------------|------------|----------------------|
-| 6.9 m/s     | 1.6914          | 26.4109    | +0.000960 rad/(m/s^2) |
-| 10.0 m/s    | 3.3399          | 26.8319    | +0.000940 rad/(m/s^2) |
+| 6.9 m/s     | 1.6583          | 26.4035    | +0.000963 rad/(m/s^2) |
+| 10.0 m/s    | 3.2189          | 26.7860    | +0.000924 rad/(m/s^2) |
 
 delta = 0.09817 rad (1024 tu), L = 2.55 m (WB_FRONT 1.20 + WB_REAR 1.35).
 K ~ +0.00095, speed-stable: near-neutral with a trace of understeer, ~10x

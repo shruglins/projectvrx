@@ -126,7 +126,7 @@ int vrx_drivetrain_shift(int gear, fx32 rpm)
 /* ---- Wheel request assembly (D-S2d-1/3/5) ---------------------------- */
 
 void vrx_drivetrain_wheel_requests(fx32 rpm, fx32 throttle, fx32 brake,
-                                   fx32 vz, int gear,
+                                   fx32 v_fwd, int gear,
                                    fx32 out[VRX_PHYS_WHEEL_COUNT])
 {
     /* Drive chain (D-S2d-1/3): torque -> wheel torque -> axle split ->
@@ -149,23 +149,23 @@ void vrx_drivetrain_wheel_requests(fx32 rpm, fx32 throttle, fx32 brake,
     fx32 drive_r = fx32_div(fx32_div(fx32_mul(t_wheel, split_r), half), r_w);
 
     /* Brake (D-S2d-5): capability * brake input, same split, halved
-     * per wheel, signed to oppose vz, zero inside the standstill
-     * epsilon (the static hold in vrx_sim_step takes over there). */
+     * per wheel, signed to oppose v_fwd (speed along the heading,
+     * D-S3-32), zero inside the standstill epsilon (the static hold in vrx_sim_step takes over there). */
     fx32 brake_f = VRX_ZERO;
     fx32 brake_r = VRX_ZERO;
-    if (vz > VRX_DRIVETRAIN_V_EPS_BRAKE ||
-        vz < fx32_sub(VRX_ZERO, VRX_DRIVETRAIN_V_EPS_BRAKE)) {
+    if (v_fwd > VRX_DRIVETRAIN_V_EPS_BRAKE ||
+        v_fwd < fx32_sub(VRX_ZERO, VRX_DRIVETRAIN_V_EPS_BRAKE)) {
         fx32 cap = fx32_mul(brake, VRX_DRIVETRAIN_BRAKE_MAX);
         fx32 mag_f = fx32_div(fx32_mul(cap, split_f), half);
         fx32 mag_r = fx32_div(fx32_mul(cap, split_r), half);
-        /* The request OPPOSES vz: a negative fx_req brakes the wheel in
+        /* The request OPPOSES v_fwd: a negative fx_req brakes the wheel in
          * the backwards-Euler dynamics (the retired placeholder
          * subtracted the brake magnitude the same way). Sign flipped
          * 2026-12-14 during S2d-1 first-run diagnosis: the original
-         * sgn = +1 for vz > 0 accelerated the car under brake and
+         * sgn = +1 for v_fwd > 0 accelerated the car under brake and
          * broke brake_monotonic_to_stop / system_weight_transfer. */
-        fx32 sgn = (vz > VRX_ZERO) ? fx32_sub(VRX_ZERO, VRX_ONE)
-                                   : VRX_ONE;
+        fx32 sgn = (v_fwd > VRX_ZERO) ? fx32_sub(VRX_ZERO, VRX_ONE)
+                                      : VRX_ONE;
         brake_f = fx32_mul(sgn, mag_f);
         brake_r = fx32_mul(sgn, mag_r);
     }

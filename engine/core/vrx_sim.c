@@ -85,7 +85,14 @@ void vrx_sim_step(vrx_sim_state *s, const vrx_sim_input *input)
     fx32 fx_req[VRX_PHYS_WHEEL_COUNT];
     fx32 throttle = clamp01(input->throttle);
     fx32 brake = clamp01(input->brake);
-    fx32 vz = v->velocity[2];
+    /* Ground-plane motion (D-S3-32): speed along the car's heading for the
+     * brake, total speed for drag and the brake hold. velocity[] is world
+     * frame, so velocity[2] alone is the car's speed only at yaw 0. */
+    fx_vec3 v_ground = { v->velocity[0], VRX_ZERO, v->velocity[2] };
+    fx32 ground_speed = fx_vec3_len(v_ground);
+    fx32 v_fwd = fx32_add(
+        fx32_mul(fx_sin(v->rotation[0]), v->velocity[0]),
+        fx32_mul(fx_cos(v->rotation[0]), v->velocity[2]));
     fx32 mu = VRX_PHYS_MU_DEFAULT;
     fx_vec3 force = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
     fx_vec3 moment = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
@@ -137,8 +144,8 @@ void vrx_sim_step(vrx_sim_state *s, const vrx_sim_input *input)
      * fx_req = T_wheel / r_w (D-S2d-1: the fx_req interface and the
      * tyre solve are UNCHANGED - the drivetrain plugs into the frozen
      * force interface). The 52.9/47.1 axle split keeps straight-line
-     * acceleration straight (D-S2d-3 lever rule); the brake opposes vz
-     * and is zero inside the standstill epsilon (D-S2d-5). Steering
+     * acceleration straight (D-S2d-3 lever rule); the brake opposes
+     * v_fwd and is zero inside the standstill epsilon (D-S2d-5). Steering
      * still passes through untouched - the rate-limited rack lands in
      * S2d-2 (D-S2d-7). */
     {
@@ -154,20 +161,19 @@ void vrx_sim_step(vrx_sim_state *s, const vrx_sim_input *input)
         ratio = vrx_drivetrain_ratio(gear);
         rpm = vrx_drivetrain_kinematic_rpm(v_mean, ratio);
         v->engine_rpm = rpm;
-        vrx_drivetrain_wheel_requests(rpm, throttle, brake, vz, gear, fx_req);
+        vrx_drivetrain_wheel_requests(rpm, throttle, brake, v_fwd, gear,
+                                     fx_req);
         steer[0] = steer[1] = input->steering;
         steer[2] = steer[3] = VRX_ZERO;
     }
 
-    /* Quadratic drag (S1c, kept; D-S2d-6: drag must oppose motion, so
-     * it also acts in reverse under an external force): force -= c*v*|v|,
-     * identical to vz^2 drag while moving forward. S2e may rework it
-     * per-wheel / as aero. */
-    if (vz != VRX_ZERO) {
-        fx32 avz = (vz > VRX_ZERO) ? vz : fx32_sub(VRX_ZERO, vz);
-        force.z = fx32_sub(force.z,
-                           fx32_mul(VRX_SIM_DRAG_C, fx32_mul(vz, avz)));
-    }
+    /* Quadratic drag (S1c; D-S2d-6: drag must oppose motion): the vector
+     * force -= c*|v|*v over the ground plane, so it is the same at every
+     * heading (D-S3-32). Identical to the old vz*|vz| form when vx = 0. */
+    force.x = fx32_sub(force.x, fx32_mul(VRX_SIM_DRAG_C,
+                       fx32_mul(v->velocity[0], ground_speed)));
+    force.z = fx32_sub(force.z, fx32_mul(VRX_SIM_DRAG_C,
+                       fx32_mul(v->velocity[2], ground_speed)));
 
     /* Tyres (S2c, spec 8.2): per-wheel slip-angle / slip-velocity forces at
      * the contact patches, friction-circle limited; the updated wheel speeds
@@ -199,17 +205,20 @@ void vrx_sim_step(vrx_sim_state *s, const vrx_sim_input *input)
 
     /* Static brake hold (D-S2d-5/D-S2d-6; replaces the S1c no-reverse
      * clamp): with the brake applied and the car at (near-)standstill
-     * the brake request is zero below V_EPS_BRAKE, so zero the vertical
-     * velocity and the wheel speeds here - between the two integration
+     * the brake request is zero below V_EPS_BRAKE, so zero the ground-
+     * plane velocity and the wheel speeds here - between the two integration
      * phases, exactly where the clamp sat, so position uses the held
      * velocity. The hold applies regardless of throttle (brake wins at
      * rest) and is what makes reverse impossible without an external
-     * force (D-S2d-6). |vz| can never undershoot past -eps first: the
-     * max brake deceleration (12000/1200 = 10 m/s^2, plus drag) moves
-     * vz by less than one tick's worth of the 0.25 m/s epsilon. */
+     * force (D-S2d-6). Standstill is judged on total ground speed, so a car
+     * still sliding sideways is not frozen (D-S3-32). The speed can never
+     * jump across the epsilon: the max brake deceleration (12000/1200 = 10 m/s^2, plus drag) moves
+     * it by less than 0.25 m/s per tick. */
+    v_ground.x = v->velocity[0];
+    v_ground.z = v->velocity[2];
     if (brake > VRX_ZERO &&
-        v->velocity[2] <= VRX_DRIVETRAIN_V_EPS_BRAKE &&
-        v->velocity[2] >= fx32_sub(VRX_ZERO, VRX_DRIVETRAIN_V_EPS_BRAKE)) {
+        fx_vec3_len(v_ground) <= VRX_DRIVETRAIN_V_EPS_BRAKE) {
+        v->velocity[0] = VRX_ZERO;
         v->velocity[2] = VRX_ZERO;
         for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
             v->wheel_speed[i] = VRX_ZERO;

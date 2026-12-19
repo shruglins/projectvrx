@@ -146,7 +146,7 @@ and lateral motion are S2.
 
 ## Scenario tests (S2e-b)
 
-`tests/test_scenarios.c` (suite `scenarios`, 7 tests) pins the M2-exit
+`tests/test_scenarios.c` (suite `scenarios`, 9 tests) pins the M2-exit
 scenarios + handling balance per D-S2e-2/3/4: full-throttle acceleration
 (10 s), brake-to-stop + brake hold, steady 1024 tu corner, power-on slide
 (steer 740 tu + full throttle, recipe A), and steady-state handling
@@ -162,4 +162,6 @@ code in this suite (D-S2e-2).
 The "ground-loss artifact" was the heading bug fixed 2026-12-19 (D-S3-31;
 docs/physics.md "Rotation update"). Two regression tests cover it:
 `attitude_settles_at_every_heading` and `suspension_settles_after_corner`.
-The older windows and their bands are unchanged and still pass.
+Brake and drag have the same kind of cover since D-S3-32:
+`brake_and_drag_same_at_every_heading`, `brake_in_corner_stops_and_holds`.
+The steady-corner speed bands were re-pinned 2026-12-19 for D-S3-32.

@@ -1,10 +1,9 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-19 23:17
-Last session by: claude (rollover-after-turn physics fix, D-S3-31)
-Working tree: DIRTY on purpose - the D-S3-31 fix is uncommitted until the
-owner has driven it. Files: engine/physics/vrx_physics.c/.h,
-tests/test_scenarios.c, docs/physics.md, docs/sim_harness.md, memory/.
+Last updated: 2026-12-19 23:20
+Last session by: claude (heading fixes: D-S3-31 rollover, D-S3-32 brake/drag)
+Working tree: clean after the D-S3-32 commit (expect only
+?? patch_context_tool.py).
 Active profile for next session: owner picks (SMALL-CONTEXT = local model,
 LARGE-CONTEXT = Claude) - see AGENTS.md.
 
@@ -20,8 +19,9 @@ verbatim in memory/checkpoints/2026-12-19_2240_s3b_history_archive.md;
 milestone checkpoints are in memory/checkpoints/.
 
 ## Active task: NONE
-D-S3-31 (car rolled over after a turn) is implemented and green, awaiting
-the owner's drive check and commit OK. Do NOT start anything else without an
+D-S3-31 (rollover after a turn) is owner-verified and committed (4c38058).
+D-S3-32 (brake/drag wrong away from yaw 0) is owner-verified and committed.
+Do NOT start anything else without an
 owner directive.
 Latest checkpoint: memory/checkpoints/2026-12-19_2118_car_viz_complete.md.
 
@@ -44,10 +44,6 @@ Latest checkpoint: memory/checkpoints/2026-12-19_2118_car_viz_complete.md.
 7. PRE-EXISTING ground-quad near-plane artifact (black wedge / missing
    triangle when the camera is inside the +-192 m footprint): recorded as
    D-S3-30 with follow-up options, NOT fixed.
-8. Brake and drag use WORLD vz, not speed along the car (vrx_sim.c step,
-   vrx_drivetrain_wheel_requests). Measured with D-S3-31 applied: at heading
-   180 deg, 1 s of full brake went 16.62 -> 24.10 m/s. NOT fixed; needs an
-   owner directive. The brake hold (vrx_sim.c) tests world vz too.
 
 ## Verification commands (this machine, Windows)
 - Build:  "C:/Program Files/CMake/bin/cmake.exe" --build build
@@ -59,14 +55,12 @@ Latest checkpoint: memory/checkpoints/2026-12-19_2118_car_viz_complete.md.
   -Ithird_party/small3dlib <engine/core,math,physics,graphics,world .c +
   tests/*.c> -o build/vrx_tests_linux
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes).
-Last recorded green (2026-12-19 23:16, D-S3-31): build clean (-Wall -Wextra
--Werror), scenarios suite 7 tests, ctest 1/1, Linux cross-build OK (compiled,
+Last recorded green (2026-12-19 23:20, D-S3-32): build clean (-Wall -Wextra
+-Werror), scenarios suite 9 tests, ctest 1/1, Linux cross-build OK (compiled,
 not run). Agents without a shell on this machine cannot re-run these.
 
 ## Next action
-Owner drives build/vrx.exe (turn at speed, release: the car must settle),
-then OKs the D-S3-31 commit. Candidate next tasks (owner picks):
-0. Brake/drag heading fix (open item 8).
+Nothing is in progress. Candidate next tasks (owner picks):
 1. Owner visual check of build/vrx.exe: car wheels/steer/spin AND the S3b-7
    drivable check (stadium circuit, W/S/A/D, R reset) - owner-run.
 2. Ground-quad near-plane artifact fix (D-S3-30 follow-ups a..d) - needs
@@ -85,11 +79,9 @@ profile you are (SMALL-CONTEXT local model or LARGE-CONTEXT Claude).
    and the S3c/S3d sections of docs/tasks/S3_pc_renderer.md.
 2. Verify reality: git log --oneline -5 (expect the docs-restructure commit,
    if made, on top of 0db3646 car-viz and 2d099ec S3b-7), git status --short
-   (expect ?? patch_context_tool.py, plus the D-S3-31 files listed under
-   "Working tree" if still uncommitted), then build + ctest per this file.
+   (expect only ?? patch_context_tool.py), then build + ctest per this file.
    Both must be green before any edit.
-3. Scope - WAIT FOR AN OWNER DIRECTIVE. D-S3-31 awaits the owner's
-   drive check + commit OK. Candidates: brake/drag heading fix (open item 8),
+3. Scope - WAIT FOR AN OWNER DIRECTIVE. There is no active task. Candidates:
    (a) owner visual check (owner-run), (b) ground-quad artifact fix,
    (c) S3c or backlog S3b-5/S3b-6. Do not start any without the directive.
    cmake/ctest are not on PATH (use "C:\Program Files\CMake\bin\").

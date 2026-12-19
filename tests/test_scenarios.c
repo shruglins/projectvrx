@@ -260,9 +260,10 @@ VRX_TEST(scenario_brake)
 
 /* Scenario 3 (D-S2e-2): 2 s acceleration entry, then a steady 1024 tu
  * corner, coasting. Measured 2026-12-15 (probe (c)): entry 9.976 m/s;
- * steady window (corner ticks 60-300): |v| 9.302..9.717, wy 0.3469..
- * 0.3620, ay 3.23..3.52, R 26.81..26.85; path curves consistently right
- * (px monotonic, ends at 32.35 m); py 0.452 constant. Window ends 1.5 s
+ * steady window (corner ticks 60-300), re-measured 2026-12-19 after drag
+ * became heading-independent (D-S3-32; the car now slows through the whole
+ * corner): |v| 8.891..9.707, wy 0.3327..0.3614, ay mean 3.219, R mean
+ * 26.786; path curves consistently right (px monotonic, ends at 31.64 m); py 0.452 constant. Window ends 1.5 s
  * before the documented ground-loss artifact zone. */
 VRX_TEST(scenario_corner)
 {
@@ -270,18 +271,18 @@ VRX_TEST(scenario_corner)
 
     VRX_CHECK(st.v_entry > 9.7f && st.v_entry < 10.3f,
               "corner entry ~10 m/s (measured 9.976)");
-    VRX_CHECK(st.v_min > 9.2f && st.v_max < 9.8f,
-              "steady |v| 9.30..9.72 m/s (measured)");
+    VRX_CHECK(st.v_min > 8.8f && st.v_max < 9.8f,
+              "steady |v| 8.89..9.71 m/s (measured)");
     VRX_CHECK(st.wy_min > 0.33f && st.wy_max < 0.38f,
-              "steady yaw rate 0.347..0.362 rad/s (measured)");
+              "steady yaw rate 0.333..0.361 rad/s (measured)");
     VRX_CHECK(st.wy_max - st.wy_min <= 0.03f,
-              "yaw rate steady (range 0.015 <= 0.03)");
+              "yaw rate steady (range 0.029 <= 0.03)");
     VRX_CHECK(st.ay_mean > 3.1f && st.ay_mean < 3.6f,
-              "steady lateral accel ~3.3 m/s^2 (measured mean 3.340)");
+              "steady lateral accel ~3.2 m/s^2 (measured mean 3.219)");
     VRX_CHECK(st.r_mean > 26.0f && st.r_mean < 27.5f,
-              "steady radius ~26.8 m (measured mean 26.832)");
+              "steady radius ~26.8 m (measured mean 26.786)");
     VRX_CHECK(st.px_end > 29.0f && st.px_end < 36.0f,
-              "path curves consistently right (measured 32.35 m)");
+              "path curves consistently right (measured 31.64 m)");
     VRX_CHECK(!vrx_fx32_saturated(), "corner scenario never saturates");
 }
 
@@ -381,16 +382,16 @@ VRX_TEST(scenario_slide)
 /* Handling-balance characterization (D-S2e-3: characterize + pin +
  * document, NO retune). Two steady corners, same steer 1024 tu, two
  * entry speeds; steady window = corner ticks 60-300. Measured
- * 2026-12-15 (probe (f)):
- *   90-tick entry  (6.915 m/s):  |v| 6.617..6.796, wy 0.2505..0.2572,
- *                                ay mean 1.6914, R mean 26.4109
- *   120-tick entry (9.976 m/s):  |v| 9.302..9.717, wy 0.3469..0.3620,
- *                                ay mean 3.3399, R mean 26.8319
+ * 2026-12-19 (D-S3-32, heading-independent drag; supersedes 2026-12-15):
+ *   90-tick entry  (6.915 m/s):  |v| 6.447..6.793, wy 0.2444..0.2570,
+ *                                ay mean 1.6583, R mean 26.4035
+ *   120-tick entry (9.976 m/s):  |v| 8.891..9.707, wy 0.3327..0.3614,
+ *                                ay mean 3.2189, R mean 26.7860
  *
  * Understeer gradient from delta = L/R + K*ay (delta = 1024 tu =
  * 0.09817 rad, L = 2.55 m = WB_FRONT 1.20 + WB_REAR 1.35):
- *   K(6.9 m/s)  = (0.09817 - 2.55/26.4109)/1.6914 = +0.000960
- *   K(10.0 m/s) = (0.09817 - 2.55/26.8319)/3.3399 = +0.000940
+ *   K(6.9 m/s)  = (0.09817 - 2.55/26.4035)/1.6583 = +0.000963
+ *   K(10.0 m/s) = (0.09817 - 2.55/26.7860)/3.2189 = +0.000924
  * K ~ +0.00095, speed-stable: near-neutral with a trace of understeer,
  * ~10x milder than the static friction-ellipse estimate and consistent
  * with the D-S2c-6 skidpad fit. No retune (D-S2e-4); the static
@@ -408,38 +409,38 @@ VRX_TEST(handling_balance_steady_state)
     VRX_CHECK(fast.v_entry > 9.7f && fast.v_entry < 10.3f,
               "fast entry ~10 m/s (measured 9.976)");
 
-    VRX_CHECK(slow.v_min > 6.5f && slow.v_max < 6.9f,
-              "slow steady |v| 6.62..6.80 m/s (measured)");
+    VRX_CHECK(slow.v_min > 6.4f && slow.v_max < 6.9f,
+              "slow steady |v| 6.45..6.79 m/s (measured)");
     VRX_CHECK(slow.wy_min > 0.24f && slow.wy_max < 0.27f,
-              "slow steady yaw rate 0.251..0.257 rad/s (measured)");
+              "slow steady yaw rate 0.244..0.257 rad/s (measured)");
     VRX_CHECK(slow.wy_max - slow.wy_min <= 0.03f,
-              "slow yaw rate steady (range 0.007 <= 0.03)");
+              "slow yaw rate steady (range 0.013 <= 0.03)");
     VRX_CHECK(slow.ay_mean > 1.6f && slow.ay_mean < 1.8f,
-              "slow lateral accel ~1.69 m/s^2 (measured mean 1.6914)");
+              "slow lateral accel ~1.66 m/s^2 (measured mean 1.6583)");
     VRX_CHECK(slow.r_mean > 26.0f && slow.r_mean < 26.8f,
-              "slow radius ~26.4 m (measured mean 26.4109)");
+              "slow radius ~26.4 m (measured mean 26.4035)");
     VRX_CHECK(slow.px_end > 17.0f && slow.px_end < 22.0f,
-              "slow path curves right (measured 19.33 m)");
+              "slow path curves right (measured 19.07 m)");
 
-    VRX_CHECK(fast.v_min > 9.2f && fast.v_max < 9.8f,
-              "fast steady |v| 9.30..9.72 m/s (measured)");
+    VRX_CHECK(fast.v_min > 8.8f && fast.v_max < 9.8f,
+              "fast steady |v| 8.89..9.71 m/s (measured)");
     VRX_CHECK(fast.wy_min > 0.33f && fast.wy_max < 0.38f,
-              "fast steady yaw rate 0.347..0.362 rad/s (measured)");
+              "fast steady yaw rate 0.333..0.361 rad/s (measured)");
     VRX_CHECK(fast.wy_max - fast.wy_min <= 0.03f,
-              "fast yaw rate steady (range 0.015 <= 0.03)");
+              "fast yaw rate steady (range 0.029 <= 0.03)");
     VRX_CHECK(fast.ay_mean > 3.1f && fast.ay_mean < 3.6f,
-              "fast lateral accel ~3.34 m/s^2 (measured mean 3.3399)");
+              "fast lateral accel ~3.22 m/s^2 (measured mean 3.2189)");
     VRX_CHECK(fast.r_mean > 26.0f && fast.r_mean < 27.5f,
-              "fast radius ~26.8 m (measured mean 26.8319)");
+              "fast radius ~26.8 m (measured mean 26.7860)");
     VRX_CHECK(fast.px_end > 29.0f && fast.px_end < 36.0f,
-              "fast path curves right (measured 32.35 m)");
+              "fast path curves right (measured 31.64 m)");
 
     k_slow = (delta_rad - wb / slow.r_mean) / slow.ay_mean;
     k_fast = (delta_rad - wb / fast.r_mean) / fast.ay_mean;
     VRX_CHECK(k_slow > 0.0008f && k_slow < 0.0012f,
-              "understeer gradient K(6.9 m/s) ~ +0.001 (measured +0.000960)");
+              "understeer gradient K(6.9 m/s) ~ +0.001 (measured +0.000963)");
     VRX_CHECK(k_fast > 0.0008f && k_fast < 0.0012f,
-              "understeer gradient K(10.0 m/s) ~ +0.001 (measured +0.000940)");
+              "understeer gradient K(10.0 m/s) ~ +0.001 (measured +0.000924)");
     VRX_CHECK(!vrx_fx32_saturated(), "balance runs never saturate");
 }
 
@@ -532,6 +533,93 @@ VRX_TEST(suspension_settles_after_corner)
     }
 }
 
+static float ground_speed_mps(const vrx_sim_state *s)
+{
+    float vx = fx32_to_float(s->vehicle.velocity[0]);
+    float vz = fx32_to_float(s->vehicle.velocity[2]);
+    return sqrtf(vx * vx + vz * vz);
+}
+
+/* D-S3-32 regression: brake and drag used world vz, so facing 180 deg the
+ * brake ACCELERATED the car. Straight runs must match at every heading.
+ * Measured 2026-12-19, all 16 headings: 6 s throttle 27.03 m/s, then
+ * either 5 s coast -> 22.234 m/s or full brake -> stop in 189 ticks. */
+VRX_TEST(brake_and_drag_same_at_every_heading)
+{
+    int h, i;
+
+    for (h = 0; h < 16; h++) {
+        vrx_sim_state s, coast;
+        vrx_sim_input in = { VRX_ONE, VRX_ZERO, VRX_ZERO };
+        float v_prev, v;
+        int stop_tick = -1;
+        fx32 x, z;
+
+        vrx_fx32_clear_flag();
+        vrx_sim_reset(&s);
+        s.vehicle.rotation[0] = (fx_turn)(h * 4096);
+        for (i = 0; i < 360; i++) vrx_sim_step(&s, &in);
+        v_prev = ground_speed_mps(&s);
+        VRX_CHECK(v_prev > 26.98f && v_prev < 27.08f,
+                  "6 s throttle speed is heading-independent (27.03)");
+
+        coast = s;
+        in.throttle = VRX_ZERO;
+        for (i = 0; i < 300; i++) vrx_sim_step(&coast, &in);
+        v = ground_speed_mps(&coast);
+        VRX_CHECK(v > 22.18f && v < 22.28f,
+                  "drag is heading-independent (coast to 22.234)");
+
+        in.brake = VRX_ONE;
+        for (i = 0; i < 300 && stop_tick < 0; i++) {
+            vrx_sim_step(&s, &in);
+            v = ground_speed_mps(&s);
+            VRX_CHECK(v <= v_prev + 0.001f, "brake never adds speed");
+            v_prev = v;
+            if (v == 0.0f) stop_tick = i + 1;
+        }
+        VRX_CHECK(stop_tick >= 186 && stop_tick <= 192,
+                  "stop time is heading-independent (189 ticks)");
+        x = s.vehicle.position[0];
+        z = s.vehicle.position[2];
+        for (i = 0; i < 120; i++) vrx_sim_step(&s, &in);
+        VRX_CHECK(s.vehicle.position[0] == x && s.vehicle.position[2] == z,
+                  "brake hold freezes the car at every heading");
+        VRX_CHECK(!vrx_fx32_saturated(), "brake/drag never saturates");
+    }
+}
+
+/* D-S3-32, as driven: brake hard mid-corner with the wheel still turned. */
+VRX_TEST(brake_in_corner_stops_and_holds)
+{
+    static const int steer[4] = { 1024, -1024, 2048, -2048 };
+    int k, i;
+
+    for (k = 0; k < 4; k++) {
+        vrx_sim_state s;
+        vrx_sim_input in = { VRX_ONE, VRX_ZERO, VRX_ZERO };
+        float v_prev, v = 1.0f;
+
+        vrx_fx32_clear_flag();
+        vrx_sim_reset(&s);
+        for (i = 0; i < 200; i++) vrx_sim_step(&s, &in);
+        in.throttle = VRX_ZERO;
+        in.steering = (fx32)steer[k];
+        for (i = 0; i < 120; i++) vrx_sim_step(&s, &in);
+        in.brake = VRX_ONE;
+        v_prev = ground_speed_mps(&s);
+        for (i = 0; i < 300; i++) { /* measured stop: 119..126 ticks */
+            vrx_sim_step(&s, &in);
+            v = ground_speed_mps(&s);
+            VRX_CHECK(v <= v_prev + 0.001f,
+                      "brake never adds speed in a corner");
+            v_prev = v;
+        }
+        VRX_CHECK(v == 0.0f, "car stops and holds after a corner brake");
+        VRX_CHECK(!vrx_fx32_saturated(), "corner brake never saturates");
+    }
+}
+
 const vrx_test_case vrx_scenarios_tests[] = {
     { "scenario_accelerate", scenario_accelerate },
     { "scenario_brake", scenario_brake },
@@ -540,6 +628,9 @@ const vrx_test_case vrx_scenarios_tests[] = {
     { "handling_balance_steady_state", handling_balance_steady_state },
     { "attitude_settles_at_every_heading", attitude_settles_at_every_heading },
     { "suspension_settles_after_corner", suspension_settles_after_corner },
+    { "brake_and_drag_same_at_every_heading",
+      brake_and_drag_same_at_every_heading },
+    { "brake_in_corner_stops_and_holds", brake_in_corner_stops_and_holds },
 };
 
 const int vrx_scenarios_count =

@@ -66,7 +66,7 @@ int vrx_drivetrain_shift(int gear, fx32 rpm);
 
 /* Brake capability (N total - the value retired from VRX_SIM_MAX_BRAKE)
  * and the standstill epsilon: the brake request is zero when
- * |vz| <= V_EPS_BRAKE (the per-tick speed change at max brake is
+ * |v_fwd| <= V_EPS_BRAKE (the per-tick speed change at max brake is
  * 12000/1200/60 = 0.167 m/s, so the epsilon brackets the overshoot). */
 #define VRX_DRIVETRAIN_BRAKE_MAX   ((fx32)(12000 * 65536)) /* 786432000 */
 #define VRX_DRIVETRAIN_V_EPS_BRAKE ((fx32)16384)           /* 0.25 m/s */
@@ -79,13 +79,15 @@ int vrx_drivetrain_shift(int gear, fx32 rpm);
  *           static axle loads (D-S2d-3 lever rule), halved per wheel
  *           (open diff), divided by the wheel radius (fx_req = T/r_w);
  *   brake = brake * BRAKE_MAX, same split, halved per wheel, signed to
- *           oppose vz, zero when |vz| <= V_EPS_BRAKE.
+ *           oppose v_fwd, zero when |v_fwd| <= V_EPS_BRAKE.
+ * v_fwd is the ground speed along the car's heading, NOT world vz
+ * (D-S3-32).
  * Net = drive + signed brake per wheel (D-S2d-5: the friction circle
  * caps the delivered force inside tyre_solve). Range (D-S2d-1): max
  * drive 4375 N/wheel (even-split bound; with the 53/47 split the real
  * per-wheel peaks are ~2312/2063 N), max brake 3174 N/wheel. */
 void vrx_drivetrain_wheel_requests(fx32 rpm, fx32 throttle, fx32 brake,
-                                   fx32 vz, int gear,
+                                   fx32 v_fwd, int gear,
                                    fx32 out[VRX_PHYS_WHEEL_COUNT]);
 
 #endif /* VRX_PHYSICS_VRX_DRIVETRAIN_H */
