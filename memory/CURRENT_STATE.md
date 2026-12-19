@@ -1,7 +1,7 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 00:06
-Last session by: claude (camera smoothing done on branch camera-smoothing)
+Last updated: 2026-12-20 00:08
+Last session by: claude (camera smoothing accepted by the owner, merged to main)
 Working tree: clean except ?? patch_context_tool.py.
 Active profile for next session: owner picks - see AGENTS.md.
 
@@ -12,9 +12,9 @@ S3d D-S3-43..48, shared text overlay D-S3-33. Per-criterion evidence is in
 docs/tasks/S3_pc_renderer.md, S3d "acceptance check".
 Checkpoint: memory/checkpoints/2026-12-19_2355_s3bcd_code_complete.md.
 
-## Active task: camera smoothing - CODE DONE, waits for the owner drive
-Cause and fix: D-S3-49 (exact view angles), D-S3-50 (blend between ticks).
-On local branch camera-smoothing, not merged or pushed.
+## Active task: NO ACTIVE TASK
+Camera smoothing (D-S3-49/50) is done: the owner drove it and accepted it
+(2026-12-20); merged to main. Wait for an owner directive.
 
 ## Branches and worktrees
 Leftover worktrees in .worktrees/ (ignored through .git/info/exclude):
@@ -60,9 +60,7 @@ Last recorded green (2026-12-20 00:06, branch camera-smoothing): build clean, ct
 vrx.exe started and rendered for 6 s (~12 ms per frame, debug build).
 
 ## Next action
-Owner drives build/vrx.exe and judges the camera in turns. If accepted: merge
-camera-smoothing to main and push. If the turn-in still feels abrupt, the next
-knobs are the look-ahead (CAM_AHEAD*) and the instant keyboard steering.
+None. Ask the owner what comes next (ROADMAP.md lists the milestones).
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
@@ -71,4 +69,4 @@ profile you are.
 1. Read memory/CURRENT_STATE.md, the memory/DECISIONS.md index, then only
    the D-S3-33..48 entries of memory/decisions/s3.md that the task cites.
 2. Verify reality (git log, git status, build + ctest per this file).
-3. Scope: the active task above. After it, wait for an owner directive.
+3. Scope: no active task; wait for an owner directive.
