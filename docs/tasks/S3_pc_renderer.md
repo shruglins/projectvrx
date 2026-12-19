@@ -201,10 +201,10 @@ view) into S3.
       gantry and line, sky - D-S3-47/48.)
 - [x] Spec section 16 per-frame CPU timing + memory accounting for the
       render path. (2026-12-19: done - D-S3-45/46.)
-- [ ] Prototype 01 acceptance check against spec section 14 (all 8
-      criteria). Agent evidence 2026-12-19; box waits for the owner drive:
-      1 full lap: simulated lap 45.07 s (suite 13) - OWNER to drive one.
-      2 steering stable/tunable: suite 9 corner + balance tests; OWNER feel.
+- [x] Prototype 01 acceptance check against spec section 14 (all 8
+      criteria). Owner drove it and accepted 2026-12-20. Agent evidence 2026-12-19:
+      1 full lap: simulated lap 45.07 s (suite 13).
+      2 steering stable/tunable: suite 9 corner + balance tests.
       3 weight transfer: system_weight_transfer (suite 8), debug view loads.
       4 under/oversteer: suite 9 balance + slide tests. Power oversteer is
         not reachable with the frozen drive split (memory/decisions/s2e.md).

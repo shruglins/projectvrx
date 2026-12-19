@@ -154,7 +154,7 @@ pin, no retune; spec 14 debug view deferred to S3). S2e-b-1 landed
 (b72d885); M2 exit declared 2026-12-15 (D-S2e-5). Spec 14 debug view -> S3
 (D-S2e-4).
 
-### S3 - PC renderer and track (spec Milestone 3)           [ ]
+### S3 - PC renderer and track (spec Milestone 3)           [x]
 Split 2026-12-16 (D-S3-5, task doc docs/tasks/S3_pc_renderer.md): S3a
 renderer foundation / S3b track generation / S3c camera+HUD+lap timing /
 S3d debug view+car model+scenery. Renderer = CPU software rasterizer on
@@ -162,7 +162,7 @@ small3dlib (Proposal 1, owner-approved, D-S3-1; Vulkan rejected: no SDK
 on this machine + would hide the Saturn CPU pipeline). Lean order
 (D-S2d-10): renderer first (window/track/car drawn from sim state).
 Exit: complete playable lap on test circuit (Prototype 01, spec section 14).
-Code complete 2026-12-19 (D-S3-33..48); open: owner drive check.
+Done: code 2026-12-19 (D-S3-33..48), owner drive check 2026-12-20.
 
 ### S4 - Saturn port (Milestone 4)                          [ ] deferred
 ### S5 - Racing features (Milestone 5)                      [ ] deferred

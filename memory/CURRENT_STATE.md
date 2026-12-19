@@ -1,29 +1,25 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-19 23:55
-Last session by: claude (S3b-5, S3b-6, S3c, S3d; owner directive 2026-12-19)
-Working tree: clean on branch claude/project-thread-5e8zig. NOT merged to
-main and not pushed; merging is the owner's call.
+Last updated: 2026-12-20 00:01
+Last session by: claude (S3 merged to main; camera smoothing in progress)
+Working tree: clean except ?? patch_context_tool.py.
 Active profile for next session: owner picks - see AGENTS.md.
 
 ## Where we are
-All S3 code items are done: S3b-5/6 (barrier + collision suite, D-S3-34..36),
-S3c (chase camera, HUD, lap timing, D-S3-37..42), S3d (debug view, scenery,
-timing, memory, D-S3-43..48); shared text overlay D-S3-33. S3 / M3 is NOT
-closed: it needs the owner drive check below. Per-criterion evidence is in
+S3 / M3 is DONE: the owner drove the combined build and accepted it
+(2026-12-20), and it is merged to main. S3b-5/6 D-S3-34..36, S3c D-S3-37..42,
+S3d D-S3-43..48, shared text overlay D-S3-33. Per-criterion evidence is in
 docs/tasks/S3_pc_renderer.md, S3d "acceptance check".
 Checkpoint: memory/checkpoints/2026-12-19_2355_s3bcd_code_complete.md.
 
-## Active task: NONE
-Waiting for the owner drive check and merge decision. Do NOT start anything
-else without an owner directive.
+## Active task: chase camera jerks when a turn starts
+Owner report after the drive check (2026-12-20): the camera is jerky when you
+start turning. Everything else was fine.
 
 ## Branches and worktrees
-Work was done in .worktrees/ (ignored through .git/info/exclude):
-s3b-collision, s3c-camera-hud, s3d-debug-scenery hold the separate slices.
-claude/project-thread-5e8zig combines them plus integration fixes and is
-the one to merge; it is checked out in .worktrees/s3b-collision. Remove the
-worktrees (git worktree remove) after the merge.
+Leftover worktrees in .worktrees/ (ignored through .git/info/exclude):
+s3b-collision, s3c-camera-hud, s3d-debug-scenery. All their commits are in
+main; they can be removed.
 
 ## Open items (carry-overs)
 1. SDL2d.dll is not copied next to vrx.exe by CMake; a clean build fails at
@@ -64,13 +60,9 @@ Last recorded green (2026-12-19 23:55, combined branch): build clean, ctest 1/1
 run; vrx.exe started and rendered for 5 s (~12 ms per frame, debug build).
 
 ## Next action
-Owner drive check of .worktrees/s3b-collision/build/vrx.exe:
-1. Drive a full lap; the HUD lap panel shows last and best.
-2. Run onto the grass, scrape the barrier, hit it nose-first, then hold W
-   and steer: the car must turn off the wall.
-3. F1 toggles the debug view. R restarts at once, without a fast-forward.
-4. Judge the chase camera feel.
-If accepted: merge to main, tick the S3d acceptance box and S3 in ROADMAP.
+Find the cause of the camera jerk (candidates: small3dlib's 512 angle steps
+per turn, D-S3-37 known limit; the look-ahead following raw yaw; instant
+keyboard steering), fix it, add a test, then ask the owner to drive again.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
@@ -79,5 +71,4 @@ profile you are.
 1. Read memory/CURRENT_STATE.md, the memory/DECISIONS.md index, then only
    the D-S3-33..48 entries of memory/decisions/s3.md that the task cites.
 2. Verify reality (git log, git status, build + ctest per this file).
-3. Scope - WAIT FOR AN OWNER DIRECTIVE: the S3 drive check result and the
-   merge decision come first.
+3. Scope: the active task above. After it, wait for an owner directive.
