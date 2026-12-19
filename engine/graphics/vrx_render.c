@@ -17,6 +17,8 @@
 
 #include "graphics/vrx_render.h"
 
+#include "physics/vrx_physics.h" /* geometry constants + mount offsets
+                                  * (read-only; D-S3-26/27) */
 #include "world/vrx_track.h"
 #include "world/vrx_track_mesh.h"
 
@@ -53,23 +55,42 @@
 #define VRX_CAM_FOLLOW_DIST 8.0f
 #define VRX_CAM_FOLLOW_HEIGHT 3.0f
 
-/* Car placeholder mesh: body box + raised nose box. The nose offset
- * toward +Z makes the yaw sign visible in renders and in the suite-10
- * test. Dimensions in meters -> library units at mesh-build time.
- * Winding follows the proven probe cube (backface culling default). */
-#define VRX_CAR_VERT_COUNT 16
-#define VRX_CAR_TRI_COUNT 24
+/* Car mesh (D-S3-26/27, owner task 2026-12-19): body box + nose box
+ * (static, built once) + 4 hexagonal-prism wheels + 4 suspension struts
+ * (rebuilt every frame from the scene's sim snapshot - the owner asked
+ * for a visual representation of each physical element, low-poly).
+ *
+ * Mesh origin = CoM (the sim's car_position): the S3a ground-origin body
+ * made the car float VRX_PHYS_CG_HEIGHT above the road in-game with
+ * nothing under it. Body-space geometry comes from the VRX_PHYS_*
+ * constants and vrx_phys_wheel_mount_body() (single source of truth).
+ * Vertex layout: body 0..7, nose 8..15; wheel w occupies 16 + w*12 ..
+ * +11 (prism 12 verts: ring A 6 + ring B 6). Triangle layout: body
+ * 0..11, nose 12..23; wheel w occupies 24 + w*20 .. +19 (hex prism:
+ * 12 side tris + 8 cap tris). The pixel function colours the parts by
+ * these triangle ranges (D-S3-27). No strut mesh: a mount->contact
+ * strut is fully enclosed by the wheel prism and rasterizes nothing
+ * from any angle (D-S3-28) - the wheel center height tracks the
+ * suspension length instead. Dimensions in metres (float) -> library
+ * units (1 m = S3L_F = 512). */
+#define VRX_CAR_VERT_COUNT 64
+#define VRX_CAR_TRI_COUNT  104
+#define VRX_CAR_TRI_BODYNOSE 24 /* body + nose triangles */
+#define VRX_CAR_TRI_WHEEL    20 /* triangles per wheel (hex prism) */
+#define VRX_CAR_WHEEL_R_M   0.30f  /* tyre radius (visual) */
+#define VRX_CAR_WHEEL_HW_M  0.10f  /* tyre half width along the axle */
 
 static S3L_Unit g_car_verts[VRX_CAR_VERT_COUNT * 3];
-static const S3L_Index g_car_tris[VRX_CAR_TRI_COUNT * 3] = {
-    /* body box (verts 0-7) */
-    0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 4, 7, 0, 7, 3,
-    1, 2, 6, 1, 6, 5, 3, 7, 6, 3, 6, 2, 0, 1, 5, 0, 5, 4,
-    /* nose box (verts 8-15), same winding mirrored by +8 */
-    8, 10, 9, 8, 11, 10, 12, 13, 14, 12, 14, 15, 8, 12, 15, 8, 15, 11,
-    9, 10, 14, 9, 14, 13, 11, 15, 14, 11, 14, 10, 8, 9, 13, 8, 13, 12
-};
+static S3L_Index g_car_tris[VRX_CAR_TRI_COUNT * 3];
 static S3L_Model3D g_models[3];
+
+/* Visual wheel-spin phase (radians) + the sim tick it was last integrated
+ * to (D-S3-28). Float-only, render-core-local: touches no fx32 sim state,
+ * so vrx_sim_step determinism is untouched. Reset in vrx_render_init and
+ * on sim-tick regression (sim reset). Equal ticks -> dt = 0 -> the frame
+ * is bit-identical (test determinism). */
+static float g_wheel_spin[4];
+static uint32_t g_last_tick;
 
 /* Ground: one large quad at y=0 (S3a), culling disabled (probe finding:
  * the winding is not guaranteed CCW under the follow camera). */
@@ -109,9 +130,8 @@ static S3L_Unit turn_to_s3l_yaw(fx_turn t)
     return (S3L_Unit)(-(int32_t)t >> 7);
 }
 
-/* Fill g_car_verts with two axis-aligned boxes (body + nose). Box
- * corners in library units (m * 512); vertex order matches the winding
- * table g_car_tris (proven probe cube order). */
+/* Fill a box into a vertex block. Box corners in library units; vertex
+ * order matches the proven probe-cube winding (box_tris below). */
 static void vrx_box(S3L_Unit *v, int base,
                     S3L_Unit x0, S3L_Unit x1,
                     S3L_Unit y0, S3L_Unit y1,
@@ -129,13 +149,162 @@ static void vrx_box(S3L_Unit *v, int base,
     }
 }
 
-static void vrx_car_mesh_build(void)
+/* float metres -> library units, rounded (mesh-build precision only;
+ * sim-side fx32 metres keep going through m_to_u). */
+static S3L_Unit car_u(float meters)
 {
-    /* Body: x +-0.9 m, y 0..0.75 m, z +-2.0 m (sits on the ground). */
-    vrx_box(g_car_verts, 0, -461, 461, 0, 384, -1024, 1024);
-    /* Nose: x +-0.4 m, y 0.75..1.05 m (raised), z 2.0..2.8 m (in front).
-     * The +Z offset makes the yaw sign visible in renders and tests. */
-    vrx_box(g_car_verts, 8, -205, 205, 384, 538, 1024, 1434);
+    return (S3L_Unit)roundf(meters * 512.0f);
+}
+
+/* Axis-aligned box winding (proven probe cube order): 36 components =
+ * 12 triangles. */
+static const S3L_Index box_tris[36] = {
+    0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 4, 7, 0, 7, 3,
+    1, 2, 6, 1, 6, 5, 3, 7, 6, 3, 6, 2, 0, 1, 5, 0, 5, 4
+};
+
+/* Static car parts + the full triangle table (built once in init; only
+ * the wheel/strut vertex positions move per frame). */
+static void vrx_car_static_build(void)
+{
+    int w, k, t;
+
+    /* Body box, CoM space (static ride height 0.45 m -> world y
+     * 0.25..1.00): x +-0.65 m (narrowed from the S3a +-0.9 so the wheels
+     * are visible outside the body), y -0.20..+0.55 m, z +-1.90 m. */
+    vrx_box(g_car_verts, 0,
+            car_u(-0.65f), car_u(0.65f), car_u(-0.20f), car_u(0.55f),
+            car_u(-1.90f), car_u(1.90f));
+    /* Nose box: x +-0.35 m, y +0.55..+0.85 m (on the body top),
+     * z +1.90..+2.60 m (in front). The +Z offset makes the yaw sign
+     * visible in renders and tests (S3a). */
+    vrx_box(g_car_verts, 8,
+            car_u(-0.35f), car_u(0.35f), car_u(0.55f), car_u(0.85f),
+            car_u(1.90f), car_u(2.60f));
+
+    /* Body + nose triangles (proven S3a winding, bases 0 and 8):
+     * components 0..35 body, 36..71 nose. */
+    for (t = 0; t < 36; t++) {
+        g_car_tris[t] = box_tris[t];
+        g_car_tris[36 + t] = (S3L_Index)(8 + box_tris[t]);
+    }
+
+    /* Per-wheel triangle blocks: the hex prism (12 side tris + 2 cap
+     * fans of 4 tris). */
+    for (w = 0; w < 4; w++) {
+        S3L_Index wv = (S3L_Index)(16 + w * 12); /* wheel base vertex */
+        S3L_Index *tr = &g_car_tris[(24 + w * 20) * 3];
+        for (k = 0; k < 6; k++) {
+            S3L_Index k1 = (S3L_Index)((k + 1) % 6);
+            tr[0] = wv + k;      tr[1] = wv + k1;     tr[2] = wv + 6 + k1;
+            tr[3] = wv + k;      tr[4] = wv + 6 + k1; tr[5] = wv + 6 + k;
+            tr += 6;
+        }
+        /* Cap A (ring 0, k = 0..5): fan; cap B (ring 1): reversed fan.
+         * Culling is off for the car model (D-S3-27), so the winding is
+         * not load-bearing - it just stays consistent. */
+        tr[0] = wv;      tr[1] = wv + 1;  tr[2] = wv + 2;
+        tr[3] = wv;      tr[4] = wv + 2;  tr[5] = wv + 3;
+        tr[6] = wv;      tr[7] = wv + 3;  tr[8] = wv + 4;
+        tr[9] = wv;      tr[10] = wv + 4; tr[11] = wv + 5;
+        tr[12] = wv + 6; tr[13] = wv + 8; tr[14] = wv + 7;
+        tr[15] = wv + 6; tr[16] = wv + 9; tr[17] = wv + 8;
+        tr[18] = wv + 6; tr[19] = wv + 10; tr[20] = wv + 9;
+        tr[21] = wv + 6; tr[22] = wv + 11; tr[23] = wv + 10;
+    }
+}
+
+/* One wheel, in body space (D-S3-27/28). The wheel centre sits at
+ * mount + (L - R)*down so the tyre bottom lands on the contact point
+ * (at the static L ~ 0.25 m the tyre bottom is exactly on the ground
+ * plane); the centre height tracking L is how the suspension travel
+ * reads visually (no strut mesh - it would be hidden inside the wheel,
+ * D-S3-28). Front wheels (0,1) steer about the body up axis through the
+ * mount: +steer (right) sends the wheel nose toward +X - the same
+ * mapping as fx_mat3_rot_y(+a), which the tyre solve uses (verified
+ * analytically 2026-12-19, D-S3-28). Phase is the spin angle about the
+ * axle: +phase rolls the tyre top toward +Z (forward roll). */
+static void vrx_car_wheel_build(const vrx_render_scene *scene, int w,
+                                float phase)
+{
+    const float two_pi = 6.2831853f;
+    fx_vec3 mount;
+    float mx, my, mz, L, cy, steer_rad, cs, sn;
+    int k, s;
+
+    vrx_phys_wheel_mount_body(w, &mount);
+    mx = fx32_to_float(mount.x);
+    my = fx32_to_float(mount.y);
+    mz = fx32_to_float(mount.z);
+
+    /* Suspension length, defensively clamped (zero-filled scenes ->
+     * full bump; never a crash). */
+    L = fx32_to_float(scene->wheel_suspension[w]);
+    if (L < fx32_to_float(VRX_PHYS_SUS_MIN)) {
+        L = fx32_to_float(VRX_PHYS_SUS_MIN);
+    }
+    if (L > fx32_to_float(VRX_PHYS_SUS_MAX)) {
+        L = fx32_to_float(VRX_PHYS_SUS_MAX);
+    }
+
+    /* Steering: front wheels only. */
+    if (w < 2) {
+        steer_rad = fx32_to_float(scene->car_steer) * two_pi;
+        cs = cosf(steer_rad);
+        sn = sinf(steer_rad);
+    } else {
+        cs = 1.0f;
+        sn = 0.0f;
+    }
+
+    /* Wheel: hexagonal prism (12 verts / 20 tris), axle along the
+     * steered body X axis, ring A at -half width, ring B at +half. */
+    cy = my - (L - VRX_CAR_WHEEL_R_M);
+    for (k = 0; k < 6; k++) {
+        float a = phase + (float)k * (two_pi / 6.0f);
+        float wy = VRX_CAR_WHEEL_R_M * cosf(a);
+        float wz = VRX_CAR_WHEEL_R_M * sinf(a);
+        for (s = 0; s < 2; s++) {
+            float lx = s ? VRX_CAR_WHEEL_HW_M : -VRX_CAR_WHEEL_HW_M;
+            S3L_Unit *p = &g_car_verts[(16 + w * 12 + s * 6 + k) * 3];
+            p[0] = car_u(mx + lx * cs + wz * sn);
+            p[1] = car_u(cy + wy);
+            p[2] = car_u(mz + (wz * cs - lx * sn));
+        }
+    }
+}
+
+/* Rebuild the dynamic car parts (wheels + struts) from the scene's sim
+ * snapshot and integrate the visual spin phases (D-S3-28). Called from
+ * the collect stage. */
+static void vrx_car_dynamic_build(const vrx_render_scene *scene)
+{
+    const float two_pi = 6.2831853f;
+    float dt = 0.0f;
+    int w;
+
+    if (scene->sim_tick < g_last_tick) {
+        /* Sim reset (tick regressed): restart the phases. */
+        for (w = 0; w < 4; w++) {
+            g_wheel_spin[w] = 0.0f;
+        }
+        g_last_tick = scene->sim_tick;
+    } else {
+        dt = (float)(scene->sim_tick - g_last_tick) / 60.0f;
+        g_last_tick = scene->sim_tick;
+    }
+
+    for (w = 0; w < 4; w++) {
+        float ph = g_wheel_spin[w] +
+                   (fx32_to_float(scene->wheel_speed[w]) /
+                    VRX_CAR_WHEEL_R_M) * dt;
+        ph = fmodf(ph, two_pi);
+        if (ph < 0.0f) {
+            ph += two_pi;
+        }
+        g_wheel_spin[w] = ph;
+        vrx_car_wheel_build(scene, w, ph);
+    }
 }
 
 static void vrx_ground_mesh_build(void)
@@ -162,9 +331,19 @@ static void vrx_render_pixel(S3L_PixelInfo *p)
     size_t off = ((size_t)p->y * VRX_RENDER_WIDTH + p->x) * VRX_RENDER_BYTES_PER_PIXEL;
     uint8_t r = 0, g = 0, b = 0;
     switch ((int)p->modelIndex) {
-    case VRX_MODEL_CAR:
-        r = 200;
+    case VRX_MODEL_CAR: {
+        /* Per-part colours by triangle range (D-S3-27): body + nose keep
+         * the S3a car red; tyres near-black. Both bands stay outside the
+         * suite-10 car-red / ground-green detection bands (and the track
+         * palette). */
+        uint16_t tri = (uint16_t)p->triangleIndex;
+        if (tri < VRX_CAR_TRI_BODYNOSE) {
+            r = 200; /* body + nose */
+        } else {
+            r = 40; g = 40; b = 45;    /* tyre */
+        }
         break;
+    }
     case VRX_MODEL_GROUND:
         g = 90;
         break;
@@ -205,8 +384,13 @@ void vrx_render_init(vrx_render_clock_fn now_ms)
     g_clock = now_ms;
     g_fb = NULL;
 
-    vrx_car_mesh_build();
+    vrx_car_static_build();
     vrx_ground_mesh_build();
+
+    /* Spin-phase state (D-S3-28): fresh phases, tick 0 - the first frame
+     * integrates dt = 0, so test output stays deterministic. */
+    memset(g_wheel_spin, 0, sizeof g_wheel_spin);
+    g_last_tick = 0;
 
     /* NOTE: S3L_model3DInit counts are VERTEX and TRIANGLE counts (the
      * library multiplies by 3 internally); passing component counts made
@@ -214,9 +398,13 @@ void vrx_render_init(vrx_render_clock_fn now_ms)
     S3L_model3DInit(g_car_verts, VRX_CAR_VERT_COUNT, g_car_tris,
                     VRX_CAR_TRI_COUNT, &g_models[VRX_MODEL_CAR]);
     S3L_model3DInit(g_ground_verts, 4, g_ground_tris, 2, &g_models[VRX_MODEL_GROUND]);
-    /* Ground: no backface culling (probe finding). Car: library default
-     * (CCW culled) - the probe cube rendered solid with it. */
+    /* Ground: no backface culling (probe finding). Car: no culling
+     * either (D-S3-27) - the hex-prism winding is not worth proving
+     * under culling, and convex placeholders look identical with the
+     * z-buffer. (S3a note: the probe cube rendered solid with the CCW
+     * default.) */
     g_models[VRX_MODEL_GROUND].config.backfaceCulling = 0;
+    g_models[VRX_MODEL_CAR].config.backfaceCulling = 0;
     /* Track model (S3b-3): invisible until the first successful mesh
      * build (collect stage); no backface culling - the road is seen
      * from both sides like the ground (D-S3-18). */
@@ -324,6 +512,12 @@ void vrx_render_frame(const vrx_render_scene *scene,
         t->rotation.y = turn_to_s3l_yaw(scene->car_yaw); /* sign-flipped */
         t->rotation.z = turn_to_s3l(scene->car_roll);    /* right side down */
     }
+
+    /* Car physical elements (D-S3-28): rebuild the wheels/struts in body
+     * space from the sim snapshot and integrate the visual spin phases.
+     * Read-only on the scene; the model transform above stays the single
+     * world transform. */
+    vrx_car_dynamic_build(scene);
 
     /* Camera position + forward vector (needed by cull and rasterize).
      * Engine convention: +yaw turns the nose toward +X. */

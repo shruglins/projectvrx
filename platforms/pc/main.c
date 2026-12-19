@@ -248,12 +248,22 @@ static void pc_keys_poll(pc_keys *keys)
  * right side down. */
 static void scene_from_sim(vrx_render_scene *scene, const vrx_sim_state *sim)
 {
+    int i;
     scene->car_position[0] = sim->vehicle.position[0];
     scene->car_position[1] = sim->vehicle.position[1];
     scene->car_position[2] = sim->vehicle.position[2];
     scene->car_yaw = sim->vehicle.rotation[0];
     scene->car_pitch = sim->vehicle.rotation[1];
     scene->car_roll = sim->vehicle.rotation[2];
+    /* Car physical elements (D-S3-28): the sim state is the single
+     * source of truth; the render core only reads it. Wheel order
+     * 0=FL, 1=FR, 2=RL, 3=RR (vrx_physics.h). */
+    scene->car_steer = sim->vehicle.steering_angle;
+    for (i = 0; i < 4; i++) {
+        scene->wheel_suspension[i] = sim->vehicle.suspension_length[i];
+        scene->wheel_speed[i] = sim->vehicle.wheel_speed[i];
+    }
+    scene->sim_tick = sim->tick;
     scene->draw_ground = 1;
     scene->draw_track = 1; /* S3b-3: road mesh from the v1 track */
     scene->camera_follow = 1;

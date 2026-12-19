@@ -28,10 +28,23 @@
  * is car + ground; S3b-3 adds the track road mesh (D-S3-18): the render
  * core reads the v1 track singleton (read-only) when draw_track is set. */
 typedef struct vrx_render_scene {
-    fx32 car_position[3]; /* m, world frame: +X right, +Y up, +Z fwd */
+    fx32 car_position[3]; /* m, world frame: +X right, +Y up, +Z fwd.
+                           * The CoM: the car mesh is built in body space
+                           * around it (D-S3-26). */
     fx_turn car_yaw;      /* turn units; + = right (nose toward +X) */
     fx_turn car_pitch;    /* turn units; + = nose up */
     fx_turn car_roll;     /* turn units; + = right side down */
+
+    /* Car physical elements (D-S3-28, owner task 2026-12-19): read-only
+     * sim-state snapshot the wheel/strut mesh is built from. Wheel order
+     * 0=FL, 1=FR, 2=RL, 3=RR (vrx_physics.h). Zero-filled scenes render
+     * the wheels clamped to full bump (defensive, never crash). */
+    fx32 car_steer;           /* turn units, + = right (front wheels);
+                               * same type/units as the sim's steering */
+    fx32 wheel_suspension[4]; /* m per wheel (suspension length) */
+    fx32 wheel_speed[4];      /* m/s per wheel: drives the visual spin
+                               * phase (render-core float accumulator) */
+    uint32_t sim_tick;        /* sim tick of this snapshot (spin dt) */
 
     int draw_ground; /* 1 = draw the ground plane (tests may disable) */
     int draw_track;  /* 1 = draw the road mesh from the initialized v1

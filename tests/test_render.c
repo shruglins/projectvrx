@@ -4,6 +4,7 @@
 
 #include "graphics/vrx_render.h"
 #include "math/fx32.h"
+#include "physics/vrx_physics.h"
 #include "world/track_circuit_v1.h"
 #include "world/vrx_track.h"
 
@@ -13,9 +14,14 @@
  * platform (D-S3-3), including the Saturn-target CI path.
  *
  * Pixel colors are the core's flat-shading constants (spec section 10
- * baseline): car = (200, 0, 0) red, ground = (0, 90, 0) green. */
+ * baseline): car body/nose = (200, 0, 0) red, ground = (0, 90, 0) green;
+ * since D-S3-27 the car parts are coloured per triangle range: tyres
+ * (40, 40, 45). */
 
 static uint8_t fb[VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT * VRX_RENDER_BYTES_PER_PIXEL];
+/* Reference copy of a frame (difference checks in the wheel tests). */
+static uint8_t fb_ref[VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT *
+                      VRX_RENDER_BYTES_PER_PIXEL];
 
 /* Deterministic clock: +10 ms per call, so stage timings are exact
  * (five now_ms_or_zero calls per frame => 10 ms per stage). */
@@ -29,9 +35,19 @@ static int64_t fake_clock(void)
 static vrx_render_scene base_scene(void)
 {
     vrx_render_scene s;
+    int i;
     memset(&s, 0, sizeof s);
     s.draw_ground = 1;
     s.camera_follow = 1;
+    /* D-S3-26: the car mesh is CoM-origin - place the car at the static
+     * ride height with static suspension lengths (0.25 m: the tyre
+     * bottoms land exactly on the ground plane) so it sits like the sim
+     * does. steer/speed stay zero (defensive inputs, not a sim
+     * snapshot); sim_tick 0 = fresh spin state. */
+    s.car_position[1] = VRX_PHYS_CG_HEIGHT;
+    for (i = 0; i < 4; i++) {
+        s.wheel_suspension[i] = (fx32)16384; /* 0.25 m */
+    }
     return s;
 }
 
@@ -70,6 +86,14 @@ static int count_car(void)
 static int count_ground(void)
 {
     return count_color(0, 60, 0, 50, 150, 50); /* green-dominant */
+}
+
+/* D-S3-27 part band: tyre (40,40,45). The band stays disjoint from
+ * car-red, ground-green and the track palette (the closest entry, wet
+ * asphalt (55,55,62), misses it on r and b). */
+static int count_tires(void)
+{
+    return count_color(35, 35, 40, 50, 50, 55);
 }
 
 /* Mean x of the car pixels (centroid approximation for sign checks). */
@@ -279,10 +303,11 @@ VRX_TEST(render_track_mesh)
     VRX_CHECK(n == 256 && segs != NULL, "Prototype 01 circuit for the mesh test");
 
     /* Car on segment 0's center, nose along the circuit (+Z exactly -
-     * the start straight, D-S3-23).
-     * Follow camera 8 m behind / 3 m up: the road fills the lower frame. */
+     * the start straight, D-S3-23). D-S3-26: the mesh is CoM-origin, so
+     * the car sits at center + static ride height. Follow camera 8 m
+     * behind / 3 m up: the road fills the lower frame. */
     scene.car_position[0] = segs[0].center[0];
-    scene.car_position[1] = segs[0].center[1];
+    scene.car_position[1] = fx32_add(segs[0].center[1], VRX_PHYS_CG_HEIGHT);
     scene.car_position[2] = segs[0].center[2];
     scene.car_yaw = 0;
 
@@ -300,6 +325,105 @@ VRX_TEST(render_track_mesh)
     VRX_CHECK(count_track() == 0, "draw_track=0 removes the track");
 }
 
+/* --- Car physical elements (owner task 2026-12-19, D-S3-26..29) ------ */
+
+VRX_TEST(render_car_wheels_visible)
+{
+    vrx_render_scene scene = base_scene();
+    fixed_cam_at_origin(&scene);
+    memset(fb, 0, sizeof fb);
+    vrx_render_init(fake_clock);
+    vrx_render_frame(&scene, fb, NULL);
+    VRX_CHECK(count_car() > 500, "body still renders red");
+    VRX_CHECK(count_tires() > 100, "four wheels rasterize (tyre band)");
+}
+
+VRX_TEST(render_steering_visible)
+{
+    vrx_render_scene scene = base_scene();
+    fixed_cam_at_origin(&scene);
+
+    scene.car_steer = VRX_ZERO;
+    memset(fb, 0, sizeof fb);
+    vrx_render_init(fake_clock);
+    vrx_render_frame(&scene, fb, NULL);
+    memcpy(fb_ref, fb, sizeof fb);
+
+    /* +90 deg steer (turn units 65536/4): the front wheels rotate about
+     * the body up axis through the mount, + = right (wheel nose toward
+     * +X - the same mapping fx_mat3_rot_y(+a) uses, D-S3-28). */
+    scene.car_steer = (fx32)(65536 / 4);
+    memset(fb, 0, sizeof fb);
+    vrx_render_frame(&scene, fb, NULL);
+    VRX_CHECK(memcmp(fb, fb_ref, sizeof fb) != 0, "steering changes the framebuffer");
+    VRX_CHECK(count_tires() > 100, "wheels still visible while steering");
+}
+
+VRX_TEST(render_suspension_response)
+{
+    vrx_render_scene scene = base_scene();
+    fixed_cam_at_origin(&scene);
+    int i;
+
+    /* Full bump (clamped to SUS_MIN by the render core) vs full droop:
+     * the strut length and the wheel height must change the frame. */
+    for (i = 0; i < 4; i++) {
+        scene.wheel_suspension[i] = fx32_from_float(0.10f);
+    }
+    memset(fb, 0, sizeof fb);
+    vrx_render_init(fake_clock);
+    vrx_render_frame(&scene, fb, NULL);
+    memcpy(fb_ref, fb, sizeof fb);
+
+    for (i = 0; i < 4; i++) {
+        scene.wheel_suspension[i] = fx32_from_float(0.40f);
+    }
+    memset(fb, 0, sizeof fb);
+    vrx_render_frame(&scene, fb, NULL);
+    VRX_CHECK(memcmp(fb, fb_ref, sizeof fb) != 0, "suspension length changes the frame");
+    VRX_CHECK(count_tires() > 50, "wheels visible at full droop too");
+    VRX_CHECK(count_car() > 500, "body unaffected by the suspension input");
+}
+
+VRX_TEST(render_wheel_spin_advances)
+{
+    vrx_render_scene scene = base_scene();
+    fixed_cam_at_origin(&scene);
+    int i;
+
+    vrx_render_init(fake_clock);
+
+    /* tick 0, no wheel speed: reference frame (fresh spin state). */
+    scene.sim_tick = 0;
+    memset(fb, 0, sizeof fb);
+    vrx_render_frame(&scene, fb, NULL);
+    memcpy(fb_ref, fb, sizeof fb);
+
+    /* Determinism: the same tick again integrates dt = 0 -> the frame
+     * must be bit-identical. */
+    memset(fb, 0, sizeof fb);
+    vrx_render_frame(&scene, fb, NULL);
+    VRX_CHECK(memcmp(fb, fb_ref, sizeof fb) == 0, "same tick -> identical frame");
+
+    /* One second later at 10 m/s: 10/0.3 * 1 s ~ 109.8 deg of roll -
+     * not a multiple of the 60 deg hex symmetry, so the wheels must
+     * look different. */
+    scene.sim_tick = 60;
+    for (i = 0; i < 4; i++) {
+        scene.wheel_speed[i] = fx32_from_float(10.0f);
+    }
+    memset(fb, 0, sizeof fb);
+    vrx_render_frame(&scene, fb, NULL);
+    VRX_CHECK(memcmp(fb, fb_ref, sizeof fb) != 0, "wheel spin changes the frame");
+
+    /* Tick regression (sim reset) restarts the phases: back to the
+     * reference orientation, bit-identical. */
+    scene.sim_tick = 0;
+    memset(fb, 0, sizeof fb);
+    vrx_render_frame(&scene, fb, NULL);
+    VRX_CHECK(memcmp(fb, fb_ref, sizeof fb) == 0, "tick regression resets the spin");
+}
+
 const vrx_test_case vrx_render_tests[] = {
     { "render_follow_camera_smoke", render_follow_camera_smoke },
     { "render_yaw_sign_right", render_yaw_sign_right },
@@ -307,7 +431,11 @@ const vrx_test_case vrx_render_tests[] = {
     { "render_ground_toggle", render_ground_toggle },
     { "render_timings_exact", render_timings_exact },
     { "render_resize_is_noop_and_null_clock", render_resize_is_noop_and_null_clock },
-    { "render_track_mesh", render_track_mesh }
+    { "render_track_mesh", render_track_mesh },
+    { "render_car_wheels_visible", render_car_wheels_visible },
+    { "render_steering_visible", render_steering_visible },
+    { "render_suspension_response", render_suspension_response },
+    { "render_wheel_spin_advances", render_wheel_spin_advances }
 };
 
 const int vrx_render_count =
