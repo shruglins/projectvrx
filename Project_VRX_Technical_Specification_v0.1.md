@@ -2,7 +2,7 @@
 
 **Document status:** Initial project specification\
 **Version:** 0.1\
-**Date:** 6 December 2026\
+**Date:** 6 December 2026 (S5 scope added 20 December 2026)\
 **Working title:** Project VRX
 
 ## 1. Project overview
@@ -285,7 +285,8 @@ The vehicle should demonstrate:
 -   Wheelspin under acceleration.
 -   Reduced grip on grass and other low-grip surfaces.
 -   Suspension response over uneven track sections.
--   Configurable handling through vehicle setup parameters.
+-   Configurable handling through vehicle setup parameters (the four S5
+    settings in section 15, Milestone 5).
 
 ## 9. Track and world representation
 
@@ -316,7 +317,8 @@ The runtime track system should generate or provide:
 -   Terrain and collision boundaries.
 -   Surface properties.
 -   Checkpoints and lap timing.
--   A racing line for future AI.
+-   A racing line for the AI, plus at most one secondary line for
+    overtaking, both generated from the circuit (S5).
 
 Initial editable surface types and tuning multipliers:
 
@@ -333,7 +335,9 @@ coefficients.
 
 A small PC track editor is a recommended development tool. It should
 edit spline control points, road width, banking, elevation, surface type
-and checkpoints, then export a compact binary track format.
+and checkpoints, then export a compact binary track format. The format
+is chosen to suit the Saturn, so exported data is big-endian (SH-2 byte
+order).
 
 ## 10. Rendering direction
 
@@ -371,6 +375,11 @@ order and use a simple object visibility system.
   Simulation         Target 60 Hz, subject to profiling
   Player cars        1
   Track              1 compact closed circuit
+
+The car and track rows are for the first Saturn build (Milestone 4).
+Milestone 5 raises them to 6 cars (the player and 5 opponents) and adds a
+long circuit; whether the Saturn can run that at these frame rates is not
+known until it is measured.
 
 These are design targets, not verified performance results. Actual
 polygon throughput, memory use and frame timing must be measured on
@@ -563,11 +572,18 @@ the selected target.
 
 ### Milestone 5 --- Racing features
 
--   AI opponents and racing line.
--   Additional circuits.
--   Vehicle tuning.
+-   5 AI opponents, so 6 cars in a race. They follow a racing line
+    generated from the circuit and use at most one secondary line to
+    overtake, similar to Gran Turismo 1 and 2.
+-   Additional circuits: at least one second circuit in the style of an
+    "enduro circuit". The total number is open.
+-   Vehicle tuning, kept minimal. Four settings, each from 1 to 5 with a
+    default of 3: steering speed, front suspension stiffness, rear
+    suspension stiffness and tyre hardness.
 -   Audio and sound effects.
--   Race modes and menus.
+-   Race modes and menus. The race modes are open.
+
+Details and open points: `docs/tasks/S5_racing_features.md`.
 
 ### Milestone 6 --- 32X feasibility study
 
@@ -618,6 +634,10 @@ low-grip surface. These become repeatable handling benchmarks.
 
   Physics tuning                      Use telemetry and repeatable
                                       benchmark scenarios
+
+  Saturn CPU time with 6 cars         Measure one car in Milestone 4;
+                                      consider a lighter motion model
+                                      for opponents
 
   32X constraints                     Treat as a separate feasibility
                                       milestone

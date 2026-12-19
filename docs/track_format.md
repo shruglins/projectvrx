@@ -24,8 +24,11 @@ into two layers:
 
 v1 does no file I/O and no heap allocation: runtime data is generated in
 memory from the in-repo control-point table (the engine core has no malloc
-today and must stay Saturn-portable). The runtime struct layout IS the
-future binary layout (little-endian, POD). The spec section 9 PC track
+today and must stay Saturn-portable). The runtime struct layout was meant
+to be the future binary layout, little-endian; D-S5-3 supersedes that: the
+Saturn is big-endian, so exported files are big-endian, in a compact layout
+(version 2) settled with S4 measurements. Nothing is exported in v1, so the
+v1 code is unchanged. The spec section 9 PC track
 editor + binary export ("recommended development tool") is deferred
 backlog; the format below is designed so an exporter can target it
 directly.
@@ -162,12 +165,16 @@ Spec section 9 "generate or provide" list, mapped to v1:
   (S3b-2 generation, S3b-3 rendering).
 - Surface properties: section 6.
 - Checkpoints / lap timing: section 3.3 (timing logic: engine/world/vrx_lap).
-- Curbs and barriers, terrain, racing line: NOT in v1 (S3d+ / backlog).
+- Curbs and barriers, terrain: not in the v1 format (barrier: section 7;
+  drawn scenery: engine/world/vrx_scenery, D-S3-47).
+- Racing line and one overtaking line: S5 (D-S5-2), generated from the
+  segments at track load, never stored in the track data.
 
 ## 9. Out of scope for v1
 
 - File I/O, binary track files, track editor (deferred; section 1).
-- Multiple tracks / track selection (S3 exit is one test circuit).
+- Multiple tracks / track selection (S3 exit is one test circuit). S5 adds
+  at least a long "enduro" circuit (D-S5-4); one circuit is loaded at a time.
 - Per-segment friction overrides (friction is always the surface-table
   value in v1).
 - Roughness / suspension-unevenness physics (field reserved, 0).

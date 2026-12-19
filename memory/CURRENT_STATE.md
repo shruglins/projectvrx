@@ -1,8 +1,10 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 00:08
-Last session by: claude (camera smoothing accepted by the owner, merged to main)
+Last updated: 2026-12-20 00:24
+Last session by: claude (S5 scope recorded, docs only)
 Working tree: clean except ?? patch_context_tool.py.
+Branch: claude/project-thread-kiummm (docs only, from main 88b4dd0; not
+pushed, not merged - the owner decides).
 Active profile for next session: owner picks - see AGENTS.md.
 
 ## Where we are
@@ -14,7 +16,9 @@ Checkpoint: memory/checkpoints/2026-12-19_2355_s3bcd_code_complete.md.
 
 ## Active task: NO ACTIVE TASK
 Camera smoothing (D-S3-49/50) is done: the owner drove it and accepted it
-(2026-12-20); merged to main. Wait for an owner directive.
+(2026-12-20); merged to main. S5 scope is recorded (D-S5-1..9,
+docs/tasks/S5_racing_features.md) but S5 is not started. Wait for an owner
+directive.
 
 ## Branches and worktrees
 Leftover worktrees in .worktrees/ (ignored through .git/info/exclude):
@@ -45,6 +49,10 @@ main; they can be removed.
    -DCMAKE_RANLIB:INTERNAL=: (untyped, it becomes a path and archiving
    fails).
 
+11. S5 questions AWAITING OWNER: steering speed level 3 (D-S5-8), tyre
+   hardness trade-off (D-S5-7). Also confirm the reading of "enduro" as a
+   long asphalt endurance circuit (D-S5-4).
+
 ## Verification commands (this machine, Windows)
 - Build:  "C:/Program Files/CMake/bin/cmake.exe" --build build
 - Tests:  "C:/Program Files/CMake/bin/ctest.exe" --test-dir build
@@ -55,18 +63,20 @@ main; they can be removed.
   -Ithird_party/small3dlib <engine/core,math,physics,graphics,world .c +
   tests/*.c> -o build/vrx_tests_linux
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes).
+Re-checked 2026-12-20 00:24 on main 88b4dd0: build up to date, ctest 1/1.
 Last recorded green (2026-12-20 00:06, branch camera-smoothing): build clean, ctest 1/1
 (15 suites, 131 tests), Linux cross-build of tests and app compiled, not run;
 vrx.exe started and rendered for 6 s (~12 ms per frame, debug build).
 
 ## Next action
-None. Ask the owner what comes next (ROADMAP.md lists the milestones).
+Get the owner's answers to open item 11 and update D-S5-7/8 (append, do not
+rewrite). Then ask what comes next (ROADMAP.md lists the milestones).
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
 of this project's progress, not this conversation. AGENTS.md says which
 profile you are.
 1. Read memory/CURRENT_STATE.md, the memory/DECISIONS.md index, then only
-   the D-S3-33..48 entries of memory/decisions/s3.md that the task cites.
+   the entries the task cites (S5 planning: memory/decisions/s5.md).
 2. Verify reality (git log, git status, build + ctest per this file).
 3. Scope: no active task; wait for an owner directive.
