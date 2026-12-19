@@ -276,9 +276,10 @@ VRX_TEST(render_track_mesh)
                                 VRX_TRACK_CIRCUIT_V1_COUNT);
     const vrx_track_segment *segs = vrx_track_segments();
 
-    VRX_CHECK(n == 256 && segs != NULL, "provisional circuit for the mesh test");
+    VRX_CHECK(n == 256 && segs != NULL, "Prototype 01 circuit for the mesh test");
 
-    /* Car on segment 0's center, nose along the circuit (+Z-ish).
+    /* Car on segment 0's center, nose along the circuit (+Z exactly -
+     * the start straight, D-S3-23).
      * Follow camera 8 m behind / 3 m up: the road fills the lower frame. */
     scene.car_position[0] = segs[0].center[0];
     scene.car_position[1] = segs[0].center[1];

@@ -139,6 +139,10 @@ stop; do not start the next item in the same session.
 - [ ] S3b-7  One test circuit (Prototype 01 test circuit, spec section
       14). "Drivable" verification needs the owner - keyboard injection
       is blocked from agent sessions.
+      (2026-12-19: code committed - stadium "0" circuit (D-S3-23) in the
+      same table slot, suite-11 shape test test_track_circuit_p01 green
+      (D-S3-24), build + ctest + Linux cross-build green. Box stays
+      unchecked until the OWNER runs the drivable check.)
 
 Exit criterion: the closed spline circuit renders and is drivable; grass
 reduces grip measurably in tests; boundaries contain the car; track tests

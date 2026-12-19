@@ -177,8 +177,11 @@ Spec section 9 "generate or provide" list, mapped to v1:
   pure fx32 closed-loop quad mesh over the segments (left/right edges,
   banking applied); the render core converts it to small3dlib units and
   adds the render-only lift/colours (D-S3-18).
-- engine/world/track_circuit_v1.h - circuit control-point table
-  (Prototype 01 test circuit, spec section 14; final version in S3b-7,
-  S3b-2 may use a provisional circuit for generation tests).
+- engine/world/track_circuit_v1.h - circuit control-point table: the
+  final Prototype 01 test circuit (spec section 14) is in place since
+  S3b-7 (D-S3-23) - a stadium "0" (two 120 m straights + two R = 40 m
+  curves, 16 control points -> 256 segments, constant width 12 m),
+  cp0 at the world origin with tangent +Z so the car spawns on the
+  start/finish line.
 - Tests: new suite (S3b-6) - generation sanity (segment count, closure,
   tangent normalization), surface detection, boundary containment.

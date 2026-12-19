@@ -87,8 +87,8 @@ static void check_track_structure(const vrx_track_cp *cps, uint16_t cp_count,
     }
 }
 
-/* Provisional circuit (S3b-2): structural checks plus loop-closure
- * tangent and the width range of the authored table. */
+/* Prototype 01 circuit (S3b-7, D-S3-23): structural checks plus
+ * loop-closure tangent and the width band of the authored table. */
 static void test_track_generation_sanity(void)
 {
     uint16_t n = vrx_track_init(vrx_track_circuit_v1,
@@ -119,10 +119,84 @@ static void test_track_generation_sanity(void)
                   segs[0].tangent[2] == m0.z,
               "segment 0 tangent closes the loop");
 
-    /* Authored widths vary 10-14 m; interpolation stays in range. */
+    /* Authored width is constant 12 m (D-S3-23); the [10, 14] band
+     * guards width corruption (the lerp path runs trivially with
+     * equal endpoints - a varying-width circuit arrives with the
+     * editor era, backlog). */
     for (i = 0; i < n; i++) {
         VRX_CHECK(segs[i].width >= FXM(10) && segs[i].width <= FXM(14),
                   "interpolated width within authored range");
+    }
+}
+
+/* S3b-7 (D-S3-23..24): Prototype 01 circuit shape invariants. The
+ * stadium "0" must start ON the road at the world origin facing +Z
+ * (where vrx_sim_reset spawns the car), be one sane lap long, and
+ * stay cornerable: the per-segment heading change bounds the
+ * curvature radius. MEASURED 2026-12-18 (Python probe of the exact
+ * table, faithful port of the vrx_track.c sampler): lap 489.48 m,
+ * max |cross| 0.0783, min curvature radius 22.75 m. The 0.09 cross
+ * bound pins min radius >= 1.78/asin(0.09) ~= 19.8 m (spacing floor
+ * / max heading) - re-pin if the table or the sampling density
+ * changes. */
+VRX_TEST(test_track_circuit_p01)
+{
+    const vrx_track_segment *segs;
+    fx32 total = VRX_ZERO;
+    uint16_t i;
+    uint16_t n = vrx_track_init(vrx_track_circuit_v1,
+                                VRX_TRACK_CIRCUIT_V1_COUNT);
+
+    VRX_CHECK(n == VRX_TRACK_CIRCUIT_V1_COUNT * VRX_TRACK_SAMPLES_PER_SPAN,
+              "Prototype 01 circuit: 16 control points -> 256 segments");
+    if (n == 0) {
+        return;
+    }
+    segs = vrx_track_segments();
+
+    /* Spawn-on-road: segment 0 is the world origin (the car spawn)
+     * with tangent +Z (yaw 0 = nose +Z, main.c never repositions).
+     * x/y are exactly 0 (symmetric cp0 neighbours); the z bound is
+     * the +-256 unit-tangent tolerance used everywhere (fx32
+     * normalisation is not bit-exact). */
+    VRX_CHECK(segs[0].center[0] == VRX_ZERO &&
+                  segs[0].center[1] == VRX_ZERO &&
+                  segs[0].center[2] == VRX_ZERO,
+              "segment 0 center = world origin (car spawn)");
+    VRX_CHECK(segs[0].tangent[0] == VRX_ZERO &&
+                  segs[0].tangent[1] == VRX_ZERO &&
+                  segs[0].tangent[2] >= VRX_ONE - 256 &&
+                  segs[0].tangent[2] <= VRX_ONE + 256,
+              "segment 0 tangent = +Z (start straight ahead)");
+
+    /* One lap: 489.48 m measured; band ~ +/-10%. */
+    for (i = 0; i < n; i++) {
+        uint16_t j = (uint16_t)((i + 1) % n);
+        fx_vec3 a = { segs[i].center[0], segs[i].center[1],
+                      segs[i].center[2] };
+        fx_vec3 b = { segs[j].center[0], segs[j].center[1],
+                      segs[j].center[2] };
+        total = fx32_add(total, fx_vec3_len(fx_vec3_sub(b, a)));
+    }
+    VRX_CHECK(total >= FXM(440) && total <= FXM(540),
+              "lap length sane (measured 489.48 m, pinned)");
+
+    /* Cornerable: |cross(t_i, t_i+1)| <= 0.09 for every consecutive
+     * tangent pair (measured max 0.0783). The tangents are in the
+     * xz-plane (flat circuit), so cross = (0, tz*ux - tx*uz, 0);
+     * |cross| = sin(dtheta), hence dtheta <= asin(0.09) = 0.0901 rad
+     * and radius = spacing/dtheta >= 1.78/0.0901 ~= 19.8 m. */
+    {
+        fx32 limit = (fx32)5898; /* 0.09 in Q16.16 */
+        for (i = 0; i < n; i++) {
+            const vrx_track_segment *s0 = &segs[i];
+            const vrx_track_segment *s1 = &segs[(uint16_t)((i + 1) % n)];
+            fx32 cx = fx32_sub(fx32_mul(s0->tangent[2], s1->tangent[0]),
+                               fx32_mul(s0->tangent[0], s1->tangent[2]));
+            fx32 mag = cx < 0 ? -cx : cx;
+            VRX_CHECK(mag <= limit,
+                      "heading change per segment bounded (cornerable)");
+        }
     }
 }
 
@@ -338,17 +412,28 @@ VRX_TEST(test_track_surface_detect)
               "lateral ~ 0 on the centerline");
 
     /* Off-road: width/2 + 5 m to the right -> grass (enum 2) until
-     * shoulder surfaces exist (D-S3-14). */
+     * shoulder surfaces exist (D-S3-14). Probed at mid-left-straight
+     * segment 128 (cp8 = (-80, 0, 0)): on a straight the 11 m offset
+     * keeps the intended segment unambiguous (measured margin ~1 cm
+     * over the neighbour, deterministic in the int64 Q32 ranking).
+     * A corner-transition probe is circuit-fragile for the identity
+     * check: on the Prototype 01 circuit segment 100 sits in the
+     * cp6 transition and the offset point lands ~2 cm closer to
+     * segment 99's slab (found 2026-12-18). */
     {
         fx32 off[3];
-        fx32 reach = fx32_add(fx32_div(segs[100].width, (fx32)(2 * 65536)),
-                              FXM(5));
-        fx_vec3 r = fx_vec3_scale(right, reach);
+        fx32 reach;
+        fx_vec3 r;
+
+        seg_point_at(segs, n, 128, quarter, pos, &right);
+        reach = fx32_add(fx32_div(segs[128].width, (fx32)(2 * 65536)),
+                         FXM(5));
+        r = fx_vec3_scale(right, reach);
         off[0] = fx32_add(pos[0], r.x);
         off[1] = fx32_add(pos[1], r.y);
         off[2] = fx32_add(pos[2], r.z);
-        VRX_CHECK(vrx_track_detect(off, 100, &hit) == 1, "off-road detect ok");
-        VRX_CHECK(hit.segment == 100, "off-road keeps nearest segment");
+        VRX_CHECK(vrx_track_detect(off, 128, &hit) == 1, "off-road detect ok");
+        VRX_CHECK(hit.segment == 128, "off-road keeps nearest segment");
         VRX_CHECK(hit.surface_type == VRX_SURFACE_GRASS,
                   "off-road -> grass (D-S3-14)");
         VRX_CHECK(hit.friction == vrx_surface_friction[VRX_SURFACE_GRASS],
@@ -447,7 +532,8 @@ VRX_TEST(test_track_grass_reduces_grip)
 }
 
 const vrx_test_case vrx_track_tests[] = {
-    { "track: provisional circuit generation sanity", test_track_generation_sanity },
+    { "track: circuit generation sanity", test_track_generation_sanity },
+    { "track: Prototype 01 circuit shape (S3b-7)", test_track_circuit_p01 },
     { "track: triangle (minimum control points)", test_track_generation_triangle },
     { "track: invalid input rejected", test_track_generation_rejects },
     { "track: road mesh build (S3b-3)", test_track_mesh_build },

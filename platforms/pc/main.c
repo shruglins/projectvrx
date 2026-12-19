@@ -324,9 +324,11 @@ int main(void)
 #endif
 
     pc_kb_init();
-    /* S3b-3: initialize the provisional circuit so the renderer has a
-     * track to draw (the world module is portable; the Linux terminal
-     * driver ignores it). S3b-7 replaces the table in the same slot. */
+    /* S3b-7: initialize the Prototype 01 test circuit (stadium "0",
+     * D-S3-23) so the renderer has a track to draw and the car -
+     * spawned at the origin by vrx_sim_reset, yaw 0 - starts on the
+     * start straight facing the direction of travel. The world module
+     * is portable; the Linux terminal driver ignores the track. */
     {
         uint16_t track_segs =
             vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
