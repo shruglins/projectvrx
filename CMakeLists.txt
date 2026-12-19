@@ -21,6 +21,7 @@ add_library(vrx_core
   engine/physics/vrx_physics.c
   engine/world/vrx_track.c
   engine/world/vrx_track_mesh.c
+  engine/world/vrx_scenery.c
   engine/world/track_circuit_v1.c
 )
 target_include_directories(vrx_core PUBLIC engine)
@@ -33,6 +34,7 @@ target_compile_options(vrx_core PRIVATE -Wall -Wextra -Werror)
 add_library(vrx_render
   engine/graphics/vrx_render.c
   engine/graphics/vrx_overlay.c
+  engine/graphics/vrx_debug_view.c
 )
 target_include_directories(vrx_render PUBLIC engine)
 target_include_directories(vrx_render PRIVATE third_party/small3dlib)
@@ -82,6 +84,7 @@ add_executable(vrx_tests
   tests/test_scenarios.c
   tests/test_render.c
   tests/test_track.c
+  tests/test_debug.c
   tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)

@@ -78,6 +78,12 @@ void vrx_sim_set_external_force(vrx_sim_state *s, fx_vec3 force_world,
 
 void vrx_sim_step(vrx_sim_state *s, const vrx_sim_input *input)
 {
+    vrx_sim_step_telemetry(s, input, NULL);
+}
+
+void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
+                            vrx_sim_telemetry *out)
+{
     vrx_vehicle_state *v = &s->vehicle;
     vrx_wheel_contact contacts[VRX_PHYS_WHEEL_COUNT];
     vrx_wheel_tire tyres[VRX_PHYS_WHEEL_COUNT];
@@ -182,6 +188,22 @@ void vrx_sim_step(vrx_sim_state *s, const vrx_sim_input *input)
                         contacts, tyres, &force, &moment);
     for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
         v->wheel_speed[i] = tyres[i].wheel_speed;
+    }
+    /* Telemetry copy (D-S3-43): never read back by the step. */
+    if (out != NULL) {
+        out->mu = mu;
+        for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
+            vrx_wheel_telemetry *w = &out->wheel[i];
+            w->slip_angle = tyres[i].alpha;
+            w->slip_velocity = tyres[i].slip_vel;
+            w->load = contacts[i].load;
+            w->fx = tyres[i].fx;
+            w->fy = tyres[i].fy;
+            w->suspension_length = contacts[i].length;
+            w->suspension_travel =
+                fx32_sub(VRX_PHYS_SUS_FREE, contacts[i].length);
+            w->in_contact = contacts[i].in_contact;
+        }
     }
 
     /* S2a external test force: a world-space force applied at a body-space

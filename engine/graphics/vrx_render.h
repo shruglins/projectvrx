@@ -51,6 +51,10 @@ typedef struct vrx_render_scene {
                       * track singleton (S3b-3, D-S3-18); 0 keeps S3a
                       * behaviour. No-op when no track is initialized. */
 
+    int draw_scenery; /* 1 = draw the vrx_scenery singleton over a sky
+                       * background (S3d, D-S3-47); 0 = neither. Without
+                       * placed scenery only the sky is drawn. */
+
     int camera_follow; /* 1 = follow camera behind the car (S3a default) */
     fx32 camera_position[3]; /* m; used when camera_follow == 0 */
     fx_turn camera_yaw;      /* turn units; used when camera_follow == 0 */
@@ -58,7 +62,7 @@ typedef struct vrx_render_scene {
 } vrx_render_scene;
 
 /* Per-stage CPU timing (D-S3-6, spec section 16). The core never does
- * I/O; it records stage durations in ms here and the host prints them.
+ * I/O; it records stage durations in us here and the host prints them.
  * Note: small3dlib fuses transform/project/visibility/rasterize inside
  * S3L_drawScene, so the explicit stages are: collect (scene -> models +
  * camera), cull (model-level visibility), rasterize (the whole
@@ -66,20 +70,20 @@ typedef struct vrx_render_scene {
  * library-internal stages would mean forking small3dlib - out of S3a
  * scope (see CURRENT_STATE "Key facts learned"). */
 typedef struct vrx_render_timings {
-    uint32_t collect_ms;   /* scene input -> render models + camera */
-    uint32_t cull_ms;      /* model-level visibility cull */
-    uint32_t rasterize_ms; /* S3L_newFrame + S3L_drawScene */
-    uint32_t present_ms;   /* framebuffer handoff (core: no extra work) */
+    uint32_t collect_us;   /* scene input -> render models + camera */
+    uint32_t cull_us;      /* model-level visibility cull */
+    uint32_t rasterize_us; /* S3L_newFrame + S3L_drawScene */
+    uint32_t present_us;   /* framebuffer handoff (core: no extra work) */
 } vrx_render_timings;
 
-/* Clock hook: returns milliseconds. Injected by the host so the library
+/* Clock hook: returns microseconds (D-S3-45). Injected by the host so the library
  * stays pure (no wall-clock calls inside the engine). NULL disables
  * timing (the timings struct is then zeroed). */
 typedef int64_t (*vrx_render_clock_fn)(void);
 
 /* Init/shutdown. resize is part of the interface (D-S3-3) but the S3a
  * core keeps the fixed 640x480 grid (D-S3-4): it is a no-op for now. */
-void vrx_render_init(vrx_render_clock_fn now_ms);
+void vrx_render_init(vrx_render_clock_fn now_us);
 void vrx_render_resize(uint32_t width, uint32_t height);
 void vrx_render_shutdown(void);
 
@@ -90,5 +94,18 @@ void vrx_render_shutdown(void);
 void vrx_render_frame(const vrx_render_scene *scene,
                       uint8_t *framebuffer_rgb,
                       vrx_render_timings *timings);
+
+/* Static memory of the render path in bytes (S3d, D-S3-46): array
+ * capacities, not per-circuit usage; there is no heap. Excludes code,
+ * constants, stack, sim state and host-only buffers. */
+typedef struct vrx_render_memory {
+    uint32_t framebuffer; /* RGB888 target (caller-owned) */
+    uint32_t z_buffer;
+    uint32_t meshes;      /* car, ground, track and scenery scratch */
+    uint32_t world;       /* track singleton + scenery placement */
+    uint32_t total;
+} vrx_render_memory;
+
+void vrx_render_memory_get(vrx_render_memory *out);
 
 #endif /* VRX_GRAPHICS_VRX_RENDER_H */

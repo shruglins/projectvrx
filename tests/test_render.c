@@ -23,13 +23,14 @@ static uint8_t fb[VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT * VRX_RENDER_BYTES_PER_PI
 static uint8_t fb_ref[VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT *
                       VRX_RENDER_BYTES_PER_PIXEL];
 
-/* Deterministic clock: +10 ms per call, so stage timings are exact
- * (five now_ms_or_zero calls per frame => 10 ms per stage). */
+/* Deterministic clock: +10 us per call, so stage timings are exact
+ * (five now_us_or_zero calls per frame => 10 us per stage). Unit changed
+ * from ms on 2026-12-19 (D-S3-45); the expected counts did not change. */
 static int64_t fake_clock(void)
 {
-    static int64_t ms;
-    ms += 10;
-    return ms;
+    static int64_t us;
+    us += 10;
+    return us;
 }
 
 static vrx_render_scene base_scene(void)
@@ -233,12 +234,12 @@ VRX_TEST(render_timings_exact)
     vrx_render_init(fake_clock);
     vrx_render_frame(&scene, fb, &timings);
 
-    /* fake_clock advances 10 ms per call; the five stage timestamps
-     * bracket exactly one 10 ms span per stage. */
-    VRX_CHECK(timings.collect_ms == 10, "collect stage timing");
-    VRX_CHECK(timings.cull_ms == 10, "cull stage timing");
-    VRX_CHECK(timings.rasterize_ms == 10, "rasterize stage timing");
-    VRX_CHECK(timings.present_ms == 10, "present stage timing");
+    /* fake_clock advances 10 us per call; the five stage timestamps
+     * bracket exactly one 10 us span per stage. */
+    VRX_CHECK(timings.collect_us == 10, "collect stage timing");
+    VRX_CHECK(timings.cull_us == 10, "cull stage timing");
+    VRX_CHECK(timings.rasterize_us == 10, "rasterize stage timing");
+    VRX_CHECK(timings.present_us == 10, "present stage timing");
 }
 
 VRX_TEST(render_resize_is_noop_and_null_clock)
@@ -258,8 +259,8 @@ VRX_TEST(render_resize_is_noop_and_null_clock)
     /* NULL clock disables timing: the timings struct is zeroed. */
     vrx_render_init(NULL);
     vrx_render_frame(&scene, fb, &timings);
-    VRX_CHECK(timings.collect_ms == 0 && timings.cull_ms == 0 &&
-              timings.rasterize_ms == 0 && timings.present_ms == 0,
+    VRX_CHECK(timings.collect_us == 0 && timings.cull_us == 0 &&
+              timings.rasterize_us == 0 && timings.present_us == 0,
               "NULL clock zeroes the timings");
 }
 

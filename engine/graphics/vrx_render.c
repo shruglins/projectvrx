@@ -19,6 +19,7 @@
 
 #include "physics/vrx_physics.h" /* geometry constants + mount offsets
                                   * (read-only; D-S3-26/27) */
+#include "world/vrx_scenery.h"
 #include "world/vrx_track.h"
 #include "world/vrx_track_mesh.h"
 
@@ -41,6 +42,8 @@
 #define VRX_MODEL_CAR 0
 #define VRX_MODEL_GROUND 1
 #define VRX_MODEL_TRACK 2 /* S3b-3 road mesh (D-S3-18) */
+#define VRX_MODEL_SCENERY 3 /* S3d scenery (D-S3-47) */
+#define VRX_MODEL_COUNT 4
 
 /* Anti-z-fight constants (D-S3-18): the ground quad sits at y = 0 and
  * the road surface is at y ~= 0. The road renders this far ABOVE its
@@ -82,7 +85,7 @@
 
 static S3L_Unit g_car_verts[VRX_CAR_VERT_COUNT * 3];
 static S3L_Index g_car_tris[VRX_CAR_TRI_COUNT * 3];
-static S3L_Model3D g_models[3];
+static S3L_Model3D g_models[VRX_MODEL_COUNT];
 
 /* Visual wheel-spin phase (radians) + the sim tick it was last integrated
  * to (D-S3-28). Float-only, render-core-local: touches no fx32 sim state,
@@ -105,6 +108,27 @@ static const S3L_Index g_ground_tris[6] = {0, 1, 2, 0, 2, 3};
 static fx32 g_track_mesh_fx[VRX_TRACK_MAX_SEGMENTS * 2 * 3];
 static S3L_Unit g_track_verts[VRX_TRACK_MAX_SEGMENTS * 2 * 3];
 static uint16_t g_track_tris[VRX_TRACK_MAX_SEGMENTS * 2 * 3];
+
+/* Scenery mesh scratch (S3d, D-S3-47), sized for the placement caps.
+ * Barrier: 2 vertices per post, 2 triangles per panel. Tree: 3-sided
+ * trunk (6 vertices, 6 triangles) + 4-sided crown (5, 4). Gantry: two
+ * legs + a beam in six pieces (short pieces cull cleanly, D-S3-48), all
+ * boxes. Start line: one quad. */
+#define VRX_SCN_MAX_VERTS (2 * VRX_SCENERY_MAX_POSTS * 2 + \
+                           VRX_SCENERY_MAX_TREES * 11 + 8 * 8 + 4)
+#define VRX_SCN_MAX_TRIS  (2 * VRX_SCENERY_MAX_POSTS * 2 + \
+                           VRX_SCENERY_MAX_TREES * 10 + 8 * 12 + 2)
+#define VRX_SCN_LINE_UNITS (VRX_TRACK_LIFT_UNITS + 32) /* above the road */
+#define VRX_SCN_BASE_M (-0.25f) /* below the dropped ground: no gap */
+
+enum {
+    SCN_BARRIER_RED, SCN_BARRIER_WHITE, SCN_TRUNK, SCN_LEAF, SCN_LEAF_DARK,
+    SCN_GANTRY, SCN_GANTRY_BEAM, SCN_LINE, SCN_COLOR_COUNT
+};
+
+static S3L_Unit g_scn_verts[VRX_SCN_MAX_VERTS * 3];
+static S3L_Index g_scn_tris[VRX_SCN_MAX_TRIS * 3];
+static uint8_t g_scn_color[VRX_SCN_MAX_TRIS]; /* SCN_* per triangle */
 
 /* Framebuffer target for the current frame (set in vrx_render_frame). */
 static uint8_t *g_fb;
@@ -371,6 +395,21 @@ static void vrx_render_pixel(S3L_PixelInfo *p)
         }
         break;
     }
+    case VRX_MODEL_SCENERY: {
+        static const uint8_t pal[SCN_COLOR_COUNT][3] = {
+            {205,  75,  65 }, /* barrier, red panel */
+            {225, 225, 225 }, /* barrier, white panel */
+            {105,  75,  50 }, /* trunk */
+            { 60, 135,  60 }, /* crown, lit faces */
+            { 55, 110,  55 }, /* crown, shaded faces */
+            {120, 125, 135 }, /* gantry legs */
+            {240, 190,  60 }, /* gantry beam */
+            {235, 235, 235 }  /* start line */
+        };
+        const uint8_t *c = pal[g_scn_color[p->triangleIndex]];
+        r = c[0]; g = c[1]; b = c[2];
+        break;
+    }
     default:
         break;
     }
@@ -379,9 +418,9 @@ static void vrx_render_pixel(S3L_PixelInfo *p)
     g_fb[off + 2] = b;
 }
 
-void vrx_render_init(vrx_render_clock_fn now_ms)
+void vrx_render_init(vrx_render_clock_fn now_us)
 {
-    g_clock = now_ms;
+    g_clock = now_us;
     g_fb = NULL;
 
     vrx_car_static_build();
@@ -410,6 +449,7 @@ void vrx_render_init(vrx_render_clock_fn now_ms)
      * from both sides like the ground (D-S3-18). */
     g_models[VRX_MODEL_TRACK].config.backfaceCulling = 0;
     g_models[VRX_MODEL_TRACK].config.visible = 0;
+    g_models[VRX_MODEL_SCENERY].config.visible = 0;
 }
 
 void vrx_render_resize(uint32_t width, uint32_t height)
@@ -426,7 +466,7 @@ void vrx_render_shutdown(void)
     g_fb = NULL;
 }
 
-static uint64_t now_ms_or_zero(void)
+static uint64_t now_us_or_zero(void)
 {
     return g_clock ? (uint64_t)g_clock() : 0u;
 }
@@ -487,6 +527,256 @@ static int vrx_render_track_build(void)
     return 1;
 }
 
+/* Append one vertex (metres) / one triangle to the scenery mesh. */
+static void scn_vert(int *nv, float x, float y, float z)
+{
+    S3L_Unit *p = &g_scn_verts[*nv * 3];
+    p[0] = car_u(x);
+    p[1] = car_u(y);
+    p[2] = car_u(z);
+    (*nv)++;
+}
+
+static void scn_tri(int *nt, int a, int b, int c, int color)
+{
+    S3L_Index *t = &g_scn_tris[*nt * 3];
+    t[0] = (S3L_Index)a;
+    t[1] = (S3L_Index)b;
+    t[2] = (S3L_Index)c;
+    g_scn_color[*nt] = (uint8_t)color;
+    (*nt)++;
+}
+
+/* Upright box along the ground line a -> b, `half` metres to each side. */
+static void scn_beam(int *nv, int *nt, float ax, float az, float bx, float bz,
+                     float y0, float y1, float half, int color)
+{
+    float dx = bx - ax, dz = bz - az;
+    float len = sqrtf(dx * dx + dz * dz);
+    float ox, oz;
+    int base = *nv, i;
+
+    if (len <= 0.0f) {
+        return;
+    }
+    ox = -dz / len * half;
+    oz = dx / len * half;
+    /* Corner order of vrx_box, so box_tris applies. */
+    scn_vert(nv, ax - ox, y0, az - oz);
+    scn_vert(nv, bx - ox, y0, bz - oz);
+    scn_vert(nv, bx - ox, y1, bz - oz);
+    scn_vert(nv, ax - ox, y1, az - oz);
+    scn_vert(nv, ax + ox, y0, az + oz);
+    scn_vert(nv, bx + ox, y0, bz + oz);
+    scn_vert(nv, bx + ox, y1, bz + oz);
+    scn_vert(nv, ax + ox, y1, az + oz);
+    for (i = 0; i < 36; i += 3) {
+        scn_tri(nt, base + box_tris[i], base + box_tris[i + 1],
+                base + box_tris[i + 2], color);
+    }
+}
+
+/* Build the scenery mesh from the placement singleton (S3d, D-S3-47).
+ * Rebuilt per frame like the track mesh, for the same reason (no stale
+ * cache across re-inits). Returns 1 when there is something to draw. */
+static int vrx_render_scenery_build(void)
+{
+    const vrx_scenery *scn = vrx_scenery_get();
+    int nv = 0, nt = 0, side, i, k;
+
+    if (scn == NULL) {
+        return 0;
+    }
+
+    for (side = 0; side < 2; side++) {
+        int base = nv, n = scn->post_count;
+        for (i = 0; i < n; i++) {
+            float x = fx32_to_float(scn->post[side][i].x);
+            float z = fx32_to_float(scn->post[side][i].z);
+            scn_vert(&nv, x, VRX_SCN_BASE_M, z);
+            scn_vert(&nv, x, 0.8f, z);
+        }
+        for (i = 0; i < n; i++) {
+            int j = (i + 1) % n;
+            int c = ((i >> 1) & 1) ? SCN_BARRIER_WHITE : SCN_BARRIER_RED;
+            if (scn->post_ok[side][i] && scn->post_ok[side][j]) {
+                scn_tri(&nt, base + 2 * i, base + 2 * j, base + 2 * j + 1, c);
+                scn_tri(&nt, base + 2 * i, base + 2 * j + 1, base + 2 * i + 1,
+                        c);
+            }
+        }
+    }
+
+    for (i = 0; i < scn->tree_count; i++) {
+        static const float tri3[3][2] = {
+            { 0.0f, 0.2f }, { 0.17f, -0.1f }, { -0.17f, -0.1f }
+        };
+        static const float quad[4][2] = {
+            { -1.0f, -1.0f }, { 1.0f, -1.0f }, { 1.0f, 1.0f }, { -1.0f, 1.0f }
+        };
+        float x = fx32_to_float(scn->tree[i].x);
+        float z = fx32_to_float(scn->tree[i].z);
+        float h = fx32_to_float(scn->tree[i].height);
+        /* Corner distance = the crown radius the placement reserves. */
+        float r = fx32_to_float(VRX_SCENERY_TREE_RADIUS) * 0.7071f;
+        int base = nv;
+        for (k = 0; k < 3; k++) {
+            scn_vert(&nv, x + tri3[k][0], VRX_SCN_BASE_M, z + tri3[k][1]);
+            scn_vert(&nv, x + tri3[k][0], h * 0.4f, z + tri3[k][1]);
+        }
+        for (k = 0; k < 3; k++) {
+            int j = (k + 1) % 3;
+            scn_tri(&nt, base + 2 * k, base + 2 * j, base + 2 * j + 1,
+                    SCN_TRUNK);
+            scn_tri(&nt, base + 2 * k, base + 2 * j + 1, base + 2 * k + 1,
+                    SCN_TRUNK);
+        }
+        base = nv;
+        for (k = 0; k < 4; k++) {
+            scn_vert(&nv, x + quad[k][0] * r, h * 0.3f, z + quad[k][1] * r);
+        }
+        scn_vert(&nv, x, h, z);
+        for (k = 0; k < 4; k++) {
+            scn_tri(&nt, base + k, base + (k + 1) % 4, base + 4,
+                    (k & 1) ? SCN_LEAF_DARK : SCN_LEAF);
+        }
+    }
+
+    if (scn->has_gantry) {
+        float lx = fx32_to_float(scn->gantry[0].x);
+        float lz = fx32_to_float(scn->gantry[0].z);
+        float rx = fx32_to_float(scn->gantry[1].x);
+        float rz = fx32_to_float(scn->gantry[1].z);
+        float dx = rx - lx, dz = rz - lz;
+        float len = sqrtf(dx * dx + dz * dz);
+        if (len > 1.0f) {
+            /* Legs grow outward from the reserved points. */
+            float ux = dx / len * 0.4f, uz = dz / len * 0.4f;
+            scn_beam(&nv, &nt, lx - ux, lz - uz, lx, lz, VRX_SCN_BASE_M, 6.0f,
+                     0.2f, SCN_GANTRY);
+            scn_beam(&nv, &nt, rx, rz, rx + ux, rz + uz, VRX_SCN_BASE_M, 6.0f,
+                     0.2f, SCN_GANTRY);
+            for (k = 0; k < 6; k++) {
+                float a = (float)k / 6.0f, b = (float)(k + 1) / 6.0f;
+                scn_beam(&nv, &nt, lx + dx * a, lz + dz * a, lx + dx * b,
+                         lz + dz * b, 6.0f, 7.0f, 0.2f, SCN_GANTRY_BEAM);
+            }
+        }
+    }
+
+    {
+        int base = nv;
+        for (k = 0; k < 4; k++) {
+            scn_vert(&nv, fx32_to_float(scn->line[k].x), 0.0f,
+                     fx32_to_float(scn->line[k].z));
+            g_scn_verts[(nv - 1) * 3 + 1] = VRX_SCN_LINE_UNITS;
+        }
+        scn_tri(&nt, base, base + 1, base + 2, SCN_LINE);
+        scn_tri(&nt, base, base + 2, base + 3, SCN_LINE);
+    }
+
+    S3L_model3DInit(g_scn_verts, (S3L_Index)nv, g_scn_tris, (S3L_Index)nt,
+                    &g_models[VRX_MODEL_SCENERY]);
+    g_models[VRX_MODEL_SCENERY].config.backfaceCulling = 0;
+    return 1;
+}
+
+/* Drop scenery triangles the library cannot draw (D-S3-48). It stores
+ * projected coordinates in int16 BEFORE its off-screen test, so a piece
+ * far to the side but nearly level with the camera wraps around and covers
+ * the screen. Such a piece is outside the 90 degree view anyway (pieces
+ * are a few metres long). Uses the library's own camera matrix, so it holds
+ * for any camera. 45 = 14400 px off centre, well inside int16 even for the
+ * differences the rasteriser takes. */
+#define VRX_SCN_MAX_SLOPE 45
+
+static void vrx_render_scenery_cull(const S3L_Transform3D *camera)
+{
+    S3L_Model3D *m = &g_models[VRX_MODEL_SCENERY];
+    S3L_Mat4 mat;
+    int in, out = 0, k;
+
+    S3L_makeCameraMatrix(*camera, mat);
+    for (in = 0; in < m->triangleCount; in++) {
+        S3L_Unit z_min = 0, side = 0;
+        for (k = 0; k < 3; k++) {
+            const S3L_Unit *p = &g_scn_verts[g_scn_tris[in * 3 + k] * 3];
+            S3L_Vec4 v;
+            v.x = p[0];
+            v.y = p[1];
+            v.z = p[2];
+            v.w = S3L_F;
+            S3L_vec3Xmat4(&v, mat);
+            if (k == 0 || v.z < z_min) {
+                z_min = v.z;
+            }
+            side = S3L_max(side, S3L_max(S3L_abs(v.x), S3L_abs(v.y)));
+        }
+        if (side > S3L_max(z_min, S3L_NEAR) * VRX_SCN_MAX_SLOPE) {
+            continue;
+        }
+        for (k = 0; k < 3; k++) {
+            g_scn_tris[out * 3 + k] = g_scn_tris[in * 3 + k];
+        }
+        g_scn_color[out++] = g_scn_color[in];
+    }
+    m->triangleCount = (S3L_Index)out;
+}
+
+/* Backdrop with scenery on (D-S3-47/48): sky above the horizon, ground
+ * colour below it, so ground the library fails to draw (D-S3-30) is not a
+ * hole. The camera never rolls, so the horizon is one pixel row. */
+static void vrx_render_backdrop(uint8_t *fb, S3L_Unit camera_pitch,
+                                int draw_ground)
+{
+    static const uint8_t sky[3] = { 135, 180, 225 };
+    static const uint8_t ground[3] = { 0, 90, 0 };
+    const size_t row = (size_t)VRX_RENDER_WIDTH * VRX_RENDER_BYTES_PER_PIXEL;
+    float pitch = (float)camera_pitch * (6.2831853f / (float)S3L_F);
+    float c = cosf(pitch);
+    float h = VRX_RENDER_HEIGHT * 0.5f;
+    int horizon = VRX_RENDER_HEIGHT, y;
+    size_t i;
+
+    if (draw_ground && c > 0.01f) {
+        h += sinf(pitch) / c * (VRX_RENDER_WIDTH * 0.5f);
+        horizon = h < 0.0f ? 0
+                  : h > VRX_RENDER_HEIGHT ? VRX_RENDER_HEIGHT : (int)h;
+    }
+    for (y = 0; y < VRX_RENDER_HEIGHT; y++) {
+        uint8_t *dst = fb + (size_t)y * row;
+        if (y == 0 || y == horizon) {
+            const uint8_t *col = y < horizon ? sky : ground;
+            for (i = 0; i < row; i++) {
+                dst[i] = col[i % VRX_RENDER_BYTES_PER_PIXEL];
+            }
+        } else {
+            memcpy(dst, dst - row, row);
+        }
+    }
+}
+
+void vrx_render_memory_get(vrx_render_memory *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    out->framebuffer = (uint32_t)VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT *
+                       VRX_RENDER_BYTES_PER_PIXEL;
+    out->z_buffer = (uint32_t)sizeof S3L_zBuffer;
+    out->meshes = (uint32_t)(sizeof g_car_verts + sizeof g_car_tris +
+                             sizeof g_ground_verts + sizeof g_ground_tris +
+                             sizeof g_track_mesh_fx + sizeof g_track_verts +
+                             sizeof g_track_tris + sizeof g_scn_verts +
+                             sizeof g_scn_tris + sizeof g_scn_color);
+    /* The track singleton's storage is fixed by D-S3-16. */
+    out->world = (uint32_t)(sizeof(vrx_track) +
+                            sizeof(vrx_track_segment) *
+                                (size_t)VRX_TRACK_MAX_SEGMENTS +
+                            sizeof(vrx_scenery));
+    out->total = out->framebuffer + out->z_buffer + out->meshes + out->world;
+}
+
 void vrx_render_frame(const vrx_render_scene *scene,
                       uint8_t *framebuffer_rgb,
                       vrx_render_timings *timings)
@@ -494,7 +784,7 @@ void vrx_render_frame(const vrx_render_scene *scene,
     uint64_t t0, t1, t2, t3, t4;
     S3L_Scene s3l_scene;
 
-    t0 = now_ms_or_zero();
+    t0 = now_us_or_zero();
 
     /* --- Stage: collect (scene input -> render models + camera) --- */
     g_fb = framebuffer_rgb;
@@ -551,7 +841,10 @@ void vrx_render_frame(const vrx_render_scene *scene,
             track_on ? -VRX_GROUND_DROP_UNITS : 0;
     }
 
-    t1 = now_ms_or_zero();
+    g_models[VRX_MODEL_SCENERY].config.visible =
+        scene->draw_scenery && vrx_render_scenery_build();
+
+    t1 = now_us_or_zero();
 
     /* --- Stage: cull (model-level visibility) ---
      * Conservative behind-camera test for the car (radius ~4 m); the
@@ -567,14 +860,14 @@ void vrx_render_frame(const vrx_render_scene *scene,
         g_models[VRX_MODEL_CAR].config.visible = (dot_m > -4.0f) ? 1 : 0;
     }
 
-    t2 = now_ms_or_zero();
+    t2 = now_us_or_zero();
 
     /* --- Stage: rasterize (small3dlib fuses transform/project/visibility
      * /rasterize inside S3L_drawScene; see file header) --- */
     {
-        /* g_models is the persistent model array (car + ground + track);
+        /* g_models is the persistent model array (VRX_MODEL_*);
          * the scene references it directly. */
-        S3L_sceneInit(g_models, 3, &s3l_scene);
+        S3L_sceneInit(g_models, VRX_MODEL_COUNT, &s3l_scene);
         s3l_scene.camera.focalLength = S3L_F;
 
         s3l_scene.camera.transform.translation.x = m_to_u(cam_pos[0]);
@@ -596,20 +889,29 @@ void vrx_render_frame(const vrx_render_scene *scene,
             s3l_scene.camera.transform.rotation.z = 0;
         }
 
+        if (scene->draw_scenery) {
+            vrx_render_backdrop(framebuffer_rgb,
+                                s3l_scene.camera.transform.rotation.x,
+                                scene->draw_ground);
+            if (g_models[VRX_MODEL_SCENERY].config.visible) {
+                vrx_render_scenery_cull(&s3l_scene.camera.transform);
+            }
+        }
+
         S3L_newFrame();
         S3L_drawScene(s3l_scene);
     }
 
-    t3 = now_ms_or_zero();
+    t3 = now_us_or_zero();
 
     /* --- Stage: present (core: framebuffer already written; the host
      * blits/scales it - nothing extra to do here) --- */
-    t4 = now_ms_or_zero();
+    t4 = now_us_or_zero();
 
     if (timings != NULL) {
-        timings->collect_ms = (uint32_t)(t1 - t0);
-        timings->cull_ms = (uint32_t)(t2 - t1);
-        timings->rasterize_ms = (uint32_t)(t3 - t2);
-        timings->present_ms = (uint32_t)(t4 - t3);
+        timings->collect_us = (uint32_t)(t1 - t0);
+        timings->cull_us = (uint32_t)(t2 - t1);
+        timings->rasterize_us = (uint32_t)(t3 - t2);
+        timings->present_us = (uint32_t)(t4 - t3);
     }
 }

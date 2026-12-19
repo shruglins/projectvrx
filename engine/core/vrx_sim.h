@@ -98,6 +98,25 @@ typedef struct vrx_sim_input {
     fx32 steering;
 } vrx_sim_input;
 
+/* ---- Telemetry snapshot (S3d, D-S3-43) ------------------------------- */
+
+/* Per-wheel values of one step. Wheel order 0=FL, 1=FR, 2=RL, 3=RR. */
+typedef struct vrx_wheel_telemetry {
+    fx32 slip_angle;        /* turn units, signed */
+    fx32 slip_velocity;     /* m/s, longitudinal slip: wheel - ground speed */
+    fx32 load;              /* N, normal load; 0 when airborne */
+    fx32 fx;                /* N, along the wheel (+ = forward) */
+    fx32 fy;                /* N, across the wheel (+ = right) */
+    fx32 suspension_length; /* m */
+    fx32 suspension_travel; /* m from free length, + = compressed */
+    int in_contact;
+} vrx_wheel_telemetry;
+
+typedef struct vrx_sim_telemetry {
+    fx32 mu;                /* grip multiplier used by the tyres */
+    vrx_wheel_telemetry wheel[4];
+} vrx_sim_telemetry;
+
 /* ---- API ------------------------------------------------------------- */
 
 /* Zero the whole state and set mass + the three placeholder inertias
@@ -115,6 +134,12 @@ void vrx_sim_set_external_force(vrx_sim_state *s, fx_vec3 force_world,
 /* Advance one fixed tick: apply forces, integrate velocity and position
  * in fx32, increment the tick counter. Pure function of (state, input). */
 void vrx_sim_step(vrx_sim_state *s, const vrx_sim_input *input);
+
+/* vrx_sim_step that also copies the step's per-wheel values into *out
+ * (caller-owned; NULL = plain step). Write-only for the step: the state
+ * evolves bit-identically with or without it (D-S3-43). */
+void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
+                            vrx_sim_telemetry *out);
 
 /* Format one telemetry line (tick, sim time, position, speed) into buf;
  * returns the snprintf-style length (truncation-safe). No I/O, no

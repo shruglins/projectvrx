@@ -180,21 +180,23 @@ draw method; lap-checkpoint representation.
 Dependencies: S3c done. Carries the D-S2e-4 deferral (full spec 14 debug
 view) into S3.
 
-- [ ] Spec 14 debug telemetry view (D-S2e-4): per-tyre slip angle +
+- [x] Spec 14 debug telemetry view (D-S2e-4): per-tyre slip angle +
       longitudinal slip, suspension travel, tyre force estimates, physics
       update time, rendering frame time. Needs engine plumbing - slip/
       forces/loads are per-step locals (D-S2b-7a); expose via an additive
       read-only telemetry snapshot (mechanism settled in the S3d decision
       pass; must not perturb the frozen step).
-- [ ] Car model: low-poly mesh replacing the placeholder box (spec M3);
+      (2026-12-19: done - F1 toggles it; D-S3-43..45, suite 12.)
+- [x] Car model: low-poly mesh replacing the placeholder box (spec M3);
       basic scenery (spec M3).
       (2026-12-19: car-mesh portion DONE - owner directive D-S3-25,
       decisions D-S3-25..29, commit 0db3646: CoM-origin mesh with 4
       hex-prism wheels, steer/suspension/wheel-spin wiring, per-part
       palette, 4 new render tests. Struts dropped (invisible inside the
-      wheel). Scenery + debug view still open; box stays unchecked.)
-- [ ] Spec section 16 per-frame CPU timing + memory accounting for the
-      render path.
+      wheel). Scenery DONE 2026-12-19: boundary barrier, trees, start
+      gantry and line, sky - D-S3-47/48.)
+- [x] Spec section 16 per-frame CPU timing + memory accounting for the
+      render path. (2026-12-19: done - D-S3-45/46.)
 - [ ] Prototype 01 acceptance check against spec section 14 (all 8
       criteria).
 
