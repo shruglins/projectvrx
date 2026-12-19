@@ -32,6 +32,7 @@ target_compile_options(vrx_core PRIVATE -Wall -Wextra -Werror)
 # the ONLY file that includes third_party/small3dlib/small3dlib.h.
 add_library(vrx_render
   engine/graphics/vrx_render.c
+  engine/graphics/vrx_overlay.c
 )
 target_include_directories(vrx_render PUBLIC engine)
 target_include_directories(vrx_render PRIVATE third_party/small3dlib)
