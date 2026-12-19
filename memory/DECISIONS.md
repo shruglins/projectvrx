@@ -14,7 +14,7 @@ ROADMAP.md and docs/physics.md - do not re-litigate them.
 
 | File | IDs | Contents |
 |---|---|---|
-| decisions/meta.md | D-MEM-1..6 | memory-protocol decisions |
+| decisions/meta.md | D-MEM-1..7 | memory-protocol decisions (7 = dual-agent restructure) |
 | decisions/s2b.md | D-S2b-1..8 | suspension, wheel solve, sim wiring, damper rate |
 | decisions/s2c.md | D-S2c-1..6 | tyre model, steering, drive split, validation pass |
 | decisions/s2d.md | D-S2d-1..10 | drivetrain, gearbox, brakes, steering rack, lean re-scope |

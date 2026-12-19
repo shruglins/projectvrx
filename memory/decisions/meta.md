@@ -71,3 +71,16 @@
   a small verifiable step; the scoped handoff prompt is the enforcement
   point. Owner-requested.
 
+- D-MEM-7 | 2026-12-19 22:40 | by: claude | Dual-agent restructure (PROTOCOL
+  v8): AGENTS.md is the single entry point (CLAUDE.md imports it) and defines
+  two profiles - SMALL-CONTEXT (local llama-server model: bounded reads,
+  task-per-session, 65/80 thresholds when check_context.py works) and
+  LARGE-CONTEXT (Claude: wider reads, no context thresholds, must state what
+  it could not verify). PROTOCOL.md trimmed; revision history and the retired
+  get_context_status rationale moved to memory/PROTOCOL_HISTORY.md.
+  CURRENT_STATE.md slimmed to working state (S3b narrative archived verbatim
+  in checkpoints/2026-12-19_2240_s3b_history_archive.md) and its corrupted
+  tail (stale S3b-7 next-action fragment) removed. Entries gain a `by:` tag.
+  Rationale: the same repo is now worked on by a small-context local model
+  and by Claude; memory files were tuned to one setup and CURRENT_STATE had
+  grown past its size rule and been corrupted. Owner-requested.
