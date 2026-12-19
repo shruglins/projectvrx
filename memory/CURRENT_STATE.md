@@ -1,10 +1,10 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 00:29
+Last updated: 2026-12-20 00:32
 Last session by: claude (S5 scope recorded, docs only)
 Working tree: clean except ?? patch_context_tool.py.
-Branch: claude/project-thread-kiummm (docs only, from main 88b4dd0; not
-pushed, not merged - the owner decides).
+Branch: main (S5 docs merged from claude/project-thread-kiummm at the
+owner's request, 2026-12-20; not pushed).
 Active profile for next session: owner picks - see AGENTS.md.
 
 ## Where we are
@@ -68,7 +68,7 @@ Last recorded green (2026-12-20 00:06, branch camera-smoothing): build clean, ct
 vrx.exe started and rendered for 6 s (~12 ms per frame, debug build).
 
 ## Next action
-Ask the owner whether to merge this branch, then what comes next (ROADMAP.md
+Ask the owner what comes next (ROADMAP.md
 lists the milestones).
 
 ## Handoff prompt
