@@ -36,6 +36,12 @@ extern const int vrx_render_count;
 extern const vrx_test_case vrx_track_tests[];
 extern const int vrx_track_count;
 
+extern const vrx_test_case vrx_lap_tests[];
+extern const int vrx_lap_count;
+
+extern const vrx_test_case vrx_hud_tests[];
+extern const int vrx_hud_count;
+
 int main(void)
 {
     printf("Project VRX test runner\n\n");
@@ -51,6 +57,8 @@ int main(void)
     vrx_run_all(vrx_scenarios_tests, vrx_scenarios_count);
     vrx_run_all(vrx_render_tests, vrx_render_count);
     vrx_run_all(vrx_track_tests, vrx_track_count);
+    vrx_run_all(vrx_lap_tests, vrx_lap_count);
+    vrx_run_all(vrx_hud_tests, vrx_hud_count);
 
     return vrx_failures == 0 ? 0 : 1;
 }

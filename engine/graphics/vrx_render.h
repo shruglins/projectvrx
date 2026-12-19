@@ -55,6 +55,9 @@ typedef struct vrx_render_scene {
     fx32 camera_position[3]; /* m; used when camera_follow == 0 */
     fx_turn camera_yaw;      /* turn units; used when camera_follow == 0 */
     fx_turn camera_pitch;    /* turn units; used when camera_follow == 0 */
+    int camera_look_at;      /* 1 = aim at camera_target instead of using
+                              * yaw/pitch; camera_follow == 0 only (D-S3-38) */
+    fx32 camera_target[3];   /* m; used when camera_look_at == 1 */
 } vrx_render_scene;
 
 /* Per-stage CPU timing (D-S3-6, spec section 16). The core never does

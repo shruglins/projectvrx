@@ -159,13 +159,15 @@ collision approach (segment-based vs signed distance).
 Dependencies: S3b done. Spec M3 (chase camera, lap timing, HUD) + section
 14 (speed/RPM/gear/lap-time HUD).
 
-- [ ] Third-person chase camera: follow distance/height, smoothing,
+- [x] Third-person chase camera: follow distance/height, smoothing,
       look-ahead (camera model settled in the S3c decision pass).
-- [ ] HUD: speed, RPM, gear, lap time.
-- [ ] Lap timing: checkpoints/finish line from the track format; lap
+- [x] HUD: speed, RPM, gear, lap time.
+- [x] Lap timing: checkpoints/finish line from the track format; lap
       counter + last/best lap.
-- [ ] HUD rendering path (overlay in the pixel buffer vs ortho pass -
+- [x] HUD rendering path (overlay in the pixel buffer vs ortho pass -
       settled in the S3c decision pass).
+      (2026-12-19: S3c code done, decisions D-S3-33 and D-S3-37..42.
+      Owner drive check of camera feel and HUD in build/vrx.exe open.)
 
 Exit criterion: chase camera stable at speed; HUD shows speed/RPM/gear/lap
 time; lap detection works on the test circuit; ctest green.

@@ -28,9 +28,12 @@
 #include "core/vrx_core.h"
 #include "core/vrx_sim.h"
 #include "world/track_circuit_v1.h"
+#include "world/vrx_lap.h"
 #include "world/vrx_track.h"
 
 #ifdef _WIN32
+#include "graphics/vrx_camera.h"
+#include "graphics/vrx_hud.h"
 #include "pc_render.h" /* S3a: SDL2 present glue (D-S3-7: _WIN32 only) */
 #endif
 
@@ -243,6 +246,8 @@ static void pc_keys_poll(pc_keys *keys)
  * Linux cross-build keeps the S2e-a terminal driver and does not render.
  */
 
+static vrx_chase_camera g_camera;
+
 /* Build the render scene from sim state. rotation = (yaw, pitch, roll)
  * in turn units (vrx_sim.h); +yaw = right, +pitch = nose up, +roll =
  * right side down. */
@@ -266,12 +271,10 @@ static void scene_from_sim(vrx_render_scene *scene, const vrx_sim_state *sim)
     scene->sim_tick = sim->tick;
     scene->draw_ground = 1;
     scene->draw_track = 1; /* S3b-3: road mesh from the v1 track */
-    scene->camera_follow = 1;
-    scene->camera_position[0] = 0;
-    scene->camera_position[1] = 0;
-    scene->camera_position[2] = 0;
+    /* The chase camera fills the position and target (D-S3-37). */
     scene->camera_yaw = 0;
     scene->camera_pitch = 0;
+    vrx_chase_camera_update(&g_camera, sim, scene);
 }
 
 static uint8_t g_render_fb[VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT *
@@ -311,6 +314,7 @@ int main(void)
 {
     vrx_sim_state sim;
     vrx_sim_input input = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
+    vrx_lap_state lap;
     pc_keys keys;
     int64_t start_ms;
     uint32_t last_telemetry_tick = 0;
@@ -355,6 +359,7 @@ int main(void)
     vrx_render_init(pc_now_ms);
 #endif
     vrx_sim_reset(&sim);
+    vrx_lap_init(&lap);
     start_ms = pc_now_ms();
 
     while (!quit) {
@@ -370,7 +375,12 @@ int main(void)
 #endif
         if (keys.reset) {
             vrx_sim_reset(&sim);
+            vrx_lap_restart(&lap);
             last_telemetry_tick = 0;
+            /* Tick 0 is now: without this the loop would fast-forward
+             * through all the wall time before the reset. */
+            start_ms = pc_now_ms();
+            want = 0;
         }
         input.throttle = keys.throttle;
         input.brake = keys.brake;
@@ -381,6 +391,13 @@ int main(void)
         }
         for (i = 0; i < want; i++) {
             vrx_sim_step(&sim, &input);
+            if (vrx_lap_update(&lap, sim.vehicle.position, sim.tick) ==
+                VRX_LAP_EVENT_COMPLETED) {
+                printf("lap %u: %.2f s (best %.2f s)\n",
+                       (unsigned)lap.laps_completed,
+                       (double)lap.last_ticks / VRX_SIM_HZ,
+                       (double)lap.best_ticks / VRX_SIM_HZ);
+            }
             if (sim.tick - last_telemetry_tick >= TELEMETRY_EVERY) {
                 telemetry(&sim);
                 last_telemetry_tick = sim.tick;
@@ -395,6 +412,7 @@ int main(void)
             vrx_render_scene scene;
             scene_from_sim(&scene, &sim);
             vrx_render_frame(&scene, g_render_fb, &g_render_timings);
+            vrx_hud_draw(g_render_fb, &sim, &lap);
             pc_render_present(g_render_fb);
             render_dump_timings();
         }

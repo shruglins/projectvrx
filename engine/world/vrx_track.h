@@ -68,10 +68,11 @@ typedef struct vrx_track_cp {
 #define VRX_TRACK_MAX_SEGMENTS \
     ((uint16_t)(VRX_TRACK_MAX_CONTROL_POINTS * VRX_TRACK_SAMPLES_PER_SPAN))
 
-/* Checkpoints stored in v1 (format section 3.3). Generation emits
- * exactly one (start/finish); more arrive with the editor/binary layer
- * (backlog) or when S3c needs them (D-S3-16). */
+/* Checkpoints stored in v1 (format section 3.3). Generation emits four,
+ * evenly spaced by segment index, [0] = start/finish (D-S3-39); authored
+ * ones arrive with the editor/binary layer (backlog). */
 #define VRX_TRACK_MAX_CHECKPOINTS ((uint16_t)8)
+#define VRX_TRACK_GENERATED_CHECKPOINTS ((uint16_t)4)
 
 /* Track header (docs/track_format.md section 3.1). */
 typedef struct vrx_track_header {
