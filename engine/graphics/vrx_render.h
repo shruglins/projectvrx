@@ -87,6 +87,14 @@ typedef int64_t (*vrx_render_clock_fn)(void);
 /* Init/shutdown. resize is part of the interface (D-S3-3) but the S3a
  * core keeps the fixed 640x480 grid (D-S3-4): it is a no-op for now. */
 void vrx_render_init(vrx_render_clock_fn now_us);
+
+/* Blend two snapshots of consecutive sim ticks for a frame drawn between
+ * them (D-S3-50): t = 0 gives a, t = 1 gives b. Positions, angles (shortest
+ * way round), suspension and the camera are blended; switches, the tick and
+ * the wheel speeds come from b. */
+void vrx_render_scene_lerp(const vrx_render_scene *a,
+                           const vrx_render_scene *b, float t,
+                           vrx_render_scene *out);
 void vrx_render_resize(uint32_t width, uint32_t height);
 void vrx_render_shutdown(void);
 

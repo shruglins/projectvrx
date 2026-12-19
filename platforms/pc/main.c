@@ -5,7 +5,7 @@
  * (W/Up throttle, S/Down brake, A/D or Left/Right steer, R reset,
  * Esc/Q quit) while the simulation runs in real time against the wall
  * clock. The accumulator-based fixed-timestep loop is unchanged
- * (spec section 7): ticks_due = floor(elapsed_ms * 3 / 50), catch-up
+ * (spec section 7): ticks_due = floor(elapsed_us * 3 / 50000), catch-up
  * capped at MAX_TICKS_PER_FRAME per iteration so one slow frame cannot
  * freeze the driver.
  *
@@ -66,12 +66,8 @@ typedef struct pc_keys {
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
-static int64_t pc_now_ms(void)
-{
-    return (int64_t)GetTickCount64();
-}
-
-/* Microsecond clock for the render/physics timings (D-S3-45). */
+/* Microsecond clock for the main loop (D-S3-50) and the timings (D-S3-45).
+ * GetTickCount64 is no use here: it only advances every ~16 ms. */
 static int64_t pc_now_us(void)
 {
     static LARGE_INTEGER freq;
@@ -139,6 +135,13 @@ static int64_t pc_now_ms(void)
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (int64_t)ts.tv_sec * 1000 + (int64_t)ts.tv_nsec / 1000000;
+}
+
+static int64_t pc_now_us(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000000 + (int64_t)ts.tv_nsec / 1000;
 }
 
 static void pc_sleep_ms(int64_t ms)
@@ -368,7 +371,7 @@ int main(void)
     vrx_sim_input input = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
     vrx_lap_state lap;
     pc_keys keys;
-    int64_t start_ms;
+    int64_t start_us;
     uint32_t last_telemetry_tick = 0;
     int quit = 0;
 #ifdef _WIN32
@@ -376,6 +379,7 @@ int main(void)
     int debug_view = 0;  /* S3d: F1 toggles it */
     vrx_sim_telemetry wheel_telemetry = { 0 };
     vrx_render_memory render_memory;
+    vrx_render_scene scene_prev, scene_now; /* the last two ticks */
 #endif
 
     /* Line-buffered stdout so the 10 Hz telemetry shows up live when
@@ -422,11 +426,17 @@ int main(void)
 #endif
     vrx_sim_reset(&sim);
     vrx_lap_init(&lap);
-    start_ms = pc_now_ms();
+#ifdef _WIN32
+    scene_from_sim(&scene_now, &sim);
+    scene_prev = scene_now;
+#endif
+    start_us = pc_now_us();
 
     while (!quit) {
-        int64_t now_ms = pc_now_ms() - start_ms;
-        int64_t due = vrx_sim_ticks_due(now_ms);
+        /* 60 ticks per 1000000 us = 3 per 50000; the remainder is how far
+         * this frame lies between two ticks. */
+        int64_t tick_time = (pc_now_us() - start_us) * 3;
+        int64_t due = tick_time / 50000;
         int64_t want = due - (int64_t)sim.tick;
         int i;
 
@@ -442,8 +452,13 @@ int main(void)
             last_telemetry_tick = 0;
             /* Tick 0 is now: without this the loop would fast-forward
              * through all the wall time before the reset. */
-            start_ms = pc_now_ms();
+            start_us = pc_now_us();
+            tick_time = 0;
             want = 0;
+#ifdef _WIN32
+            scene_from_sim(&scene_now, &sim);
+            scene_prev = scene_now;
+#endif
         }
         input.throttle = keys.throttle;
         input.brake = keys.brake;
@@ -458,6 +473,8 @@ int main(void)
             vrx_sim_step_telemetry(&sim, &input, &wheel_telemetry);
             g_physics_us += pc_now_us() - step_us;
             g_physics_ticks++;
+            scene_prev = scene_now;
+            scene_from_sim(&scene_now, &sim);
 #else
             vrx_sim_step(&sim, &input);
 #endif
@@ -474,13 +491,15 @@ int main(void)
             }
         }
 #ifdef _WIN32
-        /* Render every driver iteration with the latest state (S3a):
-         * fixed 640x480 internal framebuffer, scaled blit to the
-         * window. The loop is wall-clock driven, so render time
-         * naturally caps the frame rate. */
+        /* Render every driver iteration, blended between the last two
+         * ticks (D-S3-50): the display rarely runs at exactly 60 Hz, and
+         * repeating whole ticks unevenly shows as judder in turns. The
+         * picture is one tick (17 ms) behind the sim. */
         if (have_window) {
             vrx_render_scene scene;
-            scene_from_sim(&scene, &sim);
+            vrx_render_scene_lerp(&scene_prev, &scene_now,
+                                  (float)(tick_time % 50000) / 50000.0f,
+                                  &scene);
             vrx_render_frame(&scene, g_render_fb, &g_render_timings);
             vrx_hud_draw(g_render_fb, &sim, &lap);
             if (debug_view) {
@@ -503,6 +522,6 @@ int main(void)
     pc_render_shutdown();
 #endif
     printf("quit: %u ticks (%lld ms wall)\n",
-           sim.tick, (long long)(pc_now_ms() - start_ms));
+           sim.tick, (long long)((pc_now_us() - start_us) / 1000));
     return 0;
 }

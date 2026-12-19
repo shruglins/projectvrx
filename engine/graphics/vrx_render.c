@@ -6,13 +6,12 @@
  * includes small3dlib.h. Config macros and the pixel function must be
  * defined BEFORE the include (see the library header docs).
  *
- * Angle conventions verified empirically on 2026-12-16 (throwaway sign
- * probe; findings in CURRENT_STATE "Key facts learned"): small3dlib
- * +rotation.y turns the nose toward -X (opposite of the engine's
- * +yaw = right), while +rotation.x (nose up) and +rotation.z (right
- * side down) match the engine. The yaw mapping below sign-flips to
- * compensate. S3L_lookAt points the camera AT the target (verified;
- * small residual off-center offset ~2% of screen width, fine for S3a).
+ * Cameras and model rotations are applied HERE, in float, not by the library
+ * (D-S3-49): its angles have 512 steps per turn (0.70 degrees, about 4 px),
+ * which made a slowly turning camera jerk. Every mesh reaches small3dlib
+ * already in view space (+X right, +Y up, +Z into the screen) and is drawn
+ * with the library's identity camera. Angle signs are the engine's: +yaw
+ * turns toward +X, +pitch is nose up, +roll is right side down.
  */
 
 #include "graphics/vrx_render.h"
@@ -83,7 +82,8 @@
 #define VRX_CAR_WHEEL_R_M   0.30f  /* tyre radius (visual) */
 #define VRX_CAR_WHEEL_HW_M  0.10f  /* tyre half width along the axle */
 
-static S3L_Unit g_car_verts[VRX_CAR_VERT_COUNT * 3];
+static S3L_Unit g_car_verts[VRX_CAR_VERT_COUNT * 3]; /* body space */
+static S3L_Unit g_car_view[VRX_CAR_VERT_COUNT * 3];  /* view space (D-S3-49) */
 static S3L_Index g_car_tris[VRX_CAR_TRI_COUNT * 3];
 static S3L_Model3D g_models[VRX_MODEL_COUNT];
 
@@ -98,6 +98,7 @@ static uint32_t g_last_tick;
 /* Ground: one large quad at y=0 (S3a), culling disabled (probe finding:
  * the winding is not guaranteed CCW under the follow camera). */
 static S3L_Unit g_ground_verts[4 * 3];
+static S3L_Unit g_ground_view[4 * 3];
 static const S3L_Index g_ground_tris[6] = {0, 1, 2, 0, 2, 3};
 
 /* Track road mesh scratch (S3b-3, D-S3-18): max-sized for the 4096
@@ -141,17 +142,65 @@ static S3L_Unit m_to_u(fx32 meters)
     return (S3L_Unit)(meters >> 7);
 }
 
-/* turn units -> library angle units (full circle 65536 -> 512) */
-static S3L_Unit turn_to_s3l(fx_turn t)
+/* View transform (D-S3-49), positions in library units. */
+typedef struct render_view {
+    float pos[3];
+    float sin_yaw, cos_yaw;
+    float sin_pitch, cos_pitch;
+} render_view;
+
+static float turn_to_rad(fx_turn t)
 {
-    return (S3L_Unit)(t >> 7);
+    return (float)t * (6.2831853f / 65536.0f);
 }
 
-/* Yaw is sign-flipped: small3dlib +rotation.y = nose toward -X, engine
- * +yaw = nose toward +X (verified empirically, see file header). */
-static S3L_Unit turn_to_s3l_yaw(fx_turn t)
+/* One world-space point (library units) -> view space. */
+static void view_point(const render_view *v, float x, float y, float z,
+                       S3L_Unit *out)
 {
-    return (S3L_Unit)(-(int32_t)t >> 7);
+    float ahead;
+    x -= v->pos[0];
+    y -= v->pos[1];
+    z -= v->pos[2];
+    ahead = x * v->sin_yaw + z * v->cos_yaw;
+    out[0] = (S3L_Unit)floorf(x * v->cos_yaw - z * v->sin_yaw + 0.5f);
+    out[1] = (S3L_Unit)floorf(y * v->cos_pitch - ahead * v->sin_pitch + 0.5f);
+    out[2] = (S3L_Unit)floorf(y * v->sin_pitch + ahead * v->cos_pitch + 0.5f);
+}
+
+/* World-space mesh -> view space, raised by lift. in == out is allowed. */
+static void view_mesh(const render_view *v, const S3L_Unit *in, S3L_Unit *out,
+                      int count, int lift)
+{
+    int i;
+    for (i = 0; i < count; i++, in += 3, out += 3) {
+        view_point(v, (float)in[0], (float)(in[1] + lift), (float)in[2], out);
+    }
+}
+
+/* Car body space -> view space: roll, pitch, yaw, then the car position. */
+static void view_car(const render_view *v, const vrx_render_scene *scene)
+{
+    float yaw = turn_to_rad(scene->car_yaw);
+    float pitch = turn_to_rad(scene->car_pitch);
+    float roll = turn_to_rad(scene->car_roll);
+    float sy = sinf(yaw), cy = cosf(yaw);
+    float sp = sinf(pitch), cp = cosf(pitch);
+    float sr = sinf(roll), cr = cosf(roll);
+    float px = (float)scene->car_position[0] / 128.0f;
+    float py = (float)scene->car_position[1] / 128.0f;
+    float pz = (float)scene->car_position[2] / 128.0f;
+    int i;
+
+    for (i = 0; i < VRX_CAR_VERT_COUNT; i++) {
+        const S3L_Unit *b = &g_car_verts[i * 3];
+        float x = (float)b[0] * cr + (float)b[1] * sr;
+        float y0 = (float)b[1] * cr - (float)b[0] * sr;
+        float y = y0 * cp + (float)b[2] * sp;
+        float z = (float)b[2] * cp - y0 * sp;
+        view_point(v, px + x * cy + z * sy, py + y, pz + z * cy - x * sy,
+                   &g_car_view[i * 3]);
+    }
 }
 
 /* Fill a box into a vertex block. Box corners in library units; vertex
@@ -436,9 +485,9 @@ void vrx_render_init(vrx_render_clock_fn now_us)
     /* NOTE: S3L_model3DInit counts are VERTEX and TRIANGLE counts (the
      * library multiplies by 3 internally); passing component counts made
      * it read far past the index arrays -> OOB vertex refs -> SIGSEGV. */
-    S3L_model3DInit(g_car_verts, VRX_CAR_VERT_COUNT, g_car_tris,
+    S3L_model3DInit(g_car_view, VRX_CAR_VERT_COUNT, g_car_tris,
                     VRX_CAR_TRI_COUNT, &g_models[VRX_MODEL_CAR]);
-    S3L_model3DInit(g_ground_verts, 4, g_ground_tris, 2, &g_models[VRX_MODEL_GROUND]);
+    S3L_model3DInit(g_ground_view, 4, g_ground_tris, 2, &g_models[VRX_MODEL_GROUND]);
     /* Ground: no backface culling (probe finding). Car: no culling
      * either (D-S3-27) - the hex-prism winding is not worth proving
      * under culling, and convex placeholders look identical with the
@@ -452,6 +501,43 @@ void vrx_render_init(vrx_render_clock_fn now_us)
     g_models[VRX_MODEL_TRACK].config.backfaceCulling = 0;
     g_models[VRX_MODEL_TRACK].config.visible = 0;
     g_models[VRX_MODEL_SCENERY].config.visible = 0;
+}
+
+static fx32 lerp_fx(fx32 a, fx32 b, float t)
+{
+    return a + (fx32)((float)(b - a) * t);
+}
+
+static fx_turn lerp_turn(fx_turn a, fx_turn b, float t)
+{
+    return (fx_turn)(a + (int)((float)(int16_t)(fx_turn)(b - a) * t));
+}
+
+void vrx_render_scene_lerp(const vrx_render_scene *a,
+                           const vrx_render_scene *b, float t,
+                           vrx_render_scene *out)
+{
+    vrx_render_scene s = *b; /* out may alias a or b */
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        s.car_position[i] = lerp_fx(a->car_position[i], b->car_position[i], t);
+        s.camera_position[i] =
+            lerp_fx(a->camera_position[i], b->camera_position[i], t);
+        s.camera_target[i] =
+            lerp_fx(a->camera_target[i], b->camera_target[i], t);
+    }
+    for (i = 0; i < 4; i++) {
+        s.wheel_suspension[i] =
+            lerp_fx(a->wheel_suspension[i], b->wheel_suspension[i], t);
+    }
+    s.car_steer = lerp_fx(a->car_steer, b->car_steer, t);
+    s.car_yaw = lerp_turn(a->car_yaw, b->car_yaw, t);
+    s.car_pitch = lerp_turn(a->car_pitch, b->car_pitch, t);
+    s.car_roll = lerp_turn(a->car_roll, b->car_roll, t);
+    s.camera_yaw = lerp_turn(a->camera_yaw, b->camera_yaw, t);
+    s.camera_pitch = lerp_turn(a->camera_pitch, b->camera_pitch, t);
+    *out = s;
 }
 
 void vrx_render_resize(uint32_t width, uint32_t height)
@@ -676,32 +762,23 @@ static int vrx_render_scenery_build(void)
  * projected coordinates in int16 BEFORE its off-screen test, so a piece
  * far to the side but nearly level with the camera wraps around and covers
  * the screen. Such a piece is outside the 90 degree view anyway (pieces
- * are a few metres long). Uses the library's own camera matrix, so it holds
- * for any camera. 45 = 14400 px off centre, well inside int16 even for the
+ * are a few metres long). Runs on the view-space mesh. 45 = 14400 px off centre, well inside int16 even for the
  * differences the rasteriser takes. */
 #define VRX_SCN_MAX_SLOPE 45
 
-static void vrx_render_scenery_cull(const S3L_Transform3D *camera)
+static void vrx_render_scenery_cull(void)
 {
     S3L_Model3D *m = &g_models[VRX_MODEL_SCENERY];
-    S3L_Mat4 mat;
     int in, out = 0, k;
 
-    S3L_makeCameraMatrix(*camera, mat);
     for (in = 0; in < m->triangleCount; in++) {
         S3L_Unit z_min = 0, side = 0;
         for (k = 0; k < 3; k++) {
             const S3L_Unit *p = &g_scn_verts[g_scn_tris[in * 3 + k] * 3];
-            S3L_Vec4 v;
-            v.x = p[0];
-            v.y = p[1];
-            v.z = p[2];
-            v.w = S3L_F;
-            S3L_vec3Xmat4(&v, mat);
-            if (k == 0 || v.z < z_min) {
-                z_min = v.z;
+            if (k == 0 || p[2] < z_min) {
+                z_min = p[2];
             }
-            side = S3L_max(side, S3L_max(S3L_abs(v.x), S3L_abs(v.y)));
+            side = S3L_max(side, S3L_max(S3L_abs(p[0]), S3L_abs(p[1])));
         }
         if (side > S3L_max(z_min, S3L_NEAR) * VRX_SCN_MAX_SLOPE) {
             continue;
@@ -717,20 +794,19 @@ static void vrx_render_scenery_cull(const S3L_Transform3D *camera)
 /* Backdrop with scenery on (D-S3-47/48): sky above the horizon, ground
  * colour below it, so ground the library fails to draw (D-S3-30) is not a
  * hole. The camera never rolls, so the horizon is one pixel row. */
-static void vrx_render_backdrop(uint8_t *fb, S3L_Unit camera_pitch,
+static void vrx_render_backdrop(uint8_t *fb, const render_view *view,
                                 int draw_ground)
 {
     static const uint8_t sky[3] = { 135, 180, 225 };
     static const uint8_t ground[3] = { 0, 90, 0 };
     const size_t row = (size_t)VRX_RENDER_WIDTH * VRX_RENDER_BYTES_PER_PIXEL;
-    float pitch = (float)camera_pitch * (6.2831853f / (float)S3L_F);
-    float c = cosf(pitch);
     float h = VRX_RENDER_HEIGHT * 0.5f;
     int horizon = VRX_RENDER_HEIGHT, y;
     size_t i;
 
-    if (draw_ground && c > 0.01f) {
-        h += sinf(pitch) / c * (VRX_RENDER_WIDTH * 0.5f);
+    if (draw_ground && view->cos_pitch > 0.01f) {
+        h += view->sin_pitch / view->cos_pitch *
+             (VRX_RENDER_WIDTH * 0.5f);
         horizon = h < 0.0f ? 0
                   : h > VRX_RENDER_HEIGHT ? VRX_RENDER_HEIGHT : (int)h;
     }
@@ -755,7 +831,8 @@ void vrx_render_memory_get(vrx_render_memory *out)
     out->framebuffer = (uint32_t)VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT *
                        VRX_RENDER_BYTES_PER_PIXEL;
     out->z_buffer = (uint32_t)sizeof S3L_zBuffer;
-    out->meshes = (uint32_t)(sizeof g_car_verts + sizeof g_car_tris +
+    out->meshes = (uint32_t)(sizeof g_car_verts + sizeof g_car_view +
+                             sizeof g_car_tris + sizeof g_ground_view +
                              sizeof g_ground_verts + sizeof g_ground_tris +
                              sizeof g_track_mesh_fx + sizeof g_track_verts +
                              sizeof g_track_tris + sizeof g_scn_verts +
@@ -782,48 +859,54 @@ void vrx_render_frame(const vrx_render_scene *scene,
     memset(framebuffer_rgb, 0,
            (size_t)VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT * VRX_RENDER_BYTES_PER_PIXEL);
 
-    /* Car: world transform read from sim state (READ-only; the renderer
-     * never writes sim state). */
-    {
-        S3L_Transform3D *t = &g_models[VRX_MODEL_CAR].transform;
-        t->translation.x = m_to_u(scene->car_position[0]);
-        t->translation.y = m_to_u(scene->car_position[1]);
-        t->translation.z = m_to_u(scene->car_position[2]);
-        t->rotation.x = turn_to_s3l(scene->car_pitch);   /* nose up */
-        t->rotation.y = turn_to_s3l_yaw(scene->car_yaw); /* sign-flipped */
-        t->rotation.z = turn_to_s3l(scene->car_roll);    /* right side down */
-    }
-
     /* Car physical elements (D-S3-28): rebuild the wheels/struts in body
      * space from the sim snapshot and integrate the visual spin phases.
-     * Read-only on the scene; the model transform above stays the single
-     * world transform. */
+     * Read-only on the scene; view_car applies the world transform. */
     vrx_car_dynamic_build(scene);
 
     /* Camera position + forward vector (needed by cull and rasterize).
      * Engine convention: +yaw turns the nose toward +X. */
+    render_view view;
     fx32 cam_pos[3];
     float fwd_x, fwd_z;
-    if (scene->camera_follow) {
-        float yaw_rad = (float)scene->car_yaw * (2.0f * 3.14159265358979f / 65536.0f);
-        fwd_x = sinf(yaw_rad);
-        fwd_z = cosf(yaw_rad);
-        cam_pos[0] = scene->car_position[0] - (fx32)(fwd_x * VRX_CAM_FOLLOW_DIST * 65536.0f);
-        cam_pos[1] = scene->car_position[1] + (fx32)(VRX_CAM_FOLLOW_HEIGHT * 65536.0f);
-        cam_pos[2] = scene->car_position[2] - (fx32)(fwd_z * VRX_CAM_FOLLOW_DIST * 65536.0f);
-    } else {
-        float yaw_rad = (float)scene->camera_yaw * (2.0f * 3.14159265358979f / 65536.0f);
-        if (scene->camera_look_at) {
-            yaw_rad = atan2f(fx32_to_float(scene->camera_target[0] -
-                                           scene->camera_position[0]),
-                             fx32_to_float(scene->camera_target[2] -
-                                           scene->camera_position[2]));
+    int track_on, i;
+    {
+        const fx32 *aim = NULL; /* look-at point, if any */
+        float yaw_rad, pitch_rad;
+
+        if (scene->camera_follow) {
+            yaw_rad = turn_to_rad(scene->car_yaw);
+            cam_pos[0] = scene->car_position[0] -
+                (fx32)(sinf(yaw_rad) * VRX_CAM_FOLLOW_DIST * 65536.0f);
+            cam_pos[1] = scene->car_position[1] +
+                (fx32)(VRX_CAM_FOLLOW_HEIGHT * 65536.0f);
+            cam_pos[2] = scene->car_position[2] -
+                (fx32)(cosf(yaw_rad) * VRX_CAM_FOLLOW_DIST * 65536.0f);
+            aim = scene->car_position;
+        } else {
+            cam_pos[0] = scene->camera_position[0];
+            cam_pos[1] = scene->camera_position[1];
+            cam_pos[2] = scene->camera_position[2];
+            if (scene->camera_look_at) {
+                aim = scene->camera_target;
+            }
         }
-        fwd_x = sinf(yaw_rad);
-        fwd_z = cosf(yaw_rad);
-        cam_pos[0] = scene->camera_position[0];
-        cam_pos[1] = scene->camera_position[1];
-        cam_pos[2] = scene->camera_position[2];
+        yaw_rad = turn_to_rad(scene->camera_yaw);
+        pitch_rad = turn_to_rad(scene->camera_pitch);
+        if (aim != NULL) {
+            float dx = fx32_to_float(aim[0] - cam_pos[0]);
+            float dy = fx32_to_float(aim[1] - cam_pos[1]);
+            float dz = fx32_to_float(aim[2] - cam_pos[2]);
+            yaw_rad = atan2f(dx, dz);
+            pitch_rad = atan2f(dy, sqrtf(dx * dx + dz * dz));
+        }
+        fwd_x = view.sin_yaw = sinf(yaw_rad);
+        fwd_z = view.cos_yaw = cosf(yaw_rad);
+        view.sin_pitch = sinf(pitch_rad);
+        view.cos_pitch = cosf(pitch_rad);
+        for (i = 0; i < 3; i++) {
+            view.pos[i] = (float)cam_pos[i] / 128.0f;
+        }
     }
 
     g_models[VRX_MODEL_GROUND].config.visible = scene->draw_ground ? 1 : 0;
@@ -831,12 +914,8 @@ void vrx_render_frame(const vrx_render_scene *scene,
     /* Track mesh (S3b-3, D-S3-18): rebuilt while requested; the ground
      * drops below the road surface whenever the track is visible so the
      * coplanar y = 0 pair cannot z-fight (D-S3-18). */
-    {
-        int track_on = scene->draw_track && vrx_render_track_build();
-        g_models[VRX_MODEL_TRACK].config.visible = track_on ? 1 : 0;
-        g_models[VRX_MODEL_GROUND].transform.translation.y =
-            track_on ? -VRX_GROUND_DROP_UNITS : 0;
-    }
+    track_on = scene->draw_track && vrx_render_track_build();
+    g_models[VRX_MODEL_TRACK].config.visible = track_on ? 1 : 0;
 
     g_start_line = scene->draw_scenery;
     g_models[VRX_MODEL_SCENERY].config.visible =
@@ -868,33 +947,22 @@ void vrx_render_frame(const vrx_render_scene *scene,
         S3L_sceneInit(g_models, VRX_MODEL_COUNT, &s3l_scene);
         s3l_scene.camera.focalLength = S3L_F;
 
-        s3l_scene.camera.transform.translation.x = m_to_u(cam_pos[0]);
-        s3l_scene.camera.transform.translation.y = m_to_u(cam_pos[1]);
-        s3l_scene.camera.transform.translation.z = m_to_u(cam_pos[2]);
-
-        if (scene->camera_follow || scene->camera_look_at) {
-            /* Point the camera at the car or the given target (library
-             * convention; verified empirically - see file header). */
-            const fx32 *aim = scene->camera_follow ? scene->car_position
-                                                   : scene->camera_target;
-            S3L_Vec4 target;
-            target.x = m_to_u(aim[0]);
-            target.y = m_to_u(aim[1]);
-            target.z = m_to_u(aim[2]);
-            target.w = 0;
-            S3L_lookAt(target, &s3l_scene.camera.transform);
-        } else {
-            s3l_scene.camera.transform.rotation.x = turn_to_s3l(scene->camera_pitch);
-            s3l_scene.camera.transform.rotation.y = turn_to_s3l_yaw(scene->camera_yaw);
-            s3l_scene.camera.transform.rotation.z = 0;
+        /* World -> view (D-S3-49); the library camera stays identity. The
+         * track and scenery meshes are rebuilt every frame, so they are
+         * transformed in place. */
+        view_car(&view, scene);
+        view_mesh(&view, g_ground_verts, g_ground_view, 4,
+                  track_on ? -VRX_GROUND_DROP_UNITS : 0);
+        if (track_on) {
+            view_mesh(&view, g_track_verts, g_track_verts,
+                      vrx_track_get()->header.segment_count * 2, 0);
         }
-
         if (scene->draw_scenery) {
-            vrx_render_backdrop(framebuffer_rgb,
-                                s3l_scene.camera.transform.rotation.x,
-                                scene->draw_ground);
+            vrx_render_backdrop(framebuffer_rgb, &view, scene->draw_ground);
             if (g_models[VRX_MODEL_SCENERY].config.visible) {
-                vrx_render_scenery_cull(&s3l_scene.camera.transform);
+                view_mesh(&view, g_scn_verts, g_scn_verts,
+                          g_models[VRX_MODEL_SCENERY].vertexCount, 0);
+                vrx_render_scenery_cull();
             }
         }
 

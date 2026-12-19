@@ -1,7 +1,7 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 00:01
-Last session by: claude (S3 merged to main; camera smoothing in progress)
+Last updated: 2026-12-20 00:06
+Last session by: claude (camera smoothing done on branch camera-smoothing)
 Working tree: clean except ?? patch_context_tool.py.
 Active profile for next session: owner picks - see AGENTS.md.
 
@@ -12,9 +12,9 @@ S3d D-S3-43..48, shared text overlay D-S3-33. Per-criterion evidence is in
 docs/tasks/S3_pc_renderer.md, S3d "acceptance check".
 Checkpoint: memory/checkpoints/2026-12-19_2355_s3bcd_code_complete.md.
 
-## Active task: chase camera jerks when a turn starts
-Owner report after the drive check (2026-12-20): the camera is jerky when you
-start turning. Everything else was fine.
+## Active task: camera smoothing - CODE DONE, waits for the owner drive
+Cause and fix: D-S3-49 (exact view angles), D-S3-50 (blend between ticks).
+On local branch camera-smoothing, not merged or pushed.
 
 ## Branches and worktrees
 Leftover worktrees in .worktrees/ (ignored through .git/info/exclude):
@@ -55,14 +55,14 @@ main; they can be removed.
   -Ithird_party/small3dlib <engine/core,math,physics,graphics,world .c +
   tests/*.c> -o build/vrx_tests_linux
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes).
-Last recorded green (2026-12-19 23:55, combined branch): build clean, ctest 1/1
-(15 suites, 129 tests), Linux cross-build of tests and app compiled, not
-run; vrx.exe started and rendered for 5 s (~12 ms per frame, debug build).
+Last recorded green (2026-12-20 00:06, branch camera-smoothing): build clean, ctest 1/1
+(15 suites, 131 tests), Linux cross-build of tests and app compiled, not run;
+vrx.exe started and rendered for 6 s (~12 ms per frame, debug build).
 
 ## Next action
-Find the cause of the camera jerk (candidates: small3dlib's 512 angle steps
-per turn, D-S3-37 known limit; the look-ahead following raw yaw; instant
-keyboard steering), fix it, add a test, then ask the owner to drive again.
+Owner drives build/vrx.exe and judges the camera in turns. If accepted: merge
+camera-smoothing to main and push. If the turn-in still feels abrupt, the next
+knobs are the look-ahead (CAM_AHEAD*) and the instant keyboard steering.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record

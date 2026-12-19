@@ -199,6 +199,86 @@ VRX_TEST(camera_starts_behind_and_holds_between_ticks)
     VRX_CHECK(memcmp(&a, &b, sizeof a) == 0, "same tick, same camera");
 }
 
+/* Mean screen column of the red car body, in pixels. */
+static float red_centre_x(const uint8_t *fb)
+{
+    double sum = 0.0;
+    int n = 0, i;
+    for (i = 0; i < VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT; i++) {
+        const uint8_t *p = &fb[i * VRX_RENDER_BYTES_PER_PIXEL];
+        if (p[0] == 200 && p[1] == 0 && p[2] == 0) {
+            sum += i % VRX_RENDER_WIDTH;
+            n++;
+        }
+    }
+    return n > 0 ? (float)(sum / n) : -1.0f;
+}
+
+/* D-S3-49: a slowly turning view must move the picture a little every
+ * frame. With the library's 0.70 degree steps it stood still for several
+ * frames and then jumped about 4 px. */
+VRX_TEST(camera_turns_without_steps)
+{
+    static uint8_t fb[VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT *
+                      VRX_RENDER_BYTES_PER_PIXEL];
+    vrx_render_scene s;
+    float first = 0.0f, prev = 0.0f, worst = 0.0f;
+    int look_at, i;
+
+    for (look_at = 0; look_at < 2; look_at++) {
+        memset(&s, 0, sizeof s);
+        s.camera_position[1] = fx32_from_int(2);
+        s.camera_position[2] = fx32_from_int(-12);
+        s.camera_look_at = look_at;
+        s.camera_target[1] = fx32_from_int(2);
+        vrx_render_init(NULL);
+        for (i = 0; i <= 40; i++) {
+            float x, step;
+            /* 0.1 degree (about 0.56 px) per frame, both ways to aim. */
+            s.camera_yaw = (fx_turn)(i * 18);
+            s.camera_target[0] = (fx32)(i * 0.0017258f * 12.0f * 65536.0f);
+            vrx_render_frame(&s, fb, NULL);
+            x = red_centre_x(fb);
+            step = prev - x;
+            if (i == 0) {
+                first = x;
+                worst = 0.0f;
+            } else if (fabsf(step - 0.553f) > worst) {
+                worst = fabsf(step - 0.553f);
+            }
+            prev = x;
+        }
+        VRX_CHECK(first - prev > 20.0f && first - prev < 25.0f,
+                  "the view turned by 4 degrees in total");
+        VRX_CHECK(worst < 0.75f, "every frame moves by about the same");
+    }
+}
+
+VRX_TEST(scene_blend_between_ticks)
+{
+    vrx_render_scene a, b, m;
+    memset(&a, 0, sizeof a);
+    memset(&b, 0, sizeof b);
+    a.car_yaw = 65436; /* 100 units left of straight ahead */
+    b.car_yaw = 300;
+    b.car_position[0] = VRX_ONE;
+    a.camera_target[2] = -VRX_ONE;
+    b.camera_target[2] = VRX_ONE;
+    b.sim_tick = 1;
+    b.draw_track = 1;
+
+    vrx_render_scene_lerp(&a, &b, 0.5f, &m);
+    VRX_CHECK(m.car_yaw == 100, "angle takes the short way round");
+    VRX_CHECK(m.car_position[0] == VRX_ONE / 2, "position half way");
+    VRX_CHECK(m.camera_target[2] == 0, "camera half way");
+    VRX_CHECK(m.sim_tick == 1 && m.draw_track == 1, "switches from b");
+
+    vrx_render_scene_lerp(&a, &b, 0.0f, &m);
+    VRX_CHECK(m.car_yaw == a.car_yaw && m.car_position[0] == 0, "t = 0");
+    vrx_render_scene_lerp(&a, &b, 1.0f, &m);
+    VRX_CHECK(memcmp(&m, &b, sizeof m) == 0, "t = 1");
+}
+
 VRX_TEST(camera_heading_settles_without_overshoot)
 {
     vrx_chase_camera cam;
@@ -342,6 +422,8 @@ const vrx_test_case vrx_hud_tests[] = {
     { "hud: draws in the bottom strip", hud_draws_in_bottom_strip },
     { "camera: starts behind, holds between ticks",
       camera_starts_behind_and_holds_between_ticks },
+    { "camera: turns without steps", camera_turns_without_steps },
+    { "render: blends between ticks", scene_blend_between_ticks },
     { "camera: heading settles without overshoot",
       camera_heading_settles_without_overshoot },
     { "camera: snaps on reset and teleport", camera_snaps_on_reset_and_teleport },
