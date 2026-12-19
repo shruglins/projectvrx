@@ -23,6 +23,7 @@ add_library(vrx_core
   engine/world/vrx_track.c
   engine/world/vrx_track_mesh.c
   engine/world/track_circuit_v1.c
+  engine/world/vrx_lap.c
 )
 target_include_directories(vrx_core PUBLIC engine)
 target_compile_options(vrx_core PRIVATE -Wall -Wextra -Werror)
@@ -33,6 +34,9 @@ target_compile_options(vrx_core PRIVATE -Wall -Wextra -Werror)
 # the ONLY file that includes third_party/small3dlib/small3dlib.h.
 add_library(vrx_render
   engine/graphics/vrx_render.c
+  engine/graphics/vrx_overlay.c
+  engine/graphics/vrx_camera.c
+  engine/graphics/vrx_hud.c
 )
 target_include_directories(vrx_render PUBLIC engine)
 target_include_directories(vrx_render PRIVATE third_party/small3dlib)
@@ -83,6 +87,8 @@ add_executable(vrx_tests
   tests/test_render.c
   tests/test_track.c
   tests/test_collision.c
+  tests/test_lap.c
+  tests/test_hud.c
   tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)

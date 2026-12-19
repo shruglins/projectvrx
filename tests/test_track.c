@@ -37,7 +37,12 @@ static void check_track_structure(const vrx_track_cp *cps, uint16_t cp_count,
     VRX_CHECK(trk->header.version == VRX_TRACK_VERSION, "version 1");
     VRX_CHECK(trk->header.segment_count == seg_count,
               "segment count = 16 * control points");
-    VRX_CHECK(trk->header.checkpoint_count == 1, "one checkpoint in v1");
+    /* 2026-12-19, D-S3-39: was 1; S3c needs ordered gates to validate laps. */
+    VRX_CHECK(trk->header.checkpoint_count == 4, "four generated checkpoints");
+    VRX_CHECK(trk->checkpoints[1] == seg_count / 4 &&
+              trk->checkpoints[2] == seg_count / 2 &&
+              trk->checkpoints[3] == seg_count * 3 / 4,
+              "gates a quarter lap apart");
     VRX_CHECK(trk->checkpoints[0] == 0, "checkpoint 0 = start/finish");
 
     segs = vrx_track_segments();

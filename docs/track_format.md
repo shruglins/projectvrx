@@ -76,8 +76,13 @@ to the first (index wraps).
 checkpoint_count u16 segment indices, sorted ascending, each in
 [0, segment_count). Checkpoint 0 is the start/finish line (segment 0's
 center is the start-line position). S3c consumes this list for lap timing;
-the format stores indices only - crossing tests derive planes from the
-segment geometry in S3c.
+the format stores indices only.
+
+Generation emits four checkpoints: segments 0, n/4, n/2 and 3n/4 (D-S3-39).
+They are ordered gates: a lap counts only when all of them are crossed
+forward, in order, ending at checkpoint 0. A gate is crossed when the car's
+nearest segment steps forward past its index, within width/2 + 9 m (the barrier) of the
+centerline (engine/world/vrx_lap, D-S3-40).
 
 ## 4. Spline generation (D-S3-13)
 
@@ -156,7 +161,7 @@ Spec section 9 "generate or provide" list, mapped to v1:
 - Road surface polygons: per-segment quads from consecutive edge pairs
   (S3b-2 generation, S3b-3 rendering).
 - Surface properties: section 6.
-- Checkpoints / lap timing: section 3.3 (timing logic is S3c).
+- Checkpoints / lap timing: section 3.3 (timing logic: engine/world/vrx_lap).
 - Curbs and barriers, terrain, racing line: NOT in v1 (S3d+ / backlog).
 
 ## 9. Out of scope for v1

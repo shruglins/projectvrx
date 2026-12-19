@@ -200,8 +200,12 @@ uint16_t vrx_track_init(const vrx_track_cp *cps, uint16_t cp_count)
     g_track.header.magic = VRX_TRACK_MAGIC;
     g_track.header.version = VRX_TRACK_VERSION;
     g_track.header.segment_count = seg;
-    g_track.header.checkpoint_count = 1; /* start/finish only in v1 (D-S3-16) */
-    g_track.checkpoints[0] = 0;
+    /* Start/finish plus three gates a quarter lap apart (D-S3-39). */
+    g_track.header.checkpoint_count = VRX_TRACK_GENERATED_CHECKPOINTS;
+    for (i = 0; i < VRX_TRACK_GENERATED_CHECKPOINTS; i++) {
+        g_track.checkpoints[i] =
+            (uint16_t)((uint32_t)seg * i / VRX_TRACK_GENERATED_CHECKPOINTS);
+    }
     return seg;
 }
 

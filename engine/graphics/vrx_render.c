@@ -532,6 +532,12 @@ void vrx_render_frame(const vrx_render_scene *scene,
         cam_pos[2] = scene->car_position[2] - (fx32)(fwd_z * VRX_CAM_FOLLOW_DIST * 65536.0f);
     } else {
         float yaw_rad = (float)scene->camera_yaw * (2.0f * 3.14159265358979f / 65536.0f);
+        if (scene->camera_look_at) {
+            yaw_rad = atan2f(fx32_to_float(scene->camera_target[0] -
+                                           scene->camera_position[0]),
+                             fx32_to_float(scene->camera_target[2] -
+                                           scene->camera_position[2]));
+        }
         fwd_x = sinf(yaw_rad);
         fwd_z = cosf(yaw_rad);
         cam_pos[0] = scene->camera_position[0];
@@ -581,13 +587,15 @@ void vrx_render_frame(const vrx_render_scene *scene,
         s3l_scene.camera.transform.translation.y = m_to_u(cam_pos[1]);
         s3l_scene.camera.transform.translation.z = m_to_u(cam_pos[2]);
 
-        if (scene->camera_follow) {
-            /* Point the camera at the car (library convention; verified
-             * empirically - see file header). */
+        if (scene->camera_follow || scene->camera_look_at) {
+            /* Point the camera at the car or the given target (library
+             * convention; verified empirically - see file header). */
+            const fx32 *aim = scene->camera_follow ? scene->car_position
+                                                   : scene->camera_target;
             S3L_Vec4 target;
-            target.x = m_to_u(scene->car_position[0]);
-            target.y = m_to_u(scene->car_position[1]);
-            target.z = m_to_u(scene->car_position[2]);
+            target.x = m_to_u(aim[0]);
+            target.y = m_to_u(aim[1]);
+            target.z = m_to_u(aim[2]);
             target.w = 0;
             S3L_lookAt(target, &s3l_scene.camera.transform);
         } else {
