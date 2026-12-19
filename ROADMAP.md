@@ -166,17 +166,18 @@ Done: code 2026-12-19 (D-S3-33..48), owner drive check 2026-12-20.
 
 ### S4 - Saturn port (Milestone 4)                          [ ] deferred
 ### S5 - Racing features (Milestone 5)                      [ ] deferred
-Scope set by the owner 2026-12-20 (D-S5-1..9, memory/decisions/s5.md; task
+Scope set by the owner 2026-12-20 (D-S5-1..12, memory/decisions/s5.md; task
 doc docs/tasks/S5_racing_features.md):
 - 6 cars: the player and 5 opponents on a racing line generated from the
   circuit, at most one secondary line for overtaking.
 - Track format suited to the Saturn: v1 model kept, export big-endian.
-- At least one second, "enduro" style circuit; total number open.
+- At least one second circuit, off-road (D-S5-11); total number open. Needs
+  ground height, bumps and loose surfaces in the physics.
 - Four tuning settings, 1 to 5, default 3: steering speed, front and rear
   suspension stiffness, tyre hardness.
-- Race modes open.
-Awaiting owner: steering speed default (D-S5-8), tyre hardness trade-off
-(D-S5-7). Saturn timings from S4 decide how opponents are simulated.
+- Race modes open. Being considered: a circuit mode and an off-road mode, or
+  two separate games on this base (D-S5-12).
+Saturn timings from S4 decide how opponents are simulated.
 ### S6 - 32X feasibility (Milestone 6)                      [ ] deferred
 
 ## Decision log
@@ -320,7 +321,7 @@ Awaiting owner: steering speed default (D-S5-8), tyre hardness trade-off
   frozen S2c/S2d physics untouched. Next: S3b track generation -
   decision pass first (track format v1 field set, spline type,
   collision approach; docs/track_format.md stub -> write now).
-- 2026-12-20 (S5 scope): owner decisions recorded as D-S5-1..9; spec
+- 2026-12-20 (S5 scope): owner decisions recorded as D-S5-1..12; spec
   sections 8.5, 9, 10, 15 and 17 edited in place. Supersedes one clause of
   D-S3-12: exported track files are big-endian, not little-endian (the
   Saturn's SH-2 is big-endian). The steering rack (D-S2d-7) moves from the

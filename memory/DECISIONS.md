@@ -20,7 +20,7 @@ ROADMAP.md and docs/physics.md - do not re-litigate them.
 | decisions/s2d.md | D-S2d-1..10 | drivetrain, gearbox, brakes, steering rack, lean re-scope |
 | decisions/s2e.md | D-S2e-1..5 | keyboard driver, scenarios, handling balance, M2 exit |
 | decisions/s3.md | D-S3-1..50 | renderer backend, SDL2, interface, resolution, slices, timing, present-step fix, track format v1 + spline + collision, interpolation semantics, v1 storage/API, road-mesh builder + S3a interface widening for track rendering, S3b-4 surface detection API + sim mu wiring + test placement, S3b-5/6 deferred to backlog + S3b-7 next (owner directive), S3b-7 Prototype 01 circuit shape/placement + drivable-check protocol, car physical-element visualization (mesh origin, palette, kinematic wiring, tests), pre-existing ground-quad near-plane artifact recorded (not fixed), rollover-after-turn heading fix (31), brake/drag heading fix (32), shared text overlay (33), track barrier + collision suite (34-36), chase camera + HUD + lap timing (37-42), debug telemetry view + us timing + memory + scenery (43-48), camera smoothing (49-50) |
-| decisions/s5.md | D-S5-1..9 | S5 scope from the owner: 6 cars, racing line, Saturn track format (supersedes the little-endian clause of D-S3-12), enduro circuit, four tuning settings and their limits; 7 and 8 await the owner |
+| decisions/s5.md | D-S5-1..12 | S5 scope from the owner: 6 cars, racing line, Saturn track format (supersedes the little-endian clause of D-S3-12), four tuning settings and their limits (7 and 8 settled by 10), second circuit is off-road (11, corrects 4), one game or two still open (12) |
 
 Reading rule (PROTOCOL.md): read this index, then open only the
 decisions/ file(s) the current task cites. If a code comment cites a D-id

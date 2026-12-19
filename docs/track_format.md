@@ -174,10 +174,12 @@ Spec section 9 "generate or provide" list, mapped to v1:
 
 - File I/O, binary track files, track editor (deferred; section 1).
 - Multiple tracks / track selection (S3 exit is one test circuit). S5 adds
-  at least a long "enduro" circuit (D-S5-4); one circuit is loaded at a time.
+  at least one off-road circuit (D-S5-11); one circuit is loaded at a time.
 - Per-segment friction overrides (friction is always the surface-table
   value in v1).
-- Roughness / suspension-unevenness physics (field reserved, 0).
+- Roughness / suspension-unevenness physics (field reserved, 0), and physics
+  ground height (flat plane at y = 0). The S5 off-road circuit needs both
+  (D-S5-11).
 - Wet/dry weather variation (wet asphalt exists in the enum for future
   use).
 - Kerb strips as separate geometry (kerbs enum value exists for future

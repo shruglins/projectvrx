@@ -377,8 +377,8 @@ order and use a simple object visibility system.
   Track              1 compact closed circuit
 
 The car and track rows are for the first Saturn build (Milestone 4).
-Milestone 5 raises them to 6 cars (the player and 5 opponents) and adds a
-long circuit; whether the Saturn can run that at these frame rates is not
+Milestone 5 raises them to 6 cars (the player and 5 opponents) and adds an
+off-road circuit; whether the Saturn can run that at these frame rates is not
 known until it is measured.
 
 These are design targets, not verified performance results. Actual
@@ -575,13 +575,14 @@ the selected target.
 -   5 AI opponents, so 6 cars in a race. They follow a racing line
     generated from the circuit and use at most one secondary line to
     overtake, similar to Gran Turismo 1 and 2.
--   Additional circuits: at least one second circuit in the style of an
-    "enduro circuit". The total number is open.
+-   Additional circuits: at least one second circuit, off-road, with
+    uneven ground and loose surfaces. The total number is open.
 -   Vehicle tuning, kept minimal. Four settings, each from 1 to 5 with a
     default of 3: steering speed, front suspension stiffness, rear
     suspension stiffness and tyre hardness.
 -   Audio and sound effects.
--   Race modes and menus. The race modes are open.
+-   Race modes and menus. The race modes are open; a circuit mode and an
+    off-road mode, or two separate games, are being considered.
 
 Details and open points: `docs/tasks/S5_racing_features.md`.
 

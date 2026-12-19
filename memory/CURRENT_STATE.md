@@ -1,6 +1,6 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 00:24
+Last updated: 2026-12-20 00:29
 Last session by: claude (S5 scope recorded, docs only)
 Working tree: clean except ?? patch_context_tool.py.
 Branch: claude/project-thread-kiummm (docs only, from main 88b4dd0; not
@@ -16,7 +16,7 @@ Checkpoint: memory/checkpoints/2026-12-19_2355_s3bcd_code_complete.md.
 
 ## Active task: NO ACTIVE TASK
 Camera smoothing (D-S3-49/50) is done: the owner drove it and accepted it
-(2026-12-20); merged to main. S5 scope is recorded (D-S5-1..9,
+(2026-12-20); merged to main. S5 scope is recorded (D-S5-1..12,
 docs/tasks/S5_racing_features.md) but S5 is not started. Wait for an owner
 directive.
 
@@ -49,9 +49,8 @@ main; they can be removed.
    -DCMAKE_RANLIB:INTERNAL=: (untyped, it becomes a path and archiving
    fails).
 
-11. S5 questions AWAITING OWNER: steering speed level 3 (D-S5-8), tyre
-   hardness trade-off (D-S5-7). Also confirm the reading of "enduro" as a
-   long asphalt endurance circuit (D-S5-4).
+11. OWNER, not blocking: one game with circuit and off-road modes, or two
+   games (D-S5-12).
 
 ## Verification commands (this machine, Windows)
 - Build:  "C:/Program Files/CMake/bin/cmake.exe" --build build
@@ -69,8 +68,8 @@ Last recorded green (2026-12-20 00:06, branch camera-smoothing): build clean, ct
 vrx.exe started and rendered for 6 s (~12 ms per frame, debug build).
 
 ## Next action
-Get the owner's answers to open item 11 and update D-S5-7/8 (append, do not
-rewrite). Then ask what comes next (ROADMAP.md lists the milestones).
+Ask the owner whether to merge this branch, then what comes next (ROADMAP.md
+lists the milestones).
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
