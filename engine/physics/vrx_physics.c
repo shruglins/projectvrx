@@ -51,14 +51,24 @@ void vrx_phys_integrate_velocities(vrx_vehicle_state *v,
     v->velocity[2] = fx32_add(v->velocity[2],
                     fx32_mul(fx32_div(force.z, mass), dt));
 
-    /* alpha = M / I per axis (diagonal inertia, all non-zero); omega += alpha*dt.
-     * x -> pitch, y -> yaw, z -> roll. */
-    v->angular_velocity[0] = fx32_add(v->angular_velocity[0],
-                        fx32_mul(fx32_div(moment.x, v->pitch_inertia), dt));
-    v->angular_velocity[1] = fx32_add(v->angular_velocity[1],
-                        fx32_mul(fx32_div(moment.y, v->yaw_inertia), dt));
-    v->angular_velocity[2] = fx32_add(v->angular_velocity[2],
-                        fx32_mul(fx32_div(moment.z, v->roll_inertia), dt));
+    /* The moment and angular_velocity are about WORLD axes; the pitch/roll
+     * inertias belong to the car's lateral/forward axes. Resolve the world
+     * X/Z moment into the heading frame, divide by the matching inertia,
+     * and rotate the result back (yaw-only: small pitch/roll). */
+    {
+        fx32 c = fx_cos(v->rotation[0]);
+        fx32 sn = fx_sin(v->rotation[0]);
+        fx32 m_pitch = fx32_sub(fx32_mul(c, moment.x), fx32_mul(sn, moment.z));
+        fx32 m_roll = fx32_add(fx32_mul(sn, moment.x), fx32_mul(c, moment.z));
+        fx32 d_pitch = fx32_mul(fx32_div(m_pitch, v->pitch_inertia), dt);
+        fx32 d_roll = fx32_mul(fx32_div(m_roll, v->roll_inertia), dt);
+        v->angular_velocity[0] = fx32_add(v->angular_velocity[0],
+            fx32_add(fx32_mul(c, d_pitch), fx32_mul(sn, d_roll)));
+        v->angular_velocity[1] = fx32_add(v->angular_velocity[1],
+            fx32_mul(fx32_div(moment.y, v->yaw_inertia), dt));
+        v->angular_velocity[2] = fx32_add(v->angular_velocity[2],
+            fx32_sub(fx32_mul(c, d_roll), fx32_mul(sn, d_pitch)));
+    }
 }
 
 void vrx_phys_integrate_positions(vrx_vehicle_state *v, fx32 dt)
@@ -68,14 +78,21 @@ void vrx_phys_integrate_positions(vrx_vehicle_state *v, fx32 dt)
         v->position[i] = fx32_add(v->position[i],
                         fx32_mul(v->velocity[i], dt));
     }
-    /* Euler angles (turn units, 16-bit wrapping): yaw <- omega_y,
-     * pitch <- omega_x, roll <- omega_z. */
-    v->rotation[0] = (fx_turn)(v->rotation[0]
-                    + angle_delta_turns(v->angular_velocity[1], dt));
-    v->rotation[1] = (fx_turn)(v->rotation[1]
-                    + angle_delta_turns(v->angular_velocity[0], dt));
-    v->rotation[2] = (fx_turn)(v->rotation[2]
-                    + angle_delta_turns(v->angular_velocity[2], dt));
+    /* World angular velocity -> Euler rates (yaw-only, small pitch/roll). */
+    {
+        fx32 c = fx_cos(v->rotation[0]);
+        fx32 sn = fx_sin(v->rotation[0]);
+        fx32 wx = v->angular_velocity[0];
+        fx32 wz = v->angular_velocity[2];
+        fx32 w_pitch = fx32_sub(fx32_mul(c, wx), fx32_mul(sn, wz));
+        fx32 w_roll = fx32_add(fx32_mul(sn, wx), fx32_mul(c, wz));
+        v->rotation[0] = (fx_turn)(v->rotation[0]
+                        + angle_delta_turns(v->angular_velocity[1], dt));
+        v->rotation[1] = (fx_turn)(v->rotation[1]
+                        + angle_delta_turns(w_pitch, dt));
+        v->rotation[2] = (fx_turn)(v->rotation[2]
+                        + angle_delta_turns(w_roll, dt));
+    }
 }
 
 /* ---- S2b: wheel contact points + simplified suspension (spec 8.3) ----

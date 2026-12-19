@@ -45,9 +45,14 @@ fx_vec3 vrx_phys_body_to_world(fx_turn yaw, fx_turn pitch, fx_turn roll,
 
 /* Phase 1 - velocities. Semi-implicit Euler on the velocities:
  *     v       += (F / mass)       * dt
- *     omega_x += (M_x / I_pitch)  * dt    (x drives pitch)
- *     omega_y += (M_y / I_yaw)    * dt    (y drives yaw)
- *     omega_z += (M_z / I_roll)   * dt    (z drives roll)
+ *     omega_y += (M_y / I_yaw)    * dt
+ *     M_pitch  = cos(yaw)*M_x - sin(yaw)*M_z   (car's lateral axis)
+ *     M_roll   = sin(yaw)*M_x + cos(yaw)*M_z   (car's forward axis)
+ *     d_pitch  = (M_pitch / I_pitch) * dt,  d_roll = (M_roll / I_roll) * dt
+ *     omega_x +=  cos(yaw)*d_pitch + sin(yaw)*d_roll
+ *     omega_z += -sin(yaw)*d_pitch + cos(yaw)*d_roll
+ * moment and omega are about WORLD axes; only the inertias are the car's,
+ * hence the yaw rotation in and out (D-S3-31; small pitch/roll).
  * mass and the three inertias must be non-zero (vrx_sim_reset sets them).
  * Force/moment are evaluated by the caller on the pre-update state. */
 void vrx_phys_integrate_velocities(vrx_vehicle_state *v,
@@ -57,8 +62,9 @@ void vrx_phys_integrate_velocities(vrx_vehicle_state *v,
  * updated) velocities:
  *     p               += v * dt
  *     rotation[yaw]   += omega_y * dt   (rad/s -> 16-bit turn units, wraps)
- *     rotation[pitch] += omega_x * dt
- *     rotation[roll]  += omega_z * dt
+ *     rotation[pitch] += (cos(yaw)*omega_x - sin(yaw)*omega_z) * dt
+ *     rotation[roll]  += (sin(yaw)*omega_x + cos(yaw)*omega_z) * dt
+ * using the pre-update yaw (world omega -> Euler rates, D-S3-31).
  * Splitting phase 1 / phase 2 lets the caller clamp the placeholder
  * no-reverse vz between them (docs/sim_harness.md). */
 void vrx_phys_integrate_positions(vrx_vehicle_state *v, fx32 dt);

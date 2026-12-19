@@ -3,6 +3,7 @@
 #include "math/fx32.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* S2e-b-1 (D-S2e-2/3/4): M2-exit scenario tests + handling-balance
@@ -442,12 +443,103 @@ VRX_TEST(handling_balance_steady_state)
     VRX_CHECK(!vrx_fx32_saturated(), "balance runs never saturate");
 }
 
+/* D-S3-31 regression: pitch/roll must be restored at EVERY heading, not
+ * just near yaw 0. Before the fix the world-axis moment/omega were used as
+ * pitch/roll directly, so a parked car facing 90..270 deg tipped over from
+ * a 1 deg nudge. Parked, no input: nudge roll and pitch, let it settle. */
+VRX_TEST(attitude_settles_at_every_heading)
+{
+    const int nudge = 182; /* turn units, ~1 deg */
+    int h, axis, sign, i;
+
+    for (h = 0; h < 16; h++) {
+        for (axis = 1; axis <= 2; axis++) { /* rotation[]: 1 pitch, 2 roll */
+            for (sign = -1; sign <= 1; sign += 2) {
+                vrx_sim_state s;
+                vrx_sim_input in = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
+                int pitch0, d_pitch, roll, peak = 0;
+
+                vrx_fx32_clear_flag();
+                vrx_sim_reset(&s);
+                pitch0 = (int16_t)s.vehicle.rotation[1];
+                s.vehicle.rotation[0] = (fx_turn)(h * 4096);
+                s.vehicle.rotation[axis] =
+                    (fx_turn)(s.vehicle.rotation[axis] + sign * nudge);
+                for (i = 0; i < 300; i++) { /* 5 s */
+                    vrx_sim_step(&s, &in);
+                    d_pitch = abs((int16_t)s.vehicle.rotation[1] - pitch0);
+                    roll = abs((int16_t)s.vehicle.rotation[2]);
+                    if (d_pitch > peak) peak = d_pitch;
+                    if (roll > peak) peak = roll;
+                }
+                VRX_CHECK(peak <= nudge, "nudge never grows");
+                VRX_CHECK(d_pitch <= 9 && roll <= 9,
+                          "attitude settles within ~0.05 deg of rest");
+                VRX_CHECK(!vrx_fx32_saturated(), "nudge never saturates");
+            }
+        }
+    }
+}
+
+/* D-S3-31 regression, as driven: accelerate, corner for 4 s (through large
+ * heading changes), release everything. Bounds on roll hold throughout and
+ * the four suspension lengths must be still and level afterwards. */
+VRX_TEST(suspension_settles_after_corner)
+{
+    static const int entry_ticks[3] = { 120, 200, 300 }; /* ~10/18/24 m/s */
+    static const int steer[4] = { 1024, -1024, 2048, -2048 };
+    int e, k, i, w;
+
+    for (e = 0; e < 3; e++) {
+        for (k = 0; k < 4; k++) {
+            vrx_sim_state s;
+            vrx_sim_input in = { VRX_ONE, VRX_ZERO, VRX_ZERO };
+            fx32 lo[4], hi[4];
+            int peak_roll = 0;
+
+            vrx_fx32_clear_flag();
+            vrx_sim_reset(&s);
+            for (i = 0; i < entry_ticks[e]; i++) {
+                vrx_sim_step(&s, &in);
+            }
+            in.throttle = VRX_ZERO;
+            in.steering = (fx32)steer[k];
+            for (i = 0; i < 240 + 600; i++) { /* 4 s corner, 10 s release */
+                int roll;
+                float py;
+                if (i == 240) in.steering = VRX_ZERO;
+                vrx_sim_step(&s, &in);
+                roll = abs((int16_t)s.vehicle.rotation[2]);
+                if (roll > peak_roll) peak_roll = roll;
+                py = fx32_to_float(s.vehicle.position[1]);
+                VRX_CHECK(py > 0.43f && py < 0.48f,
+                          "ride height holds through and after the corner");
+                for (w = 0; w < 4; w++) { /* window: the last second */
+                    fx32 len = s.vehicle.suspension_length[w];
+                    if (i == 780 || (i > 780 && len < lo[w])) lo[w] = len;
+                    if (i == 780 || (i > 780 && len > hi[w])) hi[w] = len;
+                }
+            }
+            VRX_CHECK(peak_roll < 1092, "peak roll stays under 6 deg");
+            VRX_CHECK(abs((int16_t)s.vehicle.rotation[2]) <= 18,
+                      "car sits level (0.1 deg) after the corner");
+            for (w = 0; w < 4; w++) {
+                VRX_CHECK(fx32_to_float(hi[w] - lo[w]) < 0.002f,
+                          "suspension is still (<2 mm) after the corner");
+            }
+            VRX_CHECK(!vrx_fx32_saturated(), "corner never saturates");
+        }
+    }
+}
+
 const vrx_test_case vrx_scenarios_tests[] = {
     { "scenario_accelerate", scenario_accelerate },
     { "scenario_brake", scenario_brake },
     { "scenario_corner", scenario_corner },
     { "scenario_slide", scenario_slide },
     { "handling_balance_steady_state", handling_balance_steady_state },
+    { "attitude_settles_at_every_heading", attitude_settles_at_every_heading },
+    { "suspension_settles_after_corner", suspension_settles_after_corner },
 };
 
 const int vrx_scenarios_count =

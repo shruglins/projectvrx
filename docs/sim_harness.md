@@ -146,7 +146,7 @@ and lateral motion are S2.
 
 ## Scenario tests (S2e-b)
 
-`tests/test_scenarios.c` (suite `scenarios`, 5 tests) pins the M2-exit
+`tests/test_scenarios.c` (suite `scenarios`, 7 tests) pins the M2-exit
 scenarios + handling balance per D-S2e-2/3/4: full-throttle acceleration
 (10 s), brake-to-stop + brake hold, steady 1024 tu corner, power-on slide
 (steer 740 tu + full throttle, recipe A), and steady-state handling
@@ -158,3 +158,8 @@ slice). The slide window (210 ticks) ends before the documented
 ground-loss artifact zone (rollover tick 253, fx32 saturation tick 286);
 the corner windows end 1.5 s before their artifact zone. Zero engine
 code in this suite (D-S2e-2).
+
+The "ground-loss artifact" was the heading bug fixed 2026-12-19 (D-S3-31;
+docs/physics.md "Rotation update"). Two regression tests cover it:
+`attitude_settles_at_every_heading` and `suspension_settles_after_corner`.
+The older windows and their bands are unchanged and still pass.

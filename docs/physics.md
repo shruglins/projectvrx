@@ -14,17 +14,20 @@ land in S2b-S2d; this document records the conventions those steps build on.
 
 The car is a rigid body: a point mass at the CoM plus a body frame with
 Euler angles (yaw, pitch, roll, `fx_turn` wrapping units) and angular
-velocity (rad/s, Q16.16). Linear state is integrated in the world frame;
-angular state is integrated in the body frame. Per tick:
+velocity (rad/s, Q16.16). Linear and angular velocity are both stored about
+the WORLD axes; pitch/roll moments and rates are resolved through the car's
+heading during integration (D-S3-31, below). Per tick:
 
 1. Forces along +Z (thrust/brake/drag, placeholder until S2d) plus the
    external test force are summed in the world frame.
 2. The external-force application point is the body-frame offset transformed
    to world via `vrx_phys_body_to_world` (fx_mat3 yaw/pitch/roll, S1b).
 3. Moment about the CoM via `vrx_phys_moment` (section below).
-4. `vrx_phys_integrate_velocities`: v += (F/m)*dt, omega += (M/I)*dt per
-   axis (diagonal inertia), then the S1c no-reverse clamp on vz.
-5. `vrx_phys_integrate_positions`: position += v*dt, rotation += delta(omega).
+4. `vrx_phys_integrate_velocities`: v += (F/m)*dt, omega += (M/I)*dt with
+   the moment resolved into the heading frame (diagonal inertia), then the
+   S1c no-reverse clamp on vz.
+5. `vrx_phys_integrate_positions`: position += v*dt, rotation += delta(Euler
+   rates), the rates being omega resolved into the heading frame.
 
 Forces/moments are always evaluated on the **pre-update** state (semi-implicit
 Euler). `vrx_sim_step` stays a pure function of (state, input): no clock,
@@ -83,8 +86,19 @@ for any input inside the documented ranges (below).
 fx32_div(theta_rad, VRX_2PI): theta in Q16.16 rad divided by VRX_2PI (Q16.16)
 yields turn units because the <<16 of the division cancels the <<16 inside
 VRX_2PI. The delta is added to the `fx_turn` angle so it wraps mod 65536.
-Axis mapping: yaw <- omega_y, pitch <- omega_x, roll <- omega_z (no coupling
-between Euler rates - see Known simplifications). Reference comparison in
+Axis mapping (D-S3-31), with c/s = cos/sin(yaw) and omega about world axes:
+
+```
+yaw rate   = omega_y
+pitch rate = c*omega_x - s*omega_z
+roll rate  = s*omega_x + c*omega_z
+```
+
+The moment is resolved the same way before dividing by I_pitch / I_roll, and
+the result is rotated back into world omega. Until 2026-12-19 omega_x/omega_z
+drove pitch/roll directly, which is right only at yaw 0: at 90 deg the
+suspension's roll correction went into pitch, at 180 deg it was reversed, so
+the car rolled over after any sizeable turn. Reference comparison in
 tests uses tolerance 1 turn unit (two roundings: <= 0.5 + 0.5 + 2*pi
 quantisation of VRX_2PI, ~0.0006 for deltas up to ~1750 units).
 
@@ -151,9 +165,10 @@ small unbalanced horizontal component - a documented forward creep
 
 ## Known simplifications (later S2 steps)
 
-- Euler rates equal body rates (no yaw/pitch/roll coupling terms). Exact
-  only for small angles; fine for a racing car's pitch/roll envelope, but
-  revisit if S2b suspension produces large angles.
+- Only the heading is accounted for when converting between world omega and
+  Euler rates; terms in sin(pitch)/sin(roll) and gyroscopic terms are
+  dropped. Exact only for small pitch/roll; fine for a racing car's
+  pitch/roll envelope, but revisit if S2b suspension produces large angles.
 - No lateral forces yet: with a body-following thrust the velocity lags the
   heading and speed oscillates during hard yaw (visible in the cornering
   preview). Tyre lateral forces (S2c) fix this.
