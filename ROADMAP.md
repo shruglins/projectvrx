@@ -162,6 +162,7 @@ small3dlib (Proposal 1, owner-approved, D-S3-1; Vulkan rejected: no SDK
 on this machine + would hide the Saturn CPU pipeline). Lean order
 (D-S2d-10): renderer first (window/track/car drawn from sim state).
 Exit: complete playable lap on test circuit (Prototype 01, spec section 14).
+Code complete 2026-12-19 (D-S3-33..48); open: owner drive check.
 
 ### S4 - Saturn port (Milestone 4)                          [ ] deferred
 ### S5 - Racing features (Milestone 5)                      [ ] deferred

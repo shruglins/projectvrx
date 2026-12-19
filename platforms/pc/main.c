@@ -29,10 +29,12 @@
 #include "core/vrx_sim.h"
 #include "world/track_circuit_v1.h"
 #include "world/vrx_lap.h"
+#include "world/vrx_scenery.h"
 #include "world/vrx_track.h"
 
 #ifdef _WIN32
 #include "graphics/vrx_camera.h"
+#include "graphics/vrx_debug_view.h"
 #include "graphics/vrx_hud.h"
 #include "pc_render.h" /* S3a: SDL2 present glue (D-S3-7: _WIN32 only) */
 #endif
@@ -56,6 +58,8 @@ typedef struct pc_keys {
     fx32 steering;   /* turn units, + = right (D-S2c-2) */
     int reset;       /* edge since last poll */
     int quit;        /* edge since last poll */
+    int debug;       /* edge since last poll: toggle the debug view (F1;
+                      * Windows only - the terminal driver draws nothing) */
 } pc_keys;
 
 #ifdef _WIN32
@@ -65,6 +69,20 @@ typedef struct pc_keys {
 static int64_t pc_now_ms(void)
 {
     return (int64_t)GetTickCount64();
+}
+
+/* Microsecond clock for the render/physics timings (D-S3-45). */
+static int64_t pc_now_us(void)
+{
+    static LARGE_INTEGER freq;
+    LARGE_INTEGER now;
+    if (freq.QuadPart == 0) {
+        QueryPerformanceFrequency(&freq);
+    }
+    QueryPerformanceCounter(&now);
+    /* Split to keep the multiply inside int64 at any uptime. */
+    return now.QuadPart / freq.QuadPart * 1000000 +
+           now.QuadPart % freq.QuadPart * 1000000 / freq.QuadPart;
 }
 
 static void pc_sleep_ms(int64_t ms)
@@ -84,13 +102,14 @@ static void pc_kb_done(void) { }
 
 static void pc_keys_poll(pc_keys *keys)
 {
-    static int prev_reset, prev_quit;
+    static int prev_reset, prev_quit, prev_debug;
     int up = pc_key_down(VK_UP) || pc_key_down('W');
     int down = pc_key_down(VK_DOWN) || pc_key_down('S');
     int left = pc_key_down(VK_LEFT) || pc_key_down('A');
     int right = pc_key_down(VK_RIGHT) || pc_key_down('D');
     int reset_key = pc_key_down('R');
     int quit_key = pc_key_down(VK_ESCAPE) || pc_key_down('Q');
+    int debug_key = pc_key_down(VK_F1);
 
     keys->throttle = up ? VRX_ONE : VRX_ZERO;
     keys->brake = down ? VRX_ONE : VRX_ZERO;
@@ -105,6 +124,8 @@ static void pc_keys_poll(pc_keys *keys)
     keys->quit = quit_key && !prev_quit;
     prev_reset = reset_key;
     prev_quit = quit_key;
+    keys->debug = debug_key && !prev_debug;
+    prev_debug = debug_key;
 }
 #else
 #include <time.h>
@@ -233,6 +254,7 @@ static void pc_keys_poll(pc_keys *keys)
     }
     keys->reset = g_pending_reset;
     keys->quit = g_pending_quit;
+    keys->debug = 0;
     g_pending_reset = 0;
     g_pending_quit = 0;
 }
@@ -271,6 +293,7 @@ static void scene_from_sim(vrx_render_scene *scene, const vrx_sim_state *sim)
     scene->sim_tick = sim->tick;
     scene->draw_ground = 1;
     scene->draw_track = 1; /* S3b-3: road mesh from the v1 track */
+    scene->draw_scenery = 1; /* S3d: barrier, trees, gantry, sky */
     /* The chase camera fills the position and target (D-S3-37). */
     scene->camera_yaw = 0;
     scene->camera_pitch = 0;
@@ -286,10 +309,39 @@ static unsigned g_render_frames;
 static void render_dump_timings(void)
 {
     if (++g_render_frames % 60 == 0) {
-        printf("render: collect=%ums cull=%ums rasterize=%ums present=%ums\n",
-               g_render_timings.collect_ms, g_render_timings.cull_ms,
-               g_render_timings.rasterize_ms, g_render_timings.present_ms);
+        printf("render: collect=%uus cull=%uus rasterize=%uus present=%uus\n",
+               g_render_timings.collect_us, g_render_timings.cull_us,
+               g_render_timings.rasterize_us, g_render_timings.present_us);
     }
+}
+
+/* Debug view timings (D-S3-45): sums over PERF_WINDOW frames, published
+ * as averages so the numbers stay readable. */
+#define PERF_WINDOW 30
+static vrx_debug_perf g_perf;       /* published averages */
+static int64_t g_physics_us;        /* window sum */
+static unsigned g_physics_ticks, g_perf_frames;
+static int64_t g_render_us, g_perf_start_us;
+
+static void perf_frame_done(void)
+{
+    int64_t now;
+
+    g_render_us += (int64_t)g_render_timings.collect_us +
+                   g_render_timings.cull_us + g_render_timings.rasterize_us +
+                   g_render_timings.present_us;
+    if (++g_perf_frames < PERF_WINDOW) {
+        return;
+    }
+    now = pc_now_us();
+    if (g_physics_ticks > 0) {
+        g_perf.physics_us = (uint32_t)(g_physics_us / g_physics_ticks);
+    }
+    g_perf.render_us = (uint32_t)(g_render_us / PERF_WINDOW);
+    g_perf.frame_us = (uint32_t)((now - g_perf_start_us) / PERF_WINDOW);
+    g_perf_start_us = now;
+    g_physics_us = g_render_us = 0;
+    g_physics_ticks = g_perf_frames = 0;
 }
 #endif
 
@@ -321,6 +373,9 @@ int main(void)
     int quit = 0;
 #ifdef _WIN32
     int have_window = 0; /* S3a: render window created? */
+    int debug_view = 0;  /* S3d: F1 toggles it */
+    vrx_sim_telemetry wheel_telemetry = { 0 };
+    vrx_render_memory render_memory;
 #endif
 
     /* Line-buffered stdout so the 10 Hz telemetry shows up live when
@@ -331,7 +386,7 @@ int main(void)
            vrx_core_name(), vrx_core_version());
 #ifdef _WIN32
     printf("drive: W/Up=throttle  S/Down=brake  A/D or Left/Right=steer"
-           "  R=reset  Esc/Q=quit\n");
+           "  R=reset  F1=debug view  Esc/Q=quit\n");
 #else
     printf("drive: W/Up=throttle  S/Down=brake  A/D or Left/Right=steer"
            "  R=reset  Q=quit\n");
@@ -347,6 +402,7 @@ int main(void)
         uint16_t track_segs =
             vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
         printf("track: circuit_v1 -> %u segments\n", (unsigned)track_segs);
+        vrx_scenery_init(); /* S3d: placed from the track, drawn on Windows */
     }
 #ifdef _WIN32
     /* S3a: render window + portable core. If the window cannot be
@@ -356,7 +412,13 @@ int main(void)
     if (!have_window) {
         fprintf(stderr, "pc_render: window unavailable; running headless\n");
     }
-    vrx_render_init(pc_now_ms);
+    vrx_render_init(pc_now_us);
+    vrx_render_memory_get(&render_memory);
+    printf("render memory: framebuffer=%u z_buffer=%u meshes=%u world=%u"
+           " total=%u bytes\n",
+           render_memory.framebuffer, render_memory.z_buffer,
+           render_memory.meshes, render_memory.world, render_memory.total);
+    g_perf_start_us = pc_now_us();
 #endif
     vrx_sim_reset(&sim);
     vrx_lap_init(&lap);
@@ -372,6 +434,7 @@ int main(void)
         quit = keys.quit;
 #ifdef _WIN32
         quit |= pc_render_poll_quit(); /* window close == Esc/Q */
+        debug_view ^= keys.debug;
 #endif
         if (keys.reset) {
             vrx_sim_reset(&sim);
@@ -390,7 +453,14 @@ int main(void)
             want = MAX_TICKS_PER_FRAME;
         }
         for (i = 0; i < want; i++) {
+#ifdef _WIN32
+            int64_t step_us = pc_now_us();
+            vrx_sim_step_telemetry(&sim, &input, &wheel_telemetry);
+            g_physics_us += pc_now_us() - step_us;
+            g_physics_ticks++;
+#else
             vrx_sim_step(&sim, &input);
+#endif
             if (vrx_lap_update(&lap, sim.vehicle.position, sim.tick) ==
                 VRX_LAP_EVENT_COMPLETED) {
                 printf("lap %u: %.2f s (best %.2f s)\n",
@@ -413,8 +483,13 @@ int main(void)
             scene_from_sim(&scene, &sim);
             vrx_render_frame(&scene, g_render_fb, &g_render_timings);
             vrx_hud_draw(g_render_fb, &sim, &lap);
+            if (debug_view) {
+                vrx_debug_view_draw(g_render_fb, &sim, &wheel_telemetry,
+                                    &g_perf, &render_memory);
+            }
             pc_render_present(g_render_fb);
             render_dump_timings();
+            perf_frame_done();
         }
 #endif
         if (want == 0) {
