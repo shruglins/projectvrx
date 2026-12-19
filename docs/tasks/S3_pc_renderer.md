@@ -188,6 +188,11 @@ view) into S3.
       pass; must not perturb the frozen step).
 - [ ] Car model: low-poly mesh replacing the placeholder box (spec M3);
       basic scenery (spec M3).
+      (2026-12-19: car-mesh portion DONE - owner directive D-S3-25,
+      decisions D-S3-25..29, commit 0db3646: CoM-origin mesh with 4
+      hex-prism wheels, steer/suspension/wheel-spin wiring, per-part
+      palette, 4 new render tests. Struts dropped (invisible inside the
+      wheel). Scenery + debug view still open; box stays unchecked.)
 - [ ] Spec section 16 per-frame CPU timing + memory accounting for the
       render path.
 - [ ] Prototype 01 acceptance check against spec section 14 (all 8

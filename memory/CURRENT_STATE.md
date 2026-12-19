@@ -1,9 +1,10 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-18 23:55 (session 23 - S3b-7 IN PROGRESS:
-decision pass recorded as D-S3-23..24 (stadium "0" circuit, spawn-on-road
-placement, owner-run drivable check + pinned suite-11 invariants); code
-next. S3b-5/6 stay deferred to backlog (D-S3-22).)
+Last updated: 2026-12-19 21:18 (session 25 - car physical-element
+visualization COMPLETE: code committed 0db3646, all gates green, visual
+verification done; pre-existing ground-quad near-plane artifact found
+and recorded as D-S3-30, NOT fixed here. NO ACTIVE TASK - owner visual
+check + next-task pick pending.)
 
 ## Where we are
 M3 / S3a (renderer foundation) is CLOSED - do not reopen (checkpoint
@@ -78,10 +79,38 @@ S3b progress:
   per-segment |cross| <= 0.09 pins min radius >= ~19.8 m). Known
   limitation stated not hidden: no boundary containment (D-S3-22),
   grass mu is the only off-track effect, R resets.
-- Remaining S3b-7 steps: write the table + comment updates (header/.c,
-  main.c, docs/track_format.md section 10) + the new suite-11 test;
-  build + ctest + Linux cross-build green; commit "S3b-7: ..."; then
-  the handoff write for the S3 close-out + backlog pickup and STOP.
+- S3b-7 code COMMITTED (2d099ec, 2026-12-19 session 24): the dead-session
+  WIP tree held exactly the recorded next action; re-verified before
+  commit (build clean, 163406 checks / 0 failures, suite 11 = 7,
+  ctest 1/1, Linux cross-build clean). Checkpoint: memory/checkpoints/
+  2026-12-19_2009_S3b7_code_committed.md. Task-doc box stays UNCHECKED
+  until the owner runs the drivable check (W/S/A/D, R resets,
+  build/vrx.exe).
+
+## Active task: NONE (car visualization CLOSED, commit 0db3646)
+
+Car physical-element visualization (owner directive D-S3-25): DONE,
+commit 0db3646 (2026-12-19 session 25). CoM-origin car mesh (fixes the
+0.45 m floating-box bug), 4 hex-prism wheels (64 verts / 104 tris, one
+car model), per-part palette by triangleIndex range (body+nose red,
+tyres near-black - outside the suite-10 detection bands), scene gains
+car_steer / wheel_suspension[4] / wheel_speed[4] / sim_tick, steering
+in body space, visual-only wheel-spin accumulator (reset on tick
+regression + init), main.c scene_from_sim wiring. Struts were dropped
+mid-implementation: the hex wheel surrounds them, so they can never be
+seen (suspension is visualized by wheel-centre travel); recorded in
+D-S3-28. Suite-10 refreshed + 4 new tests (render_car_wheels_visible,
+render_steering_visible, render_suspension_response,
+render_wheel_spin_advances). Gates: build clean (-Wall -Wextra
+-Werror), render suite 11 tests / 160741 checks, ctest 1/1, Linux
+cross-build OK. Visual verification via tools/debug_car_render.c
+(kept probe): wheels on ground, steer, suspension response, spin all
+correct. Side-finding during verification: PRE-EXISTING ground-quad
+near-plane artifact (black wedge / missing triangle when the camera is
+inside the +-192 m footprint; also visible in the in-game follow view)
+- recorded as D-S3-30 with evidence + follow-up options, NOT fixed here
+(touches only the untouched S3a ground path). S3d task-doc box stays
+unchecked (car-mesh portion done; debug view + scenery remain).
 
 ## Open items (carry-overs, NOT S3b-gating)
 1. SDL2d.dll deployment gap: CMake does not copy SDL2d.dll next to
@@ -126,10 +155,20 @@ Green as of 2026-12-18 23:1x (session 21): build clean
 (suite 10 = 7, suite 11 = 6), ctest 1/1, Linux cross-build OK.
 
 ## Next action
-S3b-7 ONLY (task-per-session mode, PROTOCOL v7 / D-MEM-6) - decision
-pass DONE (D-S3-23..24 in memory/decisions/s3.md), now the code:
-1. Replace the table in engine/world/track_circuit_v1.c with the
-   stadium "0" from D-S3-23 (16 points; cp0 = (0,0,0), cp1 = (0,0,30),
+No task in progress - session 25 closed the car-viz task and stopped
+per PROTOCOL v7. Pending owner inputs / candidate next tasks (owner
+picks; do NOT start without a directive):
+1. Owner visual check of build/vrx.exe: car wheels/steer/spin (car-viz)
+   AND the S3b-7 drivable check (stadium circuit, W/S/A/D, R reset) -
+   both are owner-run (keyboard injection blocked).
+2. Ground-quad near-plane artifact fix (D-S3-30 follow-ups a..d) -
+   needs its own decision pass.
+3. S3c order (deferred by the D-S3-25 pull-forward) or backlog
+   S3b-5/S3b-6 (D-S3-22).
+The old S3b-7 next-action block (stadium table + shape test + commit +
+handoff) was COMPLETED in session 24 (commit 2d099ec); its checkpoint
+is memory/checkpoints/2026-12-19_2009_S3b7_code_committed.md (written
+session 24, committed with the session-25 memory commit).m "0" from D-S3-23 (16 points; cp0 = (0,0,0), cp1 = (0,0,30),
    cp_last = (0,0,-30); corners (0,60)/(−80,60)/(−80,−60)/(0,−60);
    curve points 45 deg steps at (-11.72, 88.28)/(-40, 100)/(-68.28,
    88.28) and mirrored; width 12, bank 0, dry). Rewrite the PROVISIONAL
@@ -153,22 +192,21 @@ Read memory/PROTOCOL.md and follow it (task-per-session mode, v7).
 memory/ is the authoritative record of this project's progress, not
 this conversation.
 1. Read memory/CURRENT_STATE.md, the memory/DECISIONS.md index, then
-   memory/decisions/s3.md (D-S3-1..22 - for S3b-7 the load-bearing ones
-   are D-S3-12..16 (format + spline + provisional circuit), D-S3-17/18
-   (mesh/render path), D-S3-19..21 (detection + mu wiring + test home),
-   D-S3-22 (owner directive: S3b-5/6 deferred, S3b-7 next)) and the S3b
-   section of docs/tasks/S3_pc_renderer.md (items S3b-5..7; S3b-1..4
-   done, S3b-5/6 deferred).
-2. Verify reality: git log --oneline -5 (expect d81072f = S3b-4 memory
-   commit on top of 23edc7a = S3b-4 code, then 5afa13e = S3b-3 memory,
-   plus the session-22 plan-change memory commit), git status --short
-   (expect only ?? patch_context_tool.py), then build + ctest per this
-   file - both must be green before any edit.
-3. Scope - EXACTLY ONE task: S3b-7 (Prototype 01 test circuit + owner
-   drivable check; spec section 14). Decision pass first. S3b-5 (boundary
-   collision) and S3b-6 (collision tests) are DEFERRED to backlog (D-S3-22)
-   - do NOT implement them here. After committing S3b-7, do the handoff
-   write for the S3 close-out + backlog pickup and stop. cmake/ctest are
-   not on PATH (use "C:\Program Files\CMake\bin\..."). Context tool is
-   down (llama-server refused) - event-based fallback. Keyboard injection
-   is blocked - never retry; only the owner can run the drivable check.
+   memory/decisions/s3.md as cited by the task you pick (for car-viz:
+   D-S3-25..30; for the ground artifact: D-S3-30; for the S3b-5/6
+   backlog: D-S3-22) and the S3c/S3d sections of docs/tasks/S3_pc_renderer.md.
+2. Verify reality: git log --oneline -5 (expect 0db3646 = car-viz code
+   on top of 2d099ec = S3b-7 code), git status --short (expect only
+   ?? patch_context_tool.py), then build + ctest per this file - both
+   must be green before any edit.
+3. Scope - WAIT FOR AN OWNER DIRECTIVE: session 25 ended with NO
+   ACTIVE TASK. Candidates (owner picks): (a) owner visual check of
+   build/vrx.exe (car wheels/steer/spin + the S3b-7 drivable check -
+   owner-run, keyboard injection blocked, never retry); (b) ground-quad
+   near-plane artifact fix (D-S3-30 follow-ups a..d, own decision
+   pass); (c) S3c order or backlog S3b-5/S3b-6. Do NOT start any of
+   them without the directive. cmake/ctest are not on PATH (use
+   "C:\Program Files\CMake\bin\"). Context tool is down (llama-server
+   refused) - event-based fallback. zig-cc.bat can hit a cache-rename
+   race in the isolated shell; retry the plain compile or call zig.exe
+   directly with a repo-local ZIG_GLOBAL_CACHE_DIR.
