@@ -82,6 +82,7 @@ add_executable(vrx_tests
   tests/test_scenarios.c
   tests/test_render.c
   tests/test_track.c
+  tests/test_collision.c
   tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)

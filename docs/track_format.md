@@ -139,9 +139,11 @@ Segment-based, no signed-distance field, no spatial grid:
   the centerline.
 - On/off road from |offset| vs width/2 (section 6).
 - Boundary (spec 14 criterion 6, "the car cannot drive off indefinitely"):
-  hard outer boundary at width/2 + shoulder margin; crossing reflects/kills
-  the outward velocity component and clamps the position. The exact
-  mechanism is settled in S3b-5.
+  a barrier on both sides, 9 m beyond the road edge, measured as XZ distance
+  from the centreline (vrx_track_barrier, D-S3-34). The car's outline (nose
+  + four corners) is pushed back to the line and takes a planar impulse,
+  so a hit also turns the car along the wall (engine/physics/vrx_barrier,
+  D-S3-35).
 
 The same runtime segments feed physics, rendering (S3b-3) and future AI,
 so visual and collision geometry cannot disagree (spec section 9).
@@ -183,5 +185,7 @@ Spec section 9 "generate or provide" list, mapped to v1:
   curves, 16 control points -> 256 segments, constant width 12 m),
   cp0 at the world origin with tangent +Z so the car spawns on the
   start/finish line.
-- Tests: new suite (S3b-6) - generation sanity (segment count, closure,
-  tangent normalization), surface detection, boundary containment.
+- engine/physics/vrx_barrier.h/.c - the car's response to the barrier.
+- Tests: tests/test_track.c (generation sanity, mesh, surface detection) and
+  tests/test_collision.c (S3b-6: whole-circuit geometry, barrier query,
+  containment).

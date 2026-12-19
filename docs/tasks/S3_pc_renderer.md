@@ -131,11 +131,13 @@ stop; do not start the next item in the same session.
       vrx_sim_state with mu at the vrx_sim.c tyre-solve call (D-S3-20),
       suite-11 tests incl. brake-to-stop grip comparison: road 5.96 m vs
       grass 11.09 m, ratio 1.86 (D-S3-21); no physics retune.)
-- [ ] S3b-5  Track boundary collision: the car cannot drive off
+- [x] S3b-5  Track boundary collision: the car cannot drive off
       indefinitely (spec 14 criterion 6); surface detection feeds mu into
-      the sim.
-- [ ] S3b-6  Track geometry/collision tests (spec section 16 required
-      testing).
+      the sim. (2026-12-19: done - barrier 9 m beyond the road edge, planar
+      impulse response, D-S3-34..35.)
+- [x] S3b-6  Track geometry/collision tests (spec section 16 required
+      testing). (2026-12-19: done - tests/test_collision.c, 11 tests,
+      D-S3-36.)
 - [ ] S3b-7  One test circuit (Prototype 01 test circuit, spec section
       14). "Drivable" verification needs the owner - keyboard injection
       is blocked from agent sessions.
