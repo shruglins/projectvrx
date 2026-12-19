@@ -87,6 +87,9 @@ typedef struct vrx_sim_state {
      * physically identical to "no track". */
     int16_t track_hint;
     uint16_t surface;
+    /* S3b-5 (D-S3-35): 1 when the car touched the track barrier in the
+     * last step. Output only - the step never reads it. */
+    uint16_t barrier_contact;
 } vrx_sim_state;
 
 /* Deterministic input: throttle/brake dimensionless 0..1 (clamped in

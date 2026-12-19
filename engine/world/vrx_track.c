@@ -232,13 +232,11 @@ const vrx_track_segment *vrx_track_segments(void)
  * stale-hint scan. The margin (64 m) squares to ~1.76e13 in Q32, far
  * inside int64. */
 
-/* Rank one candidate segment: slab-clamped closest point on
- * [center[i], center[i+1]], its XZ squared distance (int64 Q32) and
- * the signed lateral offset (fx32, mesh-builder right frame). */
-static void vrx_track_rank(const fx32 pos[3],
-                           const vrx_track_segment *segs,
-                           uint16_t count, int i,
-                           int64_t *dist2_out, fx32 *lateral_out)
+/* Gap from the slab-clamped closest point on [center[i], center[i+1]]
+ * to pos. */
+static fx_vec3 vrx_track_gap(const fx32 pos[3],
+                             const vrx_track_segment *segs,
+                             uint16_t count, int i)
 {
     const vrx_track_segment *s = &segs[i];
     const vrx_track_segment *sn = &segs[(uint16_t)((i + 1) % count)];
@@ -256,7 +254,19 @@ static void vrx_track_rank(const fx32 pos[3],
         sc = len;
     }
     fx_vec3 closest = fx_vec3_add(c, fx_vec3_scale(t, sc));
-    fx_vec3 q = fx_vec3_sub(p, closest);
+    return fx_vec3_sub(p, closest);
+}
+
+/* Rank one candidate segment: the gap's XZ squared distance (int64 Q32)
+ * and the signed lateral offset (fx32, mesh-builder right frame). */
+static void vrx_track_rank(const fx32 pos[3],
+                           const vrx_track_segment *segs,
+                           uint16_t count, int i,
+                           int64_t *dist2_out, fx32 *lateral_out)
+{
+    const vrx_track_segment *s = &segs[i];
+    fx_vec3 t = { s->tangent[0], s->tangent[1], s->tangent[2] };
+    fx_vec3 q = vrx_track_gap(pos, segs, count, i);
 
     /* XZ gap in int64 Q32 units: |pos| <= 2000 m (format section 2),
      * so each component gap fits int32 Q16.16 and the sum of squares
@@ -366,4 +376,53 @@ hit:
         out->friction = vrx_surface_friction[surf];
         return 1;
     }
+}
+
+/* ---- Outer boundary (S3b-5, D-S3-34) -------------------------------- */
+
+/* Rounded-down sqrt of a Q32 squared distance -> Q16.16. In int64 because
+ * fx_vec3_len saturates above ~181 m and a car may be placed anywhere. */
+static fx32 vrx_track_sqrt_q32(int64_t n)
+{
+    int64_t res = 0;
+    int64_t bit = (int64_t)1 << 60;
+
+    while (bit > n) {
+        bit >>= 2;
+    }
+    while (bit != 0) {
+        if (n >= res + bit) {
+            n -= res + bit;
+            res = (res >> 1) + bit;
+        } else {
+            res >>= 1;
+        }
+        bit >>= 2;
+    }
+    return fx32_clamp_int64(res);
+}
+
+int vrx_track_barrier(const fx32 pos[3], int hint,
+                      vrx_track_barrier_hit *out)
+{
+    const vrx_track_segment *segs = vrx_track_segments();
+    vrx_track_hit hit;
+    fx_vec3 q;
+
+    if (out == NULL || !vrx_track_detect(pos, hint, &hit)) {
+        return 0;
+    }
+    q = vrx_track_gap(pos, segs, vrx_track_get()->header.segment_count,
+                      hit.segment);
+    out->segment = hit.segment;
+    out->distance = vrx_track_sqrt_q32((int64_t)q.x * q.x +
+                                       (int64_t)q.z * q.z);
+    out->penetration = fx32_sub(out->distance,
+        fx32_add(segs[hit.segment].width >> 1, VRX_TRACK_BARRIER_MARGIN));
+    out->normal[0] = out->normal[1] = VRX_ZERO;
+    if (out->distance > VRX_ZERO) {
+        out->normal[0] = fx32_div(q.x, out->distance);
+        out->normal[1] = fx32_div(q.z, out->distance);
+    }
+    return 1;
 }

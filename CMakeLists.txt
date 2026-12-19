@@ -19,6 +19,7 @@ add_library(vrx_core
   engine/math/fx_mat3.c
   engine/physics/vrx_drivetrain.c
   engine/physics/vrx_physics.c
+  engine/physics/vrx_barrier.c
   engine/world/vrx_track.c
   engine/world/vrx_track_mesh.c
   engine/world/track_circuit_v1.c

@@ -155,4 +155,25 @@ typedef struct vrx_track_hit {
  * and *out is filled. hint < 0 means "no hint" = full scan. */
 int vrx_track_detect(const fx32 pos[3], int hint, vrx_track_hit *out);
 
+/* ---- Outer boundary (S3b-5, D-S3-34) --------------------------------
+ * A barrier runs along both sides of the road, VRX_TRACK_BARRIER_MARGIN
+ * beyond the road edge: the set of points whose XZ distance from the
+ * centreline is width/2 + margin. Measuring distance (not the lateral
+ * offset) keeps the line closed across the small gaps between segment
+ * slabs on the outside of a curve. */
+
+#define VRX_TRACK_BARRIER_MARGIN ((fx32)(9 * 65536)) /* 9 m */
+
+typedef struct vrx_track_barrier_hit {
+    uint16_t segment;   /* nearest segment index */
+    fx32 distance;      /* m, XZ distance from the centreline */
+    fx32 penetration;   /* m beyond the barrier; <= 0 = inside */
+    fx32 normal[2];     /* unit XZ direction centreline -> pos (outward);
+                           zero exactly on the centreline */
+} vrx_track_barrier_hit;
+
+/* Same hint rules and rejections as vrx_track_detect. */
+int vrx_track_barrier(const fx32 pos[3], int hint,
+                      vrx_track_barrier_hit *out);
+
 #endif /* VRX_WORLD_VRX_TRACK_H */

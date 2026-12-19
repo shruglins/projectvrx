@@ -5,6 +5,7 @@
 
 #include "math/fx_trig.h"
 #include "math/fx_vec3.h"
+#include "physics/vrx_barrier.h"
 #include "physics/vrx_drivetrain.h"
 #include "physics/vrx_physics.h"
 #include "world/vrx_track.h"
@@ -226,6 +227,11 @@ void vrx_sim_step(vrx_sim_state *s, const vrx_sim_input *input)
     }
 
     vrx_phys_integrate_positions(v, VRX_SIM_DT);
+
+    /* Track boundary (S3b-5, D-S3-35): resolved last, on the new position,
+     * so a step never ends with the car through the barrier. No track or
+     * no contact leaves the state untouched. */
+    s->barrier_contact = (uint16_t)vrx_barrier_solve(v, s->track_hint);
 
     s->tick++;
 }
