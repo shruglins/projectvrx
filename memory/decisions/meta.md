@@ -84,3 +84,8 @@
   Rationale: the same repo is now worked on by a small-context local model
   and by Claude; memory files were tuned to one setup and CURRENT_STATE had
   grown past its size rule and been corrupted. Owner-requested.
+
+- D-MEM-8 | 2026-12-20 00:33 | by: owner | Branch names must describe the work; generated
+  names are not used, even when a tool assigns one. Rationale: the owner could
+  not tell from "claude/project-thread-kiummm" what the branch held. Rule
+  added to AGENTS.md "Always".

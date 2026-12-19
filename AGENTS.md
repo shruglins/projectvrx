@@ -57,6 +57,9 @@ owner. When unsure, use SMALL-CONTEXT.
 - Commit WIP early (`wip:` is fine); code commits are slice-named
   ("S3b-N: ..."). End a session with the handoff write: update the
   "Handoff prompt" in CURRENT_STATE.md and commit `memory/`.
+- Branch names describe the work (for example `s5-scope-docs`), never a
+  generated name such as `claude/project-thread-kiummm`. If a tool assigns
+  one, use a descriptive name instead (owner rule, D-MEM-8).
 - Timestamps in memory files: "YYYY-MM-DD HH:MM" (24 h local), taken from
   the shell or the harness clock, never invented.
 - One writer at a time: if CURRENT_STATE.md says "Working tree: dirty" with
