@@ -7,6 +7,7 @@
  * own lap state.
  *
  * One race tick, always in this order: player step, opponents 1..n-1,
+ * car-to-car contact for pairs (i, j), i < j ascending (vrx_contact.h),
  * lap updates 0..n-1. With car_count 1 the player's state and lap evolve
  * bit-identically to stepping them by hand (the S4 game).
  *
@@ -28,6 +29,7 @@ typedef struct vrx_race {
     vrx_opponent opponent[VRX_RACE_MAX_OPPONENTS]; /* car k = opponent[k-1] */
     vrx_lap_state lap[VRX_RACE_MAX_CARS];
     vrx_lap_event last_event[VRX_RACE_MAX_CARS]; /* of the last tick */
+    uint8_t contact[VRX_RACE_MAX_CARS]; /* 1 = touched another car */
 } vrx_race;
 
 /* Player reset at the origin (vrx_sim_reset), opponents reset and held at

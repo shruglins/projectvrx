@@ -40,6 +40,10 @@
 #define VRX_OPP_CAR_LENGTH ((fx32)(5 * 65536)) /* m, nose to nose gap 0 */
 #define VRX_OPP_CLEAR      ((fx32)(8 * 65536)) /* m clear to switch back */
 #define VRX_OPP_LINE_HOLD  120u            /* ticks on a line, at least */
+/* Recovery (D-S5-17): no forward progress for this long, nobody within
+ * VRX_OPP_STUCK_CLEAR: back on the racing line, standing. */
+#define VRX_OPP_STUCK_TICKS 180u
+#define VRX_OPP_STUCK_CLEAR ((fx32)(8 * 65536))
 
 typedef struct vrx_opponent {
     vrx_vehicle_state body;
@@ -53,6 +57,8 @@ typedef struct vrx_opponent {
     uint16_t line_ticks;     /* ticks since the last line change */
     fx32 speed_cap;          /* m/s from the car ahead; 0 = none */
     fx32 avoid;              /* m sideways away from cars alongside */
+    int16_t progress_seg;    /* farthest segment reached lately */
+    uint16_t stuck_ticks;    /* ticks without forward progress */
 } vrx_opponent;
 
 /* Where a car is on the track, for the others to see (D-S5-16): nearest

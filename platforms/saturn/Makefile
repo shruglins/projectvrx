@@ -30,6 +30,7 @@ ENGINE_SRCS := \
 	engine/physics/vrx_drivetrain.c \
 	engine/physics/vrx_physics.c \
 	engine/physics/vrx_barrier.c \
+	engine/physics/vrx_contact.c \
 	engine/world/vrx_track.c \
 	engine/world/vrx_track_mesh.c \
 	engine/world/vrx_scenery.c \

@@ -1,5 +1,6 @@
 #include "test_harness.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "ai/vrx_line.h"
@@ -14,6 +15,7 @@
 #include "graphics/vrx_scene.h"
 #include "math/fx_trig.h"
 #include "math/fx_vec3.h"
+#include "physics/vrx_contact.h"
 #include "world/track_circuit_v1.h"
 #include "world/vrx_lap.h"
 #include "world/vrx_scenery.h"
@@ -426,6 +428,142 @@ VRX_TEST(opponent_runs_repeat)
     VRX_CHECK(same, "two runs give the same cars");
 }
 
+
+/* ---- S5-4: car-to-car contact --------------------------------------- */
+
+static vrx_vehicle_state car_at(fx32 x, fx32 z, fx_turn yaw, fx32 vx, fx32 vz)
+{
+    vrx_opponent o;
+
+    vrx_opponent_reset(&o);
+    o.body.position[0] = x;
+    o.body.position[2] = z;
+    o.body.rotation[0] = yaw;
+    o.body.velocity[0] = vx;
+    o.body.velocity[2] = vz;
+    return o.body;
+}
+
+static int apart(const vrx_vehicle_state *a, const vrx_vehicle_state *b)
+{
+    int i, j;
+
+    for (i = 0; i < VRX_CONTACT_CIRCLES; i++) {
+        for (j = 0; j < VRX_CONTACT_CIRCLES; j++) {
+            fx32 p[2], q[2];
+            fx_vec3 d;
+
+            vrx_contact_circle(a, i, p);
+            vrx_contact_circle(b, j, q);
+            d.x = q[0] - p[0];
+            d.y = 0;
+            d.z = q[1] - p[1];
+            if (fx_vec3_len(d) < 2 * VRX_CONTACT_RADIUS - 64) {
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
+/* Side by side, closing at 4 m/s: pushed apart and moving apart, momentum
+ * kept. The middle of the body is 0.35 m ahead of the CoM, so a side
+ * hit also turns the cars a little. */
+VRX_TEST(contact_side_by_side)
+{
+    vrx_vehicle_state a = car_at(0, 0, 0, 2 * VRX_ONE, 10 * VRX_ONE);
+    vrx_vehicle_state b = car_at(fx32_from_float(1.5f), 0, 0, -2 * VRX_ONE,
+                                 10 * VRX_ONE);
+    fx32 sum = a.velocity[0] + b.velocity[0];
+
+    VRX_CHECK(vrx_contact_solve(&a, &b) == 1, "touch");
+    VRX_CHECK(apart(&a, &b), "no overlap left");
+    VRX_CHECK(a.velocity[0] < 0 && b.velocity[0] > 0, "moving apart");
+    VRX_CHECK(b.velocity[0] - a.velocity[0] > fx32_from_float(0.3f) &&
+                  b.velocity[0] - a.velocity[0] < fx32_from_float(0.8f),
+              "separating at 0.3-0.8 m/s");
+    VRX_CHECK(abs(a.velocity[0] + b.velocity[0] - sum) <= 2,
+              "momentum kept");
+    VRX_CHECK(a.velocity[2] == 10 * VRX_ONE && b.velocity[2] == 10 * VRX_ONE,
+              "no friction along: same speed forward");
+    VRX_CHECK(abs(a.angular_velocity[1]) < fx32_from_float(0.6f) &&
+                  a.angular_velocity[1] == -b.angular_velocity[1],
+              "equal and opposite turn under 0.6 rad/s");
+}
+
+/* Nose into the rear corner of a car ahead: both turn. */
+VRX_TEST(contact_off_centre_turns_both)
+{
+    vrx_vehicle_state a = car_at(0, 0, 0, 0, 12 * VRX_ONE);
+    vrx_vehicle_state b = car_at(fx32_from_float(1.0f),
+                                 fx32_from_float(3.2f), 0, 0, 6 * VRX_ONE);
+
+    VRX_CHECK(vrx_contact_solve(&a, &b) == 1, "touch");
+    VRX_CHECK(a.velocity[2] < 12 * VRX_ONE && b.velocity[2] > 6 * VRX_ONE,
+              "speed passed forward");
+    VRX_CHECK(a.angular_velocity[1] != 0 && b.angular_velocity[1] != 0,
+              "both turn");
+    VRX_CHECK(apart(&a, &b), "no overlap left");
+}
+
+VRX_TEST(contact_none_leaves_cars_alone)
+{
+    vrx_vehicle_state a = car_at(0, 0, 0, VRX_ONE, 0);
+    vrx_vehicle_state b = car_at(fx32_from_float(1.75f), 0, 0, -VRX_ONE, 0);
+    vrx_vehicle_state a0 = a, b0 = b;
+
+    VRX_CHECK(vrx_contact_solve(&a, &b) == 0, "1.75 m apart: no touch");
+    VRX_CHECK(memcmp(&a, &a0, sizeof a) == 0 && memcmp(&b, &b0, sizeof b) == 0,
+              "untouched");
+    b = car_at(0, 7 * VRX_ONE, 0, 0, 0);
+    VRX_CHECK(vrx_contact_solve(&a, &b) == 0, "far: no touch");
+}
+
+/* In a race: an opponent dropped onto the player is pushed off it. */
+VRX_TEST(contact_in_the_race)
+{
+    track_setup();
+    vrx_race_init(&g_race, 3);
+    vrx_opponent_place(&g_race.opponent[0], fx32_from_float(0.9f),
+                       fx32_from_float(1.0f), 0);
+    vrx_opponent_place(&g_race.opponent[1], fx32_from_int(-80), 0,
+                       (fx_turn)32768);
+    race_run(1);
+    VRX_CHECK(g_race.contact[0] && g_race.contact[1] && !g_race.contact[2],
+              "player and car 1 touched, car 2 did not");
+    race_run(10);
+    VRX_CHECK(apart(vrx_race_body(&g_race, 0), vrx_race_body(&g_race, 1)),
+              "apart within 10 ticks");
+}
+
+/* An opponent that cannot get going is put back on its line. */
+VRX_TEST(contact_stuck_opponent_recovers)
+{
+    vrx_opponent *o;
+    fx32 p[2];
+    int t, moved_at = -1;
+
+    track_setup();
+    vrx_race_init(&g_race, 2);
+    park_player();
+    o = &g_race.opponent[0];
+    vrx_opponent_place(o, fx32_from_int(-5), fx32_from_int(30), 0);
+    o->held = 0;
+    o->skill = 0; /* wants 0 m/s: never moves on its own */
+    for (t = 0; t < 400 && moved_at < 0; t++) {
+        race_run(1);
+        if (o->body.position[0] != fx32_from_int(-5)) {
+            moved_at = t;
+        }
+    }
+    vrx_line_point(o->track_hint, 0, p);
+    VRX_CHECK(moved_at >= (int)VRX_OPP_STUCK_TICKS &&
+                  moved_at <= (int)VRX_OPP_STUCK_TICKS + 2,
+              "put back after 3 s");
+    VRX_CHECK(o->body.position[0] == p[0] && o->body.position[2] == p[1],
+              "on the racing line");
+}
+
 const vrx_test_case vrx_race_tests[] = {
     { "race: one car is the old game", race_one_car_is_the_old_game },
     { "race: six cars, opponents parked", race_six_cars_parked },
@@ -439,5 +577,10 @@ const vrx_test_case vrx_race_tests[] = {
     { "opponent: waits when both lines are blocked",
       opponent_waits_when_both_lines_are_blocked },
     { "opponent: runs repeat", opponent_runs_repeat },
+    { "contact: side by side", contact_side_by_side },
+    { "contact: off centre turns both", contact_off_centre_turns_both },
+    { "contact: none leaves cars alone", contact_none_leaves_cars_alone },
+    { "contact: in the race", contact_in_the_race },
+    { "contact: stuck opponent recovers", contact_stuck_opponent_recovers },
 };
 const int vrx_race_count = (int)(sizeof vrx_race_tests / sizeof vrx_race_tests[0]);

@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "ai/vrx_line.h"
+#include "physics/vrx_contact.h"
 
 void vrx_race_init(vrx_race *r, int car_count)
 {
@@ -27,6 +28,11 @@ void vrx_race_init(vrx_race *r, int car_count)
     }
 }
 
+static vrx_vehicle_state *race_body_rw(vrx_race *r, int car)
+{
+    return car == 0 ? &r->player.vehicle : &r->opponent[car - 1].body;
+}
+
 void vrx_race_step(vrx_race *r, const vrx_sim_input *player_input)
 {
     vrx_car_track cars[VRX_RACE_MAX_CARS];
@@ -41,6 +47,17 @@ void vrx_race_step(vrx_race *r, const vrx_sim_input *player_input)
     }
     for (i = 1; i < r->car_count; i++) {
         vrx_opponent_step(&r->opponent[i - 1], cars, r->car_count, i);
+    }
+    /* Car-to-car contact, one pass, fixed pair order (D-S5-17). */
+    memset(r->contact, 0, sizeof r->contact);
+    for (i = 0; i < r->car_count; i++) {
+        int j;
+
+        for (j = i + 1; j < r->car_count; j++) {
+            if (vrx_contact_solve(race_body_rw(r, i), race_body_rw(r, j))) {
+                r->contact[i] = r->contact[j] = 1;
+            }
+        }
     }
     tick = r->player.tick;
     for (i = 0; i < r->car_count; i++) {
