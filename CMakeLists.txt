@@ -108,6 +108,7 @@ add_executable(vrx_tests
   tests/test_determinism.c
   tests/test_quads.c
   tests/test_race.c
+  tests/test_ground.c
   tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)

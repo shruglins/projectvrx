@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "math/fx_mat3.h"
 #include "math/fx_trig.h"
 #include "math/fx_vec3.h"
 #include "physics/vrx_barrier.h"
@@ -139,7 +140,34 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
      * form) - into force + moment. The solved lengths land in the spec 8.1
      * wheel state (D-S2b-7a); the per-wheel loads feed the tyre friction
      * circles below. */
-    vrx_phys_suspension_solve(v, VRX_PHYS_GROUND_Y, contacts);
+    if (vrx_track_has_relief()) {
+        /* S5-7 (D-S5-20): each wheel on the ground under its mount -
+         * height and slope from the track, searched from the car's own
+         * segment so a road above or below is never picked. A flat
+         * circuit skips this: its ground is the plane y = 0, and the
+         * general path would give the same numbers at more cost. */
+        vrx_phys_ground ground[VRX_PHYS_WHEEL_COUNT];
+        fx_mat3 R = fx_mat3_from_euler(v->rotation[0], v->rotation[1],
+                                       v->rotation[2]);
+        for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
+            fx_vec3 mb, mw;
+            fx32 p[3];
+            vrx_track_ground tg;
+
+            vrx_phys_wheel_mount_body(i, &mb);
+            mw = fx_mat3_xform(R, mb);
+            p[0] = fx32_add(v->position[0], mw.x);
+            p[1] = fx32_add(v->position[1], mw.y);
+            p[2] = fx32_add(v->position[2], mw.z);
+            vrx_track_ground_at(p, s->track_hint, &tg);
+            ground[i].height = tg.height;
+            ground[i].slope[0] = tg.slope[0];
+            ground[i].slope[1] = tg.slope[1];
+        }
+        vrx_phys_suspension_solve_ground(v, R, ground, contacts);
+    } else {
+        vrx_phys_suspension_solve(v, VRX_PHYS_GROUND_Y, contacts);
+    }
     vrx_phys_suspension_forces(contacts, &force, &moment);
     for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
         v->suspension_length[i] = contacts[i].length;

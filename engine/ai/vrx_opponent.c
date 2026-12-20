@@ -19,9 +19,34 @@ void vrx_opponent_reset(vrx_opponent *o)
     memset(o, 0, sizeof *o);
     vrx_sim_reset(&s); /* static attitude and suspension of the frozen car */
     o->body = s.vehicle;
+    o->ride_y = s.vehicle.position[1];
+    o->ride_pitch = s.vehicle.rotation[1];
     o->held = 1;
     o->skill = VRX_ONE;
     o->line = VRX_LINE_RACING;
+}
+
+/* S5-7 (D-S5-22): sit on the ground under the centre, pitched and rolled
+ * with its slope. Nothing to do on a flat circuit, where the reset height
+ * and attitude are already right. */
+static void opponent_on_ground(vrx_opponent *o)
+{
+    vrx_vehicle_state *v = &o->body;
+    vrx_track_ground g;
+    fx32 s, c, up, right;
+
+    if (!vrx_track_has_relief() ||
+        !vrx_track_ground_at(v->position, o->track_hint, &g)) {
+        return;
+    }
+    s = fx_sin(v->rotation[0]);
+    c = fx_cos(v->rotation[0]);
+    up = fx32_add(fx32_mul(g.slope[0], s), fx32_mul(g.slope[1], c));
+    right = fx32_sub(fx32_mul(g.slope[0], c), fx32_mul(g.slope[1], s));
+    v->position[1] = fx32_add(o->ride_y, g.height);
+    v->rotation[1] = (fx_turn)(o->ride_pitch + fx_atan2(up, VRX_ONE));
+    /* + roll dips the right side: ground falling to the right. */
+    v->rotation[2] = fx_atan2(fx32_sub(VRX_ZERO, right), VRX_ONE);
 }
 
 void vrx_opponent_place(vrx_opponent *o, fx32 x, fx32 z, fx_turn yaw)
@@ -51,6 +76,7 @@ void vrx_opponent_place(vrx_opponent *o, fx32 x, fx32 z, fx_turn yaw)
     }
     o->progress_seg = o->track_hint;
     o->stuck_ticks = 0;
+    opponent_on_ground(o);
 }
 
 static fx32 clampf(fx32 x, fx32 lo, fx32 hi)
@@ -398,7 +424,8 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
     o->barrier_contact = 0;
     if (found && lat + VRX_BARRIER_REACH + VRX_ONE >
                      fx32_add(vrx_track_segments()[seg].width / 2,
-                              VRX_TRACK_BARRIER_MARGIN)) {
+                              vrx_track_segments()[seg].barrier)) {
         o->barrier_contact = (uint16_t)vrx_barrier_solve(v, o->track_hint);
     }
+    opponent_on_ground(o);
 }

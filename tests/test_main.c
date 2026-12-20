@@ -57,6 +57,9 @@ extern const int vrx_quads_count;
 extern const vrx_test_case vrx_race_tests[];
 extern const int vrx_race_count;
 
+extern const vrx_test_case vrx_ground_tests[];
+extern const int vrx_ground_count;
+
 int main(void)
 {
     printf("Project VRX test runner\n\n");
@@ -79,6 +82,7 @@ int main(void)
     vrx_run_all(vrx_determinism_tests, vrx_determinism_count);
     vrx_run_all(vrx_quads_tests, vrx_quads_count);
     vrx_run_all(vrx_race_tests, vrx_race_count);
+    vrx_run_all(vrx_ground_tests, vrx_ground_count);
 
     return vrx_failures == 0 ? 0 : 1;
 }

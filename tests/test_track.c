@@ -333,8 +333,12 @@ VRX_TEST(test_track_mesh_build)
         }
         vc = vrx_track_mesh_build(syn, 3, verts);
         VRX_CHECK(vc == 6, "synthetic straight mesh builds");
-        VRX_CHECK(verts[1] > FXM(3), "+banking raises the left edge (y > 3 m)");
-        VRX_CHECK(verts[4] < -FXM(3), "+banking lowers the right edge (y < -3 m)");
+        /* Vertex 0 is the edge at +X (the right, coordinate_system.md),
+         * vertex 1 the edge at -X. S5-7 (D-S5-20) corrected the sign: it
+         * used to raise the +X edge, against format section 5. */
+        VRX_CHECK(verts[0] > verts[3], "vertex 0 is the +X edge");
+        VRX_CHECK(verts[4] > FXM(3), "+banking raises the left (-X) edge (y > 3 m)");
+        VRX_CHECK(verts[1] < -FXM(3), "+banking lowers the right (+X) edge (y < -3 m)");
         /* Lateral separation shrinks by cos(bank): ~7.07 m for 10 m. */
         {
             fx32 lat = verts[0] - verts[3];

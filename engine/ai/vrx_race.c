@@ -91,6 +91,17 @@ void vrx_race_start(vrx_race *r, int car_count, int player_slot, int laps)
         r->player.track_hint = (int16_t)hit.segment;
         r->player.surface = hit.surface_type;
     }
+    if (vrx_track_has_relief()) {
+        /* S5-7: start at ride height above the ground of the grid slot
+         * (the reset height is above y = 0). */
+        vrx_track_ground g;
+
+        if (vrx_track_ground_at(r->player.vehicle.position,
+                                r->player.track_hint, &g)) {
+            r->player.vehicle.position[1] =
+                fx32_add(r->player.vehicle.position[1], g.height);
+        }
+    }
     for (i = 1; i < r->car_count; i++) {
         vrx_opponent *o = &r->opponent[i - 1];
 

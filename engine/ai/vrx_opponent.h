@@ -7,9 +7,11 @@
  *
  * The body is a vrx_vehicle_state so the barrier solve, car-to-car contact
  * and the render scene treat every car the same way. Only position,
- * velocity, yaw, yaw rate, steering angle and wheel speeds change; ride
- * height, pitch, roll and suspension lengths keep their vrx_sim_reset
- * values (flat ground).
+ * velocity, yaw, yaw rate, steering angle and wheel speeds change; the
+ * suspension lengths keep their vrx_sim_reset values. On a circuit with
+ * relief (S5-7, D-S5-22) the body sits at the ride height above the ground
+ * under its centre and pitches and rolls with the ground's slope; it does
+ * not feel gravity on slopes and never leaves the ground.
  *
  * Driving (vrx_opponent_step): follow the line from vrx_line.h at its
  * target speed, keep distance to a car ahead, switch to the overtaking
@@ -60,6 +62,8 @@ typedef struct vrx_opponent {
     fx32 avoid;              /* m sideways away from cars alongside */
     int16_t progress_seg;    /* farthest segment reached lately */
     uint16_t stuck_ticks;    /* ticks without forward progress */
+    fx32 ride_y;             /* CoM height above the ground (reset value) */
+    fx_turn ride_pitch;      /* pitch on level ground (reset value) */
 } vrx_opponent;
 
 /* Where a car is on the track, for the others to see (D-S5-16): nearest
@@ -79,8 +83,8 @@ void vrx_car_track_get(const vrx_vehicle_state *v, int hint,
 /* Standing car at the origin, yaw 0, held, skill 1, racing line. */
 void vrx_opponent_reset(vrx_opponent *o);
 
-/* Put the car at (x, z) facing yaw, at standstill. Height, pitch, roll and
- * suspension stay at their reset values. */
+/* Put the car at (x, z) facing yaw, at standstill, on the ground there.
+ * Suspension stays at its reset values. */
 void vrx_opponent_place(vrx_opponent *o, fx32 x, fx32 z, fx_turn yaw);
 
 /* Advance one tick. `cars` says where every car in the race is, `self` is

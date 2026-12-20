@@ -22,6 +22,9 @@
 #define VRX_CONTACT_REAR_Z      ((fx32)-68813) /* -1.05 m */
 /* CoMs farther apart than this cannot touch. */
 #define VRX_CONTACT_REACH       ((fx32)(6 * 65536))
+/* Centres this far apart in height cannot touch (S5-7: bridge over a
+ * tunnel). */
+#define VRX_CONTACT_HEIGHT      ((fx32)(2 * 65536))
 #define VRX_CONTACT_RESTITUTION ((fx32)13107)  /* 0.2 */
 #define VRX_CONTACT_REST_SPEED  ((fx32)65536)  /* 1 m/s: none below */
 #define VRX_CONTACT_FRICTION    ((fx32)6554)   /* 0.1 */

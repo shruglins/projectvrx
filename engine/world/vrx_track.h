@@ -95,8 +95,12 @@ typedef struct vrx_track_segment {
     fx_turn banking;      /* + = left edge raised (banks into a right turn) */
     fx32 elevation;       /* m; terrain height under center; v1 = 0 (flat) */
     fx32 friction;        /* Q16.16 effective grip multiplier, from the surface table */
-    fx32 roughness;       /* reserved; v1 = 0, no physics effect */
+    fx32 roughness;       /* m, bump amplitude of the road surface
+                             (S5-7, D-S5-21); 0 = smooth */
     uint16_t surface_type; /* vrx_surface index */
+    fx32 barrier;         /* m from the road edge to the barrier (S5-7,
+                             D-S5-21); VRX_TRACK_BARRIER_MARGIN unless the
+                             circuit narrows it (bridge, tunnel) */
 } vrx_track_segment;
 
 /* Generated track (format sections 3.1/3.3). The segment array lives
@@ -119,6 +123,22 @@ typedef struct vrx_track {
  * Returns the segment count (VRX_TRACK_SAMPLES_PER_SPAN * cp_count) on
  * success. */
 uint16_t vrx_track_init(const vrx_track_cp *cps, uint16_t cp_count);
+
+/* Optional per-control-point extras of a circuit (S5-7, D-S5-21), in a
+ * table parallel to the control points so the v1 tables stay as they are.
+ * Both interpolate linearly across a span, like the width.
+ *   roughness: bump amplitude (m) of the road surface, >= 0.
+ *   barrier:   distance (m) from the road edge to the barrier, > 0;
+ *              0 = VRX_TRACK_BARRIER_MARGIN (9 m). */
+typedef struct vrx_track_cp_ext {
+    fx32 roughness;
+    fx32 barrier;
+} vrx_track_cp_ext;
+
+/* vrx_track_init with the extras (ext NULL = all zero, which is exactly
+ * vrx_track_init). Rejects a negative roughness or barrier as well. */
+uint16_t vrx_track_init_ext(const vrx_track_cp *cps,
+                            const vrx_track_cp_ext *ext, uint16_t cp_count);
 
 /* Generated track (header + checkpoints); NULL until a successful
  * vrx_track_init. */
@@ -176,8 +196,42 @@ typedef struct vrx_track_barrier_hit {
                            zero exactly on the centreline */
 } vrx_track_barrier_hit;
 
-/* Same hint rules and rejections as vrx_track_detect. */
+/* Same hint rules and rejections as vrx_track_detect. The barrier is at
+ * width/2 + the segment's barrier distance (S5-7: 9 m unless the circuit
+ * narrows it). */
 int vrx_track_barrier(const fx32 pos[3], int hint,
                       vrx_track_barrier_hit *out);
+
+/* ---- Ground under a point (S5-7, D-S5-20/21) ------------------------
+ * Height of the ground at a point's XZ position and its slope, on the
+ * nearest segment found from `hint` (a narrow window: the caller passes
+ * the car's own track_hint, so a road passing above or below at a
+ * crossing is never picked).
+ *   On the road: the centre height, linear between segment centres,
+ *   tilted by the banking, plus the bumps of the segment's roughness.
+ *   Beyond the road edge: the edge height, flat, out to the barrier.
+ * A track with no height, banking or roughness anywhere answers 0 / 0
+ * without searching, so flat circuits cost nothing and stay bit-identical
+ * to the old ground plane at y = 0. Returns 0 (and height 0, slope 0)
+ * without a track or with hint out of range. */
+
+/* Bumps (D-S5-21): two ripple patterns, one across the road, one on a
+ * diagonal, so the left and right wheels are hit at different times.
+ * Peak height = roughness. */
+#define VRX_TRACK_BUMP_WAVE_A   ((fx32)170394) /* 2.6 m along */
+#define VRX_TRACK_BUMP_WAVE_LAT ((fx32)196608) /* 3.0 m across */
+#define VRX_TRACK_BUMP_WAVE_B   ((fx32)268698) /* 4.1 m along */
+#define VRX_TRACK_BUMP_WAVE_DIAG ((fx32)347341) /* 5.3 m across */
+
+typedef struct vrx_track_ground {
+    fx32 height;   /* m */
+    fx32 slope[2]; /* dh/dx, dh/dz (m per m) */
+    uint16_t segment;
+} vrx_track_ground;
+
+int vrx_track_ground_at(const fx32 pos[3], int hint, vrx_track_ground *out);
+
+/* 1 when the generated track has any height, banking or roughness. */
+int vrx_track_has_relief(void);
 
 #endif /* VRX_WORLD_VRX_TRACK_H */

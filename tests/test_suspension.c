@@ -384,6 +384,9 @@ VRX_TEST(suspension_static_matches_reference)
             contacts[i].length = lengths[i];
             contacts[i].load = loads[i];
             contacts[i].in_contact = 1;
+            contacts[i].normal.x = VRX_ZERO; /* level (S5-7) */
+            contacts[i].normal.y = VRX_ONE;
+            contacts[i].normal.z = VRX_ZERO;
         }
         vrx_phys_suspension_forces(contacts, &force, &moment);
         CHK_NEAR_D(ref_from_fx(moment.x), -0.6, 5.0,
@@ -420,6 +423,9 @@ VRX_TEST(suspension_forces_hand_calc)
         contacts[i].length = VRX_PHYS_SUS_FREE;
         contacts[i].load = (i < 2) ? fx32_from_int(2000) : fx32_from_int(3000);
         contacts[i].in_contact = 1;
+        contacts[i].normal.x = VRX_ZERO; /* level (S5-7) */
+        contacts[i].normal.y = VRX_ONE;
+        contacts[i].normal.z = VRX_ZERO;
     }
     /* Call 1 - all four wheels in contact. */
     vrx_phys_suspension_forces(contacts, &force, &moment);
@@ -492,6 +498,10 @@ VRX_TEST(suspension_forces_no_saturation_extreme)
     for (i = 0; i < 4; i++) {
         contacts[i].in_contact = 1;
         contacts[i].load = ref_to_fx(loads_d[i]);
+        /* Level ground (S5-7: the load acts along the contact normal). */
+        contacts[i].normal.x = VRX_ZERO;
+        contacts[i].normal.y = VRX_ONE;
+        contacts[i].normal.z = VRX_ZERO;
         contacts[i].length = VRX_PHYS_SUS_FREE;
         for (j = 0; j < 3; j++) {
             double d = rc_d[i][j];

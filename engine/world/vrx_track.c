@@ -9,6 +9,7 @@
 #include <stddef.h>
 
 #include "world/vrx_track.h"
+#include "math/fx_trig.h"
 #include "math/fx_vec3.h"
 
 /* Surface grip multipliers (Q16.16), docs/track_format.md section 6.
@@ -31,8 +32,14 @@ static vrx_track_segment g_segments[VRX_TRACK_MAX_SEGMENTS];
 typedef struct vrx_track_derived {
     fx32 length;   /* m, straight line to the next centre */
     fx32 right[2]; /* unit x, z to the road's right (D-S3-17 frame) */
+    /* S5-7 ground query (D-S5-20): */
+    fx32 grade;    /* height change per horizontal metre to the next centre */
+    fx32 dist;     /* m, horizontal distance from segment 0's centre */
+    fx32 bank_tan; /* tan(banking): height lost per metre to the right */
+    fx32 length_h; /* m, horizontal distance to the next centre */
 } vrx_track_derived;
 static vrx_track_derived g_derived[VRX_TRACK_MAX_SEGMENTS];
+static int g_relief; /* any height, banking or roughness (S5-7) */
 
 /* +-2000 m position limit (format section 2) in Q16.16 units. */
 #define VRX_TRACK_MAX_POS_UNITS ((fx32)(2000 * 65536))
@@ -61,11 +68,16 @@ static fx32 vrx_track_lerp_fx32(fx32 a, fx32 b, fx32 t)
 /* Linear banking interpolation in turn units: a + round((b - a) * k /
  * 16), wrapping at 2^16, round-to-nearest ties away from zero. Banking
  * values are authored small (|banking| far below 0.5 turn), so the
- * direct path is the intended one - no shortest-arc handling (D-S3-15).
+ * direct path is the intended one (D-S3-15); S5-7 takes the signed
+ * difference, so negative values (65536 - n) work too (D-S5-20).
  */
 static fx_turn vrx_track_lerp_bank(fx_turn a, fx_turn b, uint16_t k)
 {
-    int32_t diff = (int32_t)(uint16_t)b - (int32_t)(uint16_t)a;
+    /* S5-7 (D-S5-20): the signed short way round, so a negative banking
+     * (stored as 65536 - n) blends toward 0 through small angles. The old
+     * unsigned difference went the long way round; every v1 circuit has
+     * banking 0, where both give 0. */
+    int32_t diff = (int32_t)(int16_t)(uint16_t)((uint16_t)b - (uint16_t)a);
     int32_t prod = diff * (int32_t)k;
     int32_t mag = prod < 0 ? -prod : prod;
     int32_t off = (mag + 8) / 16; /* round to nearest, ties away from zero */
@@ -113,10 +125,51 @@ static void vrx_track_derive(uint16_t count)
         g_derived[i].length = fx_vec3_len(fx_vec3_sub(n, c));
         g_derived[i].right[0] = right.x;
         g_derived[i].right[1] = right.z;
+
+        /* S5-7 (D-S5-20). Only tracks with relief need these, and only
+         * the ground query reads them. */
+        {
+            fx_vec3 dh = { fx32_sub(n.x, c.x), VRX_ZERO, fx32_sub(n.z, c.z) };
+            fx32 len_h = fx_vec3_len(dh);
+            fx32 cs = fx_cos(s->banking);
+
+            g_derived[i].grade = len_h > 0
+                ? fx32_div(fx32_sub(n.y, c.y), len_h) : VRX_ZERO;
+            g_derived[i].dist = i == 0 ? VRX_ZERO
+                : fx32_add(g_derived[i - 1].dist,
+                           g_derived[i - 1].length_h);
+            g_derived[i].length_h = len_h;
+            g_derived[i].bank_tan = cs > 0
+                ? fx32_div(fx_sin(s->banking), cs) : VRX_ZERO;
+            if (s->center[1] != VRX_ZERO || s->banking != 0 ||
+                s->roughness != VRX_ZERO) {
+                g_relief = 1;
+            }
+        }
     }
 }
 
 uint16_t vrx_track_init(const vrx_track_cp *cps, uint16_t cp_count)
+{
+    return vrx_track_init_ext(cps, NULL, cp_count);
+}
+
+/* Barrier distance of control point i: 0 means the default 9 m. */
+static fx32 cp_barrier(const vrx_track_cp_ext *ext, uint16_t i)
+{
+    if (ext == NULL || ext[i].barrier == VRX_ZERO) {
+        return VRX_TRACK_BARRIER_MARGIN;
+    }
+    return ext[i].barrier;
+}
+
+static fx32 cp_roughness(const vrx_track_cp_ext *ext, uint16_t i)
+{
+    return ext == NULL ? VRX_ZERO : ext[i].roughness;
+}
+
+uint16_t vrx_track_init_ext(const vrx_track_cp *cps,
+                            const vrx_track_cp_ext *ext, uint16_t cp_count)
 {
     uint16_t i, k;
     uint16_t seg = 0;
@@ -141,6 +194,9 @@ uint16_t vrx_track_init(const vrx_track_cp *cps, uint16_t cp_count)
             return 0;
         }
         if (cps[i].surface >= VRX_SURFACE_COUNT) {
+            return 0;
+        }
+        if (ext != NULL && (ext[i].roughness < 0 || ext[i].barrier < 0)) {
             return 0;
         }
     }
@@ -175,6 +231,8 @@ uint16_t vrx_track_init(const vrx_track_cp *cps, uint16_t cp_count)
         fx32 w1 = cps[ip1].width;
         fx_turn b0 = cps[i].banking;
         fx_turn b1 = cps[ip1].banking;
+        fx32 r0 = cp_roughness(ext, i), r1 = cp_roughness(ext, ip1);
+        fx32 m0b = cp_barrier(ext, i), m1b = cp_barrier(ext, ip1);
         /* Surface is piecewise constant per span (D-S3-15). */
         uint16_t surf = cps[i].surface;
         fx32 fric = vrx_surface_friction[surf];
@@ -220,12 +278,14 @@ uint16_t vrx_track_init(const vrx_track_cp *cps, uint16_t cp_count)
             s->banking = vrx_track_lerp_bank(b0, b1, k);
             s->elevation = 0; /* v1 flat (format section 3.2) */
             s->friction = fric;
-            s->roughness = 0; /* reserved, v1 (format section 3.2) */
+            s->roughness = vrx_track_lerp_fx32(r0, r1, t);
             s->surface_type = surf;
+            s->barrier = vrx_track_lerp_fx32(m0b, m1b, t);
             seg++;
         }
     }
 
+    g_relief = 0;
     vrx_track_derive(seg);
 
     g_track.header.magic = VRX_TRACK_MAGIC;
@@ -294,7 +354,11 @@ static fx_vec3 vrx_track_gap(const fx32 pos[3], int i)
 static int64_t vrx_track_rank(const fx32 pos[3], int i)
 {
     fx_vec3 q = vrx_track_gap(pos, i);
-    return (int64_t)q.x * q.x + (int64_t)q.z * q.z;
+    /* S5-7 (D-S5-20): the height gap counts too, so where one road passes
+     * over another a search without a hint picks the road the point is
+     * on. On a flat track every candidate's height gap is the same, so
+     * the order (and every result) is unchanged. */
+    return (int64_t)q.x * q.x + (int64_t)q.y * q.y + (int64_t)q.z * q.z;
 }
 
 /* Signed lateral offset from segment i in the mesh-builder frame (D-S3-17):
@@ -306,16 +370,60 @@ static fx32 vrx_track_lateral(const fx32 pos[3], int i)
     return fx_vec3_dot(vrx_track_gap(pos, i), right);
 }
 
-int vrx_track_detect(const fx32 pos[3], int hint, vrx_track_hit *out)
+/* Nearest segment to pos: windowed around hint (+- window, loop-wrapped,
+ * ascending index order -> deterministic tie-break), full rescan when the
+ * windowed best is farther than the margin or there is no hint. hint must
+ * be < count; count > 0. */
+static int vrx_track_nearest(const fx32 pos[3], int hint, int window,
+                             uint16_t count)
 {
-    const vrx_track *trk = vrx_track_get();
-    const vrx_track_segment *segs;
-    uint16_t count;
     int i, best = -1;
     int64_t best_d2 = 0;
     /* 64 m margin squared, Q32 units (D-S3-19). */
     const int64_t margin_d2 =
         (int64_t)VRX_TRACK_DETECT_MARGIN * (int64_t)VRX_TRACK_DETECT_MARGIN;
+
+    /* Pass 1: window around the hint. A track too small to window goes
+     * straight to the full scan. */
+    if (hint >= 0 && hint < (int)count && count > 2 * window) {
+        for (i = hint - window; i <= hint + window; i++) {
+            int idx = i;
+            int64_t d2;
+            if (idx < 0) {
+                idx += count;
+            } else if (idx >= (int)count) {
+                idx -= count;
+            }
+            d2 = vrx_track_rank(pos, idx);
+            if (best < 0 || d2 < best_d2) {
+                best = idx;
+                best_d2 = d2;
+            }
+        }
+        if (best_d2 <= margin_d2) {
+            return best; /* windowed hit - the common case */
+        }
+    }
+
+    /* Pass 2: stale hint (or no hint) - full rescan, global best. */
+    best = -1;
+    for (i = 0; i < (int)count; i++) {
+        int64_t d2;
+        d2 = vrx_track_rank(pos, i);
+        if (best < 0 || d2 < best_d2) {
+            best = i;
+            best_d2 = d2;
+        }
+    }
+    return best;
+}
+
+int vrx_track_detect(const fx32 pos[3], int hint, vrx_track_hit *out)
+{
+    const vrx_track *trk = vrx_track_get();
+    const vrx_track_segment *segs;
+    uint16_t count;
+    int best;
 
     if (trk == NULL || pos == NULL || out == NULL) {
         return 0;
@@ -333,44 +441,7 @@ int vrx_track_detect(const fx32 pos[3], int hint, vrx_track_hit *out)
     if (hint >= (int)count) {
         return 0;
     }
-
-    /* Pass 1: window around the hint (loop-wrapped, ascending index
-     * order -> deterministic tie-break). A hint that is out of range
-     * or a track too small to window goes straight to the full scan. */
-    if (hint >= 0 && hint < (int)count &&
-        count > 2 * VRX_TRACK_DETECT_WINDOW) {
-        for (i = hint - VRX_TRACK_DETECT_WINDOW;
-             i <= hint + VRX_TRACK_DETECT_WINDOW; i++) {
-            int idx = i;
-            int64_t d2;
-            if (idx < 0) {
-                idx += count;
-            } else if (idx >= (int)count) {
-                idx -= count;
-            }
-            d2 = vrx_track_rank(pos, idx);
-            if (best < 0 || d2 < best_d2) {
-                best = idx;
-                best_d2 = d2;
-            }
-        }
-        if (best_d2 <= margin_d2) {
-            goto hit; /* windowed hit - the common case */
-        }
-    }
-
-    /* Pass 2: stale hint (or no hint) - full rescan, global best. */
-    best = -1;
-    for (i = 0; i < (int)count; i++) {
-        int64_t d2;
-        d2 = vrx_track_rank(pos, i);
-        if (best < 0 || d2 < best_d2) {
-            best = i;
-            best_d2 = d2;
-        }
-    }
-
-hit:
+    best = vrx_track_nearest(pos, hint, VRX_TRACK_DETECT_WINDOW, count);
     {
         const vrx_track_segment *s = &segs[best];
         fx32 half = s->width >> 1; /* exact in fx32 */
@@ -431,11 +502,120 @@ int vrx_track_barrier(const fx32 pos[3], int hint,
     out->distance = vrx_track_sqrt_q32((int64_t)q.x * q.x +
                                        (int64_t)q.z * q.z);
     out->penetration = fx32_sub(out->distance,
-        fx32_add(segs[hit.segment].width >> 1, VRX_TRACK_BARRIER_MARGIN));
+        fx32_add(segs[hit.segment].width >> 1, segs[hit.segment].barrier));
     out->normal[0] = out->normal[1] = VRX_ZERO;
     if (out->distance > VRX_ZERO) {
         out->normal[0] = fx32_div(q.x, out->distance);
         out->normal[1] = fx32_div(q.z, out->distance);
     }
+    return 1;
+}
+
+/* ---- Ground under a point (S5-7, D-S5-20/21) ------------------------ */
+
+/* Window for the ground query: the point is a wheel, within 1.4 m of the
+ * car's centre, and segments are about 2-3 m long. */
+#define VRX_TRACK_GROUND_WINDOW 2
+
+int vrx_track_has_relief(void)
+{
+    return vrx_track_get() != NULL && g_relief;
+}
+
+/* 2 pi / wavelength, rad per m: the slope of a ripple of unit height. */
+static fx32 wave_k(fx32 wavelength)
+{
+    return fx32_div(VRX_2PI, wavelength);
+}
+
+int vrx_track_ground_at(const fx32 pos[3], int hint, vrx_track_ground *out)
+{
+    const vrx_track *trk = vrx_track_get();
+    const vrx_track_segment *s;
+    const vrx_track_derived *d;
+    uint16_t count;
+    int best;
+    fx32 fwd[2], dx, dz, a, l, half, h, da, dl;
+
+    if (out == NULL) {
+        return 0;
+    }
+    out->height = VRX_ZERO;
+    out->slope[0] = out->slope[1] = VRX_ZERO;
+    out->segment = 0;
+    if (trk == NULL || pos == NULL) {
+        return 0;
+    }
+    count = trk->header.segment_count;
+    if (count == 0 || hint >= (int)count) {
+        return 0;
+    }
+    if (!g_relief) {
+        /* Flat circuit: the old ground plane at y = 0, no search. */
+        out->segment = (uint16_t)(hint < 0 ? 0 : hint);
+        return 1;
+    }
+    best = vrx_track_nearest(pos, hint, VRX_TRACK_GROUND_WINDOW, count);
+    s = &g_segments[best];
+    d = &g_derived[best];
+    out->segment = (uint16_t)best;
+
+    /* Horizontal frame of the segment: forward and right. */
+    fwd[0] = fx32_sub(VRX_ZERO, d->right[1]);
+    fwd[1] = d->right[0];
+    dx = fx32_sub(pos[0], s->center[0]);
+    dz = fx32_sub(pos[2], s->center[2]);
+    a = fx32_add(fx32_mul(dx, fwd[0]), fx32_mul(dz, fwd[1]));
+    l = fx32_add(fx32_mul(dx, d->right[0]), fx32_mul(dz, d->right[1]));
+    half = s->width >> 1;
+
+    /* Centre height, linear to the next centre; the banking tilts the
+     * road (+ banking raises the left edge, format section 5). Beyond the
+     * edge the ground stays at the edge height out to the barrier. */
+    h = fx32_add(s->center[1], fx32_mul(d->grade, a));
+    da = d->grade;
+    if (l > half) {
+        h = fx32_sub(h, fx32_mul(half, d->bank_tan));
+        dl = VRX_ZERO;
+    } else if (l < -half) {
+        h = fx32_add(h, fx32_mul(half, d->bank_tan));
+        dl = VRX_ZERO;
+    } else {
+        h = fx32_sub(h, fx32_mul(l, d->bank_tan));
+        dl = fx32_sub(VRX_ZERO, d->bank_tan);
+    }
+
+    /* Bumps on the road (D-S5-21): 0.6 * sin(along) * cos(across) +
+     * 0.4 * sin(diagonal), times the roughness. The low 16 bits of
+     * distance / wavelength are the phase in turn units. */
+    if (s->roughness > VRX_ZERO && l <= half && l >= -half) {
+        fx32 r = s->roughness;
+        fx32 along = fx32_add(d->dist, a);
+        fx_turn pa = (fx_turn)(fx32_div(along, VRX_TRACK_BUMP_WAVE_A) & 0xFFFF);
+        fx_turn pl = (fx_turn)(fx32_div(l, VRX_TRACK_BUMP_WAVE_LAT) & 0xFFFF);
+        fx_turn pb = (fx_turn)((fx32_div(along, VRX_TRACK_BUMP_WAVE_B) +
+                                fx32_div(l, VRX_TRACK_BUMP_WAVE_DIAG)) &
+                               0xFFFF);
+        fx32 sa = fx_sin(pa), ca = fx_cos(pa);
+        fx32 sl = fx_sin(pl), cl = fx_cos(pl);
+        fx32 sb = fx_sin(pb), cb = fx_cos(pb);
+        fx32 r6 = fx32_mul(r, 39322); /* 0.6 r */
+        fx32 r4 = fx32_mul(r, 26214); /* 0.4 r */
+
+        h = fx32_add(h, fx32_add(fx32_mul(r6, fx32_mul(sa, cl)),
+                                 fx32_mul(r4, sb)));
+        da = fx32_add(da, fx32_add(
+            fx32_mul(fx32_mul(r6, wave_k(VRX_TRACK_BUMP_WAVE_A)),
+                     fx32_mul(ca, cl)),
+            fx32_mul(fx32_mul(r4, wave_k(VRX_TRACK_BUMP_WAVE_B)), cb)));
+        dl = fx32_add(dl, fx32_sub(
+            fx32_mul(fx32_mul(r4, wave_k(VRX_TRACK_BUMP_WAVE_DIAG)), cb),
+            fx32_mul(fx32_mul(r6, wave_k(VRX_TRACK_BUMP_WAVE_LAT)),
+                     fx32_mul(sa, sl))));
+    }
+
+    out->height = h;
+    out->slope[0] = fx32_add(fx32_mul(da, fwd[0]), fx32_mul(dl, d->right[0]));
+    out->slope[1] = fx32_add(fx32_mul(da, fwd[1]), fx32_mul(dl, d->right[1]));
     return 1;
 }

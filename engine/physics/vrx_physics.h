@@ -129,7 +129,20 @@ typedef struct {
     fx32 length;        /* suspension length (m), within [SUS_MIN, SUS_MAX] */
     fx32 load;          /* normal load (N), >= 0; zero when airborne/drooped */
     int in_contact;     /* 1 = the suspension axis meets the ground in travel */
+    fx_vec3 normal;     /* unit ground normal the load acts along (S5-7);
+                           exactly +Y on level ground */
 } vrx_wheel_contact;
+
+/* Ground under one wheel (S5-7, D-S5-20): height (m) and slope (dh/dx,
+ * dh/dz). The wheel is solved against a level plane at that height (the
+ * ray / plane intersection stays as in S2b); the slope tilts the load
+ * direction and moves the ground under a travelling wheel, which the
+ * damper sees. height = ground_y, slope 0 is the old flat plane, bit for
+ * bit. */
+typedef struct vrx_phys_ground {
+    fx32 height;
+    fx32 slope[2];
+} vrx_phys_ground;
 
 /* Solve one wheel against the ground plane y = ground_y. R is the body->world
  * rotation fx_mat3_from_euler(yaw, pitch, roll) of the PRE-UPDATE state.
@@ -140,11 +153,23 @@ typedef struct {
 vrx_wheel_contact vrx_phys_wheel_solve(const vrx_vehicle_state *v,
                                        fx_mat3 R, int wheel, fx32 ground_y);
 
+/* The same against the ground under the wheel (S5-7). */
+vrx_wheel_contact vrx_phys_wheel_solve_ground(const vrx_vehicle_state *v,
+                                              fx_mat3 R, int wheel,
+                                              const vrx_phys_ground *g);
+
+/* All four wheels, each on its own ground; R as above. */
+void vrx_phys_suspension_solve_ground(const vrx_vehicle_state *v,
+                                      fx_mat3 R,
+                                      const vrx_phys_ground g[VRX_PHYS_WHEEL_COUNT],
+                                      vrx_wheel_contact out[VRX_PHYS_WHEEL_COUNT]);
+
 /* Solve all four wheels (R built from the state's rotation). */
 void vrx_phys_suspension_solve(const vrx_vehicle_state *v, fx32 ground_y,
                                vrx_wheel_contact out[VRX_PHYS_WHEEL_COUNT]);
 
-/* Sum the four contact forces - each along WORLD +Y (D-S2c-1), magnitude =
+/* Sum the four contact forces - each along the contact's ground normal
+ * (S5-7; WORLD +Y on level ground, D-S2c-1), magnitude =
  * load, applied at the contact offset - into force + moment (S2a generator
  * moment form). The body rotation is deliberately NOT used for the force
  * direction: applying the load along the (tilted) strut axis left a net

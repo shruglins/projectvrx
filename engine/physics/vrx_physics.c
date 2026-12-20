@@ -142,6 +142,32 @@ fx_vec3 vrx_phys_point_velocity(fx_vec3 v, fx_vec3 omega, fx_vec3 r)
 vrx_wheel_contact vrx_phys_wheel_solve(const vrx_vehicle_state *v,
                                        fx_mat3 R, int wheel, fx32 ground_y)
 {
+    vrx_phys_ground g;
+
+    g.height = ground_y;
+    g.slope[0] = g.slope[1] = VRX_ZERO;
+    return vrx_phys_wheel_solve_ground(v, R, wheel, &g);
+}
+
+/* Unit ground normal for slope (dh/dx, dh/dz): (-sx, 1, -sz) / length.
+ * Exactly +Y on level ground, so flat-ground loads stay bit-identical. */
+static fx_vec3 ground_normal(const vrx_phys_ground *g)
+{
+    fx_vec3 n = { VRX_ZERO, VRX_ONE, VRX_ZERO };
+
+    if (g->slope[0] != VRX_ZERO || g->slope[1] != VRX_ZERO) {
+        n.x = fx32_sub(VRX_ZERO, g->slope[0]);
+        n.z = fx32_sub(VRX_ZERO, g->slope[1]);
+        fx_vec3_normalize(&n);
+    }
+    return n;
+}
+
+vrx_wheel_contact vrx_phys_wheel_solve_ground(const vrx_vehicle_state *v,
+                                              fx_mat3 R, int wheel,
+                                              const vrx_phys_ground *g)
+{
+    fx32 ground_y = g->height;
     vrx_wheel_contact c;
     fx_vec3 mount_body, mount, down_axis, v_com, omega, v_mount, r_contact;
     fx_vec3 body_down = { VRX_ZERO, -VRX_ONE, VRX_ZERO };
@@ -155,6 +181,7 @@ vrx_wheel_contact vrx_phys_wheel_solve(const vrx_vehicle_state *v,
     down_axis = fx_mat3_xform(R, body_down);
 
     c.r_contact = mount;            /* default; replaced below */
+    c.normal = ground_normal(g);
     c.length    = VRX_PHYS_SUS_MAX;
     c.load      = VRX_ZERO;
     c.in_contact = 0;
@@ -207,7 +234,16 @@ vrx_wheel_contact vrx_phys_wheel_solve(const vrx_vehicle_state *v,
          * along the ground as the car moves, and that sliding is not
          * suspension compression (D-S2b-8). The d(axis_y)/dt rotation term
          * is ~0.5 mm/s at S2b pitch rates and is dropped. */
-        comp_rate = fx32_div(v_mount.y, down_axis.y);
+        /* S5-7 (D-S5-20): on a slope or a bump the ground under the wheel
+         * moves up or down as the wheel travels over it; that is
+         * compression too. Level ground: the rate is 0 and this is the
+         * S2b formula exactly. */
+        {
+            fx32 ground_rate = fx32_add(fx32_mul(g->slope[0], v_mount.x),
+                                        fx32_mul(g->slope[1], v_mount.z));
+            comp_rate = fx32_div(fx32_sub(v_mount.y, ground_rate),
+                                 down_axis.y);
+        }
 
         /* F = k*compression + c*comp_rate, kept in Q32.32 (int64) and clamped
          * to [0, LOAD_MAX] before the single conversion, so it cannot
@@ -222,6 +258,17 @@ vrx_wheel_contact vrx_phys_wheel_solve(const vrx_vehicle_state *v,
         c.load = fx32_from_q32(load_q);
     }
     return c;
+}
+
+void vrx_phys_suspension_solve_ground(const vrx_vehicle_state *v,
+                                      fx_mat3 R,
+                                      const vrx_phys_ground g[VRX_PHYS_WHEEL_COUNT],
+                                      vrx_wheel_contact out[VRX_PHYS_WHEEL_COUNT])
+{
+    int i;
+    for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
+        out[i] = vrx_phys_wheel_solve_ground(v, R, i, &g[i]);
+    }
 }
 
 void vrx_phys_suspension_solve(const vrx_vehicle_state *v, fx32 ground_y,
@@ -251,9 +298,11 @@ void vrx_phys_suspension_forces(const vrx_wheel_contact out[VRX_PHYS_WHEEL_COUNT
     for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
         fx_vec3 F, M;
         if (!out[i].in_contact || out[i].load == VRX_ZERO) continue;
-        F.x = VRX_ZERO;
-        F.y = out[i].load;
-        F.z = VRX_ZERO;
+        /* S5-7 (D-S5-20): along the ground normal; exactly world +Y on
+         * level ground (D-S2c-1 unchanged there). */
+        F.x = fx32_mul(out[i].normal.x, out[i].load);
+        F.y = fx32_mul(out[i].normal.y, out[i].load);
+        F.z = fx32_mul(out[i].normal.z, out[i].load);
         force->x = fx32_add(force->x, F.x);
         force->y = fx32_add(force->y, F.y);
         force->z = fx32_add(force->z, F.z);

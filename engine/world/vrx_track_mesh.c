@@ -72,7 +72,11 @@ uint16_t vrx_track_mesh_build(const vrx_track_segment *segs,
         cs = fx_cos(s->banking);
         lat = fx32_mul(half, cs);
         ver = fx32_mul(half, sn);
-        off = fx_vec3_add(fx_vec3_scale(right, lat), fx_vec3_scale(up, ver));
+        /* S5-7 (D-S5-20): the offset points to the RIGHT edge (vertex
+         * 2i is at +right), so + banking LOWERS it: the left edge goes up,
+         * as format section 5 says. Before S5-7 the sign was the other
+         * way round; no circuit had banking, so nothing changed. */
+        off = fx_vec3_sub(fx_vec3_scale(right, lat), fx_vec3_scale(up, ver));
 
         {
             fx_vec3 center = { s->center[0], s->center[1], s->center[2] };

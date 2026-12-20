@@ -52,9 +52,13 @@ int vrx_contact_solve(vrx_vehicle_state *a, vrx_vehicle_state *b)
     {
         fx32 dx = fx32_sub(b->position[0], a->position[0]);
         fx32 dz = fx32_sub(b->position[2], a->position[2]);
+        fx32 dy = fx32_sub(b->position[1], a->position[1]);
 
+        /* S5-7: a car on a bridge and one in the tunnel below it are
+         * never in contact (same height on a flat circuit). */
         if (dx >= VRX_CONTACT_REACH || dx <= -VRX_CONTACT_REACH ||
-            dz >= VRX_CONTACT_REACH || dz <= -VRX_CONTACT_REACH) {
+            dz >= VRX_CONTACT_REACH || dz <= -VRX_CONTACT_REACH ||
+            dy >= VRX_CONTACT_HEIGHT || dy <= -VRX_CONTACT_HEIGHT) {
             return 0;
         }
     }
