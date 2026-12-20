@@ -94,10 +94,9 @@ NO ACTIVE TASK on main. Both Saturn branches are merged to local main (D-S5-32,
 33) and pushed to origin. Start nothing without a
 directive (D-S5-31 still holds for physics speed work; four cars stays a
 fallback only). Main checkout is still on saturn-circuit-button-fix.
-saturn-resolution-352 (by: claude, 2026-12-20 22:50, D-S5-34, NOT merged,
-main merged into it): the disc at 352x240, CPUs at 28.64 MHz. Figure-8
-start 27.9 -> 27.2 ms avg, test circuit 19.4 -> 18.9; both races same as the
-PC; PC vrx_tests pass. Waits for the owner's look and word on merging.
+saturn-resolution-352 (by: claude, D-S5-34) is merged to main and pushed
+(owner 2026-12-20 22:53): the disc at 352x240, CPUs at 28.64 MHz. Figure-8
+start 27.9 -> 27.2 ms avg, test circuit 19.4 -> 18.9; races same as the PC.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
