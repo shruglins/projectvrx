@@ -86,12 +86,6 @@ void vrx_view_point(const vrx_view *view, fx32 x, fx32 y, fx32 z,
 /* The same for a point already in view space (out->x, y, z set). */
 void vrx_view_project(vrx_view_vertex *vertex);
 
-/* Focal length times `zoom` for the screen positions from now on (1 = the
- * normal 90 degrees). Only the menu car views set it, and put it back to 1
- * (D-CAR-7); the clip codes still follow the 90 degree screen edges, so a
- * zoomed point must stay well inside them. */
-void vrx_view_set_zoom(int zoom);
-
 void vrx_quad_list_init(vrx_quad_list *list, vrx_quad *storage,
                         uint16_t capacity);
 

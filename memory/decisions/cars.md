@@ -90,3 +90,24 @@ as it is if it needs a lot of changes"). Branch car-models-flat-shading.
 - Owner: "flat shaded looks good, please merge it to main", and the three
   car models with it. Fast-forward fa1b8b7 -> eb1dda2. Build and tests green
   on main (Windows, af11e9c7 / ab1c62d3), Saturn disc builds.
+
+## D-CAR-7 - Menu cars through a narrower view (2026-12-21 00:20) - by: claude
+
+- Owner (2026-12-21, Saturn menu picture): the lower part of the three
+  cars looks stretched against the upper part. The models are not the
+  cause (sizes as in D-CAR-1). The menu camera used the game's 90 degree
+  view and stood about 8-9 m from the car, so the end nearest the camera
+  (the lower part of the picture) came out much bigger than the far end.
+- Fix: vrx_render_scene.camera_zoom (focal length times N; 0/1 = normal).
+  The menu sets 3 and puts the camera 3x farther, so the car keeps its
+  size in the square. PC: small3dlib focal length times N. Saturn: the
+  car's view-space depth divided by N once per car in car_quads (no cost
+  per vertex; a first try with a variable focal length in vrx_quads.c
+  cost 0.1 ms a picture in the race and was dropped). PC main.c sets
+  camera_zoom = 0 for the race scene (stack variable).
+- Race untouched: Saturn runner 3 and 4, before (main) -> after: race
+  873d4c00 / b59f2d76 same as the PC; all avg 18.94 -> 18.94 ms, max
+  23.26 -> 23.26; figure 8 27.22 -> 27.22, max 33.96 -> 33.95; quads max
+  357 / 539 both. Menu 6,1,1,0: CPU avg 6.2 ms, max 18.2, quads max 111.
+- The race chase camera has the same 90 degree effect on the player's own
+  car; not changed (whole game look, Saturn polygon load). Owner's call.

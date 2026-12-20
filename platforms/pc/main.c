@@ -359,6 +359,7 @@ static void scene_from_sim(vrx_render_scene *scene, const vrx_sim_state *sim)
     scene->draw_ground = 1;
     scene->draw_track = 1; /* S3b-3: road mesh from the v1 track */
     scene->draw_scenery = 1; /* S3d: barrier, trees, gantry, sky */
+    scene->camera_zoom = 0; /* the normal 90 degree view (D-CAR-7) */
     scene->car_model = g_car_model;
     scene->flat_shading = 1;
     /* The chase camera fills the position and target (D-S3-37). */

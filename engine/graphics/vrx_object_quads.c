@@ -334,6 +334,15 @@ static void car_quads(vrx_quad_list *list, const vrx_view *view,
     int i;
 
     frame_set(&f, view, &R, scene->car_position);
+    if (scene->camera_zoom > 1) {
+        /* Narrower view (menu car views, D-CAR-7): depth divided by the
+         * zoom is the focal length times it, and the clip codes follow
+         * the narrower view. Once per car, so the race costs nothing. */
+        f.origin[2] /= scene->camera_zoom;
+        for (i = 0; i < 3; i++) {
+            f.axis[i][2] /= scene->camera_zoom;
+        }
+    }
     if (f.origin[2] < -4 * VRX_ONE) {
         return; /* behind the camera */
     }

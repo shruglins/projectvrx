@@ -1,7 +1,10 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 23:59
-Last session by: claude (pre-race menus, branch prerace-menus)
+Last updated: 2026-12-21 00:20
+Last session by: claude (menu car proportions, branch car-body-proportions)
+Branch car-body-proportions (.worktrees/car-body-proportions, from main
+350ce3f): menu cars through a narrower view (D-CAR-7). Waits for the
+owner; not merged, not pushed.
 Working tree: clean on prerace-menus (.worktrees/prerace-menus); main checkout
 still has ?? patch_context_tool.py (carry-over 2).
 Branch: main = prerace-menus (fast-forward fc96df2 -> 28c1f52, owner 2026-12-20
@@ -103,7 +106,8 @@ OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
-NO ACTIVE TASK. Menus merged to local main (D-MENU-5); pushing main waits
+Owner to look at car-body-proportions (D-CAR-7) and say merge or not.
+Otherwise NO ACTIVE TASK. Menus merged to local main (D-MENU-5); pushing main waits
 for the owner's word. Start nothing without a directive.
 
 ## Handoff prompt
