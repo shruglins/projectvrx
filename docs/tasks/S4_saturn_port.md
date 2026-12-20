@@ -67,7 +67,7 @@ Every slice: PC build and ctest green, disc image boots in Ymir.
       edge clipped on the CPU, every vertex checked against the VDP1
       coordinate range. Done when: a lap can be driven on a drawn road with
       no flashing or wrapped quads.
-- [ ] S4-6 Car and trackside. Car as quads (about 52 instead of 104
+- [x] S4-6 Car and trackside. Car as quads (about 52 instead of 104
       triangles), barriers, start gantry; trees only if the frame budget
       allows. Done when: drawing order is right from every chase camera angle.
 - [ ] S4-7 VDP2 sky, ground and HUD: speed, gear, rpm, lap, last and best

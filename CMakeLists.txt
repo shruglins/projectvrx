@@ -41,6 +41,7 @@ add_library(vrx_render
   engine/graphics/vrx_palette.c
   engine/graphics/vrx_quads.c
   engine/graphics/vrx_road_quads.c
+  engine/graphics/vrx_object_quads.c
   engine/graphics/vrx_camera.c
   engine/graphics/vrx_camera_fx.c
   engine/graphics/vrx_hud.c

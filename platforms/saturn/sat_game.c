@@ -9,6 +9,7 @@
 #include "core/vrx_determinism.h"
 #include "graphics/vrx_camera_fx.h"
 #include "graphics/vrx_hud_values.h"
+#include "graphics/vrx_object_quads.h"
 #include "graphics/vrx_road_quads.h"
 #include "sat_check.h"
 #include "sat_host.h"
@@ -16,6 +17,7 @@
 #include "sat_video.h"
 #include "world/track_circuit_v1.h"
 #include "world/vrx_lap.h"
+#include "world/vrx_scenery.h"
 #include "world/vrx_track.h"
 
 #define BLANKS_PER_FRAME 2u
@@ -45,6 +47,7 @@ static vrx_sim_state g_sim;
 static vrx_lap_state g_lap;
 static vrx_render_scene g_scene;
 static vrx_chase_camera_fx g_camera;
+static vrx_car_spin g_spin;
 static frame_stats g_stats;
 
 static void on_blank_in(void *work)
@@ -92,7 +95,9 @@ static void game_init(void)
     vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
     vrx_sim_reset(&g_sim);
     vrx_lap_init(&g_lap);
+    vrx_scenery_init();
     vrx_road_quads_init();
+    g_spin = (vrx_car_spin){ 0 };
     vrx_chase_camera_fx_reset(&g_camera);
     g_stats = (frame_stats){ 0 };
     vdp_sync_vblank_in_set(on_blank_in, NULL);
@@ -148,6 +153,8 @@ static void draw_world(void)
     vrx_chase_camera_fx_update(&g_camera, &g_sim, &g_scene);
     vrx_view_set(&view, &g_scene);
     vrx_road_quads_add(list, &view, g_sim.track_hint);
+    vrx_car_spin_update(&g_spin, &g_scene);
+    vrx_object_quads_add(list, &view, &g_scene, &g_spin, g_sim.track_hint);
     note(sat_time_since(start), &g_stats.build_sum_us, &g_stats.build_max);
 
     if (list->count > g_stats.quads_max) {

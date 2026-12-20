@@ -4,14 +4,20 @@
 #include "test_harness.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "core/vrx_determinism.h"
 #include "graphics/vrx_camera.h"
 #include "graphics/vrx_camera_fx.h"
+#include "graphics/vrx_object_quads.h"
 #include "graphics/vrx_quads.h"
+#include "graphics/vrx_render.h"
 #include "graphics/vrx_road_quads.h"
+#include "math/fx_trig.h"
+#include "physics/vrx_physics.h"
 #include "world/track_circuit_v1.h"
+#include "world/vrx_scenery.h"
 #include "world/vrx_track.h"
 
 static uint32_t g_seed;
@@ -376,6 +382,56 @@ VRX_TEST(quads_list_is_bounded)
               "off-screen quad is skipped");
 }
 
+/* Look through sample pixels at the ground: road drawn exactly where the
+ * track is? Adds to n: samples, samples on the road, wrong ones. */
+static void road_samples(const vrx_quad_list *list,
+                         const vrx_render_scene *scene, int n[3])
+{
+    fview fv;
+    int i, x, y;
+
+    fview_set(&fv, scene);
+    for (y = 2; y < 224; y += 4) {
+        for (x = 3; x < 320; x += 7) {
+            float dx = ((float)x - 160.0f) / 160.0f;
+            float dy = (112.0f - (float)y) / 160.0f;
+            float ahead = fv.cp - dy * fv.sp;
+            float down = -(dy * fv.cp + fv.sp);
+            float reach, lat, rim;
+            fx32 p[3];
+            vrx_track_hit hit;
+            int want, drawn = 0;
+
+            if (down < 0.01f) {
+                continue; /* sky */
+            }
+            reach = fv.pos[1] / down;
+            p[0] = fx32_from_float(
+                fv.pos[0] + reach * (ahead * fv.sy + dx * fv.cy));
+            p[1] = 0;
+            p[2] = fx32_from_float(
+                fv.pos[2] + reach * (ahead * fv.cy - dx * fv.sy));
+            if (reach > 150.0f || !vrx_track_detect(p, -1, &hit)) {
+                continue;
+            }
+            lat = fabsf(fx32_to_float(hit.lateral_offset));
+            want = lat < 6.0f;
+            /* One pixel on the ground here, plus the bend of the
+             * segments the nearest-segment test does not see. */
+            rim = 0.35f + 1.5f * reach * reach / (160.0f * fv.pos[1]);
+            if (fabsf(lat - 6.0f) < rim) {
+                continue;
+            }
+            for (i = 0; i < list->count; i++) {
+                drawn |= covers(&list->quads[i], (float)x, (float)y);
+            }
+            n[0]++;
+            n[1] += want;
+            n[2] += drawn != want;
+        }
+    }
+}
+
 /* A driven lap: every sampled pixel whose ray meets the ground on the road
  * must be covered by a road quad, and no other pixel may be. */
 VRX_TEST(quads_road_matches_the_track)
@@ -386,7 +442,7 @@ VRX_TEST(quads_road_matches_the_track)
     vrx_chase_camera_fx cam;
     vrx_render_scene scene;
     int t, i, k, most = 0, range = 0, dropped = 0;
-    int samples = 0, on_road = 0, wrong = 0;
+    int n[3] = { 0, 0, 0 };
 
     vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
     VRX_CHECK(vrx_road_quads_init() == 1, "road edges built");
@@ -396,8 +452,6 @@ VRX_TEST(quads_road_matches_the_track)
     for (t = 0; t < 2800; t++) {
         vrx_quad_list list;
         vrx_view view;
-        fview fv;
-        int x, y;
 
         vrx_determinism_drive(&sim, &in);
         vrx_sim_step(&sim, &in);
@@ -418,53 +472,228 @@ VRX_TEST(quads_road_matches_the_track)
         if (t % 20 != 0) {
             continue;
         }
-        fview_set(&fv, &scene);
-        for (y = 2; y < 224; y += 4) {
-            for (x = 3; x < 320; x += 7) {
-                float dx = ((float)x - 160.0f) / 160.0f;
-                float dy = (112.0f - (float)y) / 160.0f;
-                float ahead = fv.cp - dy * fv.sp;
-                float down = -(dy * fv.cp + fv.sp);
-                float reach, lat, rim;
-                fx32 p[3];
-                vrx_track_hit hit;
-                int want, drawn = 0;
+        road_samples(&list, &scene, n);
+    }
+    printf("    up to %d road quads; %d samples, %d on the road, %d wrong\n",
+           most, n[0], n[1], n[2]);
+    VRX_CHECK(dropped == 0 && most < 250, "the list is small enough");
+    VRX_CHECK(range == 0, "all corners inside the VDP1 range");
+    VRX_CHECK(n[1] > 10000 && n[0] - n[1] > 10000, "both kinds");
+    VRX_CHECK(n[2] == 0, "the drawn road is the driven road");
+}
 
-                if (down < 0.01f) {
-                    continue; /* sky */
-                }
-                reach = fv.pos[1] / down;
-                p[0] = fx32_from_float(
-                    fv.pos[0] + reach * (ahead * fv.sy + dx * fv.cy));
-                p[1] = 0;
-                p[2] = fx32_from_float(
-                    fv.pos[2] + reach * (ahead * fv.cy - dx * fv.sy));
-                if (reach > 150.0f || !vrx_track_detect(p, -1, &hit)) {
-                    continue;
-                }
-                lat = fabsf(fx32_to_float(hit.lateral_offset));
-                want = lat < 6.0f;
-                /* One pixel on the ground here, plus the bend of the
-                 * segments the nearest-segment test does not see. */
-                rim = 0.35f + 1.5f * reach * reach / (160.0f * fv.pos[1]);
-                if (fabsf(lat - 6.0f) < rim) {
-                    continue;
-                }
-                for (i = 0; i < list.count; i++) {
-                    drawn |= covers(&storage[i], (float)x, (float)y);
-                }
-                samples++;
-                on_road += want;
-                wrong += drawn != want;
+/* ---- Whole picture against the PC renderer --------------------------- */
+
+static uint8_t g_pc[VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT *
+                    VRX_RENDER_BYTES_PER_PIXEL];
+static uint8_t g_pic[VRX_QUADS_HEIGHT][VRX_QUADS_WIDTH]; /* vrx_color */
+
+static int pc_color(int x, int y)
+{
+    const uint8_t *p = &g_pc[(y * VRX_RENDER_WIDTH + x) * 3];
+    int c;
+    for (c = 0; c < VRX_COLOR_COUNT; c++) {
+        if (memcmp(p, vrx_palette[c], 3) == 0) {
+            return c;
+        }
+    }
+    return -1;
+}
+
+/* The PC picture is twice the size and 16 rows taller at each end. Returns
+ * -1 within 2 pixels of an edge between colours. */
+static int pc_color_safe(int x, int y)
+{
+    int c = pc_color(2 * x, 2 * y + 16), dx, dy;
+    for (dy = -4; dy <= 4; dy += 2) {
+        for (dx = -4; dx <= 4; dx += 2) {
+            int px = 2 * x + dx, py = 2 * y + 16 + dy;
+            if (px >= 0 && px < VRX_RENDER_WIDTH && pc_color(px, py) != c) {
+                return -1;
             }
         }
     }
-    printf("    up to %d road quads; %d samples, %d on the road, %d wrong\n",
-           most, samples, on_road, wrong);
-    VRX_CHECK(dropped == 0 && most < 250, "the list is small enough");
+    return c;
+}
+
+/* Paint the list in order, like VDP1. */
+static void paint(const vrx_quad_list *list)
+{
+    int i, k, x, y;
+
+    memset(g_pic, VRX_COLOR_SKY, sizeof g_pic);
+    for (i = 0; i < list->count; i++) {
+        const vrx_quad *q = &list->quads[i];
+        int x0 = 9999, x1 = -9999, y0 = 9999, y1 = -9999;
+        for (k = 0; k < 4; k++) {
+            x0 = q->v[k][0] < x0 ? q->v[k][0] : x0;
+            x1 = q->v[k][0] > x1 ? q->v[k][0] : x1;
+            y0 = q->v[k][1] < y0 ? q->v[k][1] : y0;
+            y1 = q->v[k][1] > y1 ? q->v[k][1] : y1;
+        }
+        for (y = y0 < 0 ? 0 : y0; y <= y1 && y < VRX_QUADS_HEIGHT; y++) {
+            for (x = x0 < 0 ? 0 : x0; x <= x1 && x < VRX_QUADS_WIDTH; x++) {
+                if (covers(q, (float)x, (float)y)) {
+                    g_pic[y][x] = (uint8_t)q->color;
+                }
+            }
+        }
+    }
+}
+
+static int is_barrier(int c)
+{
+    return c == VRX_COLOR_BARRIER_RED || c == VRX_COLOR_BARRIER_WHITE;
+}
+
+/* The PC barrier goes 0.25 m into the ground (0.8 m above it), seen here
+ * because there is no ground. Is this pixel just below a drawn one, no
+ * further than that part reaches? */
+static int barrier_foot(int x, int y)
+{
+    int gap = 0, high = 0;
+    while (y - gap >= 0 && !is_barrier(g_pic[y - gap][x])) {
+        gap++;
+    }
+    while (y - gap - high >= 0 && is_barrier(g_pic[y - gap - high][x])) {
+        high++;
+    }
+    return high > 0 && gap <= 2 + high * 2 / 5;
+}
+
+/* Cameras all around the car, at places all around the circuit, the car at
+ * odd angles and up against the barrier. Away from edges every pixel must have
+ * the colour the PC's depth buffer gives it. The PC raises the road, and
+ * its library spoils large ground and road triangles at such angles, so that
+ * comparison has neither; the road is checked against the track instead. The
+ * few wrong pixels allowed: the library's depth is not perspective correct
+ * (body sides hide parts of wheels), and some cars here stick through the
+ * barrier, which no drawing order can show. */
+VRX_TEST(quads_picture_matches_the_pc_renderer)
+{
+    static vrx_quad storage[700];
+    static int pair[VRX_COLOR_COUNT][VRX_COLOR_COUNT];
+    const vrx_scenery *scn;
+    const vrx_track_segment *segs;
+    int place, angle, x, y, a, b, most = 0, range = 0;
+    int samples = 0, wrong = 0, worst = 0, most_road = 0;
+    int road[3] = { 0, 0, 0 }, pictures = 0, not_car = 0;
+
+    vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
+    vrx_scenery_init();
+    vrx_road_quads_init();
+    vrx_render_init(NULL);
+    segs = vrx_track_segments();
+    scn = vrx_scenery_get();
+    memset(pair, 0, sizeof pair);
+    for (place = 0; place < 16; place++) {
+        for (angle = 0; angle < 12; angle++) {
+            const vrx_track_segment *s = &segs[place * 16 + 3];
+            fx_turn heading = fx_atan2(s->tangent[0], s->tangent[2]);
+            fx_turn cam_yaw = (fx_turn)(heading + angle * 5461 + place * 300);
+            /* Centre, right and left; the last two near the barrier. */
+            fx32 off = place % 3 == 0 ? 0 : place % 3 == 1 ? 13 : -13;
+            vrx_render_scene scene;
+            vrx_car_spin spin;
+            vrx_quad_list list;
+            vrx_view view;
+            int i, k, bad = 0, near_tree = 0;
+
+            memset(&scene, 0, sizeof scene);
+            memset(&spin, 0, sizeof spin);
+            scene.car_position[0] = s->center[0] + s->tangent[2] * off;
+            scene.car_position[1] = VRX_PHYS_CG_HEIGHT;
+            scene.car_position[2] = s->center[2] - s->tangent[0] * off;
+            scene.car_yaw = (fx_turn)(heading + place * 4000);
+            scene.car_pitch = (fx_turn)(place % 5 * 150 - 300);
+            scene.car_roll = (fx_turn)(place % 4 * 200 - 300);
+            scene.car_steer = place % 2 ? 2048 : -2048;
+            for (i = 0; i < 4; i++) {
+                scene.wheel_suspension[i] = 16384;
+            }
+            scene.draw_scenery = 1;
+            scene.camera_look_at = 1;
+            for (i = 0; i < 3; i++) {
+                scene.camera_target[i] = scene.car_position[i];
+                scene.camera_position[i] = scene.car_position[i];
+            }
+            scene.camera_target[1] += VRX_HALF;
+            scene.camera_position[0] -= fx_sin(cam_yaw) * 15 / 2;
+            scene.camera_position[1] += fx32_from_float(2.8f);
+            scene.camera_position[2] -= fx_cos(cam_yaw) * 15 / 2;
+
+            for (i = 0; i < scn->tree_count; i++) {
+                near_tree |=
+                    abs(scn->tree[i].x - scene.camera_position[0]) +
+                        abs(scn->tree[i].z - scene.camera_position[2]) <
+                    4 * VRX_ONE;
+            }
+            if (near_tree) {
+                continue; /* inside the leaves: nothing sensible to see */
+            }
+            pictures++;
+            vrx_render_frame(&scene, g_pc, NULL);
+            vrx_view_set(&view, &scene);
+            vrx_quad_list_init(&list, storage, 700);
+            vrx_road_quads_add(&list, &view, place * 16 + 3);
+            road_samples(&list, &scene, road);
+            most_road = list.count > most_road ? list.count : most_road;
+            vrx_quad_list_init(&list, storage, 700);
+            vrx_object_quads_add(&list, &view, &scene, &spin,
+                                 place * 16 + 3);
+            most = list.count > most ? list.count : most;
+            VRX_CHECK(list.dropped == 0, "list large enough");
+            for (i = 0; i < list.count; i++) {
+                for (k = 0; k < 4; k++) {
+                    range += storage[i].v[k][0] < -500 ||
+                             storage[i].v[k][0] > 820 ||
+                             storage[i].v[k][1] < -548 ||
+                             storage[i].v[k][1] > 772;
+                }
+            }
+            paint(&list);
+            for (y = 0; y < VRX_QUADS_HEIGHT; y++) {
+                for (x = 0; x < VRX_QUADS_WIDTH; x++) {
+                    int want = pc_color_safe(x, y);
+                    if (is_barrier(want) && g_pic[y][x] == VRX_COLOR_SKY &&
+                        barrier_foot(x, y)) {
+                        continue;
+                    }
+                    if (want >= 0) {
+                        samples++;
+                        if (g_pic[y][x] != want) {
+                            bad++;
+                            not_car += want != VRX_COLOR_CAR;
+                            pair[want][g_pic[y][x]]++;
+                        }
+                    }
+                }
+            }
+            wrong += bad;
+            worst = bad > worst ? bad : worst;
+            if (bad > 250) {
+                printf("    place %d angle %d: %d wrong\n", place, angle,
+                       bad);
+            }
+        }
+    }
+    for (a = 0; a < VRX_COLOR_COUNT; a++) {
+        for (b = 0; b < VRX_COLOR_COUNT; b++) {
+            if (pair[a][b] > 50) {
+                printf("    PC colour %d drawn as %d: %d\n", a, b,
+                       pair[a][b]);
+            }
+        }
+    }
+    printf("    up to %d road quads; %d of %d road samples wrong\n", most_road,
+           road[2], road[0]);
+    printf("    %d pictures, up to %d quads; %d of %d pixels wrong, worst "
+           "picture %d\n",
+           pictures, most, wrong, samples, worst);
     VRX_CHECK(range == 0, "all corners inside the VDP1 range");
-    VRX_CHECK(on_road > 10000 && samples - on_road > 10000, "both kinds");
-    VRX_CHECK(wrong == 0, "the drawn road is the driven road");
+    VRX_CHECK(road[2] * 10000 < road[0], "road where the track is");
+    VRX_CHECK(not_car * 20000 < samples, "scenery as on the PC");
+    VRX_CHECK(wrong * 2000 < samples && worst < 250, "car as on the PC");
 }
 
 const vrx_test_case vrx_quads_tests[] = {
@@ -474,6 +703,8 @@ const vrx_test_case vrx_quads_tests[] = {
     { "quads: clipping matches ray casting",
       quads_clipping_matches_ray_casting },
     { "quads: road matches the track", quads_road_matches_the_track },
+    { "quads: picture matches the PC renderer",
+      quads_picture_matches_the_pc_renderer },
     { "quads: list is bounded", quads_list_is_bounded },
 };
 const int vrx_quads_count = (int)(sizeof(vrx_quads_tests) /
