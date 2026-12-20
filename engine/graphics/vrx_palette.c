@@ -31,7 +31,11 @@ const uint8_t vrx_palette[VRX_COLOR_COUNT][3] = {
     {  45,  60,  80 }, /* car glass */
     {  28,  28,  30 }, /* car trim */
     { 190,  25,  30 }, /* tail lights */
-    { 235, 230, 200 }  /* head lights */
+    { 235, 230, 200 }, /* head lights */
+    { 230, 230, 225 }, /* road lines */
+    {  58,  58,  60 }, /* skid marks */
+    { 112, 112, 110 }, /* patch, lighter */
+    {  70,  70,  73 }  /* patch, darker */
 };
 
 vrx_color vrx_surface_color(unsigned surface)

@@ -7,12 +7,16 @@
  *   gcc -std=c99 -O2 -D_POSIX_C_SOURCE=200809L -Iengine
  *       -Ithird_party/small3dlib tools/camera_preview.c <core and render
  *       sources from CMakeLists.txt> -lm
- * Usage: camera_preview out.ppm [ticks=420] [circuit=0] [steer_milli=0] */
+ * Usage: camera_preview out.ppm [ticks=420] [circuit=0] [steer_milli=0]
+ *        [marks=1]; steer "d" = the test driver (vrx_determinism_drive),
+ *        marks 0 = no road marks (D-MARK-1), for before pictures. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "ai/vrx_race.h"
+#include "core/vrx_determinism.h"
+#include "graphics/vrx_road_marks.h"
 #include "graphics/vrx_camera.h"
 #include "graphics/vrx_car_models.h"
 #include "graphics/vrx_hud.h"
@@ -29,6 +33,8 @@ int main(int argc, char **argv)
     int ticks = argc > 2 ? atoi(argv[2]) : 420;
     int circuit = argc > 3 ? atoi(argv[3]) : 0;
     float steer = argc > 4 ? (float)atoi(argv[4]) / 1000.0f : 0.0f;
+    int drive = argc > 4 && argv[4][0] == 'd';
+    int marks = argc > 5 ? atoi(argv[5]) : 1;
     vrx_sim_input in = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
     vrx_chase_camera cam;
     vrx_render_scene s;
@@ -41,6 +47,7 @@ int main(int argc, char **argv)
         return 1;
     }
     vrx_circuit_load(circuit);
+    vrx_road_marks_init(marks && vrx_circuit_get(circuit)->road_marks);
     vrx_render_init(NULL);
     vrx_race_start(&race, 6, 5, VRX_RACE_LAPS_DEFAULT);
     vrx_chase_camera_reset(&cam);
@@ -48,6 +55,9 @@ int main(int argc, char **argv)
     in.steering = fx32_from_float(steer);
     memset(&s, 0, sizeof s);
     for (i = 0; i < ticks; i++) {
+        if (drive) {
+            vrx_determinism_drive(&race.player, &in);
+        }
         vrx_race_step(&race, &in);
         vrx_scene_set_car(&s, &race.player);
         vrx_chase_camera_update(&cam, &race.player, &s);
@@ -89,5 +99,6 @@ int main(int argc, char **argv)
            (double)fx32_to_float(s.camera_target[1]),
            (double)fx32_to_float(s.camera_target[2]));
     printf("tick %u\n", (unsigned)race.player.tick);
+    printf("road marks %d\n", vrx_road_marks_count());
     return 0;
 }

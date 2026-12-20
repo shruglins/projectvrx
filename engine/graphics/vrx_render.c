@@ -18,6 +18,7 @@
 
 #include "graphics/vrx_car_models.h"
 #include "graphics/vrx_palette.h"
+#include "graphics/vrx_road_marks.h"
 
 #include "physics/vrx_physics.h" /* geometry constants + mount offsets
                                   * (read-only; D-S3-26/27) */
@@ -55,7 +56,9 @@
 #define VRX_MODEL_TRACK 2 /* S3b-3 road mesh (D-S3-18) */
 #define VRX_MODEL_SCENERY 3 /* S3d scenery (D-S3-47) */
 #define VRX_MODEL_OPPONENT 4 /* S5-1: + 0..VRX_RENDER_MAX_OPPONENTS-1 */
-#define VRX_MODEL_COUNT (VRX_MODEL_OPPONENT + VRX_RENDER_MAX_OPPONENTS)
+/* Road marks (D-MARK-1): one model of every mark, lifted by layer. */
+#define VRX_MODEL_MARKS (VRX_MODEL_OPPONENT + VRX_RENDER_MAX_OPPONENTS)
+#define VRX_MODEL_COUNT (VRX_MODEL_MARKS + 1)
 
 /* Anti-z-fight constants (D-S3-18): the ground quad sits at y = 0 and
  * the road surface is at y ~= 0. The road renders this far ABOVE its
@@ -65,6 +68,9 @@
  * builder (D-S3-17) emits true geometry. */
 #define VRX_TRACK_LIFT_UNITS 64   /* +0.125 m road lift */
 #define VRX_GROUND_DROP_UNITS 64  /* -0.125 m ground drop when track on */
+/* Road marks over the lifted road (D-MARK-1): patches 2 cm, lines 4 cm,
+ * skid marks 6 cm above it, so each layer wins over the one below. */
+#define VRX_MARK_LIFT_UNITS 10
 
 /* Follow camera constants (meters). S3a tuning only. */
 #define VRX_CAM_FOLLOW_DIST 8.0f
@@ -170,6 +176,13 @@ static S3L_Unit g_scn_verts[VRX_SCN_MAX_VERTS * 3];
 static S3L_Index g_scn_tris[VRX_SCN_MAX_TRIS * 3];
 static uint8_t g_scn_color[VRX_SCN_MAX_TRIS]; /* vrx_color per triangle */
 static int g_start_line; /* paint the finish segment white this frame */
+
+/* Road marks (D-MARK-1): each mark cut into up to 8 pieces, rebuilt per
+ * frame like the road. */
+#define VRX_MARK_MAX_PIECES 8
+static S3L_Unit g_mark_verts[VRX_ROAD_MARKS_MAX * (VRX_MARK_MAX_PIECES + 1) * 2 * 3];
+static S3L_Index g_mark_tris[VRX_ROAD_MARKS_MAX * VRX_MARK_MAX_PIECES * 2 * 3];
+static uint8_t g_mark_color[VRX_ROAD_MARKS_MAX * VRX_MARK_MAX_PIECES * 2];
 
 /* Framebuffer target for the current frame (set in vrx_render_frame). */
 static uint8_t *g_fb;
@@ -638,6 +651,9 @@ static void vrx_render_pixel(S3L_PixelInfo *p)
     case VRX_MODEL_SCENERY:
         color = g_scn_color[p->triangleIndex];
         break;
+    case VRX_MODEL_MARKS:
+        color = g_mark_color[p->triangleIndex];
+        break;
     default:
         if (p->modelIndex >= VRX_MODEL_OPPONENT &&
             p->modelIndex < VRX_MODEL_COUNT) {
@@ -706,6 +722,7 @@ void vrx_render_init(vrx_render_clock_fn now_us)
     g_models[VRX_MODEL_TRACK].config.backfaceCulling = 0;
     g_models[VRX_MODEL_TRACK].config.visible = 0;
     g_models[VRX_MODEL_SCENERY].config.visible = 0;
+    g_models[VRX_MODEL_MARKS].config.visible = 0;
 }
 
 static fx32 lerp_fx(fx32 a, fx32 b, float t)
@@ -818,6 +835,70 @@ static int vrx_render_track_build(void)
     S3L_model3DInit(g_track_verts, (S3L_Index)(vc / 3), g_track_tris,
                     (S3L_Index)(n * 2), &g_models[VRX_MODEL_TRACK]);
     g_models[VRX_MODEL_TRACK].config.backfaceCulling = 0;
+    return 1;
+}
+
+/* Road marks model (D-MARK-1) in world units, each layer lifted over the
+ * road. Returns 1 when there is something to draw. */
+static int vrx_render_marks_build(void)
+{
+    const vrx_road_mark *marks = vrx_road_marks();
+    int n = vrx_road_marks_count(), i, j, k, nv = 0, nt = 0;
+
+    for (i = 0; i < n; i++) {
+        const vrx_road_mark *m = &marks[i];
+        int lift = VRX_TRACK_LIFT_UNITS + (m->layer + 1) * VRX_MARK_LIFT_UNITS;
+        S3L_Unit c[4][3];
+        float dx, dz, len;
+        int pieces;
+
+        if (vrx_road_marks_far_only(i)) {
+            continue;
+        }
+        for (k = 0; k < 4; k++) {
+            const fx32 *p = vrx_road_marks_point(m->v[k]);
+
+            c[k][0] = m_to_u(p[0]);
+            c[k][1] = m_to_u(p[1]) + lift;
+            c[k][2] = m_to_u(p[2]);
+        }
+        /* Pieces of about 2 m along: vrx_render_marks_cull then drops
+         * only the piece under the camera. */
+        dx = (float)(c[3][0] - c[0][0]);
+        dz = (float)(c[3][2] - c[0][2]);
+        len = sqrtf(dx * dx + dz * dz) / (float)S3L_F;
+        pieces = (int)(len / 2.0f) + 1;
+        if (pieces > VRX_MARK_MAX_PIECES) {
+            pieces = VRX_MARK_MAX_PIECES;
+        }
+        for (j = 0; j <= pieces; j++) {
+            for (k = 0; k < 3; k++) {
+                g_mark_verts[(nv + 2 * j) * 3 + k] =
+                    c[0][k] + (c[3][k] - c[0][k]) * j / pieces;
+                g_mark_verts[(nv + 2 * j + 1) * 3 + k] =
+                    c[1][k] + (c[2][k] - c[1][k]) * j / pieces;
+            }
+        }
+        for (j = 0; j < pieces; j++, nt += 2) {
+            S3L_Index *t = &g_mark_tris[nt * 3];
+            int a = nv + 2 * j;
+
+            t[0] = (S3L_Index)a;
+            t[1] = (S3L_Index)(a + 1);
+            t[2] = (S3L_Index)(a + 3);
+            t[3] = (S3L_Index)a;
+            t[4] = (S3L_Index)(a + 3);
+            t[5] = (S3L_Index)(a + 2);
+            g_mark_color[nt] = g_mark_color[nt + 1] = m->color;
+        }
+        nv += 2 * (pieces + 1);
+    }
+    if (nt == 0) {
+        return 0;
+    }
+    S3L_model3DInit(g_mark_verts, (S3L_Index)nv, g_mark_tris, (S3L_Index)nt,
+                    &g_models[VRX_MODEL_MARKS]);
+    g_models[VRX_MODEL_MARKS].config.backfaceCulling = 0;
     return 1;
 }
 
@@ -1143,6 +1224,33 @@ static void vrx_render_track_cull(void)
     m->triangleCount = (S3L_Index)out;
 }
 
+/* The same for the road marks (D-MARK-1): a thin mark that wraps behind
+ * the camera is drawn as a white band across the picture. */
+static void vrx_render_marks_cull(void)
+{
+    S3L_Model3D *m = &g_models[VRX_MODEL_MARKS];
+    int in, out = 0, k;
+
+    for (in = 0; in < m->triangleCount; in++) {
+        S3L_Unit z_min = 0, side = 0;
+        for (k = 0; k < 3; k++) {
+            const S3L_Unit *p = &g_mark_verts[g_mark_tris[in * 3 + k] * 3];
+            if (k == 0 || p[2] < z_min) {
+                z_min = p[2];
+            }
+            side = S3L_max(side, S3L_max(S3L_abs(p[0]), S3L_abs(p[1])));
+        }
+        if (side > S3L_max(z_min, S3L_NEAR) * VRX_SCN_MAX_SLOPE) {
+            continue;
+        }
+        for (k = 0; k < 3; k++) {
+            g_mark_tris[out * 3 + k] = g_mark_tris[in * 3 + k];
+        }
+        g_mark_color[out++] = g_mark_color[in];
+    }
+    m->triangleCount = (S3L_Index)out;
+}
+
 /* Backdrop with scenery on (D-S3-47/48): sky above the horizon, ground
  * colour below it, so ground the library fails to draw (D-S3-30) is not a
  * hole. The camera never rolls, so the horizon is one pixel row. */
@@ -1268,6 +1376,8 @@ void vrx_render_frame(const vrx_render_scene *scene,
      * coplanar y = 0 pair cannot z-fight (D-S3-18). */
     track_on = scene->draw_track && vrx_render_track_build();
     g_models[VRX_MODEL_TRACK].config.visible = track_on ? 1 : 0;
+    g_models[VRX_MODEL_MARKS].config.visible =
+        track_on && vrx_render_marks_build();
 
     g_start_line = scene->draw_scenery;
     g_models[VRX_MODEL_SCENERY].config.visible =
@@ -1344,6 +1454,11 @@ void vrx_render_frame(const vrx_render_scene *scene,
             if (vrx_track_has_relief()) {
                 vrx_render_track_cull();
             }
+        }
+        if (g_models[VRX_MODEL_MARKS].config.visible) {
+            view_mesh(&view, g_mark_verts, g_mark_verts,
+                      g_models[VRX_MODEL_MARKS].vertexCount, 0);
+            vrx_render_marks_cull();
         }
         if (scene->draw_scenery) {
             vrx_render_backdrop(framebuffer_rgb, &view, scene->draw_ground);

@@ -32,6 +32,11 @@ typedef enum vrx_color {
     VRX_COLOR_TRIM,       /* bumpers, sills, interior, grille */
     VRX_COLOR_TAIL_LIGHT,
     VRX_COLOR_HEAD_LIGHT,
+    /* Road marks (vrx_road_marks.h, D-MARK-1). */
+    VRX_COLOR_ROAD_LINE,  /* edge and centre lines */
+    VRX_COLOR_SKID,       /* skid marks */
+    VRX_COLOR_PATCH_LIGHT, /* patched asphalt, lighter */
+    VRX_COLOR_PATCH_DARK,  /* patched asphalt, darker */
     VRX_COLOR_COUNT
 } vrx_color;
 
