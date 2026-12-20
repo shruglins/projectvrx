@@ -84,3 +84,9 @@ as it is if it needs a lot of changes"). Branch car-models-flat-shading.
   ms, 372 of 373 pictures late (physics about 99 ms per picture). This is
   not the game's race, whose opponents use the light model. No baseline
   of main was taken for it.
+
+## D-CAR-6 - Accepted and merged to main (2026-12-20 17:20) - by: owner
+
+- Owner: "flat shaded looks good, please merge it to main", and the three
+  car models with it. Fast-forward fa1b8b7 -> eb1dda2. Build and tests green
+  on main (Windows, af11e9c7 / ab1c62d3), Saturn disc builds.

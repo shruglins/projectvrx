@@ -1,10 +1,10 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 17:15
-Last session by: claude (car models: Windows and Saturn checks, owner's PC)
+Last updated: 2026-12-20 17:20
+Last session by: claude (car models merged to main)
 Working tree: clean except ?? patch_context_tool.py (carry-over 2).
-Branch: car-models-flat-shading (from main fa1b8b7), NOT merged; main
-unchanged.
+Branch: main. car-models-flat-shading is merged; its worktree is still in
+.worktrees/.
 Active profile for next session: owner picks - see AGENTS.md.
 
 ## Where we are
@@ -12,17 +12,13 @@ S3 / M3 DONE and on main. S4-1..S4-8 on main; S4-9 (real consoles) is the
 owner's. S5-1..S5-5, S5-7, S5-8 on main
 (D-S5-13..25).
 
-## ACTIVE: car models + flat shading (owner task 2026-12-20, D-CAR-1..5)
-Branch car-models-flat-shading: cars-1 (models, shading, both backends,
-tests), cars-2 (selection: Saturn Y, PC M / "bmw" "focus" "mx5"), cars-3
-(26874f0: Saturn build fix for S5-8 code, models built at load). Code
-complete. Verified on the owner's PC 2026-12-20 17:15: Windows build +
-ctest pass, race hashes af11e9c7 / ab1c62d3; Saturn build OK; Ymir lap
-SAME AS THE PC, 0 late, worst picture 22.4 ms, 244 quads (main + the
-build fix: 21.9 ms, 246). Figures: D-CAR-5. NOT checked: Y / M keys by
-hand, the Focus and MX-5 as the player's car on the Saturn. Waiting for
-the owner's look and a go to merge.
-NOTE: main (fa1b8b7) does not build for the Saturn without cars-3's fix.
+## Car models + flat shading: accepted by the owner, merged to main
+Owner 2026-12-20 ("flat shaded looks good, please merge it to main").
+main fast-forwarded fa1b8b7 -> eb1dda2 (cars-1..3, D-CAR-1..6 in
+memory/decisions/cars.md). Select: Saturn pad Y, PC key M or "bmw" /
+"focus" / "mx5". Saturn worst picture 22.4 ms, 244 quads (one car).
+The Saturn build fault of S5-8 is fixed on main. NO ACTIVE TASK.
+main is NOT pushed: origin/main is still fa1b8b7 (owner to decide).
 
 ## S5 (S5-7 and S5-8 accepted and merged; S5-6 not started)
 Owner directive 2026-12-20 (D-S5-20): "tackle S5 7-8" - off-road ground
@@ -72,14 +68,13 @@ main; they can be removed.
 - Saturn: docs/saturn_build.md (build in WSL, then tools\saturn_run.ps1).
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes);
   build/vrx.exe offroad starts on the figure 8, C switches circuit.
-Last recorded green (2026-12-20 17:15, owner's Windows PC, 26874f0): build
+Last recorded green (2026-12-20 17:20, main eb1dda2, Windows + Saturn): build
 OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
-1. Owner: try build/vrx.exe (M cycles the cars) and build-saturn/vrx.cue in
-   Ymir (pad Y), then decide on merging to main.
-2. Only with a directive: S5-6 (tuning) or the bump system (carry-over 14).
+NO ACTIVE TASK. Wait for an owner directive: S5-6 (tuning) or the bump
+system (carry-over 14). Do not start either without one.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
@@ -89,6 +84,6 @@ profile you are.
    memory/decisions/s5.md as the task needs.
 2. Verify reality (git log, git status, build + ctest per this file) on
    main.
-3. Active: car models on branch car-models-flat-shading (D-CAR-1..5,
-   memory/decisions/cars.md). Do "Next action" 1; do not merge without the
-   owner. Do not start S5-6 or the bump revisit without a directive.
+3. NO ACTIVE TASK: car models are merged (D-CAR-1..6,
+   memory/decisions/cars.md). Wait for an owner directive.
+   Do not start S5-6 or the bump revisit without a directive.
