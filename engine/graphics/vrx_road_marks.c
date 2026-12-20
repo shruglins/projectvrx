@@ -307,7 +307,7 @@ static void add_skid(int s)
 
 static void add_skids(void)
 {
-    int start = 0, n = 0;
+    int start = 0, n = 0, made = 0;
 
     /* Start the walk on a straight so no curve is cut in two. */
     while (start < g_segments && is_curve(start)) {
@@ -328,10 +328,18 @@ static void add_skids(void)
             n++;
         }
         last = start + n - 1;
-        /* Before, in and after it: a pair every 2 to 5 segments. */
+        /* Before, in and after it: a pair every 2 to 5 segments, then
+         * every third one taken away again (owner 2026-12-21: too many),
+         * so the others stay where they were. */
         for (k = first - SKID_LEAD; k <= last + SKID_LEAD;
              k += rnd_int(2, 5)) {
+            int marks = g_count, points = g_point_count;
+
             add_skid(k);
+            if (++made % 3 == 0) {
+                g_count = marks;
+                g_point_count = points;
+            }
         }
     }
 }
