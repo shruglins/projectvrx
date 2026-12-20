@@ -38,13 +38,25 @@ main checkout).
   (suite 18) found 45636 wrong pixels against the Saturn (limit 16094).
 - Now S3L_FLAT 0 with S3L_PERSPECTIVE_CORRECTION 1 (exact). Colours are
   still one per triangle.
+- Overflow fix (cam-1b): the Windows debug build (zig cc, which traps
+  signed overflow) stopped in S3L_interpolateFrom0 with mode 1:
+  "103948 * 32751 cannot be represented in type 'S3L_Unit'" on large
+  triangles near the camera. The Linux -O2 build had wrapped silently.
+  Mode 2 (approximate, every 32 pixels) was tried and overflows too, in
+  S3L_drawTriangle (b1PC, "-443 * 11669504"), so it was dropped. Kept mode
+  1 and made that one product 64-bit in third_party/small3dlib/small3dlib.h
+  (comment "VRX: ... (D-CAM-2)"). The debug ctest then passes with no
+  other overflow, and the picture tests give the same counts as below.
+  No green ground streaks on the far road (PC picture at tick 480,
+  .worktrees/_camera_preview/pc/).
 - With depth per pixel the huge ground quad (clipped at the near plane)
   streaked through the road far ahead, and showed above the figure 8's road
   where it dips below y = 0. So the ground is now drawn first in a pass of
   its own and the depth buffer is cleared before the rest: the ground never
   hides anything, like the Saturn's VDP2 ground.
 - Cost on the PC (Linux container, -O2, 1200 frames of both circuits):
-  1.77 ms -> 3.03 ms per frame. Nothing changes on the Saturn.
+  1.77 ms -> 3.03 ms per frame, measured before the 64-bit fix; not
+  measured again on Windows. Nothing changes on the Saturn.
 - Side effect, better: the circuit-v1 picture test (suite 18) drops from
   3510 to 225 wrong pixels; the figure-8 test is at 15470 (limit 16107).
 

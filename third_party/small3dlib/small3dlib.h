@@ -1314,7 +1314,8 @@ S3L_Unit S3L_interpolateByUnitFrom0(S3L_Unit v2, S3L_Unit t)
 
 S3L_Unit S3L_interpolateFrom0(S3L_Unit v2, S3L_Unit t, S3L_Unit tMax)
 {
-  return (v2 * t) / tMax;
+  /* VRX: 64-bit product, overflowed with S3L_PERSPECTIVE_CORRECTION 1 (D-CAM-2) */
+  return (S3L_Unit)(((int64_t)v2 * t) / tMax);
 }
 
 S3L_Unit S3L_distanceManhattan(S3L_Vec4 a, S3L_Vec4 b)

@@ -32,8 +32,11 @@
 /* Exact depth per pixel (D-CAM-2). With S3L_FLAT 1 a whole triangle had
  * one depth, the mean of its corners: from the close chase camera a big
  * road triangle under the car then won over the car's lower body, which
- * looked sunk into the road. Colours stay one per triangle
- * (vrx_render_pixel); about 1 ms more per frame. */
+ * looked sunk into the road. Mode 1 overflowed S3L_Unit in
+ * S3L_interpolateFrom0 on large triangles near the camera (caught by the
+ * zig debug build); that product is now 64-bit in small3dlib.h. Mode 2
+ * overflows elsewhere (S3L_drawTriangle, b1PC) and is not used. Colours
+ * stay one per triangle (vrx_render_pixel). */
 #define S3L_FLAT 0
 #define S3L_PERSPECTIVE_CORRECTION 1
 /* Geometric near-plane clipping: required so the large ground quad does
