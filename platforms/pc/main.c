@@ -25,6 +25,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "ai/vrx_race.h"
 #include "core/vrx_core.h"
 #include "core/vrx_sim.h"
 #include "world/track_circuit_v1.h"
@@ -273,6 +274,27 @@ static void pc_keys_poll(pc_keys *keys)
 
 static vrx_chase_camera g_camera;
 
+/* Opponents of the last two ticks and the blend drawn (S5-5). */
+static vrx_render_scene g_opp_prev[VRX_RACE_MAX_OPPONENTS];
+static vrx_render_scene g_opp_now[VRX_RACE_MAX_OPPONENTS];
+static vrx_render_scene g_opp_draw[VRX_RACE_MAX_OPPONENTS];
+
+static void opponents_from_race(const vrx_race *race, int keep_previous)
+{
+    int i;
+
+    for (i = 1; i < race->car_count; i++) {
+        if (keep_previous) {
+            g_opp_prev[i - 1] = g_opp_now[i - 1];
+        }
+        vrx_scene_set_body(&g_opp_now[i - 1], vrx_race_body(race, i),
+                           vrx_race_tick(race));
+        if (!keep_previous) {
+            g_opp_prev[i - 1] = g_opp_now[i - 1];
+        }
+    }
+}
+
 static void scene_from_sim(vrx_render_scene *scene, const vrx_sim_state *sim)
 {
     vrx_scene_set_car(scene, sim);
@@ -347,11 +369,18 @@ static void telemetry(const vrx_sim_state *sim)
     printf("%s\n", line);
 }
 
+/* S5-5 (D-S5-18): a race of six from the grid, the player at the back. */
+#define RACE_CARS 6
+#define RACE_PLAYER_SLOT (RACE_CARS - 1)
+
+static vrx_race g_race;
+
 int main(void)
 {
-    vrx_sim_state sim;
+    vrx_race *race = &g_race;
+    vrx_sim_state *const sim_p = &g_race.player; /* car 0 */
+    vrx_lap_state *const lap_p = &g_race.lap[0];
     vrx_sim_input input = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
-    vrx_lap_state lap;
     pc_keys keys;
     int64_t start_us;
     uint32_t last_telemetry_tick = 0;
@@ -406,11 +435,11 @@ int main(void)
            render_memory.meshes, render_memory.world, render_memory.total);
     g_perf_start_us = pc_now_us();
 #endif
-    vrx_sim_reset(&sim);
-    vrx_lap_init(&lap);
+    vrx_race_start(race, RACE_CARS, RACE_PLAYER_SLOT, VRX_RACE_LAPS_DEFAULT);
 #ifdef _WIN32
-    scene_from_sim(&scene_now, &sim);
+    scene_from_sim(&scene_now, sim_p);
     scene_prev = scene_now;
+    opponents_from_race(race, 0);
 #endif
     start_us = pc_now_us();
 
@@ -419,7 +448,7 @@ int main(void)
          * this frame lies between two ticks. */
         int64_t tick_time = (pc_now_us() - start_us) * 3;
         int64_t due = tick_time / 50000;
-        int64_t want = due - (int64_t)sim.tick;
+        int64_t want = due - (int64_t)sim_p->tick;
         int i;
 
         pc_keys_poll(&keys);
@@ -429,8 +458,9 @@ int main(void)
         debug_view ^= keys.debug;
 #endif
         if (keys.reset) {
-            vrx_sim_reset(&sim);
-            vrx_lap_restart(&lap);
+            /* R: back to the grid, a new race. */
+            vrx_race_start(race, RACE_CARS, RACE_PLAYER_SLOT,
+                           VRX_RACE_LAPS_DEFAULT);
             last_telemetry_tick = 0;
             /* Tick 0 is now: without this the loop would fast-forward
              * through all the wall time before the reset. */
@@ -438,8 +468,9 @@ int main(void)
             tick_time = 0;
             want = 0;
 #ifdef _WIN32
-            scene_from_sim(&scene_now, &sim);
+            scene_from_sim(&scene_now, sim_p);
             scene_prev = scene_now;
+            opponents_from_race(race, 0);
 #endif
         }
         input.throttle = keys.throttle;
@@ -452,24 +483,32 @@ int main(void)
         for (i = 0; i < want; i++) {
 #ifdef _WIN32
             int64_t step_us = pc_now_us();
-            vrx_sim_step_telemetry(&sim, &input, &wheel_telemetry);
+            vrx_race_step_telemetry(race, &input, &wheel_telemetry);
             g_physics_us += pc_now_us() - step_us;
             g_physics_ticks++;
             scene_prev = scene_now;
-            scene_from_sim(&scene_now, &sim);
+            scene_from_sim(&scene_now, sim_p);
+            opponents_from_race(race, 1);
 #else
-            vrx_sim_step(&sim, &input);
+            vrx_race_step(race, &input);
 #endif
-            if (vrx_lap_update(&lap, sim.vehicle.position, sim.tick) ==
-                VRX_LAP_EVENT_COMPLETED) {
-                printf("lap %u: %.2f s (best %.2f s)\n",
-                       (unsigned)lap.laps_completed,
-                       (double)lap.last_ticks / VRX_SIM_HZ,
-                       (double)lap.best_ticks / VRX_SIM_HZ);
+            if (race->last_event[0] == VRX_LAP_EVENT_COMPLETED) {
+                printf("lap %u: %.2f s (best %.2f s), place %u/%u\n",
+                       (unsigned)lap_p->laps_completed,
+                       (double)lap_p->last_ticks / VRX_SIM_HZ,
+                       (double)lap_p->best_ticks / VRX_SIM_HZ,
+                       (unsigned)race->position[0],
+                       (unsigned)race->car_count);
             }
-            if (sim.tick - last_telemetry_tick >= TELEMETRY_EVERY) {
-                telemetry(&sim);
-                last_telemetry_tick = sim.tick;
+            if (race->phase == VRX_RACE_FINISHED &&
+                race->finish_tick[0] == sim_p->tick) {
+                printf("finished: place %u of %u (R for a new race)\n",
+                       (unsigned)race->finish_place[0],
+                       (unsigned)race->car_count);
+            }
+            if (sim_p->tick - last_telemetry_tick >= TELEMETRY_EVERY) {
+                telemetry(sim_p);
+                last_telemetry_tick = sim_p->tick;
             }
         }
 #ifdef _WIN32
@@ -479,13 +518,20 @@ int main(void)
          * picture is one tick (17 ms) behind the sim. */
         if (have_window) {
             vrx_render_scene scene;
-            vrx_render_scene_lerp(&scene_prev, &scene_now,
-                                  (float)(tick_time % 50000) / 50000.0f,
-                                  &scene);
+            float blend = (float)(tick_time % 50000) / 50000.0f;
+            int k;
+
+            vrx_render_scene_lerp(&scene_prev, &scene_now, blend, &scene);
+            for (k = 0; k + 1 < race->car_count; k++) {
+                vrx_render_scene_lerp(&g_opp_prev[k], &g_opp_now[k], blend,
+                                      &g_opp_draw[k]);
+            }
+            vrx_render_set_opponents(g_opp_draw, race->car_count - 1);
             vrx_render_frame(&scene, g_render_fb, &g_render_timings);
-            vrx_hud_draw(g_render_fb, &sim, &lap);
+            vrx_hud_draw(g_render_fb, sim_p, lap_p);
+            vrx_hud_draw_race(g_render_fb, race);
             if (debug_view) {
-                vrx_debug_view_draw(g_render_fb, &sim, &wheel_telemetry,
+                vrx_debug_view_draw(g_render_fb, sim_p, &wheel_telemetry,
                                     &g_perf, &render_memory);
             }
             pc_render_present(g_render_fb);
@@ -504,6 +550,6 @@ int main(void)
     pc_render_shutdown();
 #endif
     printf("quit: %u ticks (%lld ms wall)\n",
-           sim.tick, (long long)((pc_now_us() - start_us) / 1000));
+           sim_p->tick, (long long)((pc_now_us() - start_us) / 1000));
     return 0;
 }

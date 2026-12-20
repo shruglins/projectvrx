@@ -23,8 +23,32 @@
 #define VRX_RACE_MAX_CARS 6
 #define VRX_RACE_MAX_OPPONENTS (VRX_RACE_MAX_CARS - 1)
 
+/* Starting grid and race (S5-5, D-S5-18). */
+#define VRX_RACE_COUNTDOWN_TICKS 180u /* 3 s held on the grid */
+#define VRX_RACE_LAPS_DEFAULT    3
+#define VRX_RACE_GRID_FIRST ((fx32)(6 * 65536)) /* m behind the line */
+#define VRX_RACE_GRID_ROW   ((fx32)(8 * 65536)) /* m between rows */
+#define VRX_RACE_GRID_STAGGER ((fx32)(4 * 65536)) /* m, second column */
+#define VRX_RACE_GRID_SIDE  ((fx32)(3 * 65536)) /* m either side */
+
+typedef enum vrx_race_phase {
+    VRX_RACE_FREE = 0,  /* vrx_race_init: no grid, no positions kept */
+    VRX_RACE_COUNTDOWN, /* on the grid, everyone held */
+    VRX_RACE_RUNNING,
+    VRX_RACE_FINISHED   /* the player has finished; the others go on */
+} vrx_race_phase;
+
 typedef struct vrx_race {
     uint8_t car_count;                         /* 1..VRX_RACE_MAX_CARS */
+    uint8_t phase;                             /* vrx_race_phase */
+    uint8_t laps;                              /* race length */
+    uint8_t finished_count;
+    uint32_t go_tick;                          /* tick the countdown ends */
+    uint16_t crossings[VRX_RACE_MAX_CARS]; /* start/finish line, forward */
+    uint8_t finish_place[VRX_RACE_MAX_CARS]; /* 1.., 0 = not finished */
+    uint32_t finish_tick[VRX_RACE_MAX_CARS];
+    uint8_t order[VRX_RACE_MAX_CARS];   /* car numbers, leader first */
+    uint8_t position[VRX_RACE_MAX_CARS]; /* 1-based place of each car */
     vrx_sim_state player;                      /* car 0 */
     vrx_opponent opponent[VRX_RACE_MAX_OPPONENTS]; /* car k = opponent[k-1] */
     vrx_lap_state lap[VRX_RACE_MAX_CARS];
@@ -36,8 +60,28 @@ typedef struct vrx_race {
  * the origin, lap states cleared. car_count is clamped to 1..MAX. */
 void vrx_race_init(vrx_race *r, int car_count);
 
-/* One race tick (order above). */
+/* A race from the starting grid (D-S5-18): init, cars in grid slots 0..
+ * (pole first; the player in `player_slot`, opponents in the other slots
+ * in car order), opponent skill by slot, then VRX_RACE_COUNTDOWN_TICKS
+ * held. `laps` < 1 gives VRX_RACE_LAPS_DEFAULT. Needs a track. */
+void vrx_race_start(vrx_race *r, int car_count, int player_slot, int laps);
+
+/* One race tick (order above). During the countdown the player's input is
+ * replaced by full brake and the opponents are held. Positions are updated
+ * last. */
 void vrx_race_step(vrx_race *r, const vrx_sim_input *player_input);
+
+/* The same, copying the player's per-wheel values into *out
+ * (vrx_sim_step_telemetry; NULL = none). */
+void vrx_race_step_telemetry(vrx_race *r, const vrx_sim_input *player_input,
+                             vrx_sim_telemetry *out);
+
+/* Whole seconds left in the countdown, rounded up; 0 once running. */
+int vrx_race_countdown(const vrx_race *r);
+
+/* FNV-1a over every car's state, crossings and places (determinism
+ * checks; the player part is vrx_state_hash). */
+uint32_t vrx_race_hash(const vrx_race *r);
 
 /* Sim tick of the race (the player's). */
 uint32_t vrx_race_tick(const vrx_race *r);

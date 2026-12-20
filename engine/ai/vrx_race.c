@@ -5,6 +5,9 @@
 #include <string.h>
 
 #include "ai/vrx_line.h"
+#include "core/vrx_determinism.h"
+#include "math/fx_trig.h"
+#include "world/vrx_track.h"
 #include "physics/vrx_contact.h"
 
 void vrx_race_init(vrx_race *r, int car_count)
@@ -25,6 +28,132 @@ void vrx_race_init(vrx_race *r, int car_count)
     }
     for (i = 0; i < VRX_RACE_MAX_CARS; i++) {
         vrx_lap_init(&r->lap[i]);
+        r->order[i] = (uint8_t)i;
+        r->position[i] = (uint8_t)(i + 1);
+    }
+    r->laps = VRX_RACE_LAPS_DEFAULT;
+}
+
+static void update_positions(vrx_race *r);
+
+static int wrap(int i, int n)
+{
+    i %= n;
+    return i < 0 ? i + n : i;
+}
+
+/* Grid slot k: the segment `back` metres behind the line, `side` metres
+ * across it (+ = right). */
+static void grid_slot(int k, fx32 pos[2], fx_turn *yaw)
+{
+    const vrx_track *trk = vrx_track_get();
+    const vrx_track_segment *sg;
+    int n = trk->header.segment_count, row = k / 2, col = k % 2, seg;
+    fx32 back = VRX_RACE_GRID_FIRST + row * VRX_RACE_GRID_ROW +
+                col * VRX_RACE_GRID_STAGGER;
+    fx32 r[2], len = vrx_line_segment_length();
+
+    seg = wrap(trk->checkpoints[0] - (int)(fx32_div(back, len) >> 16), n);
+    sg = &vrx_track_segments()[seg];
+    vrx_line_right(seg, r);
+    /* Pole on the right: the racing line's side on circuit v1's start
+     * straight. */
+    pos[0] = fx32_add(sg->center[0],
+                      fx32_mul(r[0], col ? -VRX_RACE_GRID_SIDE
+                                         : VRX_RACE_GRID_SIDE));
+    pos[1] = fx32_add(sg->center[2],
+                      fx32_mul(r[1], col ? -VRX_RACE_GRID_SIDE
+                                         : VRX_RACE_GRID_SIDE));
+    *yaw = fx_atan2(sg->tangent[0], sg->tangent[2]);
+}
+
+void vrx_race_start(vrx_race *r, int car_count, int player_slot, int laps)
+{
+    vrx_track_hit hit;
+    fx32 pos[2];
+    fx_turn yaw;
+    int i, slot = 0;
+
+    vrx_race_init(r, car_count);
+    if (vrx_track_get() == NULL || vrx_line_count() == 0) {
+        return;
+    }
+    if (player_slot < 0 || player_slot >= r->car_count) {
+        player_slot = r->car_count - 1;
+    }
+    r->laps = (uint8_t)(laps < 1 ? VRX_RACE_LAPS_DEFAULT
+                        : laps > 99 ? 99 : laps);
+    grid_slot(player_slot, pos, &yaw);
+    r->player.vehicle.position[0] = pos[0];
+    r->player.vehicle.position[2] = pos[1];
+    r->player.vehicle.rotation[0] = yaw;
+    if (vrx_track_detect(r->player.vehicle.position, -1, &hit)) {
+        r->player.track_hint = (int16_t)hit.segment;
+        r->player.surface = hit.surface_type;
+    }
+    for (i = 1; i < r->car_count; i++) {
+        vrx_opponent *o = &r->opponent[i - 1];
+
+        slot += slot == player_slot;
+        grid_slot(slot, pos, &yaw);
+        vrx_opponent_place(o, pos[0], pos[1], yaw);
+        /* Faster cars start further back (D-S5-16): 0.94 .. 0.98. */
+        o->skill = (fx32)(VRX_ONE - 3932 + slot * 655);
+        o->held = 1;
+        slot++;
+    }
+    r->phase = VRX_RACE_COUNTDOWN;
+    r->go_tick = r->player.tick + VRX_RACE_COUNTDOWN_TICKS;
+    update_positions(r);
+}
+
+int vrx_race_countdown(const vrx_race *r)
+{
+    uint32_t left;
+
+    if (r->phase != VRX_RACE_COUNTDOWN) {
+        return 0;
+    }
+    left = r->go_tick - r->player.tick;
+    return (int)((left + VRX_SIM_HZ - 1) / VRX_SIM_HZ);
+}
+
+/* Places: finishers in finishing order, then more line crossings, then
+ * farther round the lap; ties to the lower car number. */
+static void update_positions(vrx_race *r)
+{
+    const vrx_track *trk = vrx_track_get();
+    int32_t key[VRX_RACE_MAX_CARS];
+    int n, i, j;
+
+    if (trk == NULL) {
+        return;
+    }
+    n = trk->header.segment_count;
+    for (i = 0; i < r->car_count; i++) {
+        int along = wrap(vrx_race_segment(r, i) - trk->checkpoints[0], n);
+
+        if (r->finish_place[i] != 0) {
+            key[i] = INT32_MAX - r->finish_place[i];
+        } else if (r->crossings[i] == 0) {
+            key[i] = along - n; /* still behind the line */
+        } else {
+            key[i] = (int32_t)r->crossings[i] * n + along;
+        }
+    }
+    for (i = 0; i < r->car_count; i++) {
+        r->order[i] = (uint8_t)i;
+    }
+    for (i = 1; i < r->car_count; i++) { /* insertion sort, stable */
+        uint8_t c = r->order[i];
+
+        for (j = i; j > 0 && key[r->order[j - 1]] < key[c]; j--) {
+            r->order[j] = r->order[j - 1];
+        }
+        r->order[j] = c;
+    }
+    for (i = 0; i < r->car_count; i++) {
+        r->position[r->order[i]] = (uint8_t)(i + 1);
     }
 }
 
@@ -35,11 +164,21 @@ static vrx_vehicle_state *race_body_rw(vrx_race *r, int car)
 
 void vrx_race_step(vrx_race *r, const vrx_sim_input *player_input)
 {
+    vrx_race_step_telemetry(r, player_input, NULL);
+}
+
+void vrx_race_step_telemetry(vrx_race *r, const vrx_sim_input *player_input,
+                             vrx_sim_telemetry *out)
+{
+    static const vrx_sim_input hold = { VRX_ZERO, VRX_ONE, VRX_ZERO };
     vrx_car_track cars[VRX_RACE_MAX_CARS];
     uint32_t tick;
     int i;
 
-    vrx_sim_step(&r->player, player_input);
+    if (r->phase == VRX_RACE_COUNTDOWN) {
+        player_input = &hold;
+    }
+    vrx_sim_step_telemetry(&r->player, player_input, out);
     /* Where everyone is, once, before the opponents move. */
     for (i = 0; i < r->car_count; i++) {
         vrx_car_track_get(vrx_race_body(r, i), vrx_race_segment(r, i),
@@ -64,6 +203,62 @@ void vrx_race_step(vrx_race *r, const vrx_sim_input *player_input)
         r->last_event[i] =
             vrx_lap_update(&r->lap[i], vrx_race_body(r, i)->position, tick);
     }
+    if (r->phase == VRX_RACE_FREE) {
+        return;
+    }
+
+    /* Race clock: go after the countdown. */
+    if (r->phase == VRX_RACE_COUNTDOWN && tick >= r->go_tick) {
+        r->phase = VRX_RACE_RUNNING;
+        for (i = 1; i < r->car_count; i++) {
+            r->opponent[i - 1].held = 0;
+        }
+    }
+    for (i = 0; i < r->car_count; i++) {
+        vrx_lap_event e = r->last_event[i];
+
+        if (e == VRX_LAP_EVENT_STARTED && r->crossings[i] == 0) {
+            r->crossings[i] = 1; /* lap 1 begins at the line */
+        } else if (e == VRX_LAP_EVENT_COMPLETED) {
+            r->crossings[i]++;
+            if (r->crossings[i] > r->laps && r->finish_place[i] == 0) {
+                r->finish_place[i] = ++r->finished_count;
+                r->finish_tick[i] = tick;
+                if (i == 0) {
+                    r->phase = VRX_RACE_FINISHED;
+                }
+            }
+        }
+    }
+    update_positions(r);
+}
+
+uint32_t vrx_race_hash(const vrx_race *r)
+{
+    uint32_t h = vrx_state_hash(&r->player);
+    int i, k;
+
+#define MIX(x) (h = (h ^ (uint32_t)(x)) * 16777619u)
+    MIX(r->phase);
+    for (i = 1; i < r->car_count; i++) {
+        const vrx_vehicle_state *v = &r->opponent[i - 1].body;
+
+        for (k = 0; k < 3; k++) {
+            MIX(v->position[k]);
+            MIX(v->velocity[k]);
+        }
+        MIX(v->rotation[0]);
+        MIX(v->angular_velocity[1]);
+        MIX(r->opponent[i - 1].line);
+        MIX(r->opponent[i - 1].blend);
+    }
+    for (i = 0; i < r->car_count; i++) {
+        MIX(r->crossings[i]);
+        MIX(r->position[i]);
+        MIX(r->finish_place[i]);
+    }
+#undef MIX
+    return h;
 }
 
 uint32_t vrx_race_tick(const vrx_race *r)

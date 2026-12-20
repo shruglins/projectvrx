@@ -171,6 +171,11 @@ static void traffic(vrx_opponent *o, const vrx_car_track *cars, int count,
                 fx32_mul(uo, uo),
                 fx32_mul(fx32_mul(2 * VRX_OPP_BRAKE, 52429 /* 0.8 */),
                          room)));
+            if (ahead < VRX_OPP_CAR_LENGTH && absf(side) < VRX_OPP_LANE) {
+                /* Overlapping alongside: drop back behind it. */
+                cap = fx32_sub(uo, VRX_OPP_YIELD);
+                cap = cap > 0 ? cap : 0;
+            }
             blocked = uo < fx32_sub(want, VRX_HALF);
         }
     }

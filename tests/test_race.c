@@ -8,6 +8,7 @@
 #include "ai/vrx_race.h"
 #include "core/vrx_determinism.h"
 #include "core/vrx_sim.h"
+#include "graphics/vrx_hud.h"
 #include "graphics/vrx_object_quads.h"
 #include "graphics/vrx_palette.h"
 #include "graphics/vrx_render.h"
@@ -564,6 +565,159 @@ VRX_TEST(contact_stuck_opponent_recovers)
               "on the racing line");
 }
 
+
+/* ---- S5-5: starting grid, countdown, positions ---------------------- */
+
+VRX_TEST(race_grid)
+{
+    int i, j, behind = 1, facing = 1, clear = 1;
+
+    track_setup();
+    vrx_race_start(&g_race, 6, 5, 3);
+    VRX_CHECK(g_race.phase == VRX_RACE_COUNTDOWN && g_race.laps == 3,
+              "counting down, 3 laps");
+    for (i = 0; i < 6; i++) {
+        const vrx_vehicle_state *b = vrx_race_body(&g_race, i);
+
+        /* Start straight: x = 0, driving +Z, line at z = 0. */
+        behind &= b->position[2] < -4 * VRX_ONE &&
+                  b->position[2] > -30 * VRX_ONE;
+        facing &= b->rotation[0] == 0;
+        for (j = i + 1; j < 6; j++) {
+            clear &= apart(b, vrx_race_body(&g_race, j));
+        }
+    }
+    VRX_CHECK(behind, "all six behind the line");
+    VRX_CHECK(facing, "all facing the way round");
+    VRX_CHECK(clear, "nobody overlaps");
+    VRX_CHECK(vrx_race_body(&g_race, 0)->position[2] <
+                  vrx_race_body(&g_race, 5)->position[2],
+              "player at the back (slot 5)");
+    VRX_CHECK(vrx_race_body(&g_race, 1)->position[0] > 0 &&
+                  vrx_race_body(&g_race, 2)->position[0] < 0,
+              "pole on the right, second on the left");
+    VRX_CHECK(g_race.position[1] == 1 && g_race.position[0] == 6,
+              "grid order: car 1 first, player last");
+    VRX_CHECK(g_race.player.track_hint > 240, "player's segment found");
+}
+
+VRX_TEST(race_countdown_holds_everyone)
+{
+    static const vrx_sim_input floor_it = { VRX_ONE, VRX_ZERO, 2048 };
+    vrx_vehicle_state before[6];
+    int i, t, still = 1, counts = 1;
+
+    track_setup();
+    vrx_race_start(&g_race, 6, 5, 3);
+    for (i = 0; i < 6; i++) {
+        before[i] = *vrx_race_body(&g_race, i);
+    }
+    counts &= vrx_race_countdown(&g_race) == 3;
+    for (t = 0; t < (int)VRX_RACE_COUNTDOWN_TICKS - 1; t++) {
+        vrx_race_step(&g_race, &floor_it);
+        if (t == 60) {
+            counts &= vrx_race_countdown(&g_race) == 2;
+        }
+        if (t == 150) {
+            counts &= vrx_race_countdown(&g_race) == 1;
+        }
+    }
+    for (i = 0; i < 6; i++) {
+        const vrx_vehicle_state *b = vrx_race_body(&g_race, i);
+        fx_vec3 d = { b->position[0] - before[i].position[0], 0,
+                      b->position[2] - before[i].position[2] };
+
+        still &= fx_vec3_len(d) < 3277; /* 5 cm: the player settles */
+    }
+    VRX_CHECK(counts, "3, 2, 1");
+    VRX_CHECK(still, "nobody moves on the grid, throttle or not");
+    vrx_race_step(&g_race, &floor_it);
+    VRX_CHECK(g_race.phase == VRX_RACE_RUNNING &&
+                  vrx_race_countdown(&g_race) == 0,
+              "go after 3 s");
+    VRX_CHECK(!g_race.opponent[0].held, "opponents let go");
+}
+
+/* One lap from the grid (one lap: D-MEM-9), the player on the slow test
+ * driver: everyone else gets round first. Places stay a permutation all
+ * the way, and the result is pinned. */
+#define RACE_PIN_TICK 3029u
+#define RACE_PIN_HASH 0xaf11e9c7u
+
+VRX_TEST(race_one_lap_result)
+{
+    int i, t = 0, perm = 1, places = 0;
+
+    track_setup();
+    vrx_race_start(&g_race, 6, 5, 1);
+    while (g_race.phase != VRX_RACE_FINISHED && t++ < 60 * 120) {
+        vrx_sim_input in;
+        int seen = 0;
+
+        vrx_determinism_drive(&g_race.player, &in);
+        vrx_race_step(&g_race, &in);
+        for (i = 0; i < 6; i++) {
+            seen |= 1 << (g_race.position[i] - 1);
+            perm &= g_race.order[g_race.position[i] - 1] == i;
+        }
+        perm &= seen == 0x3F;
+    }
+    for (i = 0; i < 6; i++) {
+        places |= 1 << g_race.finish_place[i];
+    }
+    printf("    finished at tick %u, hash %08x\n",
+           (unsigned)vrx_race_tick(&g_race), (unsigned)vrx_race_hash(&g_race));
+    VRX_CHECK(perm, "places are always 1..6, once each");
+    VRX_CHECK(g_race.phase == VRX_RACE_FINISHED, "player finished");
+    VRX_CHECK(places == 0x7E, "six finishers, places 1..6");
+    VRX_CHECK(g_race.finish_place[0] == 6 && g_race.position[0] == 6,
+              "slow test driver last");
+    VRX_CHECK(g_race.lap[0].laps_completed == 1 &&
+                  g_race.crossings[0] == 2,
+              "player: lap 1 started at the line, then completed");
+    VRX_CHECK(vrx_race_tick(&g_race) == RACE_PIN_TICK,
+              "finish tick as pinned");
+    VRX_CHECK(vrx_race_hash(&g_race) == RACE_PIN_HASH, "race hash as pinned");
+}
+
+
+/* The race panel stays in its rows; the countdown shows in the middle. */
+VRX_TEST(race_hud_panel)
+{
+    int x, y, outside = 0, top = 0, middle = 0;
+
+    track_setup();
+    vrx_race_init(&g_race, 6);
+    memset(g_fb, 0, sizeof g_fb);
+    vrx_hud_draw_race(g_fb, &g_race);
+    for (x = 0; x < (int)sizeof g_fb; x++) {
+        top += g_fb[x] != 0;
+    }
+    VRX_CHECK(top == 0, "nothing without a grid");
+
+    vrx_race_start(&g_race, 6, 5, 3);
+    vrx_hud_draw_race(g_fb, &g_race);
+    for (y = 0; y < VRX_RENDER_HEIGHT; y++) {
+        for (x = 0; x < VRX_RENDER_WIDTH; x++) {
+            const uint8_t *p = &g_fb[(y * VRX_RENDER_WIDTH + x) * 3];
+            int lit = p[0] | p[1] | p[2];
+
+            if (!lit) {
+                continue;
+            }
+            if (y < VRX_HUD_RACE_BOTTOM) {
+                top++;
+            } else if (y >= 160 && y < 240) {
+                middle++;
+            } else {
+                outside++;
+            }
+        }
+    }
+    VRX_CHECK(top > 1000 && middle > 500, "panel and countdown drawn");
+    VRX_CHECK(outside == 0, "nothing else touched");
+}
+
 const vrx_test_case vrx_race_tests[] = {
     { "race: one car is the old game", race_one_car_is_the_old_game },
     { "race: six cars, opponents parked", race_six_cars_parked },
@@ -582,5 +736,9 @@ const vrx_test_case vrx_race_tests[] = {
     { "contact: none leaves cars alone", contact_none_leaves_cars_alone },
     { "contact: in the race", contact_in_the_race },
     { "contact: stuck opponent recovers", contact_stuck_opponent_recovers },
+    { "race: starting grid", race_grid },
+    { "race: countdown holds everyone", race_countdown_holds_everyone },
+    { "race: one lap result", race_one_lap_result },
+    { "race: HUD panel", race_hud_panel },
 };
 const int vrx_race_count = (int)(sizeof vrx_race_tests / sizeof vrx_race_tests[0]);

@@ -36,8 +36,9 @@
                                          * plus the braking distance */
 #define VRX_OPP_FOLLOW_MAX ((fx32)(100 * 65536))
 #define VRX_OPP_LANE       ((fx32)144179)  /* 2.2 m: same lane */
+#define VRX_OPP_YIELD      ((fx32)98304)   /* 1.5 m/s slower to drop back */
 #define VRX_OPP_SIDE       ((fx32)(3 * 65536)) /* m: alongside, keep apart */
-#define VRX_OPP_CAR_LENGTH ((fx32)(5 * 65536)) /* m, nose to nose gap 0 */
+#define VRX_OPP_CAR_LENGTH ((fx32)(13 * 32768)) /* 6.5 m CoM to CoM: a 2 m gap */
 #define VRX_OPP_CLEAR      ((fx32)(8 * 65536)) /* m clear to switch back */
 #define VRX_OPP_LINE_HOLD  120u            /* ticks on a line, at least */
 /* Recovery (D-S5-17): no forward progress for this long, nobody within

@@ -16,4 +16,12 @@
 void vrx_hud_draw(uint8_t *framebuffer_rgb, const vrx_sim_state *sim,
                   const vrx_lap_state *lap);
 
+/* Race panel (S5-5, D-S5-18): place "P n/6" and "LAP l/L" top left, the
+ * countdown or GO in the middle, FINISHED with the place at the end. Uses
+ * only rows y < VRX_HUD_RACE_BOTTOM and the middle band; nothing for a
+ * race without a grid (VRX_RACE_FREE). */
+struct vrx_race;
+#define VRX_HUD_RACE_BOTTOM 64
+void vrx_hud_draw_race(uint8_t *framebuffer_rgb, const struct vrx_race *race);
+
 #endif /* VRX_GRAPHICS_VRX_HUD_H */

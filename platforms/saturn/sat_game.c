@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "ai/vrx_race.h"
 #include "core/vrx_determinism.h"
 #include "graphics/vrx_camera_fx.h"
 #include "graphics/vrx_hud_values.h"
@@ -64,10 +65,18 @@ typedef struct frame_stats {
 #define MAX_EXTRA_CARS 5
 #define EXTRA_CAR_TICKS 45
 
+/* S5-5 (D-S5-18): the game is a race of six from the grid, player at the
+ * back. The driven-laps check runs a race of one car, which is the S4
+ * game bit for bit. */
+#define RACE_CARS 6
+
 static volatile uint32_t g_blanks;
 static uint32_t g_last_blank;
-static vrx_sim_state g_sim;
-static vrx_lap_state g_lap;
+static vrx_race g_race;
+#define g_sim (g_race.player)  /* car 0 */
+#define g_lap (g_race.lap[0])
+static vrx_render_scene g_opp_scene[VRX_RACE_MAX_OPPONENTS];
+static vrx_car_spin g_opp_spin[VRX_RACE_MAX_OPPONENTS];
 static vrx_render_scene g_scene;
 static vrx_chase_camera_fx g_camera;
 static vrx_car_spin g_spin;
@@ -142,11 +151,22 @@ static void draw_hud(void)
     stage_end(STAGE_HUD, &start);
 }
 
-static void game_init(void)
+/* A new race: six cars on the grid, or one car at the line (`solo`). */
+static void race_begin(bool solo)
+{
+    if (solo) {
+        vrx_race_init(&g_race, 1);
+    } else {
+        vrx_race_start(&g_race, RACE_CARS, RACE_CARS - 1,
+                       VRX_RACE_LAPS_DEFAULT);
+    }
+    memset(g_opp_spin, 0, sizeof g_opp_spin);
+}
+
+static void game_init(bool solo)
 {
     vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
-    vrx_sim_reset(&g_sim);
-    vrx_lap_init(&g_lap);
+    race_begin(solo);
     vrx_scenery_init();
     vrx_road_quads_init();
     g_spin = (vrx_car_spin){ 0 };
@@ -189,12 +209,12 @@ static vrx_lap_event tick(const vrx_sim_input *input)
     uint32_t counts;
     vrx_lap_event event;
 
-    vrx_sim_step(&g_sim, input);
+    vrx_race_step(&g_race, input); /* every car, contact and laps */
     counts = sat_time_since(start);
     g_stats.tick_sum_us += sat_time_us(counts);
     g_stats.tick_max =
         counts > g_stats.tick_max ? counts : g_stats.tick_max;
-    event = vrx_lap_update(&g_lap, g_sim.vehicle.position, g_sim.tick);
+    event = g_race.last_event[0];
     stage_end(STAGE_PHYSICS, &start);
     /* In parts: the timer wraps after 78 ms, which many ticks can take. */
     stage_end(STAGE_ALL, &g_all_start);
@@ -228,6 +248,16 @@ static void draw_world(void)
     stage_end(STAGE_ROAD, &start);
 
     draw_extra_cars(list, &view);
+    {
+        int i, n = g_race.car_count - 1;
+
+        for (i = 0; i < n; i++) {
+            vrx_scene_set_body(&g_opp_scene[i], vrx_race_body(&g_race, i + 1),
+                               g_sim.tick);
+            vrx_car_spin_update(&g_opp_spin[i], &g_opp_scene[i]);
+        }
+        vrx_object_quads_set_opponents(g_opp_scene, g_opp_spin, n);
+    }
     vrx_car_spin_update(&g_spin, &g_scene);
     vrx_object_quads_add(list, &view, &g_scene, &g_spin, g_sim.track_hint);
     stage_end(STAGE_OBJECTS, &start);
@@ -305,7 +335,7 @@ void sat_game_run(void)
 {
     pad_state pad;
 
-    game_init();
+    game_init(false);
     while (true) {
         uint32_t ticks = frame_begin();
         uint16_t input_start = sat_time_now();
@@ -322,7 +352,7 @@ void sat_game_run(void)
                 frame_begin();
                 pad_read(&pad);
             } while (!pad.reset);
-            game_init();
+            game_init(false);
             continue;
         }
         if (pad.times) {
@@ -331,8 +361,7 @@ void sat_game_run(void)
             dbgio_flush();
         }
         if (pad.reset) {
-            vrx_sim_reset(&g_sim);
-            vrx_lap_restart(&g_lap);
+            race_begin(false); /* START: back to the grid */
         }
         while (ticks-- > 0) {
             tick(&pad.input);
@@ -384,7 +413,7 @@ void sat_game_run_laps(int extra_cars, bool show_times_page)
     g_show_times = show_times_page;
     vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
     extra_cars_init(extra_cars);
-    game_init();
+    game_init(true);
     sat_host_printf("DRIVEN LAPS\n");
     blanks = g_blanks;
     while (g_lap.laps_completed < VRX_DETERMINISM_LAPS) {
