@@ -114,7 +114,7 @@ void vrx_quad_list_init(vrx_quad_list *list, vrx_quad *storage,
 
 static int emit(vrx_quad_list *list, const vrx_view_vertex *a,
                 const vrx_view_vertex *b, const vrx_view_vertex *c,
-                const vrx_view_vertex *d, vrx_color color)
+                const vrx_view_vertex *d, uint16_t color)
 {
     vrx_quad *q;
 
@@ -189,7 +189,7 @@ static int clip_plane(const vrx_view_vertex *in, int n, unsigned plane,
 }
 
 static int add_clipped(vrx_quad_list *list, const vrx_view_vertex *corner[4],
-                       unsigned planes, vrx_color color)
+                       unsigned planes, uint16_t color)
 {
     vrx_view_vertex poly[2][MAX_CORNERS + 1];
     unsigned plane;
@@ -221,7 +221,7 @@ static int add_clipped(vrx_quad_list *list, const vrx_view_vertex *corner[4],
 
 int vrx_quad_add(vrx_quad_list *list, const vrx_view_vertex *a,
                  const vrx_view_vertex *b, const vrx_view_vertex *c,
-                 const vrx_view_vertex *d, vrx_color color)
+                 const vrx_view_vertex *d, uint16_t color)
 {
     unsigned any = a->code | b->code | c->code | d->code;
 

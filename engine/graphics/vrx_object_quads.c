@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "graphics/vrx_car_models.h"
 #include "math/fx_mat3.h"
 #include "math/fx_trig.h"
 #include "physics/vrx_physics.h"
@@ -98,12 +99,31 @@ static void add_box(vrx_quad_list *list, const frame *f, const box *b,
     }
 }
 
-/* ---- Car (shape: vrx_render.c, D-S3-26..28) -------------------------- */
+/* ---- Car (shapes: vrx_car_models.h) ---------------------------------- */
 
-#define BODY_HALF_WIDTH CM(65)
-#define NOSE_START      CM(190)
-#define WHEEL_R         CM(30)
-#define WHEEL_HALF      CM(10)
+#define WHEEL_R    CM(30)
+#define WHEEL_HALF CM(10)
+
+/* One car being drawn: its frame, colour and light. */
+typedef struct car_draw {
+    const frame *f;
+    const vrx_car_model *model;
+    vrx_color body;
+    int shading;
+    fx32 light[3]; /* vrx_light_dir in body space */
+} car_draw;
+
+/* Colour word of a face with unit normal (nx, ny, nz), body space. */
+static uint16_t shade(const car_draw *c, vrx_color color, fx32 nx, fx32 ny,
+                      fx32 nz)
+{
+    if (!c->shading) {
+        return (uint16_t)color;
+    }
+    return VRX_COLOR_WORD(color, vrx_shade_level(dot3(
+                                     nx, c->light[0], ny, c->light[1], nz,
+                                     c->light[2])));
+}
 
 void vrx_car_spin_update(vrx_car_spin *spin, const vrx_render_scene *scene)
 {
@@ -124,10 +144,11 @@ void vrx_car_spin_update(vrx_car_spin *spin, const vrx_render_scene *scene)
 }
 
 /* Hexagonal prism, axle along x, steered about y. */
-static void add_wheel(vrx_quad_list *list, const frame *f,
+static void add_wheel(vrx_quad_list *list, const car_draw *c,
                       const vrx_render_scene *scene,
                       const vrx_car_spin *spin, int w)
 {
+    const frame *f = c->f;
     vrx_view_vertex v[2][6];
     fx32 ry[6], rz[6];
     fx_turn steer = w < 2 ? (fx_turn)scene->car_steer : 0;
@@ -169,18 +190,125 @@ static void add_wheel(vrx_quad_list *list, const frame *f,
         int n = k < 5 ? k + 1 : 0;
         /* m = middle of the side; visible when eye . m > m . m, and
          * |m| = R cos 30 degrees. Both doubled here. */
-        fx32 d = dot3(ey, ry[k] + ry[n], ez, rz[k] + rz[n], 0, 0);
+        fx32 my = ry[k] + ry[n], mz = rz[k] + rz[n];
+        fx32 d = dot3(ey, my, ez, mz, 0, 0);
 
         if (d > CM(9) * 3 / 2) {
+            /* Unit normal: 2 |m| = 0.5196 m, 1 / 0.5196 = 1.9245. */
+            fx32 ny = fx32_mul(my, 126123), nz = fx32_mul(mz, 126123);
+
             vrx_quad_add(list, &v[0][k], &v[0][n], &v[1][n], &v[1][k],
-                         VRX_COLOR_TYRE);
+                         shade(c, VRX_COLOR_TYRE, fx32_mul(nz, sn), ny,
+                               fx32_mul(nz, cs)));
         }
     }
-    if (ex > WHEEL_HALF || ex < -WHEEL_HALF) {
-        const vrx_view_vertex *c = v[ex > 0];
+    /* Only the outer cap: the inner one faces the lower body, 1 cm away,
+     * and shows at most a sliver under the car. */
+    if ((w & 1) ? ex > WHEEL_HALF : ex < -WHEEL_HALF) {
+        const vrx_view_vertex *q = v[ex > 0];
+        uint16_t color = ex > 0 ? shade(c, VRX_COLOR_TYRE, cs, 0, -sn)
+                                : shade(c, VRX_COLOR_TYRE, -cs, 0, sn);
 
-        vrx_quad_add(list, &c[0], &c[1], &c[2], &c[3], VRX_COLOR_TYRE);
-        vrx_quad_add(list, &c[0], &c[3], &c[4], &c[5], VRX_COLOR_TYRE);
+        vrx_quad_add(list, &q[0], &q[1], &q[2], &q[3], color);
+        vrx_quad_add(list, &q[0], &q[3], &q[4], &q[5], color);
+    }
+}
+
+/* The faces of one convex part that face the camera, with their decals.
+ * Only the corners of those faces are projected. */
+static void add_part(vrx_quad_list *list, const car_draw *c, int index)
+{
+    const vrx_car_part *p = &c->model->part[index];
+    const fx_vec3 *eye = &c->f->eye;
+    vrx_view_vertex v[VRX_CAR_MAX_PART_VERTS];
+    uint32_t done = 0;
+    int i, k;
+
+    for (i = 0; i < p->face_count; i++) {
+        const vrx_car_face *face = &p->face[i];
+
+        if (face->role == VRX_CAR_ROLE_HIDDEN ||
+            dot3(face->n.x, eye->x, face->n.y, eye->y, face->n.z, eye->z) <=
+                face->d) {
+            continue;
+        }
+        for (k = 0; k < 4; k++) {
+            unsigned j = face->v[k];
+
+            if (!(done & (1u << j))) {
+                frame_point(c->f, p->vert[j].x, p->vert[j].y, p->vert[j].z,
+                            &v[j]);
+                done |= 1u << j;
+            }
+        }
+        vrx_quad_add(list, &v[face->v[0]], &v[face->v[1]], &v[face->v[2]],
+                     &v[face->v[3]],
+                     shade(c, vrx_car_role_color(face->role, c->body),
+                           face->n.x, face->n.y, face->n.z));
+        for (k = 0; k < face->decal_count; k++) {
+            const vrx_car_decal *d = &c->model->decal[face->decal_first + k];
+            vrx_view_vertex dv[4];
+            int m;
+
+            for (m = 0; m < 4; m++) {
+                frame_point(c->f, d->p[m].x, d->p[m].y, d->p[m].z, &dv[m]);
+            }
+            vrx_quad_add(list, &dv[0], &dv[1], &dv[2], &dv[3],
+                         shade(c, vrx_car_role_color(d->role, c->body),
+                               face->n.x, face->n.y, face->n.z));
+        }
+    }
+}
+
+/* Lower body and the wheels beside it. Planes x = +-0.65 m (the wheels'
+ * inner faces) and z = 0 give the order. */
+static void add_lower(vrx_quad_list *list, const car_draw *c,
+                      const vrx_render_scene *scene,
+                      const vrx_car_spin *spin)
+{
+    const fx_vec3 *eye = &c->f->eye;
+    int first = eye->z > 0 ? 2 : 0; /* rear wheels first seen from ahead */
+    int side, i;
+
+    for (side = 0; side < 2; side++) { /* wheels beyond the body */
+        fx32 out = side ? eye->x : -eye->x;
+
+        for (i = 0; i < 2 && out <= VRX_CAR_LOWER_HALF_WIDTH; i++) {
+            add_wheel(list, c, scene, spin, (first ^ (i * 2)) + side);
+        }
+    }
+    add_part(list, c, VRX_CAR_PART_LOWER);
+    for (side = 0; side < 2; side++) { /* wheels on the camera's side */
+        fx32 out = side ? eye->x : -eye->x;
+
+        for (i = 0; i < 2 && out > VRX_CAR_LOWER_HALF_WIDTH; i++) {
+            add_wheel(list, c, scene, spin, (first ^ (i * 2)) + side);
+        }
+    }
+}
+
+/* Upper body and the top parts: plane y = belt_y, and between two top
+ * parts the plane z = top_split_z. */
+static void add_upper(vrx_quad_list *list, const car_draw *c)
+{
+    const vrx_car_model *m = c->model;
+    const fx_vec3 *eye = &c->f->eye;
+    int above = eye->y > m->belt_y;
+    int far_top = VRX_CAR_PART_TOP, near_top = VRX_CAR_PART_TOP + 1;
+
+    if (m->part_count > 3 && eye->z < m->top_split_z) {
+        far_top = VRX_CAR_PART_TOP + 1;
+        near_top = VRX_CAR_PART_TOP;
+    }
+    if (above) {
+        add_part(list, c, VRX_CAR_PART_UPPER);
+    }
+    add_part(list, c, far_top);
+    if (m->part_count > 3) {
+        add_part(list, c, near_top);
+    }
+    if (!above) {
+        add_part(list, c, VRX_CAR_PART_UPPER);
     }
 }
 
@@ -195,46 +323,36 @@ void vrx_car_quads_add_color(vrx_quad_list *list, const vrx_view *view,
                              const vrx_render_scene *scene,
                              const vrx_car_spin *spin, vrx_color color)
 {
-    static const box body = { -BODY_HALF_WIDTH, BODY_HALF_WIDTH, -CM(20),
-                              CM(55), -NOSE_START, NOSE_START };
-    static const box nose = { -CM(35), CM(35), CM(55), CM(85), NOSE_START,
-                              CM(260) };
     fx_mat3 R = fx_mat3_from_euler(scene->car_yaw, scene->car_pitch,
                                    scene->car_roll);
+    const fx_vec3 *L = &vrx_light_dir;
+    car_draw c;
     frame f;
-    int first, side, i;
+    int i;
 
     frame_set(&f, view, &R, scene->car_position);
     if (f.origin[2] < -4 * VRX_ONE) {
         return; /* behind the camera */
     }
-
-    /* The parts are convex and flat planes separate them (nose: z = 1.9;
-     * wheels: the body sides; front and rear: z = 0), so the side of each
-     * plane the camera is on gives the order. */
-    if (f.eye.z < NOSE_START) {
-        add_box(list, &f, &nose, color);
+    c.f = &f;
+    c.model = vrx_car_model_get(scene->car_model);
+    c.body = color;
+    c.shading = scene->flat_shading;
+    for (i = 0; i < 3; i++) {
+        c.light[i] = dot3(R.m[0][i], L->x, R.m[1][i], L->y, R.m[2][i], L->z);
     }
-    first = f.eye.z > 0 ? 2 : 0; /* rear wheels first when seen from ahead */
-    for (side = 0; side < 2; side++) { /* wheels beyond the body */
-        fx32 out = side ? f.eye.x : -f.eye.x;
 
-        for (i = 0; i < 2 && out <= BODY_HALF_WIDTH; i++) {
-            add_wheel(list, &f, scene, spin, (first ^ (i * 2)) + side);
-        }
-    }
-    add_box(list, &f, &body, color);
-    for (side = 0; side < 2; side++) { /* wheels on the camera's side */
-        fx32 out = side ? f.eye.x : -f.eye.x;
-
-        for (i = 0; i < 2 && out > BODY_HALF_WIDTH; i++) {
-            add_wheel(list, &f, scene, spin, (first ^ (i * 2)) + side);
-        }
-    }
-    if (f.eye.z >= NOSE_START) {
-        add_box(list, &f, &nose, color);
+    /* Everything below fender_y, then above it; reversed when the camera
+     * is lower. */
+    if (f.eye.y > c.model->fender_y) {
+        add_lower(list, &c, scene, spin);
+        add_upper(list, &c);
+    } else {
+        add_upper(list, &c);
+        add_lower(list, &c, scene, spin);
     }
 }
+
 
 /* ---- Depth sorting --------------------------------------------------- */
 

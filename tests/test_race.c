@@ -152,7 +152,8 @@ VRX_TEST(race_opponents_drawn)
         }
     }
     vrx_render_set_opponents(NULL, 0);
-    VRX_CHECK(px[0] > 200 && px[1] > 200, "PC: both opponents visible");
+    /* 100: the car models of 2026-12-20 show glass and lights too. */
+    VRX_CHECK(px[0] > 100 && px[1] > 100, "PC: both opponents visible");
 
     vrx_road_quads_init();
     memset(spin, 0, sizeof spin);

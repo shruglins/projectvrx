@@ -16,6 +16,7 @@
 
 #include "graphics/vrx_render.h"
 
+#include "graphics/vrx_car_models.h"
 #include "graphics/vrx_palette.h"
 
 #include "physics/vrx_physics.h" /* geometry constants + mount offsets
@@ -60,34 +61,49 @@
 #define VRX_CAM_FOLLOW_DIST 8.0f
 #define VRX_CAM_FOLLOW_HEIGHT 3.0f
 
-/* Car mesh (D-S3-26/27, owner task 2026-12-19): body box + nose box
- * (static, built once) + 4 hexagonal-prism wheels + 4 suspension struts
- * (rebuilt every frame from the scene's sim snapshot - the owner asked
- * for a visual representation of each physical element, low-poly).
+/* Car meshes (owner task 2026-12-20): the three models of
+ * vrx_car_models.h (the Saturn's shapes, built once in init) + 4
+ * hexagonal-prism wheels (rebuilt every frame from the scene's sim
+ * snapshot, D-S3-27/28).
  *
- * Mesh origin = CoM (the sim's car_position): the S3a ground-origin body
- * made the car float VRX_PHYS_CG_HEIGHT above the road in-game with
- * nothing under it. Body-space geometry comes from the VRX_PHYS_*
- * constants and vrx_phys_wheel_mount_body() (single source of truth).
- * Vertex layout: body 0..7, nose 8..15; wheel w occupies 16 + w*12 ..
- * +11 (prism 12 verts: ring A 6 + ring B 6). Triangle layout: body
- * 0..11, nose 12..23; wheel w occupies 24 + w*20 .. +19 (hex prism:
- * 12 side tris + 8 cap tris). The pixel function colours the parts by
- * these triangle ranges (D-S3-27). No strut mesh: a mount->contact
- * strut is fully enclosed by the wheel prism and rasterizes nothing
- * from any angle (D-S3-28) - the wheel center height tracks the
- * suspension length instead. Dimensions in metres (float) -> library
- * units (1 m = S3L_F = 512). */
-#define VRX_CAR_VERT_COUNT 64
-#define VRX_CAR_TRI_COUNT  104
-#define VRX_CAR_TRI_BODYNOSE 24 /* body + nose triangles */
+ * Mesh origin = CoM (the sim's car_position). Body-space geometry of the
+ * wheels comes from the VRX_PHYS_* constants and
+ * vrx_phys_wheel_mount_body() (single source of truth). Vertex layout of a
+ * model: its body (parts, then decals 1 cm out of their face), then wheel w
+ * at body_verts + w*12 .. +11 (ring A 6 + ring B 6). Triangle layout: body
+ * first (one colour role and one normal each), then wheel w at body_tris +
+ * w*20 .. +19 (12 side tris + 8 cap tris). The pixel function takes each
+ * triangle's colour from a per-car table filled every frame (flat shading,
+ * vrx_render_scene.flat_shading). No strut mesh: a mount->contact strut is
+ * fully enclosed by the wheel prism (D-S3-28). Dimensions in metres
+ * (float) -> library units (1 m = S3L_F = 512). */
+#define VRX_CAR_BODY_VERTS (VRX_CAR_MAX_PARTS * VRX_CAR_MAX_PART_VERTS + \
+                            VRX_CAR_MAX_DECALS * 4)
+#define VRX_CAR_BODY_TRIS  (VRX_CAR_MAX_PARTS * VRX_CAR_MAX_PART_FACES * 2 + \
+                            VRX_CAR_MAX_DECALS * 2)
+#define VRX_CAR_VERT_COUNT (VRX_CAR_BODY_VERTS + 4 * 12)
+#define VRX_CAR_TRI_COUNT  (VRX_CAR_BODY_TRIS + 4 * 20)
 #define VRX_CAR_TRI_WHEEL    20 /* triangles per wheel (hex prism) */
 #define VRX_CAR_WHEEL_R_M   0.30f  /* tyre radius (visual) */
 #define VRX_CAR_WHEEL_HW_M  0.10f  /* tyre half width along the axle */
+#define VRX_CAR_DRAWN (1 + VRX_RENDER_MAX_OPPONENTS) /* player + opponents */
+
+typedef struct car_mesh {
+    S3L_Unit verts[VRX_CAR_BODY_VERTS * 3]; /* body only */
+    S3L_Index tris[VRX_CAR_TRI_COUNT * 3];  /* body and wheels */
+    uint8_t role[VRX_CAR_BODY_TRIS];        /* vrx_car_role */
+    float normal[VRX_CAR_BODY_TRIS][3];     /* body space, unit */
+    S3L_Index body_verts, body_tris;
+} car_mesh;
+
+static car_mesh g_mesh[VRX_CAR_MODEL_COUNT];
+/* Colour of every triangle of each drawn car this frame: [0] the player,
+ * [1 + i] opponent i. */
+static uint8_t g_car_rgb[VRX_CAR_DRAWN][VRX_CAR_TRI_COUNT][3];
+static S3L_Index g_wheel_base; /* first wheel vertex in g_car_verts */
 
 static S3L_Unit g_car_verts[VRX_CAR_VERT_COUNT * 3]; /* body space */
 static S3L_Unit g_car_view[VRX_CAR_VERT_COUNT * 3];  /* view space (D-S3-49) */
-static S3L_Index g_car_tris[VRX_CAR_TRI_COUNT * 3];
 static S3L_Model3D g_models[VRX_MODEL_COUNT];
 
 /* Opponent cars (S5-1): the same mesh, one view-space copy and one set of
@@ -193,48 +209,58 @@ static void view_mesh(const render_view *v, const S3L_Unit *in, S3L_Unit *out,
     }
 }
 
-/* Car body space -> view space: roll, pitch, yaw, then the car position. */
-static void view_car(const render_view *v, const vrx_render_scene *scene,
-                     S3L_Unit *out)
+/* Car body space -> world directions: roll, pitch, yaw. */
+typedef struct car_rot {
+    float sy, cy, sp, cp, sr, cr;
+} car_rot;
+
+static void car_rot_set(car_rot *r, const vrx_render_scene *scene)
 {
     float yaw = turn_to_rad(scene->car_yaw);
     float pitch = turn_to_rad(scene->car_pitch);
     float roll = turn_to_rad(scene->car_roll);
-    float sy = sinf(yaw), cy = cosf(yaw);
-    float sp = sinf(pitch), cp = cosf(pitch);
-    float sr = sinf(roll), cr = cosf(roll);
+
+    r->sy = sinf(yaw);
+    r->cy = cosf(yaw);
+    r->sp = sinf(pitch);
+    r->cp = cosf(pitch);
+    r->sr = sinf(roll);
+    r->cr = cosf(roll);
+}
+
+static void car_rotate(const car_rot *r, float bx, float by, float bz,
+                       float out[3])
+{
+    float x = bx * r->cr + by * r->sr;
+    float y0 = by * r->cr - bx * r->sr;
+    float y = y0 * r->cp + bz * r->sp;
+    float z = bz * r->cp - y0 * r->sp;
+
+    out[0] = x * r->cy + z * r->sy;
+    out[1] = y;
+    out[2] = z * r->cy - x * r->sy;
+}
+
+/* Car body space -> view space: roll, pitch, yaw, then the car position.
+ * count: vertices of the car's model (vrx_car_load). */
+static void view_car(const render_view *v, const vrx_render_scene *scene,
+                     S3L_Unit *out, int count)
+{
     float px = (float)scene->car_position[0] / 128.0f;
     float py = (float)scene->car_position[1] / 128.0f;
     float pz = (float)scene->car_position[2] / 128.0f;
+    car_rot r;
     int i;
 
-    for (i = 0; i < VRX_CAR_VERT_COUNT; i++) {
+    car_rot_set(&r, scene);
+    for (i = 0; i < count; i++) {
         const S3L_Unit *b = &g_car_verts[i * 3];
-        float x = (float)b[0] * cr + (float)b[1] * sr;
-        float y0 = (float)b[1] * cr - (float)b[0] * sr;
-        float y = y0 * cp + (float)b[2] * sp;
-        float z = (float)b[2] * cp - y0 * sp;
-        view_point(v, px + x * cy + z * sy, py + y, pz + z * cy - x * sy,
-                   &out[i * 3]);
-    }
-}
-
-/* Fill a box into a vertex block. Box corners in library units; vertex
- * order matches the proven probe-cube winding (box_tris below). */
-static void vrx_box(S3L_Unit *v, int base,
-                    S3L_Unit x0, S3L_Unit x1,
-                    S3L_Unit y0, S3L_Unit y1,
-                    S3L_Unit z0, S3L_Unit z1)
-{
-    static const int sgn[8][3] = {
-        {-1, -1, -1}, {1, -1, -1}, {1, 1, -1}, {-1, 1, -1},
-        {-1, -1, 1}, {1, -1, 1}, {1, 1, 1}, {-1, 1, 1}
-    };
-    for (int i = 0; i < 8; i++) {
-        S3L_Unit *p = &v[(base + i) * 3];
-        p[0] = sgn[i][0] < 0 ? x0 : x1;
-        p[1] = sgn[i][1] < 0 ? y0 : y1;
-        p[2] = sgn[i][2] < 0 ? z0 : z1;
+        float x = (float)b[0] * r.cr + (float)b[1] * r.sr;
+        float y0 = (float)b[1] * r.cr - (float)b[0] * r.sr;
+        float y = y0 * r.cp + (float)b[2] * r.sp;
+        float z = (float)b[2] * r.cp - y0 * r.sp;
+        view_point(v, px + x * r.cy + z * r.sy, py + y,
+                   pz + z * r.cy - x * r.sy, &out[i * 3]);
     }
 }
 
@@ -246,43 +272,93 @@ static S3L_Unit car_u(float meters)
 }
 
 /* Axis-aligned box winding (proven probe cube order): 36 components =
- * 12 triangles. */
+ * 12 triangles. Corner i: x high if i is 1, 2, 5, 6; y high if 2, 3, 6,
+ * 7; z high from 4 on. */
 static const S3L_Index box_tris[36] = {
     0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 4, 7, 0, 7, 3,
     1, 2, 6, 1, 6, 5, 3, 7, 6, 3, 6, 2, 0, 1, 5, 0, 5, 4
 };
 
-/* Static car parts + the full triangle table (built once in init; only
- * the wheel/strut vertex positions move per frame). */
-static void vrx_car_static_build(void)
+static void mesh_vertex(car_mesh *m, const fx_vec3 *p)
 {
-    int w, k, t;
+    S3L_Unit *out = &m->verts[m->body_verts * 3];
 
-    /* Body box, CoM space (static ride height 0.45 m -> world y
-     * 0.25..1.00): x +-0.65 m (narrowed from the S3a +-0.9 so the wheels
-     * are visible outside the body), y -0.20..+0.55 m, z +-1.90 m. */
-    vrx_box(g_car_verts, 0,
-            car_u(-0.65f), car_u(0.65f), car_u(-0.20f), car_u(0.55f),
-            car_u(-1.90f), car_u(1.90f));
-    /* Nose box: x +-0.35 m, y +0.55..+0.85 m (on the body top),
-     * z +1.90..+2.60 m (in front). The +Z offset makes the yaw sign
-     * visible in renders and tests (S3a). */
-    vrx_box(g_car_verts, 8,
-            car_u(-0.35f), car_u(0.35f), car_u(0.55f), car_u(0.85f),
-            car_u(1.90f), car_u(2.60f));
+    out[0] = m_to_u(p->x);
+    out[1] = m_to_u(p->y);
+    out[2] = m_to_u(p->z);
+    m->body_verts++;
+}
 
-    /* Body + nose triangles (proven S3a winding, bases 0 and 8):
-     * components 0..35 body, 36..71 nose. */
-    for (t = 0; t < 36; t++) {
-        g_car_tris[t] = box_tris[t];
-        g_car_tris[36 + t] = (S3L_Index)(8 + box_tris[t]);
+static void mesh_tri(car_mesh *m, int a, int b, int c, int role,
+                     const fx_vec3 *n)
+{
+    S3L_Index *t = &m->tris[m->body_tris * 3];
+
+    t[0] = (S3L_Index)a;
+    t[1] = (S3L_Index)b;
+    t[2] = (S3L_Index)c;
+    m->role[m->body_tris] = (uint8_t)role;
+    m->normal[m->body_tris][0] = fx32_to_float(n->x);
+    m->normal[m->body_tris][1] = fx32_to_float(n->y);
+    m->normal[m->body_tris][2] = fx32_to_float(n->z);
+    m->body_tris++;
+}
+
+/* A quad (or a triangle that repeats its last corner) as triangles. */
+static void mesh_quad(car_mesh *m, int a, int b, int c, int d, int role,
+                      const fx_vec3 *n)
+{
+    mesh_tri(m, a, b, c, role, n);
+    if (d != c) {
+        mesh_tri(m, a, c, d, role, n);
+    }
+}
+
+/* One model's body and the triangle table of its wheels (built once in
+ * init; only the wheel vertex positions move per frame). */
+static void vrx_car_mesh_build(int id)
+{
+    const vrx_car_model *mdl = vrx_car_model_get(id);
+    car_mesh *m = &g_mesh[id];
+    int i, k, w;
+
+    m->body_verts = 0;
+    m->body_tris = 0;
+    for (i = 0; i < mdl->part_count; i++) {
+        const vrx_car_part *p = &mdl->part[i];
+        int base = m->body_verts;
+
+        for (k = 0; k < p->vert_count; k++) {
+            mesh_vertex(m, &p->vert[k]);
+        }
+        for (k = 0; k < p->face_count; k++) {
+            const vrx_car_face *f = &p->face[k];
+
+            /* Faces looking down are seen only from under the car. The
+             * library's depth is not perspective correct, so they would
+             * show through the large faces above them. */
+            if (f->role != VRX_CAR_ROLE_HIDDEN && f->n.y > -VRX_ONE * 9 / 10) {
+                mesh_quad(m, base + f->v[0], base + f->v[1], base + f->v[2],
+                          base + f->v[3], f->role, &f->n);
+            }
+        }
+    }
+    for (i = 0; i < mdl->decal_count; i++) {
+        const vrx_car_decal *d = &mdl->decal[i];
+        int base = m->body_verts;
+
+        for (k = 0; k < 4; k++) {
+            mesh_vertex(m, &d->p[k]);
+        }
+        mesh_quad(m, base, base + 1, base + 2, base + 3, d->role,
+                  &mdl->part[d->part].face[d->face].n);
     }
 
     /* Per-wheel triangle blocks: the hex prism (12 side tris + 2 cap
      * fans of 4 tris). */
     for (w = 0; w < 4; w++) {
-        S3L_Index wv = (S3L_Index)(16 + w * 12); /* wheel base vertex */
-        S3L_Index *tr = &g_car_tris[(24 + w * 20) * 3];
+        S3L_Index wv = (S3L_Index)(m->body_verts + w * 12);
+        S3L_Index *tr = &m->tris[(m->body_tris + w * 20) * 3];
         for (k = 0; k < 6; k++) {
             S3L_Index k1 = (S3L_Index)((k + 1) % 6);
             tr[0] = wv + k;      tr[1] = wv + k1;     tr[2] = wv + 6 + k1;
@@ -301,6 +377,22 @@ static void vrx_car_static_build(void)
         tr[18] = wv + 6; tr[19] = wv + 10; tr[20] = wv + 9;
         tr[21] = wv + 6; tr[22] = wv + 11; tr[23] = wv + 10;
     }
+}
+
+/* Put a model's body into the shared body-space array and point the
+ * wheel builder after it; the model's triangles go to `model`. */
+static void vrx_car_load(int id, S3L_Model3D *model, S3L_Unit *view)
+{
+    const car_mesh *m;
+
+    id = id >= 0 && id < VRX_CAR_MODEL_COUNT ? id : VRX_CAR_BMW_323CI;
+    m = &g_mesh[id];
+    memcpy(g_car_verts, m->verts, sizeof(S3L_Unit) * 3 * m->body_verts);
+    g_wheel_base = m->body_verts;
+    model->vertices = view;
+    model->vertexCount = (S3L_Index)(m->body_verts + 48);
+    model->triangles = m->tris;
+    model->triangleCount = (S3L_Index)(m->body_tris + 4 * VRX_CAR_TRI_WHEEL);
 }
 
 /* One wheel, in body space (D-S3-27/28). The wheel centre sits at
@@ -355,7 +447,8 @@ static void vrx_car_wheel_build(const vrx_render_scene *scene, int w,
         float wz = VRX_CAR_WHEEL_R_M * sinf(a);
         for (s = 0; s < 2; s++) {
             float lx = s ? VRX_CAR_WHEEL_HW_M : -VRX_CAR_WHEEL_HW_M;
-            S3L_Unit *p = &g_car_verts[(16 + w * 12 + s * 6 + k) * 3];
+            S3L_Unit *p =
+                &g_car_verts[(g_wheel_base + w * 12 + s * 6 + k) * 3];
             p[0] = car_u(mx + lx * cs + wz * sn);
             p[1] = car_u(cy + wy);
             p[2] = car_u(mz + (wz * cs - lx * sn));
@@ -402,6 +495,79 @@ static void vrx_car_dynamic_build(const vrx_render_scene *scene)
     vrx_car_spin_build(scene, g_wheel_spin, &g_last_tick);
 }
 
+/* Colour of each of a car's triangles this frame, with its wheels built in
+ * g_car_verts: palette colours, or one shade per triangle from the light
+ * when the scene asks for flat shading. */
+static void vrx_car_colors(const vrx_render_scene *scene, vrx_color body,
+                           uint8_t (*rgb)[3])
+{
+    int id = scene->car_model >= 0 && scene->car_model < VRX_CAR_MODEL_COUNT
+                 ? scene->car_model
+                 : VRX_CAR_BMW_323CI;
+    const car_mesh *m = &g_mesh[id];
+    const float lx = fx32_to_float(vrx_light_dir.x);
+    const float ly = fx32_to_float(vrx_light_dir.y);
+    const float lz = fx32_to_float(vrx_light_dir.z);
+    car_rot r;
+    int t, n = m->body_tris + 4 * VRX_CAR_TRI_WHEEL;
+
+    car_rot_set(&r, scene);
+    for (t = 0; t < n; t++) {
+        vrx_color color = t < m->body_tris
+                              ? vrx_car_role_color(m->role[t], body)
+                              : VRX_COLOR_TYRE;
+        unsigned level = 0;
+
+        if (scene->flat_shading) {
+            float nb[3], nw[3];
+
+            if (t < m->body_tris) {
+                nb[0] = m->normal[t][0];
+                nb[1] = m->normal[t][1];
+                nb[2] = m->normal[t][2];
+            } else {
+                /* Wheel: the triangle's normal, away from the wheel's
+                 * centre. */
+                int w = (t - m->body_tris) / VRX_CAR_TRI_WHEEL, k;
+                const S3L_Index *tri = &m->tris[t * 3];
+                const S3L_Unit *a = &g_car_verts[tri[0] * 3];
+                const S3L_Unit *b = &g_car_verts[tri[1] * 3];
+                const S3L_Unit *c = &g_car_verts[tri[2] * 3];
+                float e1[3], e2[3], centre[3] = { 0, 0, 0 }, len, out = 0;
+
+                for (k = 0; k < 3; k++) {
+                    e1[k] = (float)(b[k] - a[k]);
+                    e2[k] = (float)(c[k] - a[k]);
+                }
+                for (k = 0; k < 12; k++) {
+                    const S3L_Unit *q =
+                        &g_car_verts[(g_wheel_base + w * 12 + k) * 3];
+                    centre[0] += (float)q[0] / 12.0f;
+                    centre[1] += (float)q[1] / 12.0f;
+                    centre[2] += (float)q[2] / 12.0f;
+                }
+                nb[0] = e1[1] * e2[2] - e1[2] * e2[1];
+                nb[1] = e1[2] * e2[0] - e1[0] * e2[2];
+                nb[2] = e1[0] * e2[1] - e1[1] * e2[0];
+                len = sqrtf(nb[0] * nb[0] + nb[1] * nb[1] + nb[2] * nb[2]);
+                for (k = 0; k < 3; k++) {
+                    nb[k] = len > 0.0f ? nb[k] / len : 0.0f;
+                    out += nb[k] * ((float)a[k] - centre[k]);
+                }
+                if (out < 0.0f) {
+                    nb[0] = -nb[0];
+                    nb[1] = -nb[1];
+                    nb[2] = -nb[2];
+                }
+            }
+            car_rotate(&r, nb[0], nb[1], nb[2], nw);
+            level = vrx_shade_level(
+                (fx32)((nw[0] * lx + nw[1] * ly + nw[2] * lz) * 65536.0f));
+        }
+        vrx_color_word_rgb(VRX_COLOR_WORD(color, level), rgb[t]);
+    }
+}
+
 void vrx_render_set_opponents(const vrx_render_scene *cars, int count)
 {
     g_opp_scene = cars;
@@ -435,11 +601,11 @@ static void vrx_render_pixel(S3L_PixelInfo *p)
     int color = VRX_COLOR_COUNT;
     switch ((int)p->modelIndex) {
     case VRX_MODEL_CAR:
-        /* Parts by triangle range (D-S3-27). Both colours stay outside the
-         * suite-10 car-red / ground-green detection bands. */
-        color = p->triangleIndex < VRX_CAR_TRI_BODYNOSE ? VRX_COLOR_CAR
-                                                        : VRX_COLOR_TYRE;
-        break;
+        /* Per-triangle colours of this frame (vrx_car_colors). Body and
+         * tyre stay outside the suite-10 ground-green detection band. */
+        memcpy(&g_fb[off], g_car_rgb[0][p->triangleIndex],
+               VRX_RENDER_BYTES_PER_PIXEL);
+        return;
     case VRX_MODEL_GROUND:
         color = VRX_COLOR_GROUND;
         break;
@@ -466,10 +632,11 @@ static void vrx_render_pixel(S3L_PixelInfo *p)
     default:
         if (p->modelIndex >= VRX_MODEL_OPPONENT &&
             p->modelIndex < VRX_MODEL_COUNT) {
-            color = p->triangleIndex < VRX_CAR_TRI_BODYNOSE
-                        ? VRX_COLOR_OPPONENT +
-                              ((int)p->modelIndex - VRX_MODEL_OPPONENT)
-                        : VRX_COLOR_TYRE;
+            memcpy(&g_fb[off],
+                   g_car_rgb[1 + p->modelIndex - VRX_MODEL_OPPONENT]
+                            [p->triangleIndex],
+                   VRX_RENDER_BYTES_PER_PIXEL);
+            return;
         }
         break;
     }
@@ -487,7 +654,9 @@ void vrx_render_init(vrx_render_clock_fn now_us)
     g_clock = now_us;
     g_fb = NULL;
 
-    vrx_car_static_build();
+    for (i = 0; i < VRX_CAR_MODEL_COUNT; i++) {
+        vrx_car_mesh_build(i);
+    }
     vrx_ground_mesh_build();
 
     /* Spin-phase state (D-S3-28): fresh phases, tick 0 - the first frame
@@ -502,8 +671,9 @@ void vrx_render_init(vrx_render_clock_fn now_us)
     /* NOTE: S3L_model3DInit counts are VERTEX and TRIANGLE counts (the
      * library multiplies by 3 internally); passing component counts made
      * it read far past the index arrays -> OOB vertex refs -> SIGSEGV. */
-    S3L_model3DInit(g_car_view, VRX_CAR_VERT_COUNT, g_car_tris,
-                    VRX_CAR_TRI_COUNT, &g_models[VRX_MODEL_CAR]);
+    S3L_model3DInit(g_car_view, g_mesh[0].body_verts + 48, g_mesh[0].tris,
+                    g_mesh[0].body_tris + 4 * VRX_CAR_TRI_WHEEL,
+                    &g_models[VRX_MODEL_CAR]);
     S3L_model3DInit(g_ground_view, 4, g_ground_tris, 2, &g_models[VRX_MODEL_GROUND]);
     /* Ground: no backface culling (probe finding). Car: no culling
      * either (D-S3-27) - the hex-prism winding is not worth proving
@@ -515,8 +685,9 @@ void vrx_render_init(vrx_render_clock_fn now_us)
     for (i = 0; i < VRX_RENDER_MAX_OPPONENTS; i++) {
         S3L_Model3D *m = &g_models[VRX_MODEL_OPPONENT + i];
 
-        S3L_model3DInit(g_opp_view[i], VRX_CAR_VERT_COUNT, g_car_tris,
-                        VRX_CAR_TRI_COUNT, m);
+        S3L_model3DInit(g_opp_view[i], g_mesh[0].body_verts + 48,
+                        g_mesh[0].tris,
+                        g_mesh[0].body_tris + 4 * VRX_CAR_TRI_WHEEL, m);
         m->config.backfaceCulling = 0;
         m->config.visible = 0;
     }
@@ -675,7 +846,7 @@ static void scn_beam(int *nv, int *nt, float ax, float az, float bx, float bz,
     }
     ox = -dz / len * half;
     oz = dx / len * half;
-    /* Corner order of vrx_box, so box_tris applies. */
+    /* Corner order of box_tris. */
     scn_vert(nv, ax - ox, y0, az - oz);
     scn_vert(nv, bx - ox, y0, bz - oz);
     scn_vert(nv, bx - ox, y1, bz - oz);
@@ -1004,7 +1175,7 @@ void vrx_render_memory_get(vrx_render_memory *out)
     out->z_buffer = (uint32_t)sizeof S3L_zBuffer;
     out->meshes = (uint32_t)(sizeof g_car_verts + sizeof g_car_view +
                              sizeof g_opp_view + sizeof g_opp_spin +
-                             sizeof g_car_tris + sizeof g_ground_view +
+                             sizeof g_mesh + sizeof g_car_rgb + sizeof g_ground_view +
                              sizeof g_ground_verts + sizeof g_ground_tris +
                              sizeof g_track_mesh_fx + sizeof g_track_verts +
                              sizeof g_track_tris + sizeof g_track_tri_seg +
@@ -1035,7 +1206,6 @@ void vrx_render_frame(const vrx_render_scene *scene,
     /* Car physical elements (D-S3-28): rebuild the wheels/struts in body
      * space from the sim snapshot and integrate the visual spin phases.
      * Read-only on the scene; view_car applies the world transform. */
-    vrx_car_dynamic_build(scene);
 
     /* Camera position + forward vector (needed by cull and rasterize).
      * Engine convention: +yaw turns the nose toward +X. */
@@ -1138,20 +1308,25 @@ void vrx_render_frame(const vrx_render_scene *scene,
         /* Opponents first: they share the body-space mesh, whose wheels
          * are rebuilt per car; the player's go back last. */
         for (i = 0; i < g_opp_count; i++) {
-            if (g_models[VRX_MODEL_OPPONENT + i].config.visible) {
-                vrx_car_spin_build(&g_opp_scene[i], g_opp_spin[i],
-                                   &g_opp_tick[i]);
-                view_car(&view, &g_opp_scene[i], g_opp_view[i]);
-            }
-        }
-        if (g_opp_count > 0) {
-            int w;
+            S3L_Model3D *m = &g_models[VRX_MODEL_OPPONENT + i];
 
-            for (w = 0; w < 4; w++) {
-                vrx_car_wheel_build(scene, w, g_wheel_spin[w]);
+            if (m->config.visible) {
+                const vrx_render_scene *o = &g_opp_scene[i];
+
+                vrx_car_load(o->car_model, m, g_opp_view[i]);
+                vrx_car_spin_build(o, g_opp_spin[i], &g_opp_tick[i]);
+                view_car(&view, o, g_opp_view[i], m->vertexCount);
+                vrx_car_colors(o, (vrx_color)(VRX_COLOR_OPPONENT + i),
+                               g_car_rgb[1 + i]);
             }
         }
-        view_car(&view, scene, g_car_view);
+        /* The player's car last: its wheels (D-S3-28) are integrated here
+         * every frame, visible or not. */
+        vrx_car_load(scene->car_model, &g_models[VRX_MODEL_CAR], g_car_view);
+        vrx_car_dynamic_build(scene);
+        view_car(&view, scene, g_car_view,
+                 g_models[VRX_MODEL_CAR].vertexCount);
+        vrx_car_colors(scene, VRX_COLOR_CAR, g_car_rgb[0]);
         view_mesh(&view, g_ground_verts, g_ground_view, 4,
                   track_on ? -VRX_GROUND_DROP_UNITS : 0);
         if (track_on) {

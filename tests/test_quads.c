@@ -10,6 +10,7 @@
 #include "core/vrx_determinism.h"
 #include "graphics/vrx_camera.h"
 #include "graphics/vrx_camera_fx.h"
+#include "graphics/vrx_car_models.h"
 #include "graphics/vrx_object_quads.h"
 #include "graphics/vrx_quads.h"
 #include "graphics/vrx_render.h"
@@ -591,8 +592,10 @@ VRX_TEST(quads_picture_matches_the_pc_renderer)
             const vrx_track_segment *s = &segs[place * 16 + 3];
             fx_turn heading = fx_atan2(s->tangent[0], s->tangent[2]);
             fx_turn cam_yaw = (fx_turn)(heading + angle * 5461 + place * 300);
-            /* Centre, right and left; the last two near the barrier. */
-            fx32 off = place % 3 == 0 ? 0 : place % 3 == 1 ? 13 : -13;
+            /* Centre, right and left; the last two near the barrier (12 m:
+             * the car models of 2026-12-20 are longer than the old box
+             * and stuck through it at 13 m, which no order can draw). */
+            fx32 off = place % 3 == 0 ? 0 : place % 3 == 1 ? 12 : -12;
             vrx_render_scene scene;
             vrx_car_spin spin;
             vrx_quad_list list;
@@ -663,7 +666,11 @@ VRX_TEST(quads_picture_matches_the_pc_renderer)
                         samples++;
                         if (g_pic[y][x] != want) {
                             bad++;
-                            not_car += want != VRX_COLOR_CAR;
+                            not_car += want != VRX_COLOR_CAR &&
+                                       want != VRX_COLOR_GLASS &&
+                                       want != VRX_COLOR_TRIM &&
+                                       want != VRX_COLOR_TAIL_LIGHT &&
+                                       want != VRX_COLOR_HEAD_LIGHT;
                             pair[want][g_pic[y][x]]++;
                         }
                     }
@@ -696,6 +703,164 @@ VRX_TEST(quads_picture_matches_the_pc_renderer)
     VRX_CHECK(wrong * 2000 < samples && worst < 250, "car as on the PC");
 }
 
+/* ---- Car models (owner task 2026-12-20) ----------------------------- */
+
+/* The drawing order of vrx_car_quads_add holds only if every part is
+ * convex and the planes between the parts really separate them. */
+VRX_TEST(cars_models_are_convex_and_split)
+{
+    const fx32 mm = 66; /* 1 mm */
+    int id, i, j, k;
+
+    for (id = 0; id < VRX_CAR_MODEL_COUNT; id++) {
+        const vrx_car_model *m = vrx_car_model_get(id);
+        const vrx_car_part *up = &m->part[VRX_CAR_PART_UPPER];
+        fx32 deck_front = -100 * VRX_ONE, deck_rear = 100 * VRX_ONE;
+        fx32 upper_hw = 0;
+
+        VRX_CHECK(m->part_count == 3 || m->part_count == 4, "3 or 4 parts");
+        for (i = 0; i < up->vert_count; i++) {
+            const fx_vec3 *v = &up->vert[i];
+
+            if (v->y == m->belt_y) {
+                deck_front = v->z > deck_front ? v->z : deck_front;
+                deck_rear = v->z < deck_rear ? v->z : deck_rear;
+            }
+            upper_hw = abs(v->x) > upper_hw ? abs(v->x) : upper_hw;
+        }
+        /* The wheels' outer faces are at 0.85 m. */
+        VRX_CHECK(upper_hw >= fx32_from_float(0.84f), "fenders over wheels");
+
+        for (i = 0; i < m->part_count; i++) {
+            const vrx_car_part *p = &m->part[i];
+
+            for (j = 0; j < p->face_count; j++) {
+                const vrx_car_face *f = &p->face[j];
+                fx32 len = fx_vec3_dot(f->n, f->n);
+
+                VRX_CHECK(len > VRX_ONE - 200 && len < VRX_ONE + 200,
+                          "unit normal");
+                for (k = 0; k < p->vert_count; k++) {
+                    VRX_CHECK(fx_vec3_dot(f->n, p->vert[k]) <= f->d + mm,
+                              "part convex, normal outward");
+                }
+            }
+            for (k = 0; k < p->vert_count; k++) {
+                const fx_vec3 *v = &p->vert[k];
+
+                if (i == VRX_CAR_PART_LOWER) {
+                    VRX_CHECK(v->y <= m->fender_y &&
+                                  abs(v->x) < VRX_CAR_LOWER_HALF_WIDTH,
+                              "lower body below the fenders, inside wheels");
+                } else if (i == VRX_CAR_PART_UPPER) {
+                    VRX_CHECK(v->y >= m->fender_y && v->y <= m->belt_y,
+                              "upper body between fenders and belt");
+                } else {
+                    VRX_CHECK(v->y >= m->belt_y, "top part above the belt");
+                    VRX_CHECK(v->y > m->belt_y ||
+                                  (abs(v->x) <= upper_hw &&
+                                   v->z <= deck_front && v->z >= deck_rear),
+                              "top part stands on the deck");
+                    if (m->part_count == 4) {
+                        VRX_CHECK(i == VRX_CAR_PART_TOP
+                                      ? v->z < m->top_split_z
+                                      : v->z > m->top_split_z,
+                                  "top parts split by z");
+                    }
+                }
+            }
+        }
+        for (i = 0; i < m->decal_count; i++) {
+            const vrx_car_decal *d = &m->decal[i];
+            const vrx_car_face *f = &m->part[d->part].face[d->face];
+
+            for (k = 0; k < 4; k++) {
+                fx32 out = fx_vec3_dot(f->n, d->p[k]) - f->d;
+
+                VRX_CHECK(out > fx32_from_float(0.019f) &&
+                              out < fx32_from_float(0.021f),
+                          "decal 2 cm out of its face");
+            }
+        }
+    }
+    /* Wheel tops at the static suspension length stay under the fenders. */
+    {
+        fx_vec3 mount;
+
+        vrx_phys_wheel_mount_body(0, &mount);
+        for (id = 0; id < VRX_CAR_MODEL_COUNT; id++) {
+            VRX_CHECK(mount.y - (16384 - 19661) + 19661 <=
+                          vrx_car_model_get(id)->fender_y,
+                      "wheel top below the fender line");
+        }
+    }
+    VRX_CHECK(vrx_shade_level(VRX_ONE) == 0, "lit face: level 0");
+    VRX_CHECK(vrx_shade_level(0) == VRX_SHADE_LEVELS - 1 &&
+                  vrx_shade_level(-VRX_ONE) == VRX_SHADE_LEVELS - 1,
+              "faces away: darkest level");
+    for (i = 1; i <= 16; i++) {
+        VRX_CHECK(vrx_shade_level(VRX_ONE * i / 16) <=
+                      vrx_shade_level(VRX_ONE * (i - 1) / 16),
+                  "more light, lighter");
+    }
+}
+
+/* Quads of one car all around it, the chase camera's height and distance:
+ * about what the old box car took (24-25), so the S4-8 frame budget holds.
+ * Flat shading only sets the level bits. */
+VRX_TEST(cars_quads_within_budget)
+{
+    static vrx_quad storage[200];
+    int id, angle, most = 0, behind = 0;
+
+    for (id = 0; id < VRX_CAR_MODEL_COUNT; id++) {
+        for (angle = 0; angle < 12; angle++) {
+            fx_turn a = (fx_turn)(angle * 5461);
+            vrx_render_scene scene;
+            vrx_car_spin spin;
+            vrx_quad_list list;
+            vrx_view view;
+            int i, shade, levels = 0, plain = 0;
+
+            for (shade = 0; shade < 2; shade++) {
+                memset(&scene, 0, sizeof scene);
+                memset(&spin, 0, sizeof spin);
+                scene.car_model = id;
+                scene.flat_shading = shade;
+                scene.car_position[1] = VRX_PHYS_CG_HEIGHT;
+                for (i = 0; i < 4; i++) {
+                    scene.wheel_suspension[i] = 16384;
+                }
+                scene.camera_look_at = 1;
+                scene.camera_target[1] = VRX_HALF;
+                scene.camera_position[0] = -fx_sin(a) * 15 / 2;
+                scene.camera_position[1] = fx32_from_float(2.8f);
+                scene.camera_position[2] = -fx_cos(a) * 15 / 2;
+                vrx_view_set(&view, &scene);
+                vrx_quad_list_init(&list, storage, 200);
+                vrx_car_quads_add(&list, &view, &scene, &spin);
+                for (i = 0; i < list.count; i++) {
+                    if (shade) {
+                        levels |= 1 << VRX_COLOR_LEVEL(storage[i].color);
+                    } else {
+                        plain += VRX_COLOR_LEVEL(storage[i].color) == 0;
+                    }
+                }
+                if (!shade) {
+                    VRX_CHECK(plain == list.count, "no shading: palette");
+                }
+            }
+            VRX_CHECK((levels & (levels - 1)) != 0, "shading: several levels");
+            most = list.count > most ? list.count : most;
+            behind = angle == 0 && list.count > behind ? list.count : behind;
+        }
+    }
+    printf("    car quads: up to %d all round, %d from behind\n", most,
+           behind);
+    VRX_CHECK(behind <= 25, "chase view: no more than the old car");
+    VRX_CHECK(most <= 34, "any view: at most 34 quads");
+}
+
 const vrx_test_case vrx_quads_tests[] = {
     { "quads: camera matches the float camera", quads_camera_matches_float },
     { "quads: projection matches float", quads_projection_matches_float },
@@ -706,6 +871,9 @@ const vrx_test_case vrx_quads_tests[] = {
     { "quads: picture matches the PC renderer",
       quads_picture_matches_the_pc_renderer },
     { "quads: list is bounded", quads_list_is_bounded },
+    { "cars: models are convex and split by planes",
+      cars_models_are_convex_and_split },
+    { "cars: quads within the budget", cars_quads_within_budget },
 };
 const int vrx_quads_count = (int)(sizeof(vrx_quads_tests) /
                                   sizeof(vrx_quads_tests[0]));

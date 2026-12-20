@@ -35,6 +35,12 @@ typedef struct vrx_render_scene {
                                * phase (render-core float accumulator) */
     uint32_t sim_tick;        /* sim tick of this snapshot (spin dt) */
 
+    /* Looks only, never physics (owner task 2026-12-20). Not touched by
+     * vrx_scene_set_car / set_body: the platform picks them. */
+    int car_model;    /* vrx_car_model_id; 0 (BMW 323Ci) by default */
+    int flat_shading; /* 1 = car faces lit by vrx_light_dir, one shade per
+                       * polygon; 0 = plain palette colours */
+
     int draw_ground; /* 1 = draw the ground plane (tests may disable) */
     int draw_track;  /* 1 = draw the road mesh from the initialized v1
                       * track singleton (S3b-3, D-S3-18); 0 keeps S3a

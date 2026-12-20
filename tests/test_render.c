@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "graphics/vrx_palette.h"
 #include "graphics/vrx_render.h"
 #include "math/fx32.h"
 #include "physics/vrx_physics.h"
@@ -155,11 +156,30 @@ static void count_car_halves(int *left, int *right)
     }
 }
 
+/* Glass pixels (the cabin) left and right of the screen centre. */
+static void count_glass_halves(int *left, int *right)
+{
+    int i;
+    *left = 0;
+    *right = 0;
+    for (i = 0; i < VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT; i++) {
+        if (memcmp(&fb[(size_t)i * VRX_RENDER_BYTES_PER_PIXEL],
+                   vrx_palette[VRX_COLOR_GLASS],
+                   VRX_RENDER_BYTES_PER_PIXEL) == 0) {
+            if (i % VRX_RENDER_WIDTH >= VRX_RENDER_WIDTH / 2) {
+                (*right)++;
+            } else {
+                (*left)++;
+            }
+        }
+    }
+}
+
 VRX_TEST(render_yaw_sign_right)
 {
     /* Engine +yaw = right (nose toward +X). The core sign-flips yaw for
      * small3dlib (verified empirically); this test pins the mapping:
-     * +90 deg must push the raised nose box to the screen RIGHT half. */
+     * +90 deg must push the nose to the screen RIGHT half. */
     vrx_render_scene scene = base_scene();
     fixed_cam_at_origin(&scene);
     int right0, left0;
@@ -175,15 +195,23 @@ VRX_TEST(render_yaw_sign_right)
     VRX_CHECK(left0 - right0 < 200 && right0 - left0 < 200,
               "car symmetric at yaw=0 (|L-R| < 200 px)");
 
-    /* yaw = +90 deg (turn units: 65536/4): nose toward +X = screen right. */
+    /* yaw = +90 deg (turn units: 65536/4): nose toward +X = screen right.
+     * The default model (BMW 323Ci, 2026-12-20) has its cabin behind the
+     * centre of mass, so the glass goes to the LEFT; at -90 deg to the
+     * right (measured 1308 / 455 pixels). */
     scene.car_yaw = (fx_turn)(65536 / 4);
     memset(fb, 0, sizeof fb);
     vrx_render_frame(&scene, fb, NULL);
     {
         int left, right;
-        count_car_halves(&left, &right);
-        VRX_CHECK(right > left + 100,
+        count_glass_halves(&left, &right);
+        VRX_CHECK(left > right + 400,
                   "+yaw puts the nose on screen right (sign flip correct)");
+        scene.car_yaw = (fx_turn)(-65536 / 4);
+        memset(fb, 0, sizeof fb);
+        vrx_render_frame(&scene, fb, NULL);
+        count_glass_halves(&left, &right);
+        VRX_CHECK(right > left + 400, "-yaw puts the nose on screen left");
     }
 }
 
@@ -344,6 +372,15 @@ VRX_TEST(render_steering_visible)
 {
     vrx_render_scene scene = base_scene();
     fixed_cam_at_origin(&scene);
+    /* From the left side: since 2026-12-20 the body covers the front
+     * wheels seen from behind. */
+    scene.camera_position[0] = fx32_from_int(-6);
+    scene.camera_position[1] = fx32_from_int(1);
+    scene.camera_position[2] = 0;
+    scene.camera_look_at = 1;
+    scene.camera_target[0] = 0;
+    scene.camera_target[1] = VRX_PHYS_CG_HEIGHT;
+    scene.camera_target[2] = 0;
 
     scene.car_steer = VRX_ZERO;
     memset(fb, 0, sizeof fb);

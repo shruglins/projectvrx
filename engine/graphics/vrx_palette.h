@@ -27,6 +27,11 @@ typedef enum vrx_color {
     VRX_COLOR_DIRT = VRX_COLOR_OPPONENT + 5, /* dirt road */
     VRX_COLOR_EARTH,                         /* embankment sides */
     VRX_COLOR_CONCRETE,                      /* tunnel walls */
+    /* Car models (vrx_car_models.h): parts that are not body coloured. */
+    VRX_COLOR_GLASS,
+    VRX_COLOR_TRIM,       /* bumpers, sills, interior, grille */
+    VRX_COLOR_TAIL_LIGHT,
+    VRX_COLOR_HEAD_LIGHT,
     VRX_COLOR_COUNT
 } vrx_color;
 
@@ -35,5 +40,21 @@ typedef enum vrx_color {
 vrx_color vrx_surface_color(unsigned surface);
 
 extern const uint8_t vrx_palette[VRX_COLOR_COUNT][3]; /* R, G, B */
+
+/* Flat shading (one light level per polygon). A colour word is a vrx_color
+ * in the low byte and a shade level in the next bits: level 0 is the
+ * palette colour itself, each level darker by VRX_SHADE_STEP / 256. A plain
+ * vrx_color is a colour word of level 0, so unshaded drawing is unchanged. */
+#define VRX_SHADE_SHIFT  8
+#define VRX_SHADE_LEVELS 8
+#define VRX_SHADE_STEP   20 /* the darkest level keeps 116 / 256 */
+
+#define VRX_COLOR_WORD(color, level) \
+    ((uint16_t)((unsigned)(color) | ((unsigned)(level) << VRX_SHADE_SHIFT)))
+#define VRX_COLOR_BASE(word)  ((vrx_color)((word) & 0xFFu))
+#define VRX_COLOR_LEVEL(word) (((unsigned)(word) >> VRX_SHADE_SHIFT) & 7u)
+
+/* RGB of a colour word. */
+void vrx_color_word_rgb(uint16_t word, uint8_t out[3]);
 
 #endif /* VRX_GRAPHICS_VRX_PALETTE_H */

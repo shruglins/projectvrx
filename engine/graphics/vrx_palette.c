@@ -27,7 +27,11 @@ const uint8_t vrx_palette[VRX_COLOR_COUNT][3] = {
     {   0, 150, 150 }, /* opponent 5, teal */
     { 150, 110,  75 }, /* dirt road */
     { 110,  85,  55 }, /* embankment sides */
-    { 160, 160, 150 }  /* tunnel walls */
+    { 160, 160, 150 }, /* tunnel walls */
+    {  45,  60,  80 }, /* car glass */
+    {  28,  28,  30 }, /* car trim */
+    { 190,  25,  30 }, /* tail lights */
+    { 235, 230, 200 }  /* head lights */
 };
 
 vrx_color vrx_surface_color(unsigned surface)
@@ -37,4 +41,19 @@ vrx_color vrx_surface_color(unsigned surface)
     }
     return surface < 5u ? (vrx_color)(VRX_COLOR_ROAD + (int)surface)
                         : VRX_COLOR_ROAD;
+}
+
+void vrx_color_word_rgb(uint16_t word, uint8_t out[3])
+{
+    unsigned base = VRX_COLOR_BASE(word);
+    unsigned keep = 256u - VRX_COLOR_LEVEL(word) * VRX_SHADE_STEP;
+    int i;
+
+    if (base >= VRX_COLOR_COUNT) {
+        out[0] = out[1] = out[2] = 0;
+        return;
+    }
+    for (i = 0; i < 3; i++) {
+        out[i] = (uint8_t)((vrx_palette[base][i] * keep) >> 8);
+    }
 }

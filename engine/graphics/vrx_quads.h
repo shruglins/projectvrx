@@ -51,7 +51,7 @@ enum {
 
 typedef struct vrx_quad {
     int16_t v[4][2]; /* x, y */
-    uint16_t color;  /* vrx_color */
+    uint16_t color;  /* colour word: vrx_color and shade (vrx_palette.h) */
 } vrx_quad;
 
 typedef struct vrx_quad_list {
@@ -82,6 +82,6 @@ void vrx_quad_list_init(vrx_quad_list *list, vrx_quad *storage,
  * corner for a triangle. Returns the number of screen quads added. */
 int vrx_quad_add(vrx_quad_list *list, const vrx_view_vertex *a,
                  const vrx_view_vertex *b, const vrx_view_vertex *c,
-                 const vrx_view_vertex *d, vrx_color color);
+                 const vrx_view_vertex *d, uint16_t color);
 
 #endif /* VRX_GRAPHICS_VRX_QUADS_H */
