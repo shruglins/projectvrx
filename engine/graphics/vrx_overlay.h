@@ -11,6 +11,7 @@
 
 #include <stdint.h>
 
+#include "graphics/vrx_font.h"
 #include "graphics/vrx_render.h"
 
 typedef struct vrx_rgb {
@@ -18,8 +19,8 @@ typedef struct vrx_rgb {
 } vrx_rgb;
 
 /* Fixed-width cell: 5x7 glyph plus one blank column and row. */
-#define VRX_OVERLAY_CELL_W 6
-#define VRX_OVERLAY_CELL_H 8
+#define VRX_OVERLAY_CELL_W VRX_FONT_CELL_W
+#define VRX_OVERLAY_CELL_H VRX_FONT_CELL_H
 
 /* Pixel width of `text` at an integer scale (one line, no wrapping). */
 int vrx_overlay_text_width(const char *text, int scale);

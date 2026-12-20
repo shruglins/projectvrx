@@ -16,6 +16,11 @@ static vrx_quad g_quads[SAT_VIDEO_MAX_QUADS];
 static vrx_quad_list g_list;
 static uint16_t g_colors[VRX_COLOR_COUNT]; /* VDP1 colour words */
 
+/* Back screen: one colour per row. The table in VRAM has a screen of sky, then
+ * a screen of ground; showing it from row VRX_QUADS_HEIGHT - horizon on puts
+ * the horizon where it belongs, without writing to it again. */
+#define BACK_SCREEN VDP2_VRAM_ADDR(3, 0x01F000)
+
 static volatile uint16_t g_plot_start;
 static volatile uint16_t g_plot_counts;
 
@@ -45,6 +50,13 @@ void sat_video_init(void)
         g_colors[i] = RGB1555(1, c[0] >> 3, c[1] >> 3, c[2] >> 3).raw;
     }
 
+    for (i = 0; i < 2 * VRX_QUADS_HEIGHT; i++) {
+        MEMORY_WRITE(16, BACK_SCREEN + 2 * i,
+                     g_colors[i < VRX_QUADS_HEIGHT ? VRX_COLOR_SKY
+                                                   : VRX_COLOR_GROUND]);
+    }
+    sat_video_horizon(0);
+
     vdp1_cmdt_system_clip_coord_set(&g_commands[0]);
     vdp1_cmdt_vtx_system_clip_coord_set(&g_commands[0], clip);
     vdp1_cmdt_local_coord_set(&g_commands[1]);
@@ -70,6 +82,14 @@ void sat_video_init(void)
 
     scu_ic_ihr_set(SCU_IC_INTERRUPT_SPRITE_END, on_plot_done);
     scu_ic_mask_chg(~SCU_IC_MASK_SPRITE_END, SCU_IC_MASK_NONE);
+}
+
+void sat_video_horizon(int row)
+{
+    static const rgb1555_t unused; /* only vdp2_scrn_back_sync copies it */
+
+    vdp2_scrn_back_buffer_set(BACK_SCREEN + 2 * (VRX_QUADS_HEIGHT - row),
+                              &unused, VRX_QUADS_HEIGHT);
 }
 
 vrx_quad_list *sat_video_begin(void)
@@ -105,6 +125,7 @@ void sat_video_draw(void)
 void sat_video_show(void)
 {
     vdp1_sync();
+    vdp2_sync();
 }
 
 uint32_t sat_video_plot_time(void)

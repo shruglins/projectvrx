@@ -48,3 +48,23 @@ int vrx_hud_format_current(const vrx_hud_values *values, char *buf, int cap)
     return values->lap_running ? format(values->current_ticks, buf, cap)
                                : vrx_hud_format_time(0, buf, cap);
 }
+
+/* Measured 2026-12-20 on the PC (D-S4-18). */
+const uint32_t vrx_hud_laps_hash = 0x33214f5au;
+
+uint32_t vrx_hud_hash(uint32_t hash, const vrx_hud_values *values)
+{
+    char now[12], last[12], best[12], text[80];
+    const char *p;
+
+    vrx_hud_format_current(values, now, sizeof now);
+    vrx_hud_format_time(values->last_ticks, last, sizeof last);
+    vrx_hud_format_time(values->best_ticks, best, sizeof best);
+    snprintf(text, sizeof text, "%d %d %d %d %u %s %s %s", values->kmh,
+             values->gear, values->rpm, values->upshift, values->lap, now,
+             last, best);
+    for (p = text; *p != '\0'; p++) {
+        hash = (hash ^ (uint8_t)*p) * 16777619u;
+    }
+    return hash;
+}

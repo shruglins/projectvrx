@@ -35,6 +35,7 @@ ENGINE_SRCS := \
 	engine/world/vrx_scenery.c \
 	engine/world/track_circuit_v1.c \
 	engine/world/vrx_lap.c \
+	engine/graphics/vrx_font.c \
 	engine/graphics/vrx_hud_values.c \
 	engine/graphics/vrx_palette.c \
 	engine/graphics/vrx_quads.c \
@@ -48,6 +49,7 @@ SH_SRCS := \
 	sat_check.c \
 	sat_game.c \
 	sat_host.c \
+	sat_hud.c \
 	sat_video.c \
 	$(addprefix $(ROOT)/,$(ENGINE_SRCS))
 

@@ -13,6 +13,7 @@
 #include "graphics/vrx_road_quads.h"
 #include "sat_check.h"
 #include "sat_host.h"
+#include "sat_hud.h"
 #include "sat_time.h"
 #include "sat_video.h"
 #include "world/track_circuit_v1.h"
@@ -90,6 +91,14 @@ static void pad_read(pad_state *out)
     was_z = z;
 }
 
+static void draw_hud(void)
+{
+    vrx_hud_values hud;
+
+    vrx_hud_values_get(&hud, &g_sim, &g_lap);
+    sat_hud_update(&hud);
+}
+
 static void game_init(void)
 {
     vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
@@ -99,6 +108,11 @@ static void game_init(void)
     vrx_road_quads_init();
     g_spin = (vrx_car_spin){ 0 };
     vrx_chase_camera_fx_reset(&g_camera);
+    dbgio_puts("\x1b[H\x1b[2J");
+    dbgio_flush();
+    sat_hud_init();
+    draw_hud();
+    sat_hud_show(true);
     g_stats = (frame_stats){ 0 };
     vdp_sync_vblank_in_set(on_blank_in, NULL);
     vdp_sync_vblank_out_set(on_blank_out, NULL);
@@ -155,6 +169,7 @@ static void draw_world(void)
     vrx_road_quads_add(list, &view, g_sim.track_hint);
     vrx_car_spin_update(&g_spin, &g_scene);
     vrx_object_quads_add(list, &view, &g_scene, &g_spin, g_sim.track_hint);
+    sat_video_horizon(vrx_view_horizon(&view));
     note(sat_time_since(start), &g_stats.build_sum_us, &g_stats.build_max);
 
     if (list->count > g_stats.quads_max) {
@@ -165,29 +180,14 @@ static void draw_world(void)
     sat_video_draw();
 }
 
-/* Debug text until the HUD exists (S4-7). */
-static void draw_text(void)
+/* Sky and ground alone, for pages of text. */
+static void clear_picture(void)
 {
-    vrx_hud_values hud;
-    char now[12], last[12], best[12];
-
-    vrx_hud_values_get(&hud, &g_sim, &g_lap);
-    vrx_hud_format_current(&hud, now, sizeof now);
-    vrx_hud_format_time(hud.last_ticks, last, sizeof last);
-    vrx_hud_format_time(hud.best_ticks, best, sizeof best);
-    dbgio_printf("\x1b[H\n PROJECT VRX\n\n"
-                 " %3d km/h  gear %d  %4d rpm \n\n"
-                 " LAP %u  %s\n LAST   %s\n BEST   %s\n\n"
-                 " segment %3d  off road %s\n"
-                 " late pictures %lu  \n"
-                 " A/C throttle  B brake  </> steer\n"
-                 " START restart  Z check\n",
-                 hud.kmh, hud.gear, hud.rpm, hud.lap, now, last, best,
-                 g_sim.track_hint,
-                 g_sim.surface == VRX_SURFACE_DRY_ASPHALT ? "no " : "YES",
-                 (unsigned long)g_stats.late);
-    dbgio_flush();
-    vdp2_sync();
+    sat_hud_show(false);
+    sat_video_begin();
+    sat_video_draw();
+    sat_video_show();
+    dbgio_puts("\x1b[H\x1b[2J");
 }
 
 static void frame_end(uint16_t start)
@@ -204,14 +204,13 @@ void sat_game_run(void)
     pad_state pad;
 
     game_init();
-    dbgio_puts("\x1b[H\x1b[2J");
     while (true) {
         uint32_t ticks = frame_begin();
         uint16_t start = sat_time_now();
 
         pad_read(&pad);
         if (pad.check) {
-            dbgio_puts("\x1b[H\x1b[2J");
+            clear_picture();
             sat_check_run();
             dbgio_puts("\n START: back to the game\n");
             dbgio_flush();
@@ -221,7 +220,6 @@ void sat_game_run(void)
                 pad_read(&pad);
             } while (!pad.reset);
             game_init();
-            dbgio_puts("\x1b[H\x1b[2J");
             continue;
         }
         if (pad.reset) {
@@ -232,14 +230,14 @@ void sat_game_run(void)
             tick(&pad.input);
         }
         draw_world();
-        draw_text();
+        draw_hud();
         frame_end(start);
     }
 }
 
 void sat_game_run_laps(void)
 {
-    uint32_t blanks, hash;
+    uint32_t blanks, hash, hud_hash = VRX_HUD_HASH_START;
     bool ok = true;
 
     game_init();
@@ -251,9 +249,17 @@ void sat_game_run_laps(void)
 
         while (ticks-- > 0 && g_lap.laps_completed < VRX_DETERMINISM_LAPS) {
             vrx_sim_input input;
+            vrx_lap_event event;
 
             vrx_determinism_drive(&g_sim, &input);
-            if (tick(&input) == VRX_LAP_EVENT_COMPLETED) {
+            event = tick(&input);
+            if (g_sim.tick % VRX_HUD_HASH_INTERVAL == 0) {
+                vrx_hud_values hud;
+
+                vrx_hud_values_get(&hud, &g_sim, &g_lap);
+                hud_hash = vrx_hud_hash(hud_hash, &hud);
+            }
+            if (event == VRX_LAP_EVENT_COMPLETED) {
                 uint32_t want =
                     vrx_determinism_lap_ticks[g_lap.laps_completed - 1];
 
@@ -265,14 +271,18 @@ void sat_game_run_laps(void)
             }
         }
         draw_world();
-        draw_text();
+        draw_hud();
         frame_end(start);
     }
     blanks = g_blanks - blanks;
+    clear_picture();
     hash = vrx_state_hash(&g_sim);
     ok = ok && hash == vrx_determinism_laps_hash;
     sat_host_printf("state %08lx, PC %08lx\n", (unsigned long)hash,
                     (unsigned long)vrx_determinism_laps_hash);
+    ok = ok && hud_hash == vrx_hud_laps_hash;
+    sat_host_printf("HUD %08lx, PC %08lx\n", (unsigned long)hud_hash,
+                    (unsigned long)vrx_hud_laps_hash);
     sat_host_printf("%lu ticks in %lu blanks, %lu pictures, %lu late, "
                     "max %lu ticks, %lu dropped\n",
                     (unsigned long)g_sim.tick, (unsigned long)blanks,

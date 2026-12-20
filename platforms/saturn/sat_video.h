@@ -17,6 +17,10 @@ void sat_video_init(void);
 /* The quad list to fill for the next picture, empty. */
 vrx_quad_list *sat_video_begin(void);
 
+/* Sky above this screen row, ground from it down (0..VRX_QUADS_HEIGHT), shown
+ * together with the next picture. */
+void sat_video_horizon(int row);
+
 /* Draw the list. Waits for the previous picture to be shown first. */
 void sat_video_draw(void);
 

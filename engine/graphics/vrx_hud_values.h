@@ -32,4 +32,14 @@ int vrx_hud_format_time(uint32_t ticks, char *buf, int cap);
  * line is crossed. */
 int vrx_hud_format_current(const vrx_hud_values *values, char *buf, int cap);
 
+/* Adds everything the HUD shows to an FNV-1a hash (start with
+ * VRX_HUD_HASH_START), to compare platforms. */
+#define VRX_HUD_HASH_START 0x811C9DC5u
+uint32_t vrx_hud_hash(uint32_t hash, const vrx_hud_values *values);
+
+/* vrx_hud_hash at every VRX_HUD_HASH_INTERVAL-th tick of the driven laps
+ * (vrx_determinism.h). */
+#define VRX_HUD_HASH_INTERVAL 30u
+extern const uint32_t vrx_hud_laps_hash;
+
 #endif /* VRX_GRAPHICS_VRX_HUD_VALUES_H */

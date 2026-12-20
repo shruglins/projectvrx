@@ -70,7 +70,7 @@ Every slice: PC build and ctest green, disc image boots in Ymir.
 - [x] S4-6 Car and trackside. Car as quads (about 52 instead of 104
       triangles), barriers, start gantry; trees only if the frame budget
       allows. Done when: drawing order is right from every chase camera angle.
-- [ ] S4-7 VDP2 sky, ground and HUD: speed, gear, rpm, lap, last and best
+- [x] S4-7 VDP2 sky, ground and HUD: speed, gear, rpm, lap, last and best
       time. Done when: the HUD matches the PC values.
 - [ ] S4-8 Profile and tune. Per-stage times on screen, worst-case frame over a
       lap, linker map against the memory table, test with 6 car meshes drawn

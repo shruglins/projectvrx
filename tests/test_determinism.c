@@ -4,6 +4,7 @@
 #include "test_harness.h"
 
 #include "core/vrx_determinism.h"
+#include "graphics/vrx_hud_values.h"
 #include "world/track_circuit_v1.h"
 #include "world/vrx_lap.h"
 #include "world/vrx_track.h"
@@ -35,6 +36,7 @@ VRX_TEST(determinism_driven_laps_match)
     vrx_sim_state s;
     vrx_sim_input in;
     vrx_lap_state lap;
+    uint32_t hud_hash = VRX_HUD_HASH_START;
 
     vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
     vrx_sim_reset(&s);
@@ -50,11 +52,19 @@ VRX_TEST(determinism_driven_laps_match)
                           vrx_determinism_lap_ticks[lap.laps_completed - 1],
                       "same lap time as recorded");
         }
+        if (s.tick % VRX_HUD_HASH_INTERVAL == 0) {
+            vrx_hud_values hud;
+
+            vrx_hud_values_get(&hud, &s, &lap);
+            hud_hash = vrx_hud_hash(hud_hash, &hud);
+        }
     }
     printf("    state %08x\n", (unsigned)vrx_state_hash(&s));
     VRX_CHECK(lap.laps_completed == VRX_DETERMINISM_LAPS, "laps driven");
     VRX_CHECK(vrx_state_hash(&s) == vrx_determinism_laps_hash,
               "same state after the laps as recorded");
+    printf("    HUD %08x\n", (unsigned)hud_hash);
+    VRX_CHECK(hud_hash == vrx_hud_laps_hash, "same HUD as recorded");
 }
 
 VRX_TEST(determinism_hash_is_sensitive)
