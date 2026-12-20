@@ -7,13 +7,16 @@
 #include "sat_host.h"
 #include "sat_time.h"
 #include "sat_video.h"
+#include "world/vrx_circuits.h"
 
 /* First command byte from the test runner; without one the game starts. */
 enum {
     COMMAND_GAME = 0,
     COMMAND_CHECK = 1,
     COMMAND_LAPS = 2,
-    COMMAND_RACE = 3
+    COMMAND_RACE = 3,
+    COMMAND_OFFROAD_RACE = 4,
+    COMMAND_OFFROAD_LAP = 5
 };
 
 int main(void)
@@ -33,7 +36,13 @@ int main(void)
         sat_game_run_laps(sat_host_command(1), sat_host_command(2) != 0);
         break;
     case COMMAND_RACE:
-        sat_game_run_race(sat_host_command(1));
+        sat_game_run_race(VRX_CIRCUIT_TEST, sat_host_command(1));
+        break;
+    case COMMAND_OFFROAD_RACE:
+        sat_game_run_race(VRX_CIRCUIT_OFFROAD_8, sat_host_command(1));
+        break;
+    case COMMAND_OFFROAD_LAP:
+        sat_game_run_offroad_lap(sat_host_command(1));
         break;
     default:
         sat_game_run();

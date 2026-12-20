@@ -20,7 +20,7 @@
 #include "sat_hud.h"
 #include "sat_time.h"
 #include "sat_video.h"
-#include "world/track_circuit_v1.h"
+#include "world/vrx_circuits.h"
 #include "world/vrx_lap.h"
 #include "world/vrx_scenery.h"
 #include "world/vrx_track.h"
@@ -36,6 +36,7 @@ typedef struct pad_state {
     bool check; /* pressed since the last frame */
     bool times; /* pressed since the last frame */
     bool car;   /* Y: next car model, pressed since the last frame */
+    bool circuit; /* R: next circuit, pressed since the last frame */
 } pad_state;
 
 /* What the time of a picture goes into. VDP1 draws beside the CPU. */
@@ -62,7 +63,7 @@ typedef struct frame_stats {
     uint32_t quads, quads_max, quads_dropped;
     uint32_t last[STAGE_COUNT], max[STAGE_COUNT]; /* timer counts */
     uint32_t worst[STAGE_COUNT];          /* of the slowest picture */
-    uint32_t worst_frame, worst_ticks;
+    uint32_t worst_frame, worst_ticks, worst_segment;
     uint32_t sum_us[STAGE_COUNT];
 } frame_stats;
 
@@ -101,7 +102,8 @@ static struct {
 static uint16_t g_all_start;
 static bool g_show_times;
 static int g_car_model;   /* the player's vrx_car_model_id */
-static int g_name_frames; /* pictures the car name stays on screen */
+static int g_circuit;     /* vrx_circuit_id, the test circuit at boot */
+static int g_name_frames; /* pictures the name stays on screen */
 
 static vrx_sim_state g_extra[MAX_EXTRA_CARS];
 static vrx_car_spin g_extra_spin[MAX_EXTRA_CARS];
@@ -121,9 +123,9 @@ static void on_blank_out(void *work)
 
 static void pad_read(pad_state *out)
 {
-    static bool was_start, was_x, was_z, was_y;
+    static bool was_start, was_x, was_z, was_y, was_r;
     smpc_peripheral_digital_t pad;
-    bool start, x, y, z;
+    bool start, x, y, z, r;
 
     smpc_peripheral_process();
     smpc_peripheral_digital_port(1, &pad);
@@ -143,7 +145,9 @@ static void pad_read(pad_state *out)
     x = pad.pressed.button.x;
     y = pad.pressed.button.y;
     z = pad.pressed.button.z;
+    r = pad.pressed.button.r;
     out->car = y && !was_y;
+    out->circuit = r && !was_r;
     out->reset = start && !was_start;
     out->check = z && !was_z;
     out->times = x && !was_x;
@@ -151,6 +155,7 @@ static void pad_read(pad_state *out)
     was_x = x;
     was_y = y;
     was_z = z;
+    was_r = r;
 }
 
 /* The time since *start belongs to `what`; the next stage starts now. */
@@ -172,14 +177,14 @@ static void draw_hud(void)
     stage_end(STAGE_HUD, &start);
 }
 
-/* A new race: six cars on the grid, or one car at the line (`solo`). */
-static void race_begin(bool solo)
+/* A new race of `cars` on the grid, the player in the last place; with
+ * `laps` 0 one car at the origin, the start line of circuit v1. */
+static void race_begin(int cars, int laps)
 {
-    if (solo) {
+    if (laps == 0) {
         vrx_race_init(&g_race, 1);
     } else {
-        vrx_race_start(&g_race, RACE_CARS, RACE_CARS - 1,
-                       VRX_RACE_LAPS_DEFAULT);
+        vrx_race_start(&g_race, cars, cars - 1, laps);
     }
     memset(g_opp_spin, 0, sizeof g_opp_spin);
 }
@@ -194,11 +199,11 @@ static void stats_clear(void)
 #endif
 }
 
-static void game_init(bool solo)
+/* Loads g_circuit too: the determinism check leaves another one. */
+static void game_init(int cars, int laps)
 {
-    vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
-    race_begin(solo);
-    vrx_scenery_init();
+    vrx_circuit_load(g_circuit);
+    race_begin(cars, laps);
     vrx_road_quads_init();
     (void)vrx_car_model_get(0); /* builds the models now, not in a picture */
     g_spin = (vrx_car_spin){ 0 };
@@ -351,18 +356,32 @@ static void show_times(void)
     dbgio_flush();
 }
 
-/* Y: the next car model, its name on the top line for two seconds. */
-static void car_next(void)
+/* A name on the top line for two seconds. */
+static void name_show(const char *name)
 {
-    g_car_model = (g_car_model + 1) % VRX_CAR_MODEL_COUNT;
     g_name_frames = 60;
     if (!g_show_times) {
-        dbgio_printf("\x1b[H %-20s\n", vrx_car_model_name(g_car_model));
+        dbgio_printf("\x1b[H %-20s\n", name);
         dbgio_flush();
     }
 }
 
-static void car_name_fade(void)
+/* Y: the next car model. */
+static void car_next(void)
+{
+    g_car_model = (g_car_model + 1) % VRX_CAR_MODEL_COUNT;
+    name_show(vrx_car_model_name(g_car_model));
+}
+
+/* R: the next circuit and a new race on it. */
+static void circuit_next(void)
+{
+    g_circuit = (g_circuit + 1) % VRX_CIRCUIT_COUNT;
+    game_init(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
+    name_show(vrx_circuit_get(g_circuit)->name);
+}
+
+static void name_fade(void)
 {
     if (g_name_frames > 0 && --g_name_frames == 0 && !g_show_times) {
         dbgio_printf("\x1b[H %-20s\n", "");
@@ -392,6 +411,7 @@ static void frame_end(void)
         memcpy(g_stats.worst, g_stage_counts, sizeof g_stats.worst);
         g_stats.worst_frame = g_stats.frames;
         g_stats.worst_ticks = g_ticks_due;
+        g_stats.worst_segment = (uint32_t)g_sim.track_hint;
     }
 #ifdef VRX_PROF_HEADER
     vrx_prof_enter(VRX_PROF_NONE); /* the rest of this picture */
@@ -422,7 +442,7 @@ void sat_game_run(void)
 {
     pad_state pad;
 
-    game_init(false);
+    game_init(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
     while (true) {
         uint32_t ticks = frame_begin();
         uint16_t input_start = sat_time_now();
@@ -439,7 +459,11 @@ void sat_game_run(void)
                 frame_begin();
                 pad_read(&pad);
             } while (!pad.reset);
-            game_init(false);
+            game_init(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
+            continue;
+        }
+        if (pad.circuit) {
+            circuit_next();
             continue;
         }
         if (pad.times) {
@@ -448,12 +472,13 @@ void sat_game_run(void)
             dbgio_flush();
         }
         if (pad.reset) {
-            race_begin(false); /* START: back to the grid */
+            /* START: back to the grid */
+            race_begin(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
         }
         if (pad.car) {
             car_next(); /* looks only: the race goes on */
         }
-        car_name_fade();
+        name_fade();
         while (ticks-- > 0) {
             tick(&pad.input);
         }
@@ -516,9 +541,10 @@ static void report_stages(uint32_t ticks, uint32_t blanks, int cars)
                         (unsigned long)sat_time_us(g_stats.max[i]),
                         (unsigned long)sat_time_us(g_stats.worst[i]));
     }
-    sat_host_printf("worst picture: number %lu, %lu ticks\n",
+    sat_host_printf("worst picture: number %lu, %lu ticks, segment %lu\n",
                     (unsigned long)g_stats.worst_frame,
-                    (unsigned long)g_stats.worst_ticks);
+                    (unsigned long)g_stats.worst_ticks,
+                    (unsigned long)g_stats.worst_segment);
     sat_host_printf("quads: max %lu, dropped %lu\n",
                     (unsigned long)g_stats.quads_max,
                     (unsigned long)g_stats.quads_dropped);
@@ -530,9 +556,10 @@ void sat_game_run_laps(int extra_cars, bool show_times_page)
     bool ok = true;
 
     g_show_times = show_times_page;
-    vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
+    g_circuit = VRX_CIRCUIT_TEST;
+    vrx_circuit_load(g_circuit);
     extra_cars_init(extra_cars);
-    game_init(true);
+    game_init(1, 0);
     sat_host_printf("DRIVEN LAPS\n");
     blanks = g_blanks;
     while (g_lap.laps_completed < VRX_DETERMINISM_LAPS) {
@@ -603,17 +630,14 @@ static void report_parts(void)
 #endif
 }
 
-void sat_game_run_race(unsigned seconds)
+/* Drive the race from game_init to tick `end`, or to the finish with
+ * `end` 0, and report the stage times from the release on. */
+static void race_measure(uint32_t end)
 {
-    uint32_t start = 0, blanks = 0, end, hash;
+    uint32_t start = 0, blanks = 0;
     bool released = false;
 
-    seconds = seconds == 0 ? 15 : seconds;
-    vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
-    game_init(false);
-    end = g_race.go_tick + seconds * VRX_SIM_HZ;
-    sat_host_printf("RACE START, %u s\n", seconds);
-    while (g_sim.tick < end) {
+    while (end != 0 ? g_sim.tick < end : g_race.phase != VRX_RACE_FINISHED) {
         uint32_t ticks;
 
         if (!released && g_race.phase != VRX_RACE_COUNTDOWN) {
@@ -624,7 +648,8 @@ void sat_game_run_race(unsigned seconds)
             blanks = g_blanks;
         }
         ticks = frame_begin();
-        while (ticks-- > 0 && g_sim.tick < end) {
+        while (ticks-- > 0 && (end != 0 ? g_sim.tick < end
+                                        : g_race.phase != VRX_RACE_FINISHED)) {
             vrx_sim_input input;
             uint16_t input_start = sat_time_now();
 
@@ -638,15 +663,53 @@ void sat_game_run_race(unsigned seconds)
     }
     blanks = g_blanks - blanks;
     clear_picture();
-    hash = vrx_race_hash(&g_race);
     report_stages(g_sim.tick - start, blanks, g_race.car_count);
     report_parts();
+}
+
+/* The last lines of a race report. */
+static void race_check(uint32_t want)
+{
+    uint32_t hash = vrx_race_hash(&g_race);
+
     sat_host_printf("race %08lx, PC %08lx\n", (unsigned long)hash,
-                    (unsigned long)vrx_determinism_race_hash);
+                    (unsigned long)want);
+    sat_host_printf(hash == want ? "RESULT: SAME AS THE PC\n"
+                                 : "RESULT: DIFFERENT\n");
+}
+
+void sat_game_run_race(int circuit, unsigned seconds)
+{
+    uint32_t end;
+
+    seconds = seconds == 0 ? 15 : seconds;
+    g_circuit = circuit;
+    game_init(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
+    end = g_race.go_tick + seconds * VRX_SIM_HZ;
+    sat_host_printf("RACE START, %s, %u s\n",
+                    vrx_circuit_get(circuit)->name, seconds);
+    race_measure(end);
     if (end != VRX_DETERMINISM_RACE_TICKS) {
-        sat_host_printf("RESULT: DONE, no PC result for this length\n");
+        sat_host_printf("race %08lx\nRESULT: DONE, no PC result for this "
+                        "length\n", (unsigned long)vrx_race_hash(&g_race));
         return;
     }
-    sat_host_printf(hash == vrx_determinism_race_hash
-                        ? "RESULT: SAME AS THE PC\n" : "RESULT: DIFFERENT\n");
+    race_check(circuit == VRX_CIRCUIT_OFFROAD_8
+                   ? vrx_determinism_offroad_race_hash
+                   : vrx_determinism_race_hash);
+}
+
+void sat_game_run_offroad_lap(int cars)
+{
+    const vrx_determinism_lap_race *want =
+        &vrx_determinism_offroad_lap[cars > 1 ? 1 : 0];
+
+    g_circuit = VRX_CIRCUIT_OFFROAD_8;
+    game_init(want->cars, 1);
+    sat_host_printf("ONE LAP, %s\n", vrx_circuit_get(g_circuit)->name);
+    race_measure(0);
+    sat_host_printf("finish: tick %lu, PC %lu\n",
+                    (unsigned long)vrx_race_tick(&g_race),
+                    (unsigned long)want->ticks);
+    race_check(want->hash);
 }

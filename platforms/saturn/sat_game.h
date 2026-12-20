@@ -6,7 +6,8 @@
  * ticks, so the car and the lap clock keep real time.
  *
  * Pad 1: left/right steer, A or C throttle, B brake, START back to the start
- * line, X the stage times, Z the determinism check. */
+ * line, X the stage times, Y the next car, Z the determinism check, R (right
+ * shoulder) the next circuit and a new race on it. */
 
 #include <stdbool.h>
 
@@ -18,10 +19,15 @@ void sat_game_run(void);
  * adds fully simulated and drawn cars as a load test (S4-8). */
 void sat_game_run_laps(int extra_cars, bool show_times_page);
 
-/* The start of the real six-car race, when the cars are packed together:
+/* The start of the real six-car race on `circuit` (vrx_circuits.h), when the cars are packed together:
  * `seconds` (0 = 15) from the release, the test driver as the player. The
  * report has the stage times, the parts inside the engine on a "profile"
  * disc, and for 15 s the check against the PC. */
-void sat_game_run_race(unsigned seconds);
+void sat_game_run_race(int circuit, unsigned seconds);
+
+/* A one-lap race on the off-road figure 8 from the grid, the test driver as
+ * the player: alone (cars 0 or 1) or the six-car field (6). The same report,
+ * checked against the PC. */
+void sat_game_run_offroad_lap(int cars);
 
 #endif /* VRX_SAT_GAME_H */
