@@ -1,6 +1,6 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 13:13
+Last updated: 2026-12-20 13:18
 Last session by: claude (S4 Saturn port, steps 1-8)
 Working tree: clean except ?? patch_context_tool.py.
 Branch: s4-saturn-port (from main 909cb37). Not pushed, not merged: ask the
@@ -77,7 +77,7 @@ Re-checked 2026-12-20 01:01 on s4-saturn-plan: build and ctest 1/1.
 Last recorded green (2026-12-20, s4-saturn-port, after S4-8): build clean, ctest 1/1,
 Linux cross-build of the tests compiled and passed in WSL, PC pictures same hash
 as before S4, vrx.exe started for 6 s; Saturn disc: determinism check and three
-driven laps equal to the PC in Ymir. Pad presses on the disc: not checked, owner.
+driven laps (one since D-MEM-9) equal to the PC in Ymir. Pad presses on the disc: not checked, owner.
 
 ## Next action
 S4-9, real hardware, is the owner's: load build-saturn/vrx.cue through the SAROO, press Z (hashes must say SAME AS THE PC), drive with X on (stage times), compare with the Ymir table in docs/tasks/S4_saturn_port.md. Agents: wait for the owner's directive; pushing or merging s4-saturn-port needs the owner's yes.

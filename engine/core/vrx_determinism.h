@@ -36,7 +36,7 @@ uint32_t vrx_state_hash(const vrx_sim_state *s);
 /* Second check (S4-3): a driven run with lap timing. From vrx_sim_reset and
  * vrx_lap_init, step with vrx_determinism_drive until VRX_DETERMINISM_LAPS
  * laps are done, then compare lap times (ticks) and the state hash. */
-#define VRX_DETERMINISM_LAPS 3
+#define VRX_DETERMINISM_LAPS 1
 extern const uint32_t vrx_determinism_lap_ticks[VRX_DETERMINISM_LAPS];
 extern const uint32_t vrx_determinism_laps_hash;
 

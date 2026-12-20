@@ -14,9 +14,9 @@ const uint32_t vrx_determinism_expected[VRX_DETERMINISM_HASHES] = {
 
 /* Measured 2026-12-20 on the PC (D-S4-14). */
 const uint32_t vrx_determinism_lap_ticks[VRX_DETERMINISM_LAPS] = {
-    2704u, 2642u, 2642u
+    2704u
 };
-const uint32_t vrx_determinism_laps_hash = 0x20739337u;
+const uint32_t vrx_determinism_laps_hash = 0x3e1a6a03u;
 
 void vrx_determinism_input(uint32_t tick, vrx_sim_input *out)
 {

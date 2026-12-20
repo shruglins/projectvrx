@@ -27,8 +27,8 @@ Makefile. Result: `build-saturn/vrx.cue` + `vrx.iso`.
 
 Run a check without touching the keyboard (the disc reports back to the
 script, which prints the text and can save pictures). `-Command 1` is the
-determinism check, `-Command 2` drives three laps with the test driver (about
-2.5 minutes) and reports lap times, final state and the time of every stage.
+determinism check, `-Command 2` drives one lap with the test driver (about a
+minute) and reports the lap time, final state and the time of every stage.
 `-Command 2,5` adds five simulated and drawn cars as a load test,
 `-Command 2,0,1` shows the stage times on the screen as well:
 
@@ -48,7 +48,7 @@ X the stage times on or off, Z the determinism check. Ymir's keyboard bindings a
 ## Determinism check
 
 `engine/core/vrx_determinism.c` holds a scripted 1800-tick run with the three
-state hashes it must give, and a three-lap driven run with its lap times and
+state hashes it must give, and a one-lap driven run with its lap time and
 final hash. The PC tests (suite 16) and the disc both compare against those
 tables, so a change on either side is caught.
 

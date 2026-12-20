@@ -50,7 +50,7 @@ int vrx_hud_format_current(const vrx_hud_values *values, char *buf, int cap)
 }
 
 /* Measured 2026-12-20 on the PC (D-S4-18). */
-const uint32_t vrx_hud_laps_hash = 0x33214f5au;
+const uint32_t vrx_hud_laps_hash = 0xf69cfa82u;
 
 uint32_t vrx_hud_hash(uint32_t hash, const vrx_hud_values *values)
 {

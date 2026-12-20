@@ -89,3 +89,7 @@
   names are not used, even when a tool assigns one. Rationale: the owner could
   not tell from "claude/project-thread-kiummm" what the branch held. Rule
   added to AGENTS.md "Always".
+- D-MEM-9 | 2026-12-20 13:15 | Driven test runs do one lap instead of three
+  (owner, 2026-12-20; by: claude). VRX_DETERMINISM_LAPS is 1; the state and HUD
+  hashes were re-pinned for the shorter run, the simulation is unchanged.
+  Figures recorded for S4-3..S4-8 come from three-lap runs.

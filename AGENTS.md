@@ -65,6 +65,8 @@ owner. When unsure, use SMALL-CONTEXT.
 - One writer at a time: if CURRENT_STATE.md says "Working tree: dirty" with
   a "Last session by" other than you, reconcile (git diff) before editing.
 - Never read, print or commit `.api_key`.
+- Driven test runs of the game (PC or Saturn) do one lap, not several (owner
+  rule, D-MEM-9).
 - Owner-run checks (keyboard/drive checks of build/vrx.exe) are the owner's;
   agents never retry keyboard injection.
 
