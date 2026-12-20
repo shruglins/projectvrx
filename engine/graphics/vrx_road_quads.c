@@ -4,6 +4,7 @@
 
 #include <stddef.h>
 
+#include "world/vrx_raised.h"
 #include "world/vrx_track.h"
 #include "world/vrx_track_mesh.h"
 
@@ -15,6 +16,7 @@ typedef struct edge_pair {
 static fx32 g_edges[VRX_TRACK_MAX_SEGMENTS * 2 * 3];
 static uint8_t g_colors[VRX_TRACK_MAX_SEGMENTS]; /* vrx_color */
 static int g_count;
+static int g_raised_first, g_raised_count; /* segments */
 
 int vrx_road_quads_init(void)
 {
@@ -34,6 +36,12 @@ int vrx_road_quads_init(void)
         g_colors[i] = (uint8_t)color;
     }
     g_colors[trk->checkpoints[0]] = VRX_COLOR_START_LINE;
+    {
+        const vrx_raised *r = vrx_raised_get();
+
+        g_raised_first = r != NULL ? r->first_segment : 0;
+        g_raised_count = r != NULL ? r->count * VRX_RAISED_SEGMENTS : 0;
+    }
     return 1;
 }
 
@@ -75,6 +83,32 @@ static void add_block(vrx_quad_list *list, const vrx_view *view, int first,
                  (vrx_color)color);
 }
 
+static int is_raised(int segment)
+{
+    int k = segment - g_raised_first;
+
+    return (k < 0 ? k + g_count : k) < g_raised_count;
+}
+
+void vrx_road_quads_block(vrx_quad_list *list, const vrx_view *view,
+                          int first,
+                          const vrx_view_vertex *const barrier[2][2])
+{
+    edge_pair from, to;
+
+    if (first < 0 || first + VRX_RAISED_SEGMENTS > g_count) {
+        return;
+    }
+    edges_at(view, first, &from);
+    edges_at(view, wrap(first + VRX_RAISED_SEGMENTS), &to);
+    /* The mesh's first vertex is on the right (D-S5-20). */
+    vrx_quad_add(list, &from.right, barrier[0][0], barrier[0][1], &to.right,
+                 VRX_COLOR_ROAD + VRX_SURFACE_GRASS);
+    vrx_quad_add(list, &from.left, barrier[1][0], barrier[1][1], &to.left,
+                 VRX_COLOR_ROAD + VRX_SURFACE_GRASS);
+    add_block(list, view, first, VRX_RAISED_SEGMENTS, &from, &to);
+}
+
 void vrx_road_quads_add(vrx_quad_list *list, const vrx_view *view,
                         int near_segment)
 {
@@ -96,11 +130,16 @@ void vrx_road_quads_add(vrx_quad_list *list, const vrx_view *view,
         d -= step;
         first = wrap(base + d);
         edges_at(view, first, &next);
-        add_block(list, view, first, step, &next, &ahead);
+        if (!is_raised(first)) {
+            add_block(list, view, first, step, &next, &ahead);
+        }
         ahead = next;
 
         edges_at(view, wrap(base - d), &next);
-        add_block(list, view, wrap(base - d - step), step, &behind, &next);
+        first = wrap(base - d - step);
+        if (!is_raised(first)) {
+            add_block(list, view, first, step, &behind, &next);
+        }
         behind = next;
     }
 }

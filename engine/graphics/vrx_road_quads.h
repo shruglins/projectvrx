@@ -15,12 +15,22 @@
 #define VRX_ROAD_PAIRS  64
 
 /* Compute the road edges of the current track singleton. Call after every
- * vrx_track_init. Returns 1 on success, 0 (and no road) without a track. */
+ * vrx_track_init and vrx_scenery_init. Returns 1 on success, 0 (and no road)
+ * without a track. */
 int vrx_road_quads_init(void);
 
 /* Append the road. near_segment: where the car is (vrx_sim_state
  * track_hint). */
 void vrx_road_quads_add(vrx_quad_list *list, const vrx_view *view,
                         int near_segment);
+
+/* Append segments first .. first + VRX_RAISED_SEGMENTS - 1 as one quad, with
+ * grass from each edge out to the barrier: barrier[side][0] is its foot at
+ * the first segment, [1] at the other end, side 0 = left. The raised stretch (vrx_raised.h) is left out above: vrx_object_quads_add puts
+ * it between the things in front of it and behind it. Call after
+ * vrx_scenery_init. */
+void vrx_road_quads_block(vrx_quad_list *list, const vrx_view *view,
+                          int first,
+                          const vrx_view_vertex *const barrier[2][2]);
 
 #endif /* VRX_GRAPHICS_VRX_ROAD_QUADS_H */

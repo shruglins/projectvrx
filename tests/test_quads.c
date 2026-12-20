@@ -19,6 +19,8 @@
 #include "math/fx_trig.h"
 #include "physics/vrx_physics.h"
 #include "world/track_circuit_v1.h"
+#include "world/vrx_circuits.h"
+#include "world/vrx_raised.h"
 #include "world/vrx_scenery.h"
 #include "world/vrx_track.h"
 
@@ -924,7 +926,132 @@ VRX_TEST(quads_race_start_lists)
     VRX_CHECK(h == RACE_QUADS_HASH, "same quads as recorded");
 }
 
+/* ---- Figure 8 (D-S5-30) ---------------------------------------------- */
+
+
+/* Parts of a car: the PC library's depth is not perspective correct, so on
+ * a car close to the camera it mixes them up. */
+static int is_car(int c)
+{
+    return c == VRX_COLOR_CAR || c == VRX_COLOR_TYRE ||
+           (c >= VRX_COLOR_OPPONENT && c < VRX_COLOR_OPPONENT + 5) ||
+           (c >= VRX_COLOR_GLASS && c <= VRX_COLOR_HEAD_LIGHT);
+}
+
+/* Colours that differ only in what the ground is made of: the Saturn has one
+ * flat ground and no banks beside the loops. */
+static int ground_kind(int c)
+{
+    return c == VRX_COLOR_GROUND || c == VRX_COLOR_ROAD + VRX_SURFACE_GRASS;
+}
+
+/* A one-lap race of six on the figure 8, the picture behind the player
+ * against the PC's depth buffer: up to the bridge, under it, over it. What
+ * still differs is the PC's doing: barriers sunk 25 cm into the ground and
+ * into the bridge, thin things that share a depth, the road raised a little.
+ * In one picture its library wraps a car behind the camera over the bottom
+ * rows; a wrong order on the bridge would show in many. */
+VRX_TEST(quads_figure_8_matches_the_pc_renderer)
+{
+    static int pair[VRX_COLOR_COUNT][VRX_COLOR_COUNT];
+    static vrx_race race;
+    static vrx_quad storage[700];
+    static vrx_render_scene opp[VRX_RACE_MAX_OPPONENTS], scene;
+    static vrx_car_spin spin[VRX_RACE_MAX_CARS];
+    vrx_chase_camera_fx camera;
+    int i, a, b, dropped = 0, pictures = 0, samples = 0, wrong = 0, most = 0;
+    int spoiled = 0;
+
+    vrx_circuit_load(VRX_CIRCUIT_OFFROAD_8);
+    vrx_road_quads_init();
+    vrx_render_init(NULL);
+    vrx_race_start(&race, 6, 5, 1);
+    vrx_chase_camera_fx_reset(&camera);
+    memset(spin, 0, sizeof spin);
+    memset(pair, 0, sizeof pair);
+    memset(&scene, 0, sizeof scene);
+    while (race.phase != VRX_RACE_FINISHED) {
+        vrx_quad_list list;
+        vrx_sim_input in;
+        vrx_view view;
+        int x, y, bad = 0;
+
+        vrx_determinism_drive(&race.player, &in);
+        vrx_race_step(&race, &in);
+        if (race.player.tick % 2 != 0) {
+            continue;
+        }
+        vrx_scene_set_car(&scene, &race.player);
+        vrx_chase_camera_fx_update(&camera, &race.player, &scene);
+        if (race.player.tick % 30 != 0) {
+            continue;
+        }
+        scene.draw_ground = scene.draw_track = scene.draw_scenery = 1;
+        vrx_view_set(&view, &scene);
+        vrx_quad_list_init(&list, storage, 700);
+        vrx_road_quads_add(&list, &view, race.player.track_hint);
+        for (i = 0; i < VRX_RACE_MAX_OPPONENTS; i++) {
+            vrx_scene_set_body(&opp[i], vrx_race_body(&race, i + 1),
+                               race.player.tick);
+        }
+        vrx_object_quads_set_opponents(opp, spin + 1, VRX_RACE_MAX_OPPONENTS);
+        vrx_object_quads_add(&list, &view, &scene, &spin[0],
+                             race.player.track_hint);
+        vrx_render_set_opponents(opp, VRX_RACE_MAX_OPPONENTS);
+        vrx_render_frame(&scene, g_pc, NULL);
+        dropped += list.dropped;
+        most = list.count > most ? list.count : most;
+        paint(&list);
+        for (y = 0; y < VRX_QUADS_HEIGHT; y++) {
+            for (x = 0; x < VRX_QUADS_WIDTH; x++) {
+                int want = pc_color_safe(x, y), got = g_pic[y][x];
+
+                if (got == VRX_COLOR_SKY && y > vrx_view_horizon(&view)) {
+                    got = VRX_COLOR_GROUND;
+                }
+                if (want < 0) {
+                    continue;
+                }
+                samples++;
+                if (want != got && !(ground_kind(want) && ground_kind(got)) &&
+                    !(is_car(want) && is_car(got)) &&
+                    !(is_barrier(want) && barrier_foot(x, y))) {
+                    pair[want][got]++;
+                    bad++;
+                }
+            }
+        }
+        pictures++;
+        if (bad > 2000) {
+            spoiled++; /* see above */
+            continue;
+        }
+        wrong += bad;
+        if (bad > 400) {
+            printf("    tick %d segment %d: %d wrong\n",
+                   (int)race.player.tick, race.player.track_hint, bad);
+        }
+    }
+    vrx_object_quads_set_opponents(NULL, NULL, 0);
+    vrx_render_set_opponents(NULL, 0);
+    for (a = 0; a < VRX_COLOR_COUNT; a++) {
+        for (b = 0; b < VRX_COLOR_COUNT; b++) {
+            if (pair[a][b] > 100) {
+                printf("    PC colour %d drawn as %d: %d\n", a, b,
+                       pair[a][b]);
+            }
+        }
+    }
+    printf("    %d pictures (%d spoiled), up to %d quads; %d of %d pixels "
+           "wrong\n", pictures, spoiled, most, wrong, samples);
+    VRX_CHECK(dropped == 0, "lists large enough");
+    VRX_CHECK(spoiled <= 1 && wrong * 500 < samples,
+              "same picture as the PC");
+}
+
 const vrx_test_case vrx_quads_tests[] = {
+    { "quads: figure 8 matches the PC renderer",
+      quads_figure_8_matches_the_pc_renderer },
     { "quads: race start lists as recorded", quads_race_start_lists },
     { "quads: camera matches the float camera", quads_camera_matches_float },
     { "quads: projection matches float", quads_projection_matches_float },

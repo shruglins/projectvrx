@@ -7,9 +7,11 @@
 
 #include "core/vrx_prof.h"
 #include "graphics/vrx_car_models.h"
+#include "graphics/vrx_road_quads.h"
 #include "math/fx_mat3.h"
 #include "math/fx_trig.h"
 #include "physics/vrx_physics.h"
+#include "world/vrx_raised.h"
 #include "world/vrx_scenery.h"
 #include "world/vrx_track.h"
 
@@ -386,8 +388,12 @@ typedef struct post_view {
 
 static item g_items[MAX_ITEMS];
 static int g_item_count;
-/* [0] is drawn before the car, [1] after it. */
-static int16_t g_bucket[2][BUCKETS];
+/* Groups drawn one after the other: behind the raised road (or everything,
+ * on a circuit without one), under its bridge, in front of it. */
+enum { GROUP_BEHIND, GROUP_UNDER, GROUP_FRONT, GROUP_COUNT };
+static int g_car_group; /* the player's car; -1 = on the raised road */
+/* Per group: [0] is drawn before the car, [1] after it. */
+static int16_t g_bucket[GROUP_COUNT][2][BUCKETS];
 static post_view g_posts[2][VRX_SCENERY_MAX_POSTS];
 
 static const vrx_render_scene *g_opp_scene;
@@ -410,9 +416,10 @@ static void draw_opponent(vrx_quad_list *list, const vrx_view *view, int k)
                             (vrx_color)(VRX_COLOR_OPPONENT + k));
 }
 
-static void add_item(int after_car, fx32 depth, int type, int side, int index,
-                     int length)
+static void add_item(int group, int after_car, fx32 depth, int type, int side,
+                     int index, int length)
 {
+    int16_t *bucket = g_bucket[group][after_car && group == g_car_group];
     int slot = depth < 0 ? 0 : depth >> 16;
     item *it = &g_items[g_item_count];
 
@@ -421,13 +428,15 @@ static void add_item(int after_car, fx32 depth, int type, int side, int index,
     it->side = (uint8_t)side;
     it->length = (uint8_t)length;
     it->index = (uint16_t)index;
-    it->next = g_bucket[after_car][slot];
-    g_bucket[after_car][slot] = (int16_t)g_item_count++;
+    it->next = bucket[slot];
+    bucket[slot] = (int16_t)g_item_count++;
 }
 
 /* ---- Scenery (shapes: vrx_render.c, D-S3-47) ------------------------- */
 
 #define PANEL_HEIGHT CM(80)
+#define WALL_GAP CM(30)    /* tunnel wall to the road above, as on the PC */
+#define CAR_REACH CM(250)  /* centre of a car to its ends */
 #define GANTRY_PARTS 5 /* two legs, three pieces of beam */
 #define SINGLE_POSTS 12 /* drawn one by one this far from the car */
 
@@ -441,11 +450,13 @@ typedef struct post_setup {
     fx32 top_y, top_z;    /* foot to top of a post */
     fx32 slack;           /* more than height and pitch can move depth by */
     int can_be_behind;
+    int relief;           /* posts at their own height, some are walls */
 } post_setup;
 
 enum { POST_LEFT = 1, POST_RIGHT = 2, POST_BEHIND = 4 };
 
-static void posts_setup(const vrx_view *view, post_setup *s)
+static void posts_setup(const vrx_view *view, post_setup *s,
+                        const vrx_raised *raised)
 {
     fx32 y = -view->pos[1];
     fx32 sn = view->sin_pitch < 0 ? -view->sin_pitch : view->sin_pitch;
@@ -455,6 +466,10 @@ static void posts_setup(const vrx_view *view, post_setup *s)
     s->top_y = fx32_mul(PANEL_HEIGHT, view->cos_pitch);
     s->top_z = fx32_mul(PANEL_HEIGHT, view->sin_pitch);
     s->slack = (y < 0 ? -y : y) + VRX_ONE;
+    s->relief = vrx_track_has_relief();
+    if (s->relief) {
+        s->slack += raised != NULL ? raised->highest : 8 * VRX_ONE;
+    }
     s->can_be_behind = sn < view->cos_pitch; /* pitch under 45 degrees */
 }
 
@@ -477,17 +492,111 @@ static int post_turn(const vrx_view *view, const post_setup *s,
 
 /* Second step. */
 static void post_finish(const vrx_view *view, const post_setup *s,
-                        post_view *out)
+                        const vrx_scenery *scn, int side, int i)
 {
+    post_view *out = &g_posts[side][i];
     fx32 ahead = out->foot.z;
+    fx32 top_y = s->top_y, top_z = s->top_z;
 
-    out->foot.y = (fx32)((s->y_cos - (int64_t)ahead * view->sin_pitch) >> 16);
-    out->foot.z = (fx32)((s->y_sin + (int64_t)ahead * view->cos_pitch) >> 16);
+    if (s->relief) {
+        fx32 y = scn->post[side][i].y - view->pos[1];
+        fx32 wall = scn->post_top[side][i];
+
+        out->foot.y = dot3(y, view->cos_pitch, ahead, -view->sin_pitch, 0, 0);
+        out->foot.z = dot3(y, view->sin_pitch, ahead, view->cos_pitch, 0, 0);
+        if (wall != 0) {
+            wall -= scn->post[side][i].y + WALL_GAP;
+            top_y = fx32_mul(wall, view->cos_pitch);
+            top_z = fx32_mul(wall, view->sin_pitch);
+        }
+    } else {
+        out->foot.y =
+            (fx32)((s->y_cos - (int64_t)ahead * view->sin_pitch) >> 16);
+        out->foot.z =
+            (fx32)((s->y_sin + (int64_t)ahead * view->cos_pitch) >> 16);
+    }
     vrx_view_project(&out->foot);
     out->top.x = out->foot.x;
-    out->top.y = out->foot.y + s->top_y;
-    out->top.z = out->foot.z + s->top_z;
+    out->top.y = out->foot.y + top_y;
+    out->top.z = out->foot.z + top_z;
     vrx_view_project(&out->top);
+}
+
+/* The raised road and the camera (vrx_raised.h). */
+typedef struct raised_view {
+    const vrx_raised *r; /* NULL = none */
+    int sides;           /* that the camera is beyond */
+    fx32 along;          /* of the camera */
+    int under;           /* the camera is below the bridge */
+    int near_side;       /* barrier towards the camera, -1 = between them */
+} raised_view;
+
+/* Height of the road of block k, continued straight, at `along`. */
+static fx32 block_height(const vrx_raised *r, int k, fx32 along)
+{
+    fx32 rise = r->height[k + 1] - r->height[k];
+
+    return r->height[k] + (fx32)((int64_t)rise * (along - r->along[k]) /
+                                 (r->along[k + 1] - r->along[k]));
+}
+
+static void raised_set(raised_view *rv, const vrx_view *view)
+{
+    const vrx_raised *r = vrx_raised_get();
+    fx32 across;
+
+    memset(rv, 0, sizeof *rv);
+    rv->r = r;
+    rv->near_side = -1;
+    if (r == NULL) {
+        return;
+    }
+    vrx_raised_place(r, view->pos[0], view->pos[2], &rv->along, &across);
+    rv->sides = vrx_raised_sides(r, rv->along, across);
+    if (rv->sides == 0) {
+        int k = vrx_raised_block(r, rv->along);
+
+        rv->under = view->pos[1] < block_height(r, k, rv->along);
+    }
+    rv->near_side = rv->sides & VRX_RAISED_LEFT    ? 0
+                    : rv->sides & VRX_RAISED_RIGHT ? 1
+                                                   : -1;
+}
+
+/* Something beyond these sides of the raised road. */
+static int group_of(const raised_view *rv, int sides)
+{
+    return rv->r == NULL       ? GROUP_BEHIND
+           : sides == 0        ? GROUP_UNDER
+           : sides & rv->sides ? GROUP_FRONT
+                               : GROUP_BEHIND;
+}
+
+/* The block of the raised road a car is on, or -1 and its group. A car
+ * stands on several blocks: the one nearest to the camera counts, so that no
+ * road is drawn over it. */
+static int car_block(const raised_view *rv, const fx32 p[3], int *group)
+{
+    const vrx_raised *r = rv->r;
+    fx32 along, across, gap;
+    int sides, k;
+
+    *group = GROUP_BEHIND;
+    if (r == NULL) {
+        return -1;
+    }
+    vrx_raised_place(r, p[0], p[2], &along, &across);
+    gap = rv->along - along;
+    along += gap > CAR_REACH ? CAR_REACH : gap < -CAR_REACH ? -CAR_REACH : gap;
+    sides = vrx_raised_sides(r, along, across);
+    if (sides == 0) {
+        k = vrx_raised_block(r, along);
+        if (p[1] > r->height[k] / 2) {
+            return k;
+        }
+    }
+    *group = group_of(rv, sides);
+    return -1;
 }
 
 /* Which side of the line a -> b is (x, z) on? */
@@ -500,7 +609,7 @@ static int side_of(const vrx_scenery_point *a, const vrx_scenery_point *b,
 
 static void collect_panel(const vrx_scenery *scn, const vrx_view *view,
                           const vrx_render_scene *scene, fx32 car_depth,
-                          int side, int i, int length)
+                          int group, int side, int i, int length)
 {
     int n = scn->post_count;
     int j = i + length < n ? i + length : i + length - n;
@@ -523,12 +632,12 @@ static void collect_panel(const vrx_scenery *scn, const vrx_view *view,
                         scene->car_position[2]) !=
                 side_of(pa, pb, view->pos[0], view->pos[2]);
     }
-    add_item(after, depth, ITEM_PANEL, side, i, length);
+    add_item(group, after, depth, ITEM_PANEL, side, i, length);
 }
 
 static void collect_barrier(const vrx_scenery *scn, const vrx_view *view,
                             const vrx_render_scene *scene, fx32 car_depth,
-                            int near_post)
+                            const raised_view *rv, int near_post)
 {
     static uint8_t outside[VRX_SCENERY_MAX_POSTS]; /* planes */
     static uint8_t done[VRX_SCENERY_MAX_POSTS];
@@ -536,9 +645,11 @@ static void collect_barrier(const vrx_scenery *scn, const vrx_view *view,
     int n = scn->post_count;
     int side, i, d;
 
-    posts_setup(view, &setup);
+    posts_setup(view, &setup, rv->r);
     for (side = 0; side < 2; side++) {
         const uint8_t *ok = scn->post_ok[side];
+        const uint8_t *sides = rv->r != NULL ? rv->r->panel[side] : NULL;
+        const fx32 *top = scn->post_top[side];
 
         for (i = 0; i < n; i += 2) {
             outside[i] = (uint8_t)post_turn(view, &setup,
@@ -550,23 +661,33 @@ static void collect_barrier(const vrx_scenery *scn, const vrx_view *view,
          * the car they stay single, to keep the bends round. */
         for (i = 0; i + 1 < n; i += 2) {
             int end = i + 2 < n ? i + 2 : 0;
+            int group = GROUP_BEHIND, group2 = GROUP_BEHIND, pair;
 
+            if (sides != NULL) {
+                if (sides[i] & VRX_RAISED_PART) {
+                    continue; /* draw_raised */
+                }
+                group = group_of(rv, sides[i]);
+                group2 = group_of(rv, sides[i + 1]);
+            }
             d = i > near_post ? i - near_post : near_post - i;
             d = d > n / 2 ? n - d : d;
-            if ((outside[i] & outside[end]) && d > SINGLE_POSTS && ok[i] &&
-                ok[i + 1] && ok[end]) {
+            pair = d > SINGLE_POSTS && ok[i] && ok[i + 1] && ok[end] &&
+                   group == group2 && !top[i] == !top[i + 1] &&
+                   !top[i] == !top[end];
+            if ((outside[i] & outside[end]) && pair) {
                 continue; /* collect_panel would drop it */
             }
             if (!done[i]) {
-                post_finish(view, &setup, &g_posts[side][i]);
+                post_finish(view, &setup, scn, side, i);
                 done[i] = 1;
             }
             if (!done[end]) {
-                post_finish(view, &setup, &g_posts[side][end]);
+                post_finish(view, &setup, scn, side, end);
                 done[end] = 1;
             }
-            if (d > SINGLE_POSTS && ok[i] && ok[i + 1] && ok[end]) {
-                collect_panel(scn, view, scene, car_depth, side, i, 2);
+            if (pair) {
+                collect_panel(scn, view, scene, car_depth, group, side, i, 2);
                 continue;
             }
             if (!ok[i + 1]) {
@@ -574,28 +695,31 @@ static void collect_barrier(const vrx_scenery *scn, const vrx_view *view,
             }
             (void)post_turn(view, &setup, &scn->post[side][i + 1],
                             &g_posts[side][i + 1]);
-            post_finish(view, &setup, &g_posts[side][i + 1]);
+            post_finish(view, &setup, scn, side, i + 1);
             if (ok[i]) {
-                collect_panel(scn, view, scene, car_depth, side, i, 1);
+                collect_panel(scn, view, scene, car_depth, group, side, i, 1);
             }
             if (ok[end]) {
-                collect_panel(scn, view, scene, car_depth, side, i + 1, 1);
+                collect_panel(scn, view, scene, car_depth, group2, side, i + 1,
+                              1);
             }
         }
     }
 }
 
 static void draw_panel(vrx_quad_list *list, const vrx_scenery *scn,
-                       const item *it)
+                       int side, int i, int length)
 {
     int n = scn->post_count;
-    int j = it->index + it->length;
-    const post_view *a = &g_posts[it->side][it->index];
-    const post_view *b = &g_posts[it->side][j < n ? j : j - n];
+    int j = i + length < n ? i + length : i + length - n;
+    const post_view *a = &g_posts[side][i];
+    const post_view *b = &g_posts[side][j];
 
     vrx_quad_add(list, &a->foot, &b->foot, &b->top, &a->top,
-                 (it->index >> 1) & 1 ? VRX_COLOR_BARRIER_WHITE
-                                      : VRX_COLOR_BARRIER_RED);
+                 scn->post_top[side][i] != 0 || scn->post_top[side][j] != 0
+                     ? VRX_COLOR_CONCRETE
+                 : (i >> 1) & 1 ? VRX_COLOR_BARRIER_WHITE
+                                : VRX_COLOR_BARRIER_RED);
 }
 
 /* Trunk turned to the camera, crown as a pyramid with four sides. */
@@ -681,18 +805,18 @@ static void gantry_box(int part, fx32 length, box *b)
 
 static void draw_bucket_list(vrx_quad_list *list, const vrx_view *view,
                              const vrx_scenery *scn, const frame *gantry,
-                             fx32 gantry_length, int after_car)
+                             fx32 gantry_length, const int16_t *bucket)
 {
     int slot, i;
 
     for (slot = BUCKETS - 1; slot >= 0; slot--) {
-        for (i = g_bucket[after_car][slot]; i >= 0; i = g_items[i].next) {
+        for (i = bucket[slot]; i >= 0; i = g_items[i].next) {
             const item *it = &g_items[i];
             box b;
 
             switch (it->type) {
             case ITEM_PANEL:
-                draw_panel(list, scn, it);
+                draw_panel(list, scn, it->side, it->index, it->length);
                 break;
             case ITEM_TREE:
                 draw_tree(list, view, &scn->tree[it->index]);
@@ -727,15 +851,289 @@ static int depth_of(const vrx_view *view, fx32 x, fx32 z, fx32 reach,
     return ahead > -reach && side - reach * 2 < ahead + (ahead >> 4);
 }
 
+/* ---- Raised road ------------------------------------------------------ */
+
+/* The cars on it, far to near; car -1 is the player's. */
+typedef struct raised_cars {
+    int count;
+    struct {
+        int car, block;
+        fx32 depth;
+    } at[VRX_SCENE_MAX_OPPONENTS + 1];
+} raised_cars;
+
+static void raised_car_add(raised_cars *cars, int car, int block, fx32 depth)
+{
+    int i = cars->count++;
+
+    for (; i > 0 && cars->at[i - 1].depth < depth; i--) {
+        cars->at[i] = cars->at[i - 1];
+    }
+    cars->at[i].car = car;
+    cars->at[i].block = block;
+    cars->at[i].depth = depth;
+}
+
+typedef struct raised_draw {
+    vrx_quad_list *list;
+    const vrx_view *view;
+    const vrx_render_scene *scene;
+    const vrx_car_spin *spin;
+    const vrx_scenery *scn;
+    const raised_view *rv;
+    const raised_cars *cars;
+    uint8_t seen[VRX_RAISED_MAX_BLOCKS]; /* not certainly out of view */
+} raised_draw;
+
+static int raised_post(const raised_draw *d, int k)
+{
+    int i = d->rv->r->first_post + k;
+
+    return i < d->scn->post_count ? i : i - d->scn->post_count;
+}
+
+/* Project the posts of every block that can be in view, and both ends: the
+ * barriers before and after share them. */
+static void raised_posts(raised_draw *d)
+{
+    static uint8_t outside[VRX_RAISED_MAX_BLOCKS + 1];
+    const vrx_raised *r = d->rv->r;
+    post_setup setup;
+    int k, side;
+
+    posts_setup(d->view, &setup, r);
+    for (k = 0; k <= r->count; k++) {
+        int i = raised_post(d, k * VRX_RAISED_POSTS), out = ~0;
+
+        for (side = 0; side < 2; side++) {
+            out &= post_turn(d->view, &setup, &d->scn->post[side][i],
+                             &g_posts[side][i]);
+        }
+        outside[k] = (uint8_t)out;
+    }
+    for (k = 0; k <= r->count; k++) {
+        int i = raised_post(d, k * VRX_RAISED_POSTS);
+        int here = k < r->count && (outside[k] & outside[k + 1]) == 0;
+
+        for (side = 0; side < 2; side++) {
+            if (here || k == 0 || k == r->count || d->seen[k - 1]) {
+                post_finish(d->view, &setup, d->scn, side, i);
+            }
+            if (here) {
+                int j = raised_post(d, k * VRX_RAISED_POSTS + 1);
+
+                (void)post_turn(d->view, &setup, &d->scn->post[side][j],
+                                &g_posts[side][j]);
+                post_finish(d->view, &setup, d->scn, side, j);
+            }
+        }
+        if (k < r->count) {
+            d->seen[k] = (uint8_t)here;
+        }
+    }
+}
+
+static void raised_rail(const raised_draw *d, int k, int side)
+{
+    const uint8_t *ok = d->scn->post_ok[side];
+    int a = raised_post(d, k * VRX_RAISED_POSTS);
+    int b = raised_post(d, k * VRX_RAISED_POSTS + 1);
+    int c = raised_post(d, k * VRX_RAISED_POSTS + 2);
+
+    if (ok[a] && ok[b] && ok[c]) {
+        draw_panel(d->list, d->scn, side, a, 2);
+    } else if (ok[b]) {
+        if (ok[a]) {
+            draw_panel(d->list, d->scn, side, a, 1);
+        }
+        if (ok[c]) {
+            draw_panel(d->list, d->scn, side, b, 1);
+        }
+    }
+}
+
+/* The road and the grass beside it, as wide as the barriers. */
+static void raised_deck(const raised_draw *d, int k)
+{
+    int a = raised_post(d, k * VRX_RAISED_POSTS);
+    int b = raised_post(d, k * VRX_RAISED_POSTS + 2);
+
+    const vrx_view_vertex *const barrier[2][2] = {
+        { &g_posts[0][a].foot, &g_posts[0][b].foot },
+        { &g_posts[1][a].foot, &g_posts[1][b].foot }
+    };
+
+    vrx_road_quads_block(d->list, d->view, a * 2, barrier);
+}
+
+static void raised_block_cars(const raised_draw *d, int k)
+{
+    int i;
+
+    for (i = 0; i < d->cars->count; i++) {
+        if (d->cars->at[i].block != k) {
+            continue;
+        }
+        if (d->cars->at[i].car < 0) {
+            vrx_car_quads_add(d->list, d->view, d->scene, d->spin);
+        } else {
+            draw_opponent(d->list, d->view, d->cars->at[i].car);
+        }
+    }
+}
+
+/* Earth from post `from` to post `to`, or only halfway to it. */
+static void raised_bank(const raised_draw *d, int from, int to, int side,
+                        int half)
+{
+    int a = raised_post(d, from), b = raised_post(d, to);
+    const vrx_scenery_point *pa = &d->scn->post[side][a];
+    const vrx_scenery_point *pb = &d->scn->post[side][b];
+    const vrx_view_vertex *ta = &g_posts[side][a].foot;
+    const vrx_view_vertex *tb = &g_posts[side][b].foot;
+    vrx_view_vertex va, vb, middle;
+    fx32 x = pb->x, z = pb->z;
+
+    if (half) {
+        x = (pa->x >> 1) + (pb->x >> 1);
+        z = (pa->z >> 1) + (pb->z >> 1);
+        middle.x = (ta->x >> 1) + (tb->x >> 1);
+        middle.y = (ta->y >> 1) + (tb->y >> 1);
+        middle.z = (ta->z >> 1) + (tb->z >> 1);
+        vrx_view_project(&middle);
+        tb = &middle;
+    }
+    vrx_view_point(d->view, pa->x, 0, pa->z, &va);
+    vrx_view_point(d->view, x, 0, z, &vb);
+    vrx_quad_add(d->list, ta, tb, &vb, &va, VRX_COLOR_EARTH);
+}
+
+/* Earth under one side of block k; nothing where it is a bridge. */
+static void raised_earth(const raised_draw *d, int k, int side)
+{
+    int p = k * VRX_RAISED_POSTS, i;
+    const uint8_t *open = &d->rv->r->open[side][p];
+    const uint8_t *half = &d->rv->r->open_half[side][p];
+
+    if (!open[0] && !open[1] && !open[2]) {
+        raised_bank(d, p, p + 2, side, 0);
+        return;
+    }
+    for (i = 0; i < 2; i++) {
+        if (!open[i] && !open[i + 1]) {
+            raised_bank(d, p + i, p + i + 1, side, 0);
+        } else if (!half[i] && !open[i]) {
+            raised_bank(d, p + i, p + i + 1, side, 1);
+        } else if (!half[i] && !open[i + 1]) {
+            raised_bank(d, p + i + 1, p + i, side, 1);
+        }
+    }
+}
+
+/* The side of block k towards the camera, with the barrier on top. */
+static void raised_near_side(const raised_draw *d, int k)
+{
+    if (d->seen[k]) {
+        raised_earth(d, k, d->rv->near_side);
+        raised_rail(d, k, d->rv->near_side);
+    }
+}
+
+#define FAR_EARTH 2 /* blocks either side of the bridge */
+
+/* Block k without the side towards the camera. Seen from above, what stands
+ * on the road comes after it; from below, the road hides it. */
+static void raised_block(const raised_draw *d, int k)
+{
+    const raised_view *rv = d->rv;
+    int above = d->view->pos[1] > block_height(rv->r, k, rv->along);
+    int side;
+
+    if (rv->near_side >= 0 && d->seen[k] &&
+        k >= rv->r->open_first - FAR_EARTH &&
+        k <= rv->r->open_last + FAR_EARTH) {
+        /* The far side shows through the gaps beside the tunnel walls. */
+        raised_earth(d, k, !rv->near_side);
+    }
+    if (above && d->seen[k]) {
+        raised_deck(d, k);
+    }
+    if (!rv->under) {
+        for (side = 0; side < 2 && d->seen[k]; side++) {
+            if (side != rv->near_side) {
+                raised_rail(d, k, side);
+            }
+        }
+        raised_block_cars(d, k);
+    }
+    if (!above && d->seen[k]) {
+        raised_deck(d, k);
+    }
+}
+
+/* Every block, towards the camera from both ends. Returns how many of them
+ * come before the things under the bridge when those are drawn after the
+ * road over them: up to the nearest block of the bridge. A ramp nearer than
+ * that hides them. */
+static int raised_order(const raised_view *rv,
+                        uint8_t order[VRX_RAISED_MAX_BLOCKS])
+{
+    const vrx_raised *r = rv->r;
+    int n = r->count, k, m = 0;
+    int camera = rv->sides & VRX_RAISED_BEFORE ? 0
+                 : rv->sides & VRX_RAISED_PAST
+                     ? n : vrx_raised_block(r, rv->along);
+
+    for (k = 0; k < camera; k++) {
+        order[m++] = (uint8_t)k;
+    }
+    for (k = n - 1; k >= camera; k--) {
+        order[m++] = (uint8_t)k;
+    }
+    if (camera > r->open_last && r->open_last >= 0) {
+        return r->open_last + 1;
+    }
+    return camera < r->open_first && r->open_first < n
+               ? camera + n - r->open_first : n;
+}
+
+/* What draw_group needs. */
+typedef struct world_draw {
+    vrx_quad_list *list;
+    const vrx_view *view;
+    const vrx_render_scene *scene;
+    const vrx_car_spin *spin;
+    const vrx_scenery *scn;
+    const frame *gantry;
+    fx32 gantry_length;
+} world_draw;
+
+/* One group, far to near, with the player's car if it is in it. */
+static void draw_group(const world_draw *w, int group)
+{
+    draw_bucket_list(w->list, w->view, w->scn, w->gantry, w->gantry_length,
+                     g_bucket[group][0]);
+    if (group == g_car_group) {
+        vrx_car_quads_add(w->list, w->view, w->scene, w->spin);
+        draw_bucket_list(w->list, w->view, w->scn, w->gantry,
+                         w->gantry_length, g_bucket[group][1]);
+    }
+}
+
 void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
                           const vrx_render_scene *scene,
                           const vrx_car_spin *spin, int near_segment)
 {
     const vrx_scenery *scn = vrx_scenery_get();
     const vrx_track *trk = vrx_track_get();
+    static raised_draw raised;
+    world_draw world;
+    raised_cars cars;
+    raised_view rv;
     frame gantry;
     fx32 car_depth, depth, gantry_length = 0;
-    int i, prof;
+    uint8_t order[VRX_RAISED_MAX_BLOCKS];
+    int i, prof, group, block, under_first, under_at;
 
     if (scn == NULL || trk == NULL || scn->post_count == 0) {
         for (i = 0; i < g_opp_count; i++) {
@@ -745,27 +1143,50 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
         return;
     }
     prof = vrx_prof_enter(VRX_PROF_SCENERY);
-    memset(g_bucket, 0xFF, sizeof g_bucket); /* -1 = empty */
+    raised_set(&rv, view);
+    /* -1 = empty; without a raised road there is one group. */
+    memset(g_bucket, 0xFF, rv.r != NULL ? sizeof g_bucket : sizeof g_bucket[0]);
     g_item_count = 0;
+    cars.count = 0;
     depth_of(view, scene->car_position[0], scene->car_position[2], 0,
              &car_depth);
+    block = car_block(&rv, scene->car_position, &g_car_group);
+    if (block >= 0) {
+        g_car_group = -1;
+        raised_car_add(&cars, -1, block, car_depth);
+    }
 
     vrx_prof_enter(VRX_PROF_POSTS);
-    collect_barrier(scn, view, scene, car_depth,
+    if (rv.r != NULL) {
+        raised.list = list;
+        raised.view = view;
+        raised.scene = scene;
+        raised.spin = spin;
+        raised.scn = scn;
+        raised.rv = &rv;
+        raised.cars = &cars;
+    }
+    collect_barrier(scn, view, scene, car_depth, &rv,
                     near_segment /
                         (trk->header.segment_count / scn->post_count));
     vrx_prof_enter(VRX_PROF_SCENERY);
     for (i = 0; i < scn->tree_count; i++) {
         if (depth_of(view, scn->tree[i].x, scn->tree[i].z, 2 * VRX_ONE,
                      &depth)) {
-            add_item(depth < car_depth, depth, ITEM_TREE, 0, i, 0);
+            group = rv.r != NULL ? group_of(&rv, rv.r->tree[i]) : GROUP_BEHIND;
+            add_item(group, depth < car_depth, depth, ITEM_TREE, 0, i, 0);
         }
     }
     for (i = 0; i < g_opp_count; i++) {
         const fx32 *p = g_opp_scene[i].car_position;
 
         if (depth_of(view, p[0], p[2], 3 * VRX_ONE, &depth)) {
-            add_item(depth < car_depth, depth, ITEM_CAR, 0, i, 0);
+            block = car_block(&rv, p, &group);
+            if (block >= 0) {
+                raised_car_add(&cars, i, block, depth);
+            } else {
+                add_item(group, depth < car_depth, depth, ITEM_CAR, 0, i, 0);
+            }
         }
     }
     if (scn->has_gantry && gantry_frame(scn, view, &gantry, &gantry_length)) {
@@ -776,13 +1197,47 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
             gantry_box(i, gantry_length, &b);
             frame_point(&gantry, (b.x0 + b.x1) / 2, 0, 0, &mid);
             if (mid.z > -7 * VRX_ONE) {
-                add_item(mid.z < car_depth, mid.z, ITEM_GANTRY, 0, i, 0);
+                /* Both legs stand clear of every road. */
+                (void)car_block(&rv, (const fx32[3]){ scn->gantry[0].x, 0,
+                                                      scn->gantry[0].z },
+                                &group);
+                add_item(group, mid.z < car_depth, mid.z, ITEM_GANTRY, 0, i,
+                         0);
             }
         }
     }
 
-    draw_bucket_list(list, view, scn, &gantry, gantry_length, 0);
-    vrx_car_quads_add(list, view, scene, spin);
-    draw_bucket_list(list, view, scn, &gantry, gantry_length, 1);
+    world.list = list;
+    world.view = view;
+    world.scene = scene;
+    world.spin = spin;
+    world.scn = scn;
+    world.gantry = &gantry;
+    world.gantry_length = gantry_length;
+    if (rv.r == NULL) {
+        draw_group(&world, GROUP_BEHIND);
+        vrx_prof_leave(prof);
+        return;
+    }
+    /* Under the bridge comes before the road over it when that is seen from
+     * above, after it when it is the ceiling. */
+    under_first = !rv.under &&
+                  (rv.near_side < 0 || view->pos[1] > rv.r->highest);
+    under_at = raised_order(&rv, order);
+    raised_posts(&raised);
+    draw_group(&world, GROUP_BEHIND);
+    if (under_first) {
+        draw_group(&world, GROUP_UNDER);
+    }
+    for (i = 0; i < rv.r->count; i++) {
+        raised_block(&raised, order[i]);
+        if (i + 1 == under_at && !under_first) {
+            draw_group(&world, GROUP_UNDER);
+        }
+    }
+    for (i = 0; i < rv.r->count && rv.near_side >= 0; i++) {
+        raised_near_side(&raised, order[i]);
+    }
+    draw_group(&world, GROUP_FRONT);
     vrx_prof_leave(prof);
 }

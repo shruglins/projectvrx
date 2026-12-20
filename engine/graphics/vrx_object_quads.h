@@ -4,7 +4,8 @@
 /* Everything that stands on the ground, as screen quads (S4-6, D-S4-17):
  * cars, barriers, trees and the start gantry, sorted by depth. Same shapes,
  * sizes and colours as the PC renderer. Add the road first: it is flat and
- * lies under all of this. */
+ * lies under all of this. Ramps and bridge, road included, are drawn here
+ * (vrx_raised.h). */
 
 #include "graphics/vrx_quads.h"
 

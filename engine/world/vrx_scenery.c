@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "math/fx_vec3.h"
+#include "world/vrx_raised.h"
 #include "world/vrx_track.h"
 
 #define TREE_EVERY      7              /* segments between tree candidates */
@@ -120,6 +121,7 @@ int vrx_scenery_init(void)
     int side;
 
     g_ready = 0;
+    vrx_raised_init(NULL);
     memset(&g_scenery, 0, sizeof g_scenery);
     if (trk == NULL || segs == NULL || trk->header.segment_count == 0) {
         return 0;
@@ -177,6 +179,7 @@ int vrx_scenery_init(void)
             is_clear(g_scenery.gantry[1], VRX_SCENERY_GANTRY_M, segs, count);
     }
 
+    vrx_raised_init(&g_scenery);
     g_ready = 1;
     return 1;
 }
