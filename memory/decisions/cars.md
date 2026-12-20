@@ -118,3 +118,26 @@ as it is if it needs a lot of changes"). Branch car-models-flat-shading.
   tools/car_viewer/index.html: the model data of vrx_car_models.c redrawn
   in three.js, pins with notes, profile editor that copies C, OBJ copy for
   Blender).
+
+## D-CAR-8 - The owner's car shapes (2026-12-21 00:52) - by: claude
+
+- Owner (2026-12-21 00:34, numbers from the car model viewer): lower and
+  upper body half width 0.80 m on all three cars (was lower 0.64, upper
+  0.84-0.86); the Autobahn 3's lower body as long as its upper body (z
+  193 to -238). Nothing else changed. D-CAR-7 code undone.
+- VRX_CAR_LOWER_HALF_WIDTH 0.65 -> 0.80. The wheels (0.65-0.85 m out) now
+  stand 5 cm out of the body. Saturn: the wheels on the camera's side,
+  drawn after the lower body, get their inner face at the body side, so
+  only the outer 5 cm is drawn (a corner may dip in when steered). A
+  corner-by-corner cut cost 0.46 ms a picture; this costs 0.05 ms.
+- Tests: wheel render tests (visible, suspension, spin) look from the
+  left side (from behind only 5 cm of wheel shows); "fenders over wheels"
+  became "upper body as wide as the lower body"; race quads hash
+  re-pinned 0x865022ce -> 0xf20dac06. Quads per car unchanged: 24 from
+  behind, 33 at most.
+- Saturn (main cb11575 -> branch), runner 3: race 873d4c00 same as the
+  PC, all avg 22.08 -> 22.12 ms, max 25.75 -> 25.80, quads max 398 both;
+  runner 4: b59f2d76 same, 27.24 -> 27.29, max 33.98 -> 34.03, 539 both,
+  0 late. Menu 6,1,1,0: CPU avg 6.07 ms, quads max 106 both.
+- The car model viewer (tools/car_viewer, artifact) now holds these
+  numbers.

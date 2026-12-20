@@ -1,6 +1,6 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-21 00:36
+Last updated: 2026-12-21 00:52
 Last session by: claude (car body shapes, branch car-body-proportions)
 Branch car-body-proportions (.worktrees/car-body-proportions): main merged
 in; the owner's own car shapes (D-CAR-8). D-CAR-7 undone. Not merged.
@@ -114,8 +114,8 @@ OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
-Car shapes from the owner (D-CAR-8) on car-body-proportions: wait for his
-look, then merge on his word.
+Car shapes from the owner (D-CAR-8) on car-body-proportions: wait for the owner's
+look, then merge on the owner's word.
 On main: NO ACTIVE TASK. Menus (D-MENU-5) and road marks (D-MARK-4) merged to local
 main, pushed to origin (owner 2026-12-21).
 Figure-8 marks wait for the owner's pick from the

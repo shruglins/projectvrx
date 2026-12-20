@@ -76,7 +76,7 @@ table.ed input{width:64px;font:inherit;font-size:13px;padding:4px;border:1px sol
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 {
-/* Model data copied from engine/graphics/vrx_car_models.c (main 350ce3f). */
+/* Model data copied from engine/graphics/vrx_car_models.c (D-CAR-8 shapes). */
 const B=0,G=1,T=2,TL=3,HL=4,N=255;
 const ROLE_RGB={0:[200,0,0],1:[45,60,80],2:[28,28,30],3:[190,25,30],4:[235,230,200]};
 const TYRE=[40,40,45];
@@ -84,18 +84,18 @@ const PART_NAME=[["lower body","upper body","cabin"],["lower body","upper body",
 const PART_TINT=[[60,140,255],[255,150,40],[60,200,120],[200,90,220]];
 const DEFS0=[
  {name:"Autobahn 3",real:"BMW 323Ci E46 coupe",dims:[4488,1757,1369],fender:17,belt:41,split:0,
-  parts:[{z:[185,185,-228,-228],y:[-32,17,17,-32],hw:[64,64],er:[B,N,B,T],sr:B},
-   {z:[193,193,75,-200,-238,-238],y:[17,29,41,41,33,17],hw:[86,86],er:[B,B,B,B,B,T],sr:B},
+  parts:[{z:[193,193,-238,-238],y:[-32,17,17,-32],hw:[80,80],er:[B,N,B,T],sr:B},
+   {z:[193,193,75,-200,-238,-238],y:[17,29,41,41,33,17],hw:[80,80],er:[B,B,B,B,B,T],sr:B},
    {z:[75,-5,-95,-162],y:[41,92,92,41],hw:[80,62],er:[G,B,G,N],sr:G}],
   decals:[[1,0,HL,20,180,8,60],[1,0,T,20,160,88,112],[1,0,HL,20,180,140,192],[1,4,TL,30,120,6,60],[1,4,TL,30,120,140,194]]},
  {name:"Henry F",real:"Ford Focus Mk1 5-door",dims:[4152,1702,1430],fender:17,belt:47,split:0,
-  parts:[{z:[205,205,-197,-197],y:[-31,17,17,-31],hw:[64,64],er:[B,N,B,T],sr:B},
-   {z:[207,207,105,-195,-202,-202],y:[17,25,47,47,42,17],hw:[85,85],er:[B,B,B,B,B,T],sr:B},
+  parts:[{z:[205,205,-197,-197],y:[-31,17,17,-31],hw:[80,80],er:[B,N,B,T],sr:B},
+   {z:[207,207,105,-195,-202,-202],y:[17,25,47,47,42,17],hw:[80,80],er:[B,B,B,B,B,T],sr:B},
    {z:[105,10,-160,-195],y:[47,98,96,47],hw:[80,63],er:[G,B,G,N],sr:G}],
   decals:[[1,1,HL,0,50,6,60],[1,1,HL,0,50,140,194],[1,0,T,10,190,76,124],[2,2,TL,50,190,4,28],[2,2,TL,50,190,172,196]]},
  {name:"Bird Roadster",real:"Mazda Eunos Roadster NA",dims:[3955,1675,1235],fender:17,belt:35,split:-20,
-  parts:[{z:[198,198,-216,-216],y:[-33,17,17,-33],hw:[64,64],er:[B,N,B,T],sr:B},
-   {z:[200,200,55,-185,-224,-224],y:[17,22,35,35,28,17],hw:[84,84],er:[B,B,B,B,B,T],sr:B},
+  parts:[{z:[198,198,-216,-216],y:[-33,17,17,-33],hw:[80,80],er:[B,N,B,T],sr:B},
+   {z:[200,200,55,-185,-224,-224],y:[17,22,35,35,28,17],hw:[80,80],er:[B,B,B,B,B,T],sr:B},
    {z:[-50,-50,-62,-62],y:[35,60,60,35],hw:[55,55],er:[T,T,T,N],sr:T},
    {z:[55,13,9,51],y:[35,74,74,35],hw:[66,58],er:[G,T,G,N],sr:T}],
   decals:[[1,2,T,2,120,24,176],[1,4,TL,40,140,10,56],[1,4,TL,40,140,144,190],[1,0,T,40,200,60,140]]}
@@ -108,7 +108,7 @@ const WHEELS=[[-75,-14.6,120],[75,-14.6,120],[-75,-15.8,-135],[75,-15.8,-135]];
 const L=[-0.5,0.75,-0.43];
 
 const h=self.claude?.hot;
-let S=h?.data&&h.data.defs?h.data:{car:0,defs:clone(DEFS0),pins:[],byPart:false,edges:true,ortho:false};
+let S=h?.data&&h.data.defs&&h.data.v===2?h.data:{v:2,car:0,defs:clone(DEFS0),pins:[],byPart:false,edges:true,ortho:false};
 h?.snapshot(()=>S);
 
 const $=id=>document.getElementById(id);
