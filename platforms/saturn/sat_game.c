@@ -176,6 +176,7 @@ static void game_init(bool solo)
     race_begin(solo);
     vrx_scenery_init();
     vrx_road_quads_init();
+    (void)vrx_car_model_get(0); /* builds the models now, not in a picture */
     g_spin = (vrx_car_spin){ 0 };
     vrx_chase_camera_fx_reset(&g_camera);
     dbgio_puts("\x1b[H\x1b[2J");

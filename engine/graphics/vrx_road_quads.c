@@ -29,7 +29,9 @@ int vrx_road_quads_init(void)
     }
     g_count = trk->header.segment_count;
     for (i = 0; i < g_count; i++) {
-        g_colors[i] = (uint8_t)vrx_surface_color(segs[i].surface_type);
+        const vrx_color color = vrx_surface_color(segs[i].surface_type);
+
+        g_colors[i] = (uint8_t)color;
     }
     g_colors[trk->checkpoints[0]] = VRX_COLOR_START_LINE;
     return 1;
