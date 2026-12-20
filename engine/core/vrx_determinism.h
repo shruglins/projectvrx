@@ -46,6 +46,20 @@ extern const uint32_t vrx_determinism_laps_hash;
  * vrx_race_hash (ai/vrx_race.h). */
 #define VRX_DETERMINISM_RACE_TICKS (180u + 900u)
 extern const uint32_t vrx_determinism_race_hash;
+/* The same start on the off-road figure 8 (vrx_circuits.h). */
+extern const uint32_t vrx_determinism_offroad_race_hash;
+
+/* Fourth check: a one-lap race from the grid on the figure 8, the player in
+ * the last slot, until VRX_RACE_FINISHED: over the bridge and through the
+ * tunnel. Alone, and with six cars. */
+typedef struct vrx_determinism_lap_race {
+    uint8_t cars;
+    uint32_t ticks; /* vrx_race_tick at the finish */
+    uint32_t hash;  /* vrx_race_hash */
+} vrx_determinism_lap_race;
+#define VRX_DETERMINISM_OFFROAD_LAPS 2
+extern const vrx_determinism_lap_race
+    vrx_determinism_offroad_lap[VRX_DETERMINISM_OFFROAD_LAPS];
 
 /* Test driver, not an opponent: steers at a point five segments ahead and
  * holds 11-13 m/s, which every corner of circuit v1 allows. Repeatable. */

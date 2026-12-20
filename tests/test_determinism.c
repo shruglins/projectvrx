@@ -7,6 +7,7 @@
 #include "core/vrx_determinism.h"
 #include "graphics/vrx_hud_values.h"
 #include "world/track_circuit_v1.h"
+#include "world/vrx_circuits.h"
 #include "world/vrx_lap.h"
 #include "world/vrx_track.h"
 
@@ -86,6 +87,48 @@ VRX_TEST(determinism_race_start_matches)
               "same race start as recorded");
 }
 
+/* The same start on the figure 8 (Saturn runner command 4). */
+VRX_TEST(determinism_offroad_race_start_matches)
+{
+    static vrx_race race;
+
+    vrx_circuit_load(VRX_CIRCUIT_OFFROAD_8);
+    vrx_race_start(&race, 6, 5, VRX_RACE_LAPS_DEFAULT);
+    while (race.player.tick < VRX_DETERMINISM_RACE_TICKS) {
+        vrx_sim_input in;
+
+        vrx_determinism_drive(&race.player, &in);
+        vrx_race_step(&race, &in);
+    }
+    printf("    figure 8 race %08x\n", (unsigned)vrx_race_hash(&race));
+    VRX_CHECK(vrx_race_hash(&race) == vrx_determinism_offroad_race_hash,
+              "same race start on the figure 8 as recorded");
+}
+
+/* One lap of the figure 8 alone (runner command 5); the six-car lap is
+ * checked in suite 19. */
+VRX_TEST(determinism_offroad_lap_matches)
+{
+    static vrx_race race;
+    const vrx_determinism_lap_race *want = &vrx_determinism_offroad_lap[0];
+    int t = 0;
+
+    vrx_circuit_load(VRX_CIRCUIT_OFFROAD_8);
+    vrx_race_start(&race, want->cars, want->cars - 1, 1);
+    while (race.phase != VRX_RACE_FINISHED && t++ < 60 * 120) {
+        vrx_sim_input in;
+
+        vrx_determinism_drive(&race.player, &in);
+        vrx_race_step(&race, &in);
+    }
+    printf("    figure 8 alone: tick %u, race %08x\n",
+           (unsigned)vrx_race_tick(&race), (unsigned)vrx_race_hash(&race));
+    VRX_CHECK(race.phase == VRX_RACE_FINISHED, "lap finished");
+    VRX_CHECK(vrx_race_tick(&race) == want->ticks &&
+                  vrx_race_hash(&race) == want->hash,
+              "same lap on the figure 8 as recorded");
+}
+
 VRX_TEST(determinism_hash_is_sensitive)
 {
     vrx_sim_state a, b;
@@ -117,6 +160,9 @@ const vrx_test_case vrx_determinism_tests[] = {
     { "determinism: scripted run matches the table", determinism_hashes_match },
     { "determinism: driven laps match", determinism_driven_laps_match },
     { "determinism: race start matches", determinism_race_start_matches },
+    { "determinism: figure 8 race start matches",
+      determinism_offroad_race_start_matches },
+    { "determinism: figure 8 lap matches", determinism_offroad_lap_matches },
     { "determinism: the hash notices one unit", determinism_hash_is_sensitive },
     { "determinism: inline math is exact", determinism_inline_math_is_exact },
 };

@@ -568,8 +568,8 @@ VRX_TEST(offroad_tunnel_picture)
  * player goes over the bridge and through the tunnel, all six finish,
  * nothing saturates, and the result is pinned. */
 static vrx_race g_race8;
-#define OFFROAD_PIN_TICK 3921u        /* 2026-12-20 */
-#define OFFROAD_PIN_HASH 0xab1c62d3u
+/* The pin (2026-12-20) is in core/vrx_determinism.c: the Saturn disc
+ * compares with it too. */
 
 VRX_TEST(offroad_one_lap)
 {
@@ -602,8 +602,10 @@ VRX_TEST(offroad_one_lap)
     VRX_CHECK(bridge > FXM(5.8) && tunnel < FXM(0.6),
               "over the bridge (CoM 5.9 m) and through the tunnel (0.45 m)");
     VRX_CHECK(!vrx_fx32_saturated(), "no saturation");
-    VRX_CHECK(vrx_race_tick(&g_race8) == OFFROAD_PIN_TICK &&
-                  vrx_race_hash(&g_race8) == OFFROAD_PIN_HASH,
+    VRX_CHECK(vrx_race_tick(&g_race8) ==
+                      vrx_determinism_offroad_lap[1].ticks &&
+                  vrx_race_hash(&g_race8) ==
+                      vrx_determinism_offroad_lap[1].hash,
               "result as pinned");
 }
 
