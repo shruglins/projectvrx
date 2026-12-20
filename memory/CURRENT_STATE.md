@@ -18,7 +18,7 @@ main fast-forwarded fa1b8b7 -> eb1dda2 (cars-1..3, D-CAR-1..6 in
 memory/decisions/cars.md). Select: Saturn pad Y, PC key M or "bmw" /
 "focus" / "mx5". Saturn worst picture 22.4 ms, 244 quads (one car).
 The Saturn build fault of S5-8 is fixed on main. NO ACTIVE TASK.
-main is NOT pushed: origin/main is still fa1b8b7 (owner to decide).
+Pushed to origin/main 2026-12-20 (owner asked).
 
 ## S5 (S5-7 and S5-8 accepted and merged; S5-6 not started)
 Owner directive 2026-12-20 (D-S5-20): "tackle S5 7-8" - off-road ground
