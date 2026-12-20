@@ -1,5 +1,6 @@
 #include "test_harness.h"
 #include "core/vrx_sim.h"
+#include "world/vrx_circuits.h"
 #include "world/vrx_track.h"
 #include "world/vrx_track_mesh.h"
 #include "world/track_circuit_v1.h"
@@ -503,16 +504,14 @@ static int ref_nearest(const vrx_track_segment *segs, int n,
     return best;
 }
 
-/* The faster search for flat tracks (D-S5-27) gives the same segment, also
- * far off the road, at any height and from stale hints. */
-VRX_TEST(test_track_search_matches_reference)
+/* Points around the loaded track where the search differs from the
+ * reference: far off the road too, at any height, from stale hints. */
+static int search_differences(int n)
 {
-    const vrx_track_segment *segs;
+    const vrx_track_segment *segs = vrx_track_segments();
     uint32_t r = 2463534242u;
-    int n, i, differ = 0;
+    int i, differ = 0;
 
-    n = vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
-    segs = vrx_track_segments();
     for (i = 0; i < 60000; i++) {
         vrx_track_hit hit;
         fx32 pos[3];
@@ -529,12 +528,27 @@ VRX_TEST(test_track_search_matches_reference)
         seg = seg < 0 ? seg + n : seg;
         pos[0] += segs[seg].center[0];
         pos[2] += segs[seg].center[2];
-        pos[1] = i % 4 ? VRX_HALF : pos[1];
-        hint = i % 5 == 0 ? -1 : i % 5 == 1 ? (seg + 100) % n : seg;
+        pos[1] = segs[seg].center[1] + (i % 4 ? VRX_HALF : pos[1]);
+        hint = i % 5 == 0   ? -1
+               : i % 5 == 1 ? (seg + 100) % n
+               : i % 5 == 2 ? seg
+                            : (seg + (int)(r >> 20) % 19 - 9 + n) % n;
         vrx_track_detect(pos, hint, &hit);
         differ += hit.segment != ref_nearest(segs, n, pos, hint);
     }
-    VRX_CHECK(differ == 0, "same segment as the reference search");
+    return differ;
+}
+
+/* The faster searches (D-S5-27 flat, D-S5-29 with relief). */
+VRX_TEST(test_track_search_matches_reference)
+{
+    int n = vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
+
+    VRX_CHECK(!vrx_track_has_relief() && search_differences(n) == 0,
+              "same segment as the reference search, flat circuit");
+    n = vrx_circuit_load(VRX_CIRCUIT_OFFROAD_8);
+    VRX_CHECK(vrx_track_has_relief() && search_differences(n) == 0,
+              "same segment as the reference search, figure 8");
 }
 
 /* S3b-4 grip circuit: closed loop whose segment-0 tangent is +Z

@@ -51,7 +51,23 @@ typedef struct vrx_track_flat {
     fx32 end[2];        /* centre + tangent * length, as rounded there */
     int64_t length_q32; /* from here on the projection is past the end */
 } vrx_track_flat;
-static vrx_track_flat g_flat[VRX_TRACK_MAX_SEGMENTS];
+
+/* The same with heights, for a track with relief: three cache lines. */
+typedef struct vrx_track_hilly {
+    fx32 center[3];
+    fx32 tangent[3];
+    fx32 end[3];
+    int64_t length_q32;
+} vrx_track_hilly;
+
+/* A track is one or the other (g_relief). */
+static union {
+    vrx_track_flat flat[VRX_TRACK_MAX_SEGMENTS];
+    vrx_track_hilly hilly[VRX_TRACK_MAX_SEGMENTS];
+} g_search;
+/* The furthest any point of a segment is from its neighbour, in 1/16 m,
+ * rounded up: vrx_track_window. */
+static uint32_t g_reach;
 
 /* +-2000 m position limit (format section 2) in Q16.16 units. */
 #define VRX_TRACK_MAX_POS_UNITS ((fx32)(2000 * 65536))
@@ -120,6 +136,61 @@ static void vrx_track_normalize_safe(fx_vec3 *v)
     fx_vec3_normalize(v);
 }
 
+/* Fill g_search from the segments, once g_relief is known. */
+static void vrx_track_search_table(uint16_t count)
+{
+    fx32 length_max = 0, gap_max = 0;
+    uint16_t i;
+    int k;
+
+    for (i = 0; i < count; i++) {
+        const vrx_track_segment *s = &g_segments[i];
+        const vrx_track_segment *sn = &g_segments[(i + 1) % count];
+        fx32 len = g_derived[i].length, gap;
+        fx_vec3 d;
+
+        /* From the end of this segment to the start of the next. */
+        d.x = fx32_sub(sn->center[0], fx32_add(s->center[0],
+                                               fx32_mul(s->tangent[0], len)));
+        d.y = fx32_sub(sn->center[1], fx32_add(s->center[1],
+                                               fx32_mul(s->tangent[1], len)));
+        d.z = fx32_sub(sn->center[2], fx32_add(s->center[2],
+                                               fx32_mul(s->tangent[2], len)));
+        gap = fx_vec3_len(d);
+        length_max = len > length_max ? len : length_max;
+        gap_max = gap > gap_max ? gap : gap_max;
+    }
+    g_reach = ((uint32_t)length_max >> 12) + ((uint32_t)gap_max >> 12) + 3;
+
+    for (i = 0; i < count; i++) {
+        const vrx_track_segment *s = &g_segments[i];
+        fx32 len = g_derived[i].length;
+        int64_t length_q32 = (int64_t)len * 65536 - 0x8000;
+
+        if (g_relief) {
+            vrx_track_hilly *f = &g_search.hilly[i];
+
+            for (k = 0; k < 3; k++) {
+                f->center[k] = s->center[k];
+                f->tangent[k] = s->tangent[k];
+                f->end[k] = fx32_add(s->center[k],
+                                     fx32_mul(s->tangent[k], len));
+            }
+            f->length_q32 = length_q32;
+        } else {
+            vrx_track_flat *f = &g_search.flat[i];
+
+            for (k = 0; k < 2; k++) {
+                f->center[k] = s->center[2 * k];
+                f->tangent[k] = s->tangent[2 * k];
+                f->end[k] = fx32_add(s->center[2 * k],
+                                     fx32_mul(s->tangent[2 * k], len));
+            }
+            f->length_q32 = length_q32;
+        }
+    }
+}
+
 static void vrx_track_derive(uint16_t count)
 {
     static const fx_vec3 y = { VRX_ZERO, VRX_ONE, VRX_ZERO };
@@ -137,19 +208,6 @@ static void vrx_track_derive(uint16_t count)
         g_derived[i].length = fx_vec3_len(fx_vec3_sub(n, c));
         g_derived[i].right[0] = right.x;
         g_derived[i].right[1] = right.z;
-        {
-            fx32 len = g_derived[i].length;
-            fx_vec3 e = fx_vec3_add(c, fx_vec3_scale(t, len));
-            vrx_track_flat *f = &g_flat[i];
-
-            f->center[0] = c.x;
-            f->center[1] = c.z;
-            f->tangent[0] = t.x;
-            f->tangent[1] = t.z;
-            f->end[0] = e.x;
-            f->end[1] = e.z;
-            f->length_q32 = (int64_t)len * 65536 - 0x8000;
-        }
 
         /* S5-7 (D-S5-20). Only tracks with relief need these, and only
          * the ground query reads them. */
@@ -172,6 +230,7 @@ static void vrx_track_derive(uint16_t count)
             }
         }
     }
+    vrx_track_search_table(count);
 }
 
 uint16_t vrx_track_init(const vrx_track_cp *cps, uint16_t cp_count)
@@ -373,28 +432,51 @@ static fx_vec3 vrx_track_gap(const fx32 pos[3], int i)
     return fx_vec3_sub(p, closest);
 }
 
-/* Rank one candidate segment: the gap's XZ squared distance (int64 Q32).
- * |pos| <= 2000 m (format section 2), so each component gap fits int32
- * Q16.16 and the sum of squares fits int64 without saturation. */
-static int64_t vrx_track_rank(const fx32 pos[3], int i)
+/* Rank one candidate segment: the squared length of vrx_track_gap (int64
+ * Q32). |pos| <= 2000 m (format section 2), so each component gap fits
+ * int32 Q16.16 and the sum of squares fits int64 without saturation.
+ *
+ * Most candidates lie wholly ahead of or behind the point; their nearest
+ * point is an end of the segment, known since vrx_track_init, and only the
+ * one or two beside it need the projection. Same numbers as vrx_track_gap,
+ * rounding included (tested).
+ *
+ * S5-7 (D-S5-20): the height gap counts too, so where one road passes over
+ * another a search without a hint picks the road the point is on. */
+static inline int64_t vrx_track_rank_hilly(const fx32 pos[3], int i)
 {
-    fx_vec3 q = vrx_track_gap(pos, i);
-    /* S5-7 (D-S5-20): the height gap counts too, so where one road passes
-     * over another a search without a hint picks the road the point is
-     * on. On a flat track every candidate's height gap is the same, so
-     * the order (and every result) is unchanged. */
-    return (int64_t)q.x * q.x + (int64_t)q.y * q.y + (int64_t)q.z * q.z;
+    const vrx_track_hilly *f = &g_search.hilly[i];
+    fx32 x = fx32_sub(pos[0], f->center[0]);
+    fx32 y = fx32_sub(pos[1], f->center[1]);
+    fx32 z = fx32_sub(pos[2], f->center[2]);
+    int64_t along = (int64_t)x * f->tangent[0] + (int64_t)y * f->tangent[1] +
+                    (int64_t)z * f->tangent[2];
+
+    if (along >= 0x8000) { /* more than 0 once rounded */
+        if (along >= f->length_q32) {
+            x = fx32_sub(pos[0], f->end[0]);
+            y = fx32_sub(pos[1], f->end[1]);
+            z = fx32_sub(pos[2], f->end[2]);
+        } else {
+            fx32 sc = (fx32)((along + 0x8000) >> 16);
+
+            x = fx32_sub(pos[0], fx32_add(f->center[0],
+                                          fx32_mul(f->tangent[0], sc)));
+            y = fx32_sub(pos[1], fx32_add(f->center[1],
+                                          fx32_mul(f->tangent[1], sc)));
+            z = fx32_sub(pos[2], fx32_add(f->center[2],
+                                          fx32_mul(f->tangent[2], sc)));
+        }
+    }
+    return (int64_t)x * x + (int64_t)y * y + (int64_t)z * z;
 }
 
-/* The same search on a flat track (no relief), where every segment has
- * y = 0: the point's height adds the same amount to every distance, so it
- * counts only against the margin. Most candidates lie wholly ahead of or
- * behind the point; their nearest point is an end of the segment, known
- * since vrx_track_init, and only the one or two beside it need the
- * projection. Same numbers as vrx_track_gap, rounding included (tested). */
+/* The same on a flat track (no relief), where every segment has y = 0: the
+ * point's height adds the same amount to every distance, so it counts only
+ * against the margin. */
 static inline int64_t vrx_track_rank_flat(const fx32 pos[3], int i)
 {
-    const vrx_track_flat *f = &g_flat[i];
+    const vrx_track_flat *f = &g_search.flat[i];
     fx32 x = fx32_sub(pos[0], f->center[0]);
     fx32 z = fx32_sub(pos[2], f->center[1]);
     int64_t along = (int64_t)x * f->tangent[0] + (int64_t)z * f->tangent[1];
@@ -424,6 +506,79 @@ static fx32 vrx_track_lateral(const fx32 pos[3], int i)
     return fx_vec3_dot(vrx_track_gap(pos, i), right);
 }
 
+static inline int64_t vrx_track_rank(const fx32 pos[3], int i)
+{
+    return g_relief ? vrx_track_rank_hilly(pos, i)
+                    : vrx_track_rank_flat(pos, i);
+}
+
+/* Square root of a distance in 1/256 m^2 -> 1/16 m, rounded up, plus one
+ * for the rounding of the distances themselves. n < 2^28. */
+static uint32_t vrx_track_root(uint32_t n)
+{
+    uint32_t res = 0, bit = (uint32_t)1 << 26;
+
+    while (bit > n) {
+        bit >>= 2;
+    }
+    while (bit != 0) {
+        if (n >= res + bit) {
+            n -= res + bit;
+            res = (res >> 1) + bit;
+        } else {
+            res >>= 1;
+        }
+        bit >>= 2;
+    }
+    return res + 2;
+}
+
+/* The nearest of the segments hint - window .. hint + window, the first of
+ * them in that order when two are equally near; *rank gets its distance.
+ *
+ * Without looking at all of them (D-S5-29): a segment is never nearer than
+ * its neighbour by more than g_reach. So from the ends of the window
+ * inwards, a segment much further away than the best so far rules out the
+ * next ones too. The hint comes first: it is nearly always the nearest. */
+static int vrx_track_window(const fx32 pos[3], int hint, int window,
+                            int count, int64_t *rank)
+{
+    const int64_t limit = (int64_t)1 << 52; /* 1 km, what the root takes */
+    int64_t best_d2 = vrx_track_rank(pos, hint);
+    int best = 0, side; /* from the hint */
+    uint32_t root = 0;  /* of best_d2; 0 = not worked out */
+
+    for (side = -1; side <= 1; side += 2) {
+        int k = window;
+
+        while (k > 0) {
+            int off = side * k, idx = hint + off;
+            int64_t d2;
+
+            idx = idx < 0 ? idx + count : idx >= count ? idx - count : idx;
+            d2 = vrx_track_rank(pos, idx);
+            k--;
+            if (d2 < best_d2 || (d2 == best_d2 && off < best)) {
+                best = off;
+                best_d2 = d2;
+                root = 0;
+            } else if (k > 0 && d2 < limit) {
+                uint32_t far = (uint32_t)(d2 >> 24), t;
+
+                if (root == 0) {
+                    root = vrx_track_root((uint32_t)(best_d2 >> 24));
+                }
+                for (t = root + g_reach; k > 0 && far > t * t; t += g_reach) {
+                    k--;
+                }
+            }
+        }
+    }
+    *rank = best_d2;
+    best += hint;
+    return best < 0 ? best + count : best >= count ? best - count : best;
+}
+
 /* Nearest segment to pos: windowed around hint (+- window, loop-wrapped,
  * ascending index order -> deterministic tie-break), full rescan when the
  * windowed best is farther than the margin or there is no hint. hint must
@@ -433,8 +588,7 @@ static int vrx_track_search(const fx32 pos[3], int hint, int window,
 {
     int i, best = -1;
     int64_t best_d2 = 0;
-    const int flat = !g_relief;
-    const int64_t height2 = flat ? (int64_t)pos[1] * pos[1] : 0;
+    const int64_t height2 = g_relief ? 0 : (int64_t)pos[1] * pos[1];
     /* 64 m margin squared, Q32 units (D-S3-19). */
     const int64_t margin_d2 =
         (int64_t)VRX_TRACK_DETECT_MARGIN * (int64_t)VRX_TRACK_DETECT_MARGIN;
@@ -442,21 +596,7 @@ static int vrx_track_search(const fx32 pos[3], int hint, int window,
     /* Pass 1: window around the hint. A track too small to window goes
      * straight to the full scan. */
     if (hint >= 0 && hint < (int)count && count > 2 * window) {
-        for (i = hint - window; i <= hint + window; i++) {
-            int idx = i;
-            int64_t d2;
-            if (idx < 0) {
-                idx += count;
-            } else if (idx >= (int)count) {
-                idx -= count;
-            }
-            d2 = flat ? vrx_track_rank_flat(pos, idx)
-                      : vrx_track_rank(pos, idx);
-            if (best < 0 || d2 < best_d2) {
-                best = idx;
-                best_d2 = d2;
-            }
-        }
+        best = vrx_track_window(pos, hint, window, count, &best_d2);
         if (best_d2 + height2 <= margin_d2) {
             return best; /* windowed hit - the common case */
         }
@@ -465,8 +605,8 @@ static int vrx_track_search(const fx32 pos[3], int hint, int window,
     /* Pass 2: stale hint (or no hint) - full rescan, global best. */
     best = -1;
     for (i = 0; i < (int)count; i++) {
-        int64_t d2;
-        d2 = flat ? vrx_track_rank_flat(pos, i) : vrx_track_rank(pos, i);
+        int64_t d2 = vrx_track_rank(pos, i);
+
         if (best < 0 || d2 < best_d2) {
             best = i;
             best_d2 = d2;
