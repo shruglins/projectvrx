@@ -7,9 +7,7 @@ still has ?? patch_context_tool.py (carry-over 2).
 Branch: main = prerace-menus (fast-forward fc96df2 -> 28c1f52, owner 2026-12-20
 "looks good, merge to main"), LOCAL ONLY: main not pushed (owner said merge
 only). main is checked out in .worktrees/_menu_base.
-Other active thread: asphalt-road-markings (its own worktree). Baseline
-worktree .worktrees/_menu_base (detached at main) only for the timing
-comparison; can be removed.
+Other active thread: asphalt-road-markings (its own worktree).
 Active profile for next session: owner picks - see AGENTS.md.
 
 ## Pre-race menus (D-MENU-1..5), merged to local main
