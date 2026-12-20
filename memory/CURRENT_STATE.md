@@ -1,9 +1,10 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 15:45
-Last session by: claude (S5-7/8 acceptance and merge, owner's Windows PC)
+Last updated: 2026-12-20 16:15
+Last session by: claude (car models + flat shading, cloud container)
 Working tree: clean except ?? patch_context_tool.py (carry-over 2).
-Branch: main; s5-offroad-circuit merged into it (fast-forward).
+Branch: car-models-flat-shading (from main fa1b8b7), NOT merged; main
+unchanged.
 Active profile for next session: owner picks - see AGENTS.md.
 
 ## Where we are
@@ -11,7 +12,16 @@ S3 / M3 DONE and on main. S4-1..S4-8 on main; S4-9 (real consoles) is the
 owner's. S5-1..S5-5, S5-7, S5-8 on main
 (D-S5-13..25).
 
-## NO ACTIVE TASK (S5: S5-7 and S5-8 accepted and merged; S5-6 not started)
+## ACTIVE: car models + flat shading (owner task 2026-12-20, D-CAR-1..4)
+Branch car-models-flat-shading: cars-1 (models, shading, both backends,
+tests), cars-2 (selection: Saturn Y, PC M / "bmw" "focus" "mx5"). Code
+complete. Verified in the Linux container only: all suites pass, race
+hashes af11e9c7 / ab1c62d3 unchanged, car quads 24 from behind (old car
+24-25), mingw syntax check of platforms/pc/main.c. NOT run: the Windows
+build, the Saturn build, Ymir frame times. Waiting for the owner's look
+and a go to merge. Previews: project files car-models/*.png.
+
+## S5 (S5-7 and S5-8 accepted and merged; S5-6 not started)
 Owner directive 2026-12-20 (D-S5-20): "tackle S5 7-8" - off-road ground
 physics and an off-road figure-8 circuit with a bridge over a tunnel,
 small banked curves, small bumps only on the flat straight.
@@ -64,8 +74,12 @@ OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
-None without an owner directive. Candidates: S5-6 (tuning), the bump
-system (carry-over 14).
+1. On branch car-models-flat-shading: Windows build + ctest, then
+   build/vrx.exe (M cycles the cars); Saturn build (docs/saturn_build.md),
+   one driven lap in Ymir with the stage times (X): worst picture vs
+   D-S4-19's 21.0 ms, quads max vs 246/372.
+2. Owner decides on merging to main. Then, only with a directive: S5-6
+   (tuning) or the bump system (carry-over 14).
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
@@ -75,6 +89,6 @@ profile you are.
    memory/decisions/s5.md as the task needs.
 2. Verify reality (git log, git status, build + ctest per this file) on
    main.
-3. No active task: S5-7 and S5-8 are on main. Wait for an owner directive;
-   candidates are in "Next action". Do not start S5-6 or the bump revisit
-   without one.
+3. Active: car models on branch car-models-flat-shading (D-CAR-1..4,
+   memory/decisions/cars.md). Do "Next action" 1; do not merge without the
+   owner. Do not start S5-6 or the bump revisit without a directive.
