@@ -1,9 +1,10 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 18:12
-Last session by: claude (race speed-up merged to main)
+Last updated: 2026-12-20 18:51
+Last session by: claude (figure 8 on the Saturn, step 1: measured)
 Working tree: clean except ?? patch_context_tool.py (carry-over 2).
-Branch: main. saturn-race-profile and car-models-flat-shading are merged;
+Branch: saturn-figure8-measure (from main d78b394, not merged).
+saturn-race-profile and car-models-flat-shading are merged;
 their worktrees are still in .worktrees/.
 Active profile for next session: owner picks - see AGENTS.md.
 
@@ -54,8 +55,8 @@ main; they can be removed.
 10. Fresh build dir from Git Bash: -DCMAKE_RANLIB:INTERNAL=: (D-S4).
 11. OWNER, not blocking: one game with two modes, or two games (D-S5-12).
 12. S5 builds and passes on Windows; not verified on the Saturn. Field pace is a first guess
-   (D-S5-19, 22). Saturn HUD shows no race position; the disc does not
-   check the race hash. Saturn stays on circuit v1 (D-S5-23).
+   (D-S5-19, 22). Saturn HUD shows no race position. Saturn boots on
+   circuit v1; R switches to the figure 8 (D-S5-28, branch only).
 13. Linux container gcc 13 needs -Wno-type-limits (tests/test_render.c:107)
    and -lm for vrx_tests; main.c's POSIX path needs _POSIX_C_SOURCE.
 14. BACKLOG: revisit the bump system. The owner drove the figure 8 and is
@@ -68,24 +69,29 @@ main; they can be removed.
 - Saturn: docs/saturn_build.md (build in WSL, then tools\saturn_run.ps1).
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes);
   build/vrx.exe offroad starts on the figure 8, C switches circuit.
-Last recorded green (2026-12-20 17:20, main eb1dda2, Windows + Saturn): build
+Last recorded green (2026-12-20 18:51, saturn-figure8-measure): PC build +
+ctest 1/1, Saturn build, runner commands 2, 3, 4, 5 and 5,6 same as the PC.
+Before (2026-12-20 17:20, main eb1dda2, Windows + Saturn): build
 OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
-NO ACTIVE TASK. The race speed-up (D-S5-27) is on main, accepted by the
-owner in Ymir; the check on a real Saturn is still open. Candidates, only
-with an owner directive: second CPU for drawing, S5-6, or the bump
-system (carry-over 14). Do not start either without one.
+STOPPED after step 1 of "figure 8 on the Saturn" (owner's word): measured,
+D-S5-28. The owner tests it (pad R, runner commands 4 and 5) and decides on
+the next step and on merging. Findings to decide on: 30 FPS does not hold
+with six cars (49.7 ms average at the start); the segment search on
+circuits with relief is the largest cause; barriers ignore height. Other
+candidates: second CPU, S5-6, the bump system (carry-over 14). Start none
+without an owner directive.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
 of this project's progress, not this conversation. AGENTS.md says which
 profile you are.
 1. Read memory/CURRENT_STATE.md, the memory/DECISIONS.md index, then only
-   memory/decisions/s5.md as the task needs.
+   memory/decisions/s5.md as the task needs (D-S5-28 for the Saturn).
 2. Verify reality (git log, git status, build + ctest per this file) on
-   main.
-3. NO ACTIVE TASK: car models are merged (D-CAR-1..6,
-   memory/decisions/cars.md). Wait for an owner directive.
-   Do not start S5-6 or the bump revisit without a directive.
+   saturn-figure8-measure.
+3. NO ACTIVE TASK: step 1 is done and waits for the owner. No drawing or
+   speed work on the figure 8, no merge, no S5-6 and no bump revisit
+   without a directive.
