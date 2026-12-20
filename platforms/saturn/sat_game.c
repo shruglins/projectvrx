@@ -36,7 +36,7 @@ typedef struct pad_state {
     bool check; /* pressed since the last frame */
     bool times; /* pressed since the last frame */
     bool car;   /* Y: next car model, pressed since the last frame */
-    bool circuit; /* R: next circuit, pressed since the last frame */
+    bool circuit; /* R or Z: next circuit, pressed since the last frame */
 } pad_state;
 
 /* What the time of a picture goes into. VDP1 draws beside the CPU. */
@@ -123,9 +123,9 @@ static void on_blank_out(void *work)
 
 static void pad_read(pad_state *out)
 {
-    static bool was_start, was_x, was_z, was_y, was_r;
+    static bool was_start, was_x, was_y, was_right;
     smpc_peripheral_digital_t pad;
-    bool start, x, y, z, r;
+    bool start, x, y, right;
 
     smpc_peripheral_process();
     smpc_peripheral_digital_port(1, &pad);
@@ -144,18 +144,19 @@ static void pad_read(pad_state *out)
     start = pad.pressed.button.start;
     x = pad.pressed.button.x;
     y = pad.pressed.button.y;
-    z = pad.pressed.button.z;
-    r = pad.pressed.button.r;
+    /* The right shoulder button of a modern pad is Z in Ymir, its right
+     * trigger R: both do the same. L held makes it the determinism check,
+     * which ends the race, so not a single button. */
+    right = pad.pressed.button.z || pad.pressed.button.r;
     out->car = y && !was_y;
-    out->circuit = r && !was_r;
+    out->circuit = right && !was_right && !pad.pressed.button.l;
     out->reset = start && !was_start;
-    out->check = z && !was_z;
+    out->check = right && !was_right && pad.pressed.button.l;
     out->times = x && !was_x;
     was_start = start;
     was_x = x;
     was_y = y;
-    was_z = z;
-    was_r = r;
+    was_right = right;
 }
 
 /* The time since *start belongs to `what`; the next stage starts now. */
@@ -373,7 +374,7 @@ static void car_next(void)
     name_show(vrx_car_model_name(g_car_model));
 }
 
-/* R: the next circuit and a new race on it. */
+/* R or Z: the next circuit and a new race on it. */
 static void circuit_next(void)
 {
     g_circuit = (g_circuit + 1) % VRX_CIRCUIT_COUNT;

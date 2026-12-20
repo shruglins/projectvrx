@@ -1,9 +1,10 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 20:07
+Last updated: 2026-12-20 20:18
 Last session by: claude (figure 8 on the Saturn: search + draw order)
 Working tree: clean except ?? patch_context_tool.py (carry-over 2).
-Branch: main. saturn-figure8-measure and saturn-figure8-search-draw-order
+Branch: saturn-circuit-button-fix (from main, local, not merged: D-S5-32).
+On main: saturn-figure8-measure and saturn-figure8-search-draw-order
 are merged (fast-forward d78b394 -> 0843508, owner's word). LOCAL ONLY:
 main is not pushed to origin, the owner has not asked for it.
 saturn-race-profile and car-models-flat-shading are merged;
@@ -58,7 +59,7 @@ main; they can be removed.
 11. OWNER, not blocking: one game with two modes, or two games (D-S5-12).
 12. S5 builds and passes on Windows; not verified on the Saturn. Field pace is a first guess
    (D-S5-19, 22). Saturn HUD shows no race position. Saturn boots on
-   circuit v1; R switches to the figure 8 (D-S5-28).
+   circuit v1; R or Z switches to the figure 8 (D-S5-28, 32).
 13. Linux container gcc 13 needs -Wno-type-limits (tests/test_render.c:107)
    and -lm for vrx_tests; main.c's POSIX path needs _POSIX_C_SOURCE.
 14. BACKLOG: revisit the bump system. The owner drove the figure 8 and is
@@ -80,6 +81,7 @@ OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
+saturn-circuit-button-fix waits for the owner's test and word on merging.
 STOPPED: the owner's "fix the track search first, then fix all the polygon
 draw order" is done (D-S5-29, D-S5-30) and merged to local main. The owner
 tests the disc from main in Ymir; pushing main waits for the owner's word. Open: 30 FPS does not hold with six cars on the
@@ -95,7 +97,7 @@ profile you are.
 1. Read memory/CURRENT_STATE.md, the memory/DECISIONS.md index, then only
    memory/decisions/s5.md as the task needs (D-S5-28..31 for the Saturn).
 2. Verify reality (git log, git status, build + ctest per this file) on
-   main.
+   saturn-circuit-button-fix (D-S5-32, not merged).
 3. NO ACTIVE TASK: search and draw order are merged to local main and wait
    for the owner's test. No speed work, no push of main, no S5-6 and no bump revisit without a
    directive.
