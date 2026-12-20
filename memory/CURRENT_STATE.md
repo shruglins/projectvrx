@@ -1,17 +1,18 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 23:57
+Last updated: 2026-12-20 23:59
 Last session by: claude (pre-race menus, branch prerace-menus)
 Working tree: clean on prerace-menus (.worktrees/prerace-menus); main checkout
 still has ?? patch_context_tool.py (carry-over 2).
-Branch: prerace-menus from main fc96df2, code 8ad40d2 + memory, NOT merged,
-NOT pushed (owner's word needed). main = fc96df2, pushed (D-S5-34).
+Branch: main = prerace-menus (fast-forward fc96df2 -> 28c1f52, owner 2026-12-20
+"looks good, merge to main"), LOCAL ONLY: main not pushed (owner said merge
+only). main is checked out in .worktrees/_menu_base.
 Other active thread: asphalt-road-markings (its own worktree). Baseline
 worktree .worktrees/_menu_base (detached at main) only for the timing
 comparison; can be removed.
 Active profile for next session: owner picks - see AGENTS.md.
 
-## Pre-race menus (D-MENU-1..4), on branch prerace-menus
+## Pre-race menus (D-MENU-1..5), merged to local main
 Owner asked 2026-12-20: main screen (PROJECT VRX; ARCADE, CAREER, OPTIONS,
 the last two not selectable), car selection (three cars in squares, black /
 yellow when selected), circuit selection (track lines, third square empty),
@@ -104,17 +105,15 @@ OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
-Owner looks at the menus (pictures sent; PC build/vrx.exe in the
-worktree, Saturn disc build-saturn/vrx.cue in the worktree) and says whether
-to merge prerace-menus to main and push. Nothing else started.
+NO ACTIVE TASK. Menus merged to local main (D-MENU-5); pushing main waits
+for the owner's word. Start nothing without a directive.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
 of this project's progress, not this conversation. AGENTS.md says which
 profile you are.
 1. Read memory/CURRENT_STATE.md, the memory/DECISIONS.md index, then only
-   memory/decisions/menus.md (D-MENU-1..4).
-2. Verify reality on branch prerace-menus (git log, git status; PC build +
-   ctest; Saturn build + runner commands 3, 4 and 6,3,2,1).
-3. Active task: the owner's review of the pre-race menus. Merge or push only
-   with the owner's word; then fold this section into "Where we are".
+   the decisions file the task cites (menus.md for the menus).
+2. Verify reality on main (git log, git status; PC build + ctest; Saturn
+   build + runner command 6,3,2,1).
+3. NO ACTIVE TASK. No push of main without the owner's word.

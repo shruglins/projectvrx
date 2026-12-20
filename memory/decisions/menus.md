@@ -68,3 +68,10 @@ Not merged, not pushed: waits for the owner.
   text; VDP1 at most 2.2 ms; at most 200 quads. Never late at 30 FPS.
 - Pictures: .worktrees/_menu_preview/pc_*.png (tools/menu_preview.c) and
   saturn/m0-14s.png, m11-14s.png, m201-18s.png (runner -ShotAt).
+
+## D-MENU-5 - Accepted and merged (2026-12-20 23:59) - by: claude
+
+Owner: "looks good, merge to main". main fast-forwarded fc96df2 -> 28c1f52
+(checked out in .worktrees/_menu_base). Not pushed: the owner asked for the
+merge only. Saturn disc built from main: runner 6,3,2,1 same as the PC
+(race b59f2d76).
