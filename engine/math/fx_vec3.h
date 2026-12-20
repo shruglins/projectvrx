@@ -33,6 +33,10 @@ fx_vec3 fx_vec3_cross(fx_vec3 a, fx_vec3 b);
 fx32 fx_vec3_len_sq(fx_vec3 v);
 fx32 fx_vec3_len(fx_vec3 v);
 
+/* floor(sqrt(x * 65536)), the Q16.16 square root of a Q16.16 number, and in
+ * *rem what is left: x * 65536 - root * root. 32-bit steps only (D-S5-27). */
+uint32_t fx32_sqrt_floor(uint32_t x, uint32_t *rem);
+
 /* In-place normalisation. Returns the original length; for the zero vector
  * the vector is left unchanged (zero guard) and 0 is returned. */
 fx32 fx_vec3_normalize(fx_vec3 *v);

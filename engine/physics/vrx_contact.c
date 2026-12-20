@@ -9,13 +9,39 @@ static const fx32 g_circle_z[VRX_CONTACT_CIRCLES] = {
     VRX_CONTACT_FRONT_Z, VRX_CONTACT_MIDDLE_Z, VRX_CONTACT_REAR_Z
 };
 
+/* Circle centres of a car, all of them: one sine and cosine. */
+static void circles(const vrx_vehicle_state *v,
+                    fx32 out[VRX_CONTACT_CIRCLES][2])
+{
+    fx32 s = fx_sin(v->rotation[0]), c = fx_cos(v->rotation[0]);
+    int i;
+
+    for (i = 0; i < VRX_CONTACT_CIRCLES; i++) {
+        out[i][0] = fx32_add(v->position[0], fx32_mul(g_circle_z[i], s));
+        out[i][1] = fx32_add(v->position[2], fx32_mul(g_circle_z[i], c));
+    }
+}
+
 void vrx_contact_circle(const vrx_vehicle_state *v, int i, fx32 out[2])
 {
-    fx32 z = g_circle_z[i];
+    fx32 all[VRX_CONTACT_CIRCLES][2];
 
-    out[0] = fx32_add(v->position[0], fx32_mul(z, fx_sin(v->rotation[0])));
-    out[1] = fx32_add(v->position[2], fx32_mul(z, fx_cos(v->rotation[0])));
+    circles(v, all);
+    out[0] = all[i][0];
+    out[1] = all[i][1];
 }
+
+/* Farther apart than `limit` (m, with room for rounding)? Squares only. */
+static int apart(fx32 dx, fx32 dz, fx32 limit)
+{
+    return (int64_t)dx * dx + (int64_t)dz * dz > (int64_t)limit * limit;
+}
+
+/* A millimetre more than the distance at which two circles touch, and the
+ * same for the CoMs of two cars end to end: beyond these the rounded length
+ * cannot come out as a touch, so the square root can be skipped. */
+#define TOUCH_LIMIT (2 * VRX_CONTACT_RADIUS + 66)
+#define CAR_LIMIT   (2 * VRX_CONTACT_FRONT_Z + TOUCH_LIMIT)
 
 /* Yaw lever arm of a unit force (dx, dz) at offset (rx, rz), and the speed
  * of that point along (dx, dz): as in vrx_barrier.c. */
@@ -58,14 +84,13 @@ int vrx_contact_solve(vrx_vehicle_state *a, vrx_vehicle_state *b)
          * never in contact (same height on a flat circuit). */
         if (dx >= VRX_CONTACT_REACH || dx <= -VRX_CONTACT_REACH ||
             dz >= VRX_CONTACT_REACH || dz <= -VRX_CONTACT_REACH ||
-            dy >= VRX_CONTACT_HEIGHT || dy <= -VRX_CONTACT_HEIGHT) {
+            dy >= VRX_CONTACT_HEIGHT || dy <= -VRX_CONTACT_HEIGHT ||
+            apart(dx, dz, CAR_LIMIT)) {
             return 0;
         }
     }
-    for (i = 0; i < VRX_CONTACT_CIRCLES; i++) {
-        vrx_contact_circle(a, i, ca[i]);
-        vrx_contact_circle(b, i, cb[i]);
-    }
+    circles(a, ca);
+    circles(b, cb);
     /* Every overlapping pair counts: the push uses the deepest overlap,
      * the normal and the contact point are the overlap-weighted means
      * (side by side, all three pairs touch). Fixed loop order. */
@@ -76,10 +101,13 @@ int vrx_contact_solve(vrx_vehicle_state *a, vrx_vehicle_state *b)
             for (j = 0; j < VRX_CONTACT_CIRCLES; j++) {
                 fx_vec3 d = { fx32_sub(cb[j][0], ca[i][0]), VRX_ZERO,
                               fx32_sub(cb[j][1], ca[i][1]) };
-                fx32 len = fx_vec3_len(d);
-                fx32 pen = fx32_sub(2 * VRX_CONTACT_RADIUS, len);
-                fx32 ux, uz;
+                fx32 len, pen, ux, uz;
 
+                if (apart(d.x, d.z, TOUCH_LIMIT)) {
+                    continue;
+                }
+                len = fx_vec3_len(d);
+                pen = fx32_sub(2 * VRX_CONTACT_RADIUS, len);
                 if (pen <= 0) {
                     continue;
                 }

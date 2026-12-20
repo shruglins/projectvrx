@@ -23,6 +23,7 @@
 
 #include "core/vrx_sim.h"
 #include "math/fx32.h"
+#include "world/vrx_track.h"
 
 /* Motion limits (D-S5-14). Tune by driving. */
 #define VRX_OPP_ACCEL      ((fx32)229376)  /* 3.5 m/s^2 */
@@ -74,6 +75,8 @@ typedef struct vrx_car_track {
     fx32 along;
     fx32 lateral;
     fx32 speed;
+    uint8_t found;     /* 1 = `hit` is the answer to that search */
+    vrx_track_hit hit;
 } vrx_car_track;
 
 /* Fill *out for body v, searching from segment `hint`. */

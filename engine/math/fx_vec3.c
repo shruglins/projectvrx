@@ -66,43 +66,46 @@ fx32 fx_vec3_len_sq(fx_vec3 v)
     return vrx_vec3_dot_wide(v, v);
 }
 
-/* Integer square root of n < 2^48 (digit-by-digit; exact floor(sqrt)).
- * `bit` walks the powers of four 4^23 .. 1; the caller (fx_vec3_len)
- * guarantees n = len_sq << 16 < 2^48 because len_sq is a Q16.16 fx32. */
-static int64_t vrx_isqrt(int64_t n)
+uint32_t fx32_sqrt_floor(uint32_t x, uint32_t *rem)
 {
-    int64_t res = 0;
-    int64_t bit = (int64_t)1 << 46; /* 4^23; covers n < 2^48 */
-    while (bit > n)
-        bit >>= 2;
-    while (bit != 0) {
-        if (n >= res + bit) {
-            n -= res + bit;
-            res = (res >> 1) + bit;
-        } else {
-            res >>= 1;
-        }
-        bit >>= 2;
+    uint32_t root = 0, left = 0;
+    int pairs = 24; /* of bits in x << 16 */
+
+    if (x == 0) {
+        *rem = 0;
+        return 0;
     }
-    return res;
+    while ((x >> 30) == 0) { /* leading zeros add nothing */
+        x <<= 2;
+        pairs--;
+    }
+    while (pairs-- > 0) {
+        uint32_t trial;
+
+        left = (left << 2) | (x >> 30);
+        x <<= 2;
+        root <<= 1;
+        trial = (root << 1) | 1;
+        if (left >= trial) {
+            left -= trial;
+            root |= 1;
+        }
+    }
+    *rem = left;
+    return root;
 }
 
 fx32 fx_vec3_len(fx_vec3 v)
 {
     fx32 sq = fx_vec3_len_sq(v);
-    int64_t n, r, rem;
+    uint32_t r, rem;
+
     if (sq <= 0)
         return 0;
-    /* sqrt(sq / 2^16) * 2^16 = sqrt(sq * 2^16); compute with round-to-nearest. */
-    n = (int64_t)sq << 16;
-    r = vrx_isqrt(n);
-    rem = n - r * r;
-    /* round up when sqrt(n) >= r + 0.5, i.e. rem >= r + 1 (integer form). */
-    if (rem >= r + 1)
-        r += 1;
-    if (r > (int64_t)VRX_INT32_MAX_FX)
-        return VRX_INT32_MAX_FX;
-    return (fx32)r;
+    /* Round to nearest: up when sqrt(n) >= r + 0.5, i.e. rem >= r + 1. The
+     * result is below 2^24. */
+    r = fx32_sqrt_floor((uint32_t)sq, &rem);
+    return (fx32)(rem > r ? r + 1 : r);
 }
 
 fx32 fx_vec3_normalize(fx_vec3 *v)

@@ -153,7 +153,7 @@ static void traffic(vrx_opponent *o, const vrx_car_track *cars, int count,
 {
     const vrx_car_track *me = &cars[self];
     fx32 range, best, cap = 0;
-    int i, blocked = 0;
+    int i, blocked = 0, leader = -1;
 
     /* Far enough to slow from u to a stop at 80 % of the braking limit. */
     range = fx32_add(VRX_OPP_FOLLOW,
@@ -187,24 +187,27 @@ static void traffic(vrx_opponent *o, const vrx_car_track *cars, int count,
             continue;
         }
         best = ahead;
-        {
-            /* The speed from which 80 % braking matches its speed a car
-             * length behind it. */
-            fx32 uo = cars[i].speed > 0 ? cars[i].speed : 0;
-            fx32 room = fx32_sub(ahead, VRX_OPP_CAR_LENGTH);
+        leader = i;
+    }
+    if (leader >= 0) {
+        fx32 ahead = best;
+        fx32 side = fx32_sub(cars[leader].lateral, me->lateral);
+        /* The speed from which 80 % braking matches its speed a car
+         * length behind it. */
+        fx32 uo = cars[leader].speed > 0 ? cars[leader].speed : 0;
+        fx32 room = fx32_sub(ahead, VRX_OPP_CAR_LENGTH);
 
-            room = room > 0 ? room : 0;
-            cap = vrx_line_sqrt(fx32_add(
-                fx32_mul(uo, uo),
-                fx32_mul(fx32_mul(2 * VRX_OPP_BRAKE, 52429 /* 0.8 */),
-                         room)));
-            if (ahead < VRX_OPP_CAR_LENGTH && absf(side) < VRX_OPP_LANE) {
-                /* Overlapping alongside: drop back behind it. */
-                cap = fx32_sub(uo, VRX_OPP_YIELD);
-                cap = cap > 0 ? cap : 0;
-            }
-            blocked = uo < fx32_sub(want, VRX_HALF);
+        room = room > 0 ? room : 0;
+        cap = vrx_line_sqrt(fx32_add(
+            fx32_mul(uo, uo),
+            fx32_mul(fx32_mul(2 * VRX_OPP_BRAKE, 52429 /* 0.8 */),
+                     room)));
+        if (ahead < VRX_OPP_CAR_LENGTH && absf(side) < VRX_OPP_LANE) {
+            /* Overlapping alongside: drop back behind it. */
+            cap = fx32_sub(uo, VRX_OPP_YIELD);
+            cap = cap > 0 ? cap : 0;
         }
+        blocked = uo < fx32_sub(want, VRX_HALF);
     }
     /* A cap of 0 means none, so a stopped car ahead gives a tiny one. */
     o->speed_cap = best < range && cap == 0 ? 1 : cap;
@@ -234,10 +237,13 @@ void vrx_car_track_get(const vrx_vehicle_state *v, int hint,
     out->lateral = 0;
     out->along = 0;
     out->speed = 0;
+    out->found = 0;
     if (vrx_track_detect(v->position, hint, &hit)) {
         const vrx_track_segment *sg = &vrx_track_segments()[hit.segment];
         const fx32 *t = sg->tangent;
 
+        out->found = 1;
+        out->hit = hit;
         out->segment = (int16_t)hit.segment;
         out->lateral = hit.lateral_offset;
         out->along = fx32_add(
@@ -250,9 +256,9 @@ void vrx_car_track_get(const vrx_vehicle_state *v, int hint,
 
 /* No reverse gear (D-S2d-6): a car that makes no progress for
  * VRX_OPP_STUCK_TICKS is put back on the racing line, standing, as soon as
- * no other car is near (D-S5-17). */
-static void recover(vrx_opponent *o, const vrx_car_track *cars, int count,
-                    int self)
+ * no other car is near (D-S5-17). Returns 1 when it moved the car. */
+static int recover(vrx_opponent *o, const vrx_car_track *cars, int count,
+                   int self)
 {
     const vrx_track_segment *sg;
     int n = vrx_line_count(), seg = cars[self].segment, i;
@@ -267,11 +273,11 @@ static void recover(vrx_opponent *o, const vrx_car_track *cars, int count,
     if (step > 0) {
         o->progress_seg = (int16_t)seg;
         o->stuck_ticks = 0;
-        return;
+        return 0;
     }
     if (o->stuck_ticks < VRX_OPP_STUCK_TICKS) {
         o->stuck_ticks++;
-        return;
+        return 0;
     }
     for (i = 0; i < count; i++) {
         if (i != self &&
@@ -279,7 +285,7 @@ static void recover(vrx_opponent *o, const vrx_car_track *cars, int count,
             absf(fx32_sub(cars[i].lateral,
                           vrx_line_offset(VRX_LINE_RACING, seg))) <
                 VRX_OPP_STUCK_CLEAR) {
-            return; /* wait until it is clear */
+            return 0; /* wait until it is clear */
         }
     }
     sg = &vrx_track_segments()[seg];
@@ -288,6 +294,7 @@ static void recover(vrx_opponent *o, const vrx_car_track *cars, int count,
     o->line = VRX_LINE_RACING;
     o->line_ticks = 0;
     o->blend = 0;
+    return 1;
 }
 
 void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
@@ -297,15 +304,22 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
     vrx_track_hit hit;
     fx32 s, co, u, w, grip, look, target[2], want, err_sin, wd, dw, lat;
     fx32 seg_len = vrx_line_segment_length();
-    int seg, ahead, err, found, prof;
+    int seg, ahead, err, found, moved, prof;
 
     if (o->held || seg_len <= 0) {
         return;
     }
-    recover(o, cars, count, self);
+    moved = recover(o, cars, count, self);
     grip = VRX_LINE_A_LAT;
     lat = 0;
-    found = vrx_track_detect(v->position, o->track_hint, &hit);
+    if (moved) {
+        found = vrx_track_detect(v->position, o->track_hint, &hit);
+    } else {
+        /* Nothing has moved this car since the search for `cars`, which
+         * started from the same hint: the same answer. */
+        found = cars[self].found;
+        hit = cars[self].hit;
+    }
     if (found) {
         o->track_hint = (int16_t)hit.segment;
         o->surface = hit.surface_type;

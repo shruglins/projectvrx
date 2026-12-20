@@ -462,6 +462,81 @@ VRX_TEST(test_track_surface_detect)
     VRX_CHECK(hit.segment == 128, "stale hint falls back to full scan");
 }
 
+/* The nearest-segment search as first written (S3b-4): every candidate's
+ * gap from the general vector operations. */
+static int ref_nearest(const vrx_track_segment *segs, int n,
+                       const fx32 pos[3], int hint)
+{
+    const int64_t margin = (int64_t)VRX_TRACK_DETECT_MARGIN *
+                           (int64_t)VRX_TRACK_DETECT_MARGIN;
+    int pass, i, best = -1;
+
+    for (pass = hint < 0; pass < 2; pass++) {
+        int from = pass ? 0 : hint - VRX_TRACK_DETECT_WINDOW;
+        int to = pass ? n - 1 : hint + VRX_TRACK_DETECT_WINDOW;
+        int64_t best_d2 = 0;
+
+        best = -1;
+        for (i = from; i <= to; i++) {
+            int k = (i + n) % n;
+            const fx32 *cc = segs[k].center, *cn = segs[(k + 1) % n].center;
+            fx_vec3 c = { cc[0], cc[1], cc[2] }, next = { cn[0], cn[1], cn[2] };
+            fx_vec3 t = { segs[k].tangent[0], segs[k].tangent[1],
+                          segs[k].tangent[2] };
+            fx_vec3 p = { pos[0], pos[1], pos[2] }, q;
+            fx32 len = fx_vec3_len(fx_vec3_sub(next, c));
+            fx32 sc = fx_vec3_dot(fx_vec3_sub(p, c), t);
+            int64_t d2;
+
+            sc = sc < 0 ? 0 : sc > len ? len : sc;
+            q = fx_vec3_sub(p, fx_vec3_add(c, fx_vec3_scale(t, sc)));
+            d2 = (int64_t)q.x * q.x + (int64_t)q.y * q.y + (int64_t)q.z * q.z;
+            if (best < 0 || d2 < best_d2) {
+                best = k;
+                best_d2 = d2;
+            }
+        }
+        if (best_d2 <= margin) {
+            break;
+        }
+    }
+    return best;
+}
+
+/* The faster search for flat tracks (D-S5-27) gives the same segment, also
+ * far off the road, at any height and from stale hints. */
+VRX_TEST(test_track_search_matches_reference)
+{
+    const vrx_track_segment *segs;
+    uint32_t r = 2463534242u;
+    int n, i, differ = 0;
+
+    n = vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
+    segs = vrx_track_segments();
+    for (i = 0; i < 60000; i++) {
+        vrx_track_hit hit;
+        fx32 pos[3];
+        int k, seg, hint, spread = i % 3 == 0 ? 2 : i % 3 == 1 ? 15 : 120;
+
+        for (k = 0; k < 3; k++) {
+            r ^= r << 13;
+            r ^= r >> 17;
+            r ^= r << 5;
+            pos[k] = (fx32)(r % (uint32_t)(2 * spread * 65536)) -
+                     spread * 65536;
+        }
+        seg = (int)(r >> 8) % n;
+        seg = seg < 0 ? seg + n : seg;
+        pos[0] += segs[seg].center[0];
+        pos[2] += segs[seg].center[2];
+        pos[1] = i % 4 ? VRX_HALF : pos[1];
+        hint = i % 5 == 0 ? -1 : i % 5 == 1 ? (seg + 100) % n : seg;
+        vrx_track_detect(pos, hint, &hit);
+        differ += hit.segment != ref_nearest(segs, n, pos, hint);
+    }
+    VRX_CHECK(differ == 0, "same segment as the reference search");
+}
+
 /* S3b-4 grip circuit: closed loop whose segment-0 tangent is +Z
  * (tangent at cp0 = (cp1 - cp_last)/2, and cp1.x == cp_last.x), so the
  * yaw-0 car drives straight down it. The first span bulges <= ~0.05 m
@@ -547,6 +622,8 @@ const vrx_test_case vrx_track_tests[] = {
     { "track: invalid input rejected", test_track_generation_rejects },
     { "track: road mesh build (S3b-3)", test_track_mesh_build },
     { "track: surface detection (S3b-4)", test_track_surface_detect },
+    { "track: fast search equals the reference (D-S5-27)",
+      test_track_search_matches_reference },
     { "track: grass reduces grip (S3b-4)", test_track_grass_reduces_grip },
 };
 const int vrx_track_count = (int)(sizeof(vrx_track_tests) /

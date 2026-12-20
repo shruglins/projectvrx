@@ -75,6 +75,29 @@ VRX_TEST(vec3_lengths)
     CHK_NEAR_D(fx_vec3_len(V3(1, 2, 2)), 3.0 * 65536.0, 1.0, "1-2-2 = 3");
 }
 
+/* floor and remainder by their definition, over the whole range. */
+VRX_TEST(vec3_sqrt_floor)
+{
+    uint32_t r = 2463534242u;
+    int i, bad = 0;
+
+    for (i = 0; i < 400000; i++) {
+        uint32_t x, root, rem;
+        uint64_t n;
+
+        r ^= r << 13;
+        r ^= r >> 17;
+        r ^= r << 5;
+        x = i < 70000 ? (uint32_t)i : r >> (i % 32);
+        x = i == 70000 ? 0x7FFFFFFFu : i == 70001 ? 0xFFFFFFFFu : x;
+        n = (uint64_t)x << 16;
+        root = fx32_sqrt_floor(x, &rem);
+        bad += (uint64_t)root * root + rem != n ||
+               (uint64_t)(root + 1u) * (root + 1u) <= n;
+    }
+    VRX_CHECK(bad == 0, "root^2 + rem = n and (root + 1)^2 > n");
+}
+
 VRX_TEST(vec3_normalize)
 {
     fx_vec3 v = V3(3, 4, 0);
@@ -195,6 +218,7 @@ const vrx_test_case vrx_vec3_tests[] = {
     { "vec3_add_sub_exact",                 vec3_add_sub_exact },
     { "vec3_dot_and_left_handed_cross",     vec3_dot_and_left_handed_cross },
     { "vec3_lengths",                       vec3_lengths },
+    { "vec3_sqrt_floor",                    vec3_sqrt_floor },
     { "vec3_normalize",                     vec3_normalize },
     { "vec3_degenerate_and_orthogonality",  vec3_degenerate_and_orthogonality },
     { "vec3_fp_reference",                  vec3_fp_reference },

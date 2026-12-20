@@ -24,26 +24,9 @@ static int wrap(int i, int n)
 
 fx32 vrx_line_sqrt(fx32 x)
 {
-    /* sqrt(x / 65536) * 65536 = sqrt(x * 65536); bit-by-bit, exact floor. */
-    uint64_t v, r = 0, bit = (uint64_t)1 << 62;
+    uint32_t rem;
 
-    if (x <= 0) {
-        return 0;
-    }
-    v = (uint64_t)x << 16;
-    while (bit > v) {
-        bit >>= 2;
-    }
-    while (bit != 0) {
-        if (v >= r + bit) {
-            v -= r + bit;
-            r = (r >> 1) + bit;
-        } else {
-            r >>= 1;
-        }
-        bit >>= 2;
-    }
-    return (fx32)r;
+    return x <= 0 ? 0 : (fx32)fx32_sqrt_floor((uint32_t)x, &rem);
 }
 
 static fx32 clamp(fx32 x, fx32 lim)
