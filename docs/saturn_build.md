@@ -31,8 +31,12 @@ determinism check, `-Command 2` drives one lap with the test driver (about a
 minute) and reports the lap time, final state and the time of every stage.
 `-Command 2,5` adds five simulated and drawn cars as a load test,
 `-Command 2,0,1` shows the stage times on the screen as well.
-`-Command 3` drives one lap of the real six-car race (light opponents) and
-reports its stage times:
+`-Command 3` drives the first 15 s of the real six-car race after the release,
+the worst case (cars packed together), and checks the result against the PC
+(`-Command 3,30` takes 30 s, without the check). With a disc built by
+`tools/saturn_build.sh profile` it also lists the time of each part of the
+physics and the drawing; those timers cost a little, so take whole-picture
+times from a normal disc:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\saturn_run.ps1 -Command 2 -Seconds 200 -Shot build-saturn\shot.png

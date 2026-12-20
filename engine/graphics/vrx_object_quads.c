@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "core/vrx_prof.h"
 #include "graphics/vrx_car_models.h"
 #include "math/fx_mat3.h"
 #include "math/fx_trig.h"
@@ -319,9 +320,9 @@ void vrx_car_quads_add(vrx_quad_list *list, const vrx_view *view,
     vrx_car_quads_add_color(list, view, scene, spin, VRX_COLOR_CAR);
 }
 
-void vrx_car_quads_add_color(vrx_quad_list *list, const vrx_view *view,
-                             const vrx_render_scene *scene,
-                             const vrx_car_spin *spin, vrx_color color)
+static void car_quads(vrx_quad_list *list, const vrx_view *view,
+                      const vrx_render_scene *scene,
+                      const vrx_car_spin *spin, vrx_color color)
 {
     fx_mat3 R = fx_mat3_from_euler(scene->car_yaw, scene->car_pitch,
                                    scene->car_roll);
@@ -353,6 +354,15 @@ void vrx_car_quads_add_color(vrx_quad_list *list, const vrx_view *view,
     }
 }
 
+void vrx_car_quads_add_color(vrx_quad_list *list, const vrx_view *view,
+                             const vrx_render_scene *scene,
+                             const vrx_car_spin *spin, vrx_color color)
+{
+    int prof = vrx_prof_enter(VRX_PROF_CARS);
+
+    car_quads(list, view, scene, spin, color);
+    vrx_prof_leave(prof);
+}
 
 /* ---- Depth sorting --------------------------------------------------- */
 
@@ -655,7 +665,7 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
     const vrx_track *trk = vrx_track_get();
     frame gantry;
     fx32 car_depth, depth, gantry_length = 0;
-    int i;
+    int i, prof;
 
     if (scn == NULL || trk == NULL || scn->post_count == 0) {
         for (i = 0; i < g_opp_count; i++) {
@@ -664,14 +674,17 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
         vrx_car_quads_add(list, view, scene, spin);
         return;
     }
+    prof = vrx_prof_enter(VRX_PROF_SCENERY);
     memset(g_bucket, 0xFF, sizeof g_bucket); /* -1 = empty */
     g_item_count = 0;
     depth_of(view, scene->car_position[0], scene->car_position[2], 0,
              &car_depth);
 
+    vrx_prof_enter(VRX_PROF_POSTS);
     collect_barrier(scn, view, scene, car_depth,
                     near_segment /
                         (trk->header.segment_count / scn->post_count));
+    vrx_prof_enter(VRX_PROF_SCENERY);
     for (i = 0; i < scn->tree_count; i++) {
         if (depth_of(view, scn->tree[i].x, scn->tree[i].z, 2 * VRX_ONE,
                      &depth)) {
@@ -701,4 +714,5 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
     draw_bucket_list(list, view, scn, &gantry, gantry_length, 0);
     vrx_car_quads_add(list, view, scene, spin);
     draw_bucket_list(list, view, scn, &gantry, gantry_length, 1);
+    vrx_prof_leave(prof);
 }

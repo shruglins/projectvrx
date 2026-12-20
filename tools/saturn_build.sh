@@ -1,15 +1,25 @@
 #!/bin/bash
 # Build the Saturn disc image into build-saturn/ (S4-1, docs/saturn_build.md).
 # Runs inside WSL, from the repo root on Windows:
-#   wsl -d Ubuntu-24.04 -u vrx -- bash tools/saturn_build.sh [clean]
+#   wsl -d Ubuntu-24.04 -u vrx -- bash tools/saturn_build.sh [clean|profile]
+# profile: a disc with timers inside the engine, for measurements only.
 set -eo pipefail
 cd "$(dirname "$0")/.."
 # The Windows PATH entries contain spaces, which YAUL's makefiles reject.
 export PATH=/usr/local/bin:/usr/bin:/bin
 source "$HOME/.yaul.env"
 export NOCOLOR=1
-[ "$1" = clean ] && rm -rf build-saturn/obj
+stamp=build-saturn/obj/.profile
+# The two kinds of disc do not share object files.
+if [ "$1" = clean ] || [ "$1" = profile ] || [ -e "$stamp" ]; then
+    rm -rf build-saturn/obj
+fi
 mkdir -p build-saturn
+if [ "$1" = profile ]; then
+    mkdir -p build-saturn/obj
+    touch "$stamp"
+    export VRX_PROFILE=1
+fi
 make -C platforms/saturn 2>&1 | tee build-saturn/build.log
 "$YAUL_INSTALL_ROOT/bin/$YAUL_ARCH_SH_PREFIX-size" build-saturn/obj/vrx.elf
 ls -l build-saturn/vrx.iso build-saturn/vrx.cue

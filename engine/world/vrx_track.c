@@ -9,6 +9,7 @@
 #include <stddef.h>
 
 #include "world/vrx_track.h"
+#include "core/vrx_prof.h"
 #include "math/fx_trig.h"
 #include "math/fx_vec3.h"
 
@@ -375,8 +376,8 @@ static fx32 vrx_track_lateral(const fx32 pos[3], int i)
  * ascending index order -> deterministic tie-break), full rescan when the
  * windowed best is farther than the margin or there is no hint. hint must
  * be < count; count > 0. */
-static int vrx_track_nearest(const fx32 pos[3], int hint, int window,
-                             uint16_t count)
+static int vrx_track_search(const fx32 pos[3], int hint, int window,
+                            uint16_t count)
 {
     int i, best = -1;
     int64_t best_d2 = 0;
@@ -416,6 +417,16 @@ static int vrx_track_nearest(const fx32 pos[3], int hint, int window,
             best_d2 = d2;
         }
     }
+    return best;
+}
+
+static int vrx_track_nearest(const fx32 pos[3], int hint, int window,
+                             uint16_t count)
+{
+    int prof = vrx_prof_enter(VRX_PROF_SEARCH);
+    int best = vrx_track_search(pos, hint, window, count);
+
+    vrx_prof_leave(prof);
     return best;
 }
 

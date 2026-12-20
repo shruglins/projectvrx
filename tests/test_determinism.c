@@ -3,6 +3,7 @@
 
 #include "test_harness.h"
 
+#include "ai/vrx_race.h"
 #include "core/vrx_determinism.h"
 #include "graphics/vrx_hud_values.h"
 #include "world/track_circuit_v1.h"
@@ -67,6 +68,24 @@ VRX_TEST(determinism_driven_laps_match)
     VRX_CHECK(hud_hash == vrx_hud_laps_hash, "same HUD as recorded");
 }
 
+/* The start of the real race: every car close together. */
+VRX_TEST(determinism_race_start_matches)
+{
+    static vrx_race race;
+
+    vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
+    vrx_race_start(&race, 6, 5, VRX_RACE_LAPS_DEFAULT);
+    while (race.player.tick < VRX_DETERMINISM_RACE_TICKS) {
+        vrx_sim_input in;
+
+        vrx_determinism_drive(&race.player, &in);
+        vrx_race_step(&race, &in);
+    }
+    printf("    race %08x\n", (unsigned)vrx_race_hash(&race));
+    VRX_CHECK(vrx_race_hash(&race) == vrx_determinism_race_hash,
+              "same race start as recorded");
+}
+
 VRX_TEST(determinism_hash_is_sensitive)
 {
     vrx_sim_state a, b;
@@ -97,6 +116,7 @@ VRX_TEST(determinism_inline_math_is_exact)
 const vrx_test_case vrx_determinism_tests[] = {
     { "determinism: scripted run matches the table", determinism_hashes_match },
     { "determinism: driven laps match", determinism_driven_laps_match },
+    { "determinism: race start matches", determinism_race_start_matches },
     { "determinism: the hash notices one unit", determinism_hash_is_sensitive },
     { "determinism: inline math is exact", determinism_inline_math_is_exact },
 };

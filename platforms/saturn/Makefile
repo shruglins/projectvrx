@@ -64,6 +64,11 @@ SH_CFLAGS += -O2 -Werror -I. -I$(ROOT)/engine \
 	-DVRX_TRACK_MAX_CONTROL_POINTS=64 \
 	-DVRX_FX32_DIV_HEADER='"sat_div.h"'
 
+# Timers inside the engine (vrx_prof.h): tools/saturn_build.sh profile.
+ifeq ($(VRX_PROFILE),1)
+SH_CFLAGS += -DVRX_PROF_HEADER='"sat_prof.h"'
+endif
+
 IP_VERSION           := V0.400
 IP_RELEASE_DATE      := 20261220
 IP_AREAS             := JTUBKAEL

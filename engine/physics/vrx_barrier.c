@@ -2,6 +2,7 @@
 
 #include "physics/vrx_barrier.h"
 
+#include "core/vrx_prof.h"
 #include "math/fx_trig.h"
 #include "math/fx_vec3.h"
 #include "world/vrx_track.h"
@@ -88,7 +89,7 @@ static void drive_away_assist(vrx_vehicle_state *v)
     }
 }
 
-int vrx_barrier_solve(vrx_vehicle_state *v, int hint)
+static int solve(vrx_vehicle_state *v, int hint)
 {
     vrx_track_barrier_hit hit;
     fx32 m_over_i;
@@ -149,5 +150,14 @@ int vrx_barrier_solve(vrx_vehicle_state *v, int hint)
     if (nose) {
         drive_away_assist(v);
     }
+    return touched;
+}
+
+int vrx_barrier_solve(vrx_vehicle_state *v, int hint)
+{
+    int prof = vrx_prof_enter(VRX_PROF_BARRIER);
+    int touched = solve(v, hint);
+
+    vrx_prof_leave(prof);
     return touched;
 }

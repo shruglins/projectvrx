@@ -40,6 +40,13 @@ uint32_t vrx_state_hash(const vrx_sim_state *s);
 extern const uint32_t vrx_determinism_lap_ticks[VRX_DETERMINISM_LAPS];
 extern const uint32_t vrx_determinism_laps_hash;
 
+/* Third check: the start of the real race, when all cars are close together.
+ * vrx_race_start with six cars, the player in the last slot, then this many
+ * steps with vrx_determinism_drive: the countdown and 15 s of racing. Compare
+ * vrx_race_hash (ai/vrx_race.h). */
+#define VRX_DETERMINISM_RACE_TICKS (180u + 900u)
+extern const uint32_t vrx_determinism_race_hash;
+
 /* Test driver, not an opponent: steers at a point five segments ahead and
  * holds 11-13 m/s, which every corner of circuit v1 allows. Repeatable. */
 void vrx_determinism_drive(const vrx_sim_state *sim, vrx_sim_input *out);

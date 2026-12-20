@@ -6,6 +6,7 @@
 
 #include "ai/vrx_line.h"
 #include "core/vrx_determinism.h"
+#include "core/vrx_prof.h"
 #include "math/fx_trig.h"
 #include "world/vrx_track.h"
 #include "physics/vrx_contact.h"
@@ -184,21 +185,25 @@ void vrx_race_step_telemetry(vrx_race *r, const vrx_sim_input *player_input,
     static const vrx_sim_input hold = { VRX_ZERO, VRX_ONE, VRX_ZERO };
     vrx_car_track cars[VRX_RACE_MAX_CARS];
     uint32_t tick;
-    int i;
+    int i, prof;
 
     if (r->phase == VRX_RACE_COUNTDOWN) {
         player_input = &hold;
     }
+    prof = vrx_prof_enter(VRX_PROF_PLAYER);
     vrx_sim_step_telemetry(&r->player, player_input, out);
     /* Where everyone is, once, before the opponents move. */
+    vrx_prof_enter(VRX_PROF_SNAPSHOT);
     for (i = 0; i < r->car_count; i++) {
         vrx_car_track_get(vrx_race_body(r, i), vrx_race_segment(r, i),
                           &cars[i]);
     }
+    vrx_prof_enter(VRX_PROF_DRIVE);
     for (i = 1; i < r->car_count; i++) {
         vrx_opponent_step(&r->opponent[i - 1], cars, r->car_count, i);
     }
     /* Car-to-car contact, one pass, fixed pair order (D-S5-17). */
+    vrx_prof_enter(VRX_PROF_CONTACT);
     memset(r->contact, 0, sizeof r->contact);
     for (i = 0; i < r->car_count; i++) {
         int j;
@@ -209,12 +214,14 @@ void vrx_race_step_telemetry(vrx_race *r, const vrx_sim_input *player_input,
             }
         }
     }
+    vrx_prof_enter(VRX_PROF_LAPS);
     tick = r->player.tick;
     for (i = 0; i < r->car_count; i++) {
         r->last_event[i] =
             vrx_lap_update(&r->lap[i], vrx_race_body(r, i)->position, tick);
     }
     if (r->phase == VRX_RACE_FREE) {
+        vrx_prof_leave(prof);
         return;
     }
 
@@ -242,6 +249,7 @@ void vrx_race_step_telemetry(vrx_race *r, const vrx_sim_input *player_input,
         }
     }
     update_positions(r);
+    vrx_prof_leave(prof);
 }
 
 uint32_t vrx_race_hash(const vrx_race *r)

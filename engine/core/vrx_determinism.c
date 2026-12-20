@@ -17,6 +17,8 @@ const uint32_t vrx_determinism_lap_ticks[VRX_DETERMINISM_LAPS] = {
     2704u
 };
 const uint32_t vrx_determinism_laps_hash = 0x3e1a6a03u;
+/* VRX_DETERMINISM_RACE_TICKS of the race, every car. */
+const uint32_t vrx_determinism_race_hash = 0x873d4c00u;
 
 void vrx_determinism_input(uint32_t tick, vrx_sim_input *out)
 {

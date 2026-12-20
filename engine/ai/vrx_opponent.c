@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "ai/vrx_line.h"
+#include "core/vrx_prof.h"
 #include "math/fx_trig.h"
 #include "math/fx_vec3.h"
 #include "physics/vrx_barrier.h"
@@ -296,7 +297,7 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
     vrx_track_hit hit;
     fx32 s, co, u, w, grip, look, target[2], want, err_sin, wd, dw, lat;
     fx32 seg_len = vrx_line_segment_length();
-    int seg, ahead, err, found;
+    int seg, ahead, err, found, prof;
 
     if (o->held || seg_len <= 0) {
         return;
@@ -337,7 +338,9 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
             want = fx32_mul(want, fx32_div(grip, road));
         }
     }
+    prof = vrx_prof_enter(VRX_PROF_TRAFFIC);
     traffic(o, cars, count, self, u, want);
+    vrx_prof_leave(prof);
     if (o->speed_cap != 0 && want > o->speed_cap) {
         want = o->speed_cap;
     }

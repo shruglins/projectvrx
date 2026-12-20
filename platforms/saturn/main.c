@@ -30,11 +30,10 @@ int main(void)
         sat_check_run();
         break;
     case COMMAND_LAPS:
-        sat_game_run_laps(sat_host_command(1), sat_host_command(2) != 0,
-                          false);
+        sat_game_run_laps(sat_host_command(1), sat_host_command(2) != 0);
         break;
     case COMMAND_RACE:
-        sat_game_run_laps(0, sat_host_command(1) != 0, true);
+        sat_game_run_race(sat_host_command(1));
         break;
     default:
         sat_game_run();
