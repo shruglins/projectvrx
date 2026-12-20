@@ -1,9 +1,10 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 18:51
-Last session by: claude (figure 8 on the Saturn, step 1: measured)
+Last updated: 2026-12-20 19:59
+Last session by: claude (figure 8 on the Saturn: search + draw order)
 Working tree: clean except ?? patch_context_tool.py (carry-over 2).
-Branch: saturn-figure8-measure (from main d78b394, not merged).
+Branch: saturn-figure8-search-draw-order (from saturn-figure8-measure, which
+is from main d78b394); neither is merged.
 saturn-race-profile and car-models-flat-shading are merged;
 their worktrees are still in .worktrees/.
 Active profile for next session: owner picks - see AGENTS.md.
@@ -69,19 +70,18 @@ main; they can be removed.
 - Saturn: docs/saturn_build.md (build in WSL, then tools\saturn_run.ps1).
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes);
   build/vrx.exe offroad starts on the figure 8, C switches circuit.
-Last recorded green (2026-12-20 18:51, saturn-figure8-measure): PC build +
+Last recorded green (2026-12-20 19:59, saturn-figure8-search-draw-order): PC build +
 ctest 1/1, Saturn build, runner commands 2, 3, 4, 5 and 5,6 same as the PC.
 Before (2026-12-20 17:20, main eb1dda2, Windows + Saturn): build
 OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
-STOPPED after step 1 of "figure 8 on the Saturn" (owner's word): measured,
-D-S5-28. The owner tests it (pad R, runner commands 4 and 5) and decides on
-the next step and on merging. Findings to decide on: 30 FPS does not hold
-with six cars (49.7 ms average at the start); the segment search on
-circuits with relief is the largest cause; barriers ignore height. Other
-candidates: second CPU, S5-6, the bump system (carry-over 14). Start none
+STOPPED: the owner's "fix the track search first, then fix all the polygon
+draw order" is done (D-S5-29, D-S5-30) and waits for the owner's test and
+the decision on merging. Open: 30 FPS does not hold with six cars on the
+figure 8 (42.7 ms average at the start). Candidates: cheaper drawing of the
+raised road, second CPU, S5-6, the bump system (carry-over 14). Start none
 without an owner directive.
 
 ## Handoff prompt
@@ -89,9 +89,9 @@ Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
 of this project's progress, not this conversation. AGENTS.md says which
 profile you are.
 1. Read memory/CURRENT_STATE.md, the memory/DECISIONS.md index, then only
-   memory/decisions/s5.md as the task needs (D-S5-28 for the Saturn).
+   memory/decisions/s5.md as the task needs (D-S5-28..30 for the Saturn).
 2. Verify reality (git log, git status, build + ctest per this file) on
-   saturn-figure8-measure.
-3. NO ACTIVE TASK: step 1 is done and waits for the owner. No drawing or
-   speed work on the figure 8, no merge, no S5-6 and no bump revisit
-   without a directive.
+   saturn-figure8-search-draw-order.
+3. NO ACTIVE TASK: search and draw order are done and wait for the owner.
+   No more speed work, no merge, no S5-6 and no bump revisit without a
+   directive.

@@ -55,8 +55,8 @@ Pad: left/right steer, A or C throttle, B brake, START back to the start line,
 X the stage times on or off, Y the next car model (BMW 323Ci, Ford Focus,
 Mazda MX-5; looks only), Z the determinism check, R (right shoulder) the next
 circuit and a new race on it. The disc starts on the test circuit; the other
-one is the off-road figure 8 (its bridge and tunnel are not drawn properly
-yet, D-S5-28). Ymir's keyboard bindings are under Settings, Input.
+one is the off-road figure 8 (below 30 FPS at times with six cars,
+D-S5-30). Ymir's keyboard bindings are under Settings, Input.
 
 ## Determinism check
 
