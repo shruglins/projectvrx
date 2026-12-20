@@ -141,3 +141,5 @@ as it is if it needs a lot of changes"). Branch car-models-flat-shading.
   0 late. Menu 6,1,1,0: CPU avg 6.07 ms, quads max 106 both.
 - The car model viewer (tools/car_viewer, artifact) now holds these
   numbers.
+- 2026-12-21 00:53, owner: "merge to main". main fast-forwarded cb11575 ->
+  a5b8e19 (local; not pushed, the owner asked for the merge only).
