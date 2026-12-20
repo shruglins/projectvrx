@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "ai/vrx_line.h"
 #include "ai/vrx_opponent.h"
 #include "ai/vrx_race.h"
 #include "core/vrx_determinism.h"
@@ -12,6 +13,7 @@
 #include "graphics/vrx_road_quads.h"
 #include "graphics/vrx_scene.h"
 #include "math/fx_trig.h"
+#include "math/fx_vec3.h"
 #include "world/track_circuit_v1.h"
 #include "world/vrx_lap.h"
 #include "world/vrx_scenery.h"
@@ -164,9 +166,112 @@ VRX_TEST(race_opponents_drawn)
     VRX_CHECK(qx[0] >= 3 && qx[1] >= 3, "quads: both opponents drawn");
 }
 
+
+/* ---- S5-2: racing and overtaking lines ------------------------------ */
+
+static fx32 absf(fx32 x)
+{
+    return x < 0 ? -x : x;
+}
+
+VRX_TEST(line_on_the_road_and_smooth)
+{
+    const vrx_track_segment *segs;
+    int n, i, line, inside = 1, smooth = 1;
+
+    track_setup();
+    n = vrx_line_init();
+    segs = vrx_track_segments();
+    VRX_CHECK(n == 256 && vrx_line_count() == 256, "line per segment");
+    for (line = 0; line < VRX_LINE_COUNT; line++) {
+        for (i = 0; i < n; i++) {
+            fx32 o = vrx_line_offset(line, i);
+            fx32 d = vrx_line_offset(line, i + 1) - o;
+
+            inside &= absf(o) <= segs[i].width / 2 - VRX_LINE_EDGE;
+            smooth &= absf(d) < VRX_HALF;
+        }
+    }
+    VRX_CHECK(inside, "both lines 1.5 m inside the road edge");
+    VRX_CHECK(smooth, "no step over 0.5 m between segments");
+    VRX_CHECK(vrx_line_offset(0, -1) == vrx_line_offset(0, 255) &&
+                  vrx_line_offset(0, 256) == vrx_line_offset(0, 0),
+              "segment index wraps");
+}
+
+/* Circuit v1 turns left: out wide on the straights, in at the apex; the
+ * overtaking line runs well inside the racing line in both places. */
+VRX_TEST(line_shape_on_circuit_v1)
+{
+    static const int straight[2] = { 0, 128 }, apex[2] = { 64, 192 };
+    int k;
+
+    track_setup();
+    vrx_line_init();
+    for (k = 0; k < 2; k++) {
+        fx32 rs = vrx_line_offset(VRX_LINE_RACING, straight[k]);
+        fx32 ra = vrx_line_offset(VRX_LINE_RACING, apex[k]);
+
+        VRX_CHECK(rs > 3 * VRX_ONE, "racing line wide on the straight");
+        VRX_CHECK(ra < -4 * VRX_ONE, "racing line inside at the apex");
+        VRX_CHECK(rs - vrx_line_offset(VRX_LINE_OVERTAKE, straight[k]) >
+                      3 * VRX_ONE,
+                  "overtaking line 3 m inside on the straight");
+        VRX_CHECK(vrx_line_offset(VRX_LINE_OVERTAKE, apex[k]) - ra >
+                      3 * VRX_ONE,
+                  "overtaking line 3 m wide at the apex");
+    }
+}
+
+VRX_TEST(line_speeds)
+{
+    int n, i, line, ok = 1, brake = 1;
+
+    track_setup();
+    n = vrx_line_init();
+    for (line = 0; line < VRX_LINE_COUNT; line++) {
+        for (i = 0; i < n; i++) {
+            fx32 v = vrx_line_speed(line, i), w = vrx_line_speed(line, i + 1);
+            fx32 a[2], b[2];
+            fx_vec3 d;
+
+            ok &= v > 10 * VRX_ONE && v <= VRX_LINE_V_TOP;
+            vrx_line_point(i, line ? VRX_ONE : 0, a);
+            vrx_line_point(i + 1, line ? VRX_ONE : 0, b);
+            d.x = b[0] - a[0];
+            d.y = 0;
+            d.z = b[1] - a[1];
+            /* v^2 <= w^2 + 2 a ds, with 1 % slack for rounding. */
+            brake &= (int64_t)v * v <=
+                     ((int64_t)w * w +
+                      (int64_t)2 * VRX_LINE_A_BRAKE * fx_vec3_len(d)) /
+                         100 * 101;
+        }
+    }
+    VRX_CHECK(ok, "speeds between 10 m/s and the top speed");
+    VRX_CHECK(brake, "every slowdown reachable at the braking limit");
+    VRX_CHECK(vrx_line_speed(0, 64) < 20 * VRX_ONE &&
+                  vrx_line_speed(0, 64) > 15 * VRX_ONE,
+              "40 m curve taken at 15-20 m/s");
+    VRX_CHECK(vrx_line_speed(0, 120) == VRX_LINE_V_TOP,
+              "top speed down the straight");
+}
+
+VRX_TEST(line_sqrt)
+{
+    VRX_CHECK(vrx_line_sqrt(4 * VRX_ONE) == 2 * VRX_ONE, "sqrt 4");
+    VRX_CHECK(vrx_line_sqrt(2 * VRX_ONE) == 92681, "sqrt 2 rounded down");
+    VRX_CHECK(vrx_line_sqrt(0) == 0 && vrx_line_sqrt(-5) == 0, "sqrt <= 0");
+    VRX_CHECK(vrx_line_sqrt(VRX_INT32_MAX_FX) == 11863283, "sqrt of max");
+}
+
 const vrx_test_case vrx_race_tests[] = {
     { "race: one car is the old game", race_one_car_is_the_old_game },
     { "race: six cars, opponents parked", race_six_cars_parked },
     { "race: opponents drawn on both backends", race_opponents_drawn },
+    { "line: on the road and smooth", line_on_the_road_and_smooth },
+    { "line: shape on circuit v1", line_shape_on_circuit_v1 },
+    { "line: target speeds", line_speeds },
+    { "line: integer square root", line_sqrt },
 };
 const int vrx_race_count = (int)(sizeof vrx_race_tests / sizeof vrx_race_tests[0]);
