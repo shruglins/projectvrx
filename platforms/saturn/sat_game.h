@@ -1,0 +1,18 @@
+#ifndef VRX_SAT_GAME_H
+#define VRX_SAT_GAME_H
+
+/* Game loop (S4-3, D-S4-14): 60 Hz ticks counted by the vertical blank, one
+ * picture every two blanks (30 FPS). A late picture is followed by more
+ * ticks, so the car and the lap clock keep real time.
+ *
+ * Pad 1: left/right steer, A or C throttle, B brake, START back to the start
+ * line, Z the determinism check. */
+
+/* Drive with the pad. Never returns. */
+void sat_game_run(void);
+
+/* Drive VRX_DETERMINISM_LAPS laps with the shared test driver and report
+ * lap times, final state and frame statistics to the runner. */
+void sat_game_run_laps(void);
+
+#endif /* VRX_SAT_GAME_H */

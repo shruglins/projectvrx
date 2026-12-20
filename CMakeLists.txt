@@ -39,6 +39,7 @@ add_library(vrx_render
   engine/graphics/vrx_overlay.c
   engine/graphics/vrx_camera.c
   engine/graphics/vrx_hud.c
+  engine/graphics/vrx_hud_values.c
   engine/graphics/vrx_debug_view.c
 )
 target_include_directories(vrx_render PUBLIC engine)

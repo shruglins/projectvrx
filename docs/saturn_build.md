@@ -25,11 +25,13 @@ wsl -d Ubuntu-24.04 -u vrx -- bash tools/saturn_build.sh
 `clean` as an argument rebuilds everything; do that after changing the
 Makefile. Result: `build-saturn/vrx.cue` + `vrx.iso`.
 
-Run the checks without touching the keyboard (the disc reports back to the
-script, which prints the text and can save pictures):
+Run a check without touching the keyboard (the disc reports back to the
+script, which prints the text and can save pictures). `-Command 1` is the
+determinism check, `-Command 2` drives three laps with the test driver (about
+2.5 minutes):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\saturn_run.ps1 -Shot build-saturn\shot.png
+powershell -ExecutionPolicy Bypass -File tools\saturn_run.ps1 -Command 2 -Seconds 200 -Shot build-saturn\shot.png
 ```
 
 Play it:
@@ -38,11 +40,15 @@ Play it:
 C:\Users\admin\tools\ymir-0.4.3\ymir-sdl3.exe -p C:\Users\admin\tools\ymir-0.4.3 build-saturn\vrx.cue
 ```
 
+Pad: left/right steer, A or C throttle, B brake, START back to the start line,
+Z the determinism check. Ymir's keyboard bindings are under Settings, Input.
+
 ## Determinism check
 
-`engine/core/vrx_determinism.c` holds a scripted 1800-tick run and the three
-state hashes it must give. The PC tests (suite 16) and the disc both compare
-against that table, so a change on either side is caught.
+`engine/core/vrx_determinism.c` holds a scripted 1800-tick run with the three
+state hashes it must give, and a three-lap driven run with its lap times and
+final hash. The PC tests (suite 16) and the disc both compare against those
+tables, so a change on either side is caught.
 
 ## How the runner talks to the disc (D-S4-12)
 

@@ -3,8 +3,12 @@
 #include <yaul.h>
 
 #include "sat_check.h"
+#include "sat_game.h"
 #include "sat_host.h"
 #include "sat_time.h"
+
+/* First command byte from the test runner; without one the game starts. */
+enum { COMMAND_GAME = 0, COMMAND_CHECK = 1, COMMAND_LAPS = 2 };
 
 int main(void)
 {
@@ -13,8 +17,19 @@ int main(void)
     dbgio_dev_font_load();
     sat_time_init();
     sat_host_init();
+    smpc_peripheral_init();
 
-    sat_check_run();
+    switch (sat_host_command(0)) {
+    case COMMAND_CHECK:
+        sat_check_run();
+        break;
+    case COMMAND_LAPS:
+        sat_game_run_laps();
+        break;
+    default:
+        sat_game_run();
+        break;
+    }
     sat_host_done();
 
     while (true) {

@@ -2,11 +2,21 @@
 
 #include "core/vrx_determinism.h"
 
+#include "math/fx_trig.h"
+#include "math/fx_vec3.h"
+#include "world/vrx_track.h"
+
 /* Measured 2026-12-20 on the PC (zig cc) and the Saturn (GCC 14.2, Ymir),
  * D-S4-2. */
 const uint32_t vrx_determinism_expected[VRX_DETERMINISM_HASHES] = {
     0x7a020679u, 0x69da0e14u, 0x18309a5au
 };
+
+/* Measured 2026-12-20 on the PC (D-S4-14). */
+const uint32_t vrx_determinism_lap_ticks[VRX_DETERMINISM_LAPS] = {
+    2704u, 2642u, 2642u
+};
+const uint32_t vrx_determinism_laps_hash = 0x20739337u;
 
 void vrx_determinism_input(uint32_t tick, vrx_sim_input *out)
 {
@@ -19,6 +29,28 @@ void vrx_determinism_input(uint32_t tick, vrx_sim_input *out)
     } else {
         out->steering = t < 300u ? (fx32)-900 : (fx32)1200; /* turn units */
     }
+}
+
+void vrx_determinism_drive(const vrx_sim_state *sim, vrx_sim_input *out)
+{
+    const vrx_vehicle_state *v = &sim->vehicle;
+    const vrx_track_segment *aim =
+        &vrx_track_segments()[(sim->track_hint + 5) %
+                              vrx_track_get()->header.segment_count];
+    fx_vec3 vel = { v->velocity[0], VRX_ZERO, v->velocity[2] };
+    fx32 speed = fx_vec3_len(vel);
+    fx_turn want = fx_atan2(fx32_sub(aim->center[0], v->position[0]),
+                            fx32_sub(aim->center[2], v->position[2]));
+    int32_t err = (int16_t)(uint16_t)(want - v->rotation[0]);
+
+    if (err > 2048) {
+        err = 2048;
+    } else if (err < -2048) {
+        err = -2048;
+    }
+    out->steering = (fx32)err;
+    out->throttle = speed < fx32_from_int(11) ? VRX_ONE : VRX_ZERO;
+    out->brake = speed > fx32_from_int(13) ? VRX_ONE : VRX_ZERO;
 }
 
 static uint32_t mix(uint32_t h, uint32_t v)

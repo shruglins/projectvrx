@@ -17,7 +17,8 @@ AUDIO_TRACKS_DIRECTORY := $(OUT)/audio-tracks
 # After the names above: it bakes them into the linker flags.
 include $(YAUL_INSTALL_ROOT)/share/build.pre.mk
 
-# The same engine sources as vrx_core in CMakeLists.txt.
+# The same engine sources as vrx_core in CMakeLists.txt, plus the shared
+# fixed-point parts of engine/graphics.
 ENGINE_SRCS := \
 	engine/core/vrx_core.c \
 	engine/core/vrx_sim.c \
@@ -33,11 +34,13 @@ ENGINE_SRCS := \
 	engine/world/vrx_track_mesh.c \
 	engine/world/vrx_scenery.c \
 	engine/world/track_circuit_v1.c \
-	engine/world/vrx_lap.c
+	engine/world/vrx_lap.c \
+	engine/graphics/vrx_hud_values.c
 
 SH_SRCS := \
 	main.c \
 	sat_check.c \
+	sat_game.c \
 	sat_host.c \
 	$(addprefix $(ROOT)/,$(ENGINE_SRCS))
 

@@ -33,6 +33,17 @@ void vrx_determinism_input(uint32_t tick, vrx_sim_input *out);
  * struct padding. */
 uint32_t vrx_state_hash(const vrx_sim_state *s);
 
+/* Second check (S4-3): a driven run with lap timing. From vrx_sim_reset and
+ * vrx_lap_init, step with vrx_determinism_drive until VRX_DETERMINISM_LAPS
+ * laps are done, then compare lap times (ticks) and the state hash. */
+#define VRX_DETERMINISM_LAPS 3
+extern const uint32_t vrx_determinism_lap_ticks[VRX_DETERMINISM_LAPS];
+extern const uint32_t vrx_determinism_laps_hash;
+
+/* Test driver, not an opponent: steers at a point five segments ahead and
+ * holds 11-13 m/s, which every corner of circuit v1 allows. Repeatable. */
+void vrx_determinism_drive(const vrx_sim_state *sim, vrx_sim_input *out);
+
 /* Compare the inline fx32 operations, the platform's divider included, with
  * the reference versions in fx32.c: every pair of edge values plus `pairs`
  * pseudo-random pairs (S4-2). Returns the number of differences. Saturates

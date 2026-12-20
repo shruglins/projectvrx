@@ -1,0 +1,35 @@
+#ifndef VRX_GRAPHICS_VRX_HUD_VALUES_H
+#define VRX_GRAPHICS_VRX_HUD_VALUES_H
+
+/* The numbers the driver HUD shows, in integers (S4-3). Every platform draws
+ * them its own way but takes them from here, so the HUDs always agree. */
+
+#include <stdint.h>
+
+#include "core/vrx_sim.h"
+#include "world/vrx_lap.h"
+
+typedef struct vrx_hud_values {
+    int kmh;                /* ground-plane speed, rounded */
+    int gear;
+    int rpm;                /* rounded */
+    int upshift;            /* 1 at or above the upshift rpm */
+    unsigned lap;           /* lap being driven, from 1 */
+    uint32_t current_ticks; /* running lap */
+    int lap_running;        /* 0: show no running time yet */
+    uint32_t last_ticks;    /* 0 = none */
+    uint32_t best_ticks;    /* 0 = none */
+} vrx_hud_values;
+
+void vrx_hud_values_get(vrx_hud_values *out, const vrx_sim_state *sim,
+                        const vrx_lap_state *lap);
+
+/* "M:SS.hh" from sim ticks (hundredths truncated); 0 ticks -> "-:--.--".
+ * Returns the snprintf-style length. */
+int vrx_hud_format_time(uint32_t ticks, char *buf, int cap);
+
+/* The running lap: like vrx_hud_format_time, but 0:00.00 on the tick the
+ * line is crossed. */
+int vrx_hud_format_current(const vrx_hud_values *values, char *buf, int cap);
+
+#endif /* VRX_GRAPHICS_VRX_HUD_VALUES_H */

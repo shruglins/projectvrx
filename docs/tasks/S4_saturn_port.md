@@ -55,7 +55,7 @@ Every slice: PC build and ctest green, disc image boots in Ymir.
       segment; inline fx32 operations; SH-2 hardware divider behind a
       platform hook; no float in the step (gear). Done when: hashes unchanged,
       all PC tests pass untouched, average step at or below 3.5 ms in Ymir.
-- [ ] S4-3 Game loop. 60 Hz from vertical blank, two ticks per drawn frame,
+- [x] S4-3 Game loop. 60 Hz from vertical blank, two ticks per drawn frame,
       late frames catch up with extra ticks (capped), pad to vrx_sim_input,
       lap timing, values as debug text. Done when: the car can be driven blind
       and a lap is timed.

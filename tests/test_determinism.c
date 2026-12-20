@@ -5,6 +5,7 @@
 
 #include "core/vrx_determinism.h"
 #include "world/track_circuit_v1.h"
+#include "world/vrx_lap.h"
 #include "world/vrx_track.h"
 
 VRX_TEST(determinism_hashes_match)
@@ -27,6 +28,33 @@ VRX_TEST(determinism_hashes_match)
                       "same state as the recorded PC and Saturn runs");
         }
     }
+}
+
+VRX_TEST(determinism_driven_laps_match)
+{
+    vrx_sim_state s;
+    vrx_sim_input in;
+    vrx_lap_state lap;
+
+    vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
+    vrx_sim_reset(&s);
+    vrx_lap_init(&lap);
+    while (lap.laps_completed < VRX_DETERMINISM_LAPS && s.tick < 60 * 240) {
+        vrx_determinism_drive(&s, &in);
+        vrx_sim_step(&s, &in);
+        if (vrx_lap_update(&lap, s.vehicle.position, s.tick) ==
+            VRX_LAP_EVENT_COMPLETED) {
+            printf("    lap %u: %u ticks\n", (unsigned)lap.laps_completed,
+                   (unsigned)lap.last_ticks);
+            VRX_CHECK(lap.last_ticks ==
+                          vrx_determinism_lap_ticks[lap.laps_completed - 1],
+                      "same lap time as recorded");
+        }
+    }
+    printf("    state %08x\n", (unsigned)vrx_state_hash(&s));
+    VRX_CHECK(lap.laps_completed == VRX_DETERMINISM_LAPS, "laps driven");
+    VRX_CHECK(vrx_state_hash(&s) == vrx_determinism_laps_hash,
+              "same state after the laps as recorded");
 }
 
 VRX_TEST(determinism_hash_is_sensitive)
@@ -58,6 +86,7 @@ VRX_TEST(determinism_inline_math_is_exact)
 
 const vrx_test_case vrx_determinism_tests[] = {
     { "determinism: scripted run matches the table", determinism_hashes_match },
+    { "determinism: driven laps match", determinism_driven_laps_match },
     { "determinism: the hash notices one unit", determinism_hash_is_sensitive },
     { "determinism: inline math is exact", determinism_inline_math_is_exact },
 };

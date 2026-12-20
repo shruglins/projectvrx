@@ -414,6 +414,34 @@ VRX_TEST(camera_frames_the_car)
     VRX_CHECK(n > 0 && sum / n > 260 && sum / n < 380, "car centered");
 }
 
+/* The integer HUD numbers (S4-3) against the float formulas they replaced. */
+VRX_TEST(hud_values_match_float)
+{
+    vrx_sim_state sim;
+    vrx_lap_state lap;
+    vrx_hud_values hud;
+    int i, off = 0;
+
+    vrx_sim_reset(&sim);
+    vrx_lap_init(&lap);
+    for (i = 0; i < 4000; i++) {
+        float vx = (float)(i % 61) - 30.0f, vz = (float)i * 0.0173f;
+        float kmh = sqrtf(vx * vx + vz * vz) * 3.6f;
+        float rpm = 800.0f + (float)i * 1.37f;
+
+        sim.vehicle.velocity[0] = fx32_from_float(vx);
+        sim.vehicle.velocity[2] = fx32_from_float(vz);
+        sim.vehicle.engine_rpm = fx32_from_float(rpm);
+        vrx_hud_values_get(&hud, &sim, &lap);
+        /* One unit may go the other way only right at a half. */
+        off += fabsf((float)hud.kmh - kmh) > 0.51f;
+        off += fabsf((float)hud.rpm - rpm) > 0.51f;
+    }
+    VRX_CHECK(off == 0, "speed and rpm are the rounded values");
+    VRX_CHECK(hud.gear == 1 && hud.lap == 1 && !hud.lap_running,
+              "first gear, first lap, clock not running");
+}
+
 const vrx_test_case vrx_hud_tests[] = {
     { "overlay: glyph pixels", overlay_glyph_pixels },
     { "overlay: width and case", overlay_width_and_case },
@@ -429,6 +457,7 @@ const vrx_test_case vrx_hud_tests[] = {
     { "camera: snaps on reset and teleport", camera_snaps_on_reset_and_teleport },
     { "camera: steady at speed", camera_steady_at_speed },
     { "camera: frames the car", camera_frames_the_car },
+    { "hud: integer values match the float formulas", hud_values_match_float },
 };
 const int vrx_hud_count = (int)(sizeof(vrx_hud_tests) /
                                 sizeof(vrx_hud_tests[0]));

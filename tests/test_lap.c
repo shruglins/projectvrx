@@ -2,8 +2,8 @@
 
 #include <string.h>
 
+#include "core/vrx_determinism.h"
 #include "core/vrx_sim.h"
-#include "math/fx_trig.h"
 #include "world/track_circuit_v1.h"
 #include "world/vrx_lap.h"
 #include "world/vrx_track.h"
@@ -164,29 +164,6 @@ VRX_TEST(lap_standing_start)
     VRX_CHECK(lap.laps_completed == 0, "leaving the spawn is not a lap");
 }
 
-/* Test driver: steer at a point a few segments ahead, hold a speed the
- * 22.75 m minimum radius allows. Fixed point, so it is repeatable. */
-static void drive(const vrx_sim_state *sim, vrx_sim_input *in)
-{
-    const vrx_track_segment *segs = vrx_track_segments();
-    const vrx_vehicle_state *v = &sim->vehicle;
-    const vrx_track_segment *aim = &segs[(sim->track_hint + 5) % 256];
-    fx_vec3 vel = { v->velocity[0], VRX_ZERO, v->velocity[2] };
-    fx32 speed = fx_vec3_len(vel);
-    fx_turn want = fx_atan2(fx32_sub(aim->center[0], v->position[0]),
-                            fx32_sub(aim->center[2], v->position[2]));
-    int32_t err = (int16_t)(uint16_t)(want - v->rotation[0]);
-
-    if (err > 2048) {
-        err = 2048;
-    } else if (err < -2048) {
-        err = -2048;
-    }
-    in->steering = (fx32)err;
-    in->throttle = speed < fx32_from_int(11) ? VRX_ONE : VRX_ZERO;
-    in->brake = speed > fx32_from_int(13) ? VRX_ONE : VRX_ZERO;
-}
-
 VRX_TEST(lap_simulated_drive)
 {
     vrx_sim_state sim;
@@ -200,7 +177,7 @@ VRX_TEST(lap_simulated_drive)
         vrx_fx32_clear_flag();
         on_road = 1;
         while (lap.laps_completed < 2 && sim.tick < 60 * 180) {
-            drive(&sim, &in);
+            vrx_determinism_drive(&sim, &in);
             vrx_sim_step(&sim, &in);
             on_road &= sim.surface == VRX_SURFACE_DRY_ASPHALT;
             if (vrx_lap_update(&lap, sim.vehicle.position, sim.tick) ==
