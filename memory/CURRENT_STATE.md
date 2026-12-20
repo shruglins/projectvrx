@@ -1,13 +1,21 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 22:38
-Last session by: claude (merged physics on CPU 2 and the circuit button)
+Last updated: 2026-12-20 23:29
+Last session by: claude (road marks on the test circuit, branch asphalt-road-markings)
 Working tree: clean except ?? patch_context_tool.py (main checkout, carry-over 2).
 Branch: main. saturn-physics-second-cpu (D-S5-33) and
 saturn-circuit-button-fix (D-S5-32) merged 2026-12-20 22:38 (owner: "merge
 both branches now to main"). main pushed to origin 2026-12-20 22:42
 (owner's word). main is not checked out in any folder.
 Active profile for next session: owner picks - see AGENTS.md.
+
+## Road marks (D-MARK-1..3): branch asphalt-road-markings, NOT merged
+Owner asked 2026-12-20 22:00 (Virtua Racing style lines, skid marks,
+patches; test circuit only, figure-8 ideas as a proposal). Code a5f2bbb in
+.worktrees/asphalt-road-markings. PC build + ctest green; Saturn disc
+built, commands 2 and 3 same as the PC, six-car start 18.9 -> 22.4 ms avg.
+Figure-8 proposal: Claude Doc (link in decisions/marks.md). Waits for the
+owner: look, then merge or not. Not pushed.
 
 ## Physics on the second CPU (D-S5-33), merged to main
 Owner asked 2026-12-20 ("move all the physics to the second CPU").
@@ -90,6 +98,8 @@ OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
+asphalt-road-markings (D-MARK-1..3) waits for the owner's look and word on
+merging; figure-8 marks wait for the owner's pick from the proposal.
 NO ACTIVE TASK on main. Both Saturn branches are merged to local main (D-S5-32,
 33) and pushed to origin. Start nothing without a
 directive (D-S5-31 still holds for physics speed work; four cars stays a
@@ -106,5 +116,6 @@ profile you are.
    memory/decisions/s5.md as the task needs (D-S5-31..33 for the Saturn).
 2. Verify reality (git log, git status; Saturn build + runner command 4
    per docs/saturn_build.md) on main.
-3. NO ACTIVE TASK. No new speed work without a
+3. asphalt-road-markings is not merged (D-MARK-1..3). NO ACTIVE TASK on
+   main. No new speed work without a
    directive.
