@@ -6,7 +6,7 @@ screenshot is Gran Turismo 1's chase view). Branch camera-closer-chase,
 worktree .worktrees/camera-closer-chase (another session was working in the
 main checkout).
 
-## D-CAM-1 - Close, low chase view (TIMESTAMP) - by: claude
+## D-CAM-1 - Close, low chase view (2026-12-20 20:59) - by: claude
 
 - Same camera on both machines, float on the PC (vrx_camera.c) and fixed
   point on the Saturn (vrx_camera_fx.c); the smoothing (D-S3-37, 49, 50)
@@ -29,7 +29,7 @@ main checkout).
   speed within 4.3..5.6 m) and the recorded quad list of the race start
   (suite 18, 0x898784d2 -> 0x865022ce: different camera, different quads).
 
-## D-CAM-2 - PC: exact depth per pixel (TIMESTAMP) - by: claude
+## D-CAM-2 - PC: exact depth per pixel (2026-12-20 20:59) - by: claude
 
 - With S3L_FLAT 1 small3dlib gave a whole triangle one depth, the mean of
   its corners. From the close camera the big road triangle under the car
@@ -60,7 +60,31 @@ main checkout).
 - Side effect, better: the circuit-v1 picture test (suite 18) drops from
   3510 to 225 wrong pixels; the figure-8 test is at 15470 (limit 16107).
 
-## D-CAM-3 - Checks (TIMESTAMP) - by: claude
+## D-CAM-3 - Checks (2026-12-20 20:59) - by: claude
 
-- Filled in from the Windows run: PC build + ctest, Saturn build, runner
-  commands, frame times before/after. See CURRENT_STATE.
+Windows, owner's PC, branch camera-closer-chase (cam-1, cam-2, notes,
+cam-1b on main a40b1fe).
+- PC: own build dir in the worktree; the configure line also needs
+  CMAKE_AR=zig-ar.bat and CMAKE_RC_COMPILER=windres.bat (vrx-toolchain),
+  else windres is not found. Build OK; debug ctest 1/1 passed (after
+  cam-1b; before it, the overflow of D-CAM-2 stopped vrx_tests).
+  vrx_tests: "camera 0.0003 m, target 0.0002 m from the float camera";
+  "race start quads 865022ce"; circuit v1 "225 of 12029262 pixels wrong";
+  figure 8 "15470 of 8054355 pixels wrong".
+- Saturn: disc builds (clean) before and after. Runner, normal disc, the
+  same before -> after; every check SAME AS THE PC, same hashes:
+  | command | race / state | avg ms | worst ms | late pictures | VDP1 avg/max ms |
+  |---|---|---|---|---|---|
+  | 3 race start | 873d4c00 | 28.1 -> 27.5 | 32.7 -> 31.9 | 0 -> 0 | 1.8/2.5 -> 2.5/3.9 |
+  | 2 one lap | 2704 ticks, 3e1a6a03 | 16.2 -> 16.0 | 20.8 -> 20.6 | 0 -> 0 | 1.6/2.2 -> 2.3/3.2 |
+  | 4 figure 8 start | b59f2d76 | 42.7 -> 41.5 | 57.7 -> 57.5 | 190/352 -> 174/361 | 1.6/2.6 -> 2.1/3.5 |
+  The bigger car costs VDP1 about 1 ms more, but the CPU draws fewer
+  quads (367 -> 357 at the race start), so the frame budget holds as
+  before: the test circuit stays under 33.3 ms; the figure 8 was over
+  before and still is (D-S5-30).
+- Seen in the Saturn pictures: the bottom HUD panels now cover the lower
+  part of the car (rear lights, bumper). For the owner's look.
+- Pictures: .worktrees/_camera_preview/saturn/before*.png, after*.png
+  (shots at 25 s, 35 s, lap at 40 s, figure 8 at 25 s; the shots taken
+  when the disc is done are blank) and _camera_preview/pc/after_480.png,
+  after_f8.png.

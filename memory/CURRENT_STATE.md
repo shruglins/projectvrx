@@ -10,6 +10,15 @@ saturn-race-profile and car-models-flat-shading are merged;
 their worktrees are still in .worktrees/.
 Active profile for next session: owner picks - see AGENTS.md.
 
+## Close chase camera (branch camera-closer-chase, not merged)
+2026-12-20 20:59, by: claude. Gran Turismo style close, low camera on PC
+and Saturn (D-CAM-1); exact per-pixel PC depth, ground in its own pass, 64-bit fix
+for a small3dlib overflow (D-CAM-2); checks (D-CAM-3), memory/decisions/camera.md.
+Worktree .worktrees/camera-closer-chase. Verified on Windows: PC build +
+debug ctest 1/1; Saturn commands 2, 3, 4 same as the PC, frame times same
+or slightly lower. The HUD now covers the car's lower part on the Saturn.
+Waits for the owner's look before merging.
+
 ## Where we are
 S3 / M3 DONE and on main. S4-1..S4-8 on main; S4-9 (real consoles) is the
 owner's. S5-1..S5-5, S5-7, S5-8 on main
