@@ -31,7 +31,8 @@ typedef enum vrx_surface {
     VRX_SURFACE_GRASS       = 2,
     VRX_SURFACE_GRAVEL      = 3,
     VRX_SURFACE_KERBS       = 4,
-    VRX_SURFACE_COUNT       = 5
+    VRX_SURFACE_DIRT        = 5, /* S5-8: packed dirt road (D-S5-23) */
+    VRX_SURFACE_COUNT       = 6
 } vrx_surface;
 
 /* Effective grip multipliers (Q16.16), docs/track_format.md section 6.

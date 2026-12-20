@@ -12,9 +12,13 @@
 #include "world/vrx_track.h"
 
 /* Distances beyond the road edge (width/2), m Q16.16. The barrier is
- * drawn exactly where physics stops the car (D-S3-34); everything else is
- * outside it. */
+ * drawn exactly where physics stops the car (D-S3-34), at each segment's
+ * own barrier distance (S5-8); everything else is outside it. */
 #define VRX_SCENERY_BARRIER_M    VRX_TRACK_BARRIER_MARGIN
+/* S5-8: roads this far apart in height do not hide each other's barrier
+ * posts (bridge over tunnel), and a road at least this much higher
+ * makes a post below it a tunnel wall. */
+#define VRX_SCENERY_LEVEL_M      ((fx32)(3 * 65536))
 #define VRX_SCENERY_GANTRY_M     ((fx32)753664)        /* 11.5 m */
 #define VRX_SCENERY_TREE_MIN_M   ((fx32)(13 * 65536))
 #define VRX_SCENERY_TREE_RADIUS  ((fx32)98304)         /* crown, 1.5 m */
@@ -24,6 +28,7 @@
 
 typedef struct vrx_scenery_point {
     fx32 x, z; /* m, world */
+    fx32 y;    /* m, ground height there (S5-8; 0 on a flat circuit) */
 } vrx_scenery_point;
 
 typedef struct vrx_scenery_tree {
@@ -38,6 +43,9 @@ typedef struct vrx_scenery {
     uint16_t post_count; /* per side */
     vrx_scenery_point post[2][VRX_SCENERY_MAX_POSTS];
     uint8_t post_ok[2][VRX_SCENERY_MAX_POSTS];
+    /* S5-8: a post under a higher road (the tunnel under a bridge) is a
+     * wall up to post_top (m, world height); 0 = an ordinary barrier. */
+    fx32 post_top[2][VRX_SCENERY_MAX_POSTS];
 
     uint16_t tree_count;
     vrx_scenery_tree tree[VRX_SCENERY_MAX_TREES];

@@ -1,0 +1,39 @@
+/* Circuit table (S5-8, D-S5-24). See vrx_circuits.h. */
+
+#include "world/vrx_circuits.h"
+
+#include <stddef.h>
+
+#include "world/track_circuit_v1.h"
+#include "world/track_offroad_8.h"
+#include "world/vrx_scenery.h"
+
+static const vrx_circuit g_circuits[VRX_CIRCUIT_COUNT] = {
+    { "test circuit", vrx_track_circuit_v1, NULL,
+      VRX_TRACK_CIRCUIT_V1_COUNT },
+    { "off-road figure 8", vrx_track_offroad_8, vrx_track_offroad_8_ext,
+      VRX_TRACK_OFFROAD_8_COUNT },
+};
+
+const vrx_circuit *vrx_circuit_get(int id)
+{
+    if (id < 0 || id >= VRX_CIRCUIT_COUNT) {
+        return NULL;
+    }
+    return &g_circuits[id];
+}
+
+uint16_t vrx_circuit_load(int id)
+{
+    const vrx_circuit *c = vrx_circuit_get(id);
+    uint16_t n;
+
+    if (c == NULL) {
+        return 0;
+    }
+    n = vrx_track_init_ext(c->cps, c->ext, c->cp_count);
+    if (n != 0) {
+        vrx_scenery_init();
+    }
+    return n;
+}

@@ -1,0 +1,33 @@
+#ifndef VRX_WORLD_VRX_CIRCUITS_H
+#define VRX_WORLD_VRX_CIRCUITS_H
+
+/* The circuits the game can load, and loading one (S5-8, D-S5-24). One
+ * circuit is loaded at a time (D-S3-16): loading generates the track
+ * singleton and places its scenery. The race lines follow at the next
+ * vrx_race_start. No heap, no I/O. */
+
+#include <stdint.h>
+
+#include "world/vrx_track.h"
+
+typedef enum vrx_circuit_id {
+    VRX_CIRCUIT_TEST = 0,     /* circuit v1, asphalt stadium (D-S3-23) */
+    VRX_CIRCUIT_OFFROAD_8 = 1, /* off-road figure 8 (D-S5-23) */
+    VRX_CIRCUIT_COUNT = 2
+} vrx_circuit_id;
+
+typedef struct vrx_circuit {
+    const char *name;
+    const vrx_track_cp *cps;
+    const vrx_track_cp_ext *ext; /* NULL = none */
+    uint16_t cp_count;
+} vrx_circuit;
+
+/* Circuit `id`, NULL outside 0..VRX_CIRCUIT_COUNT-1. */
+const vrx_circuit *vrx_circuit_get(int id);
+
+/* Generate circuit `id` (track + scenery). Returns the segment count, 0 for
+ * an unknown id (the loaded circuit is then unchanged). */
+uint16_t vrx_circuit_load(int id);
+
+#endif /* VRX_WORLD_VRX_CIRCUITS_H */

@@ -2,7 +2,8 @@
  * real-time loop - the PC iteration harness for the S2d car.
  *
  * Replaces the S1c scripted demo: the car is driven from the keyboard
- * (W/Up throttle, S/Down brake, A/D or Left/Right steer, R reset,
+ * (W/Up throttle, S/Down brake, A/D or Left/Right steer, R reset, C next
+ * circuit (S5-8; or start with the argument "offroad"),
  * Esc/Q quit) while the simulation runs in real time against the wall
  * clock. The accumulator-based fixed-timestep loop is unchanged
  * (spec section 7): ticks_due = floor(elapsed_us * 3 / 50000), catch-up
@@ -24,11 +25,12 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "ai/vrx_race.h"
 #include "core/vrx_core.h"
 #include "core/vrx_sim.h"
-#include "world/track_circuit_v1.h"
+#include "world/vrx_circuits.h"
 #include "world/vrx_lap.h"
 #include "world/vrx_scenery.h"
 #include "world/vrx_track.h"
@@ -61,6 +63,7 @@ typedef struct pc_keys {
     int quit;        /* edge since last poll */
     int debug;       /* edge since last poll: toggle the debug view (F1;
                       * Windows only - the terminal driver draws nothing) */
+    int circuit;     /* edge since last poll: next circuit (C, S5-8) */
 } pc_keys;
 
 #ifdef _WIN32
@@ -99,7 +102,7 @@ static void pc_kb_done(void) { }
 
 static void pc_keys_poll(pc_keys *keys)
 {
-    static int prev_reset, prev_quit, prev_debug;
+    static int prev_reset, prev_quit, prev_debug, prev_circuit;
     int up = pc_key_down(VK_UP) || pc_key_down('W');
     int down = pc_key_down(VK_DOWN) || pc_key_down('S');
     int left = pc_key_down(VK_LEFT) || pc_key_down('A');
@@ -107,6 +110,7 @@ static void pc_keys_poll(pc_keys *keys)
     int reset_key = pc_key_down('R');
     int quit_key = pc_key_down(VK_ESCAPE) || pc_key_down('Q');
     int debug_key = pc_key_down(VK_F1);
+    int circuit_key = pc_key_down('C');
 
     keys->throttle = up ? VRX_ONE : VRX_ZERO;
     keys->brake = down ? VRX_ONE : VRX_ZERO;
@@ -123,6 +127,8 @@ static void pc_keys_poll(pc_keys *keys)
     prev_quit = quit_key;
     keys->debug = debug_key && !prev_debug;
     prev_debug = debug_key;
+    keys->circuit = circuit_key && !prev_circuit;
+    prev_circuit = circuit_key;
 }
 #else
 #include <time.h>
@@ -165,7 +171,7 @@ static void pc_sleep_ms(int64_t ms)
 enum { K_UP, K_DOWN, K_LEFT, K_RIGHT, K_N };
 static int64_t g_last_event_ms[K_N];
 static int g_esc;               /* 1 = ESC seen, 2 = ESC '[' seen */
-static int g_pending_reset, g_pending_quit;
+static int g_pending_reset, g_pending_quit, g_pending_circuit;
 static struct termios g_tio_saved;
 static int g_raw;
 
@@ -241,6 +247,7 @@ static void pc_keys_poll(pc_keys *keys)
             case 'a': pc_key_event(K_LEFT); break;
             case 'd': pc_key_event(K_RIGHT); break;
             case 'r': g_pending_reset = 1; break;
+            case 'c': g_pending_circuit = 1; break;
             case 'q': g_pending_quit = 1; break;
             default: break;
             }
@@ -259,8 +266,10 @@ static void pc_keys_poll(pc_keys *keys)
     keys->reset = g_pending_reset;
     keys->quit = g_pending_quit;
     keys->debug = 0;
+    keys->circuit = g_pending_circuit;
     g_pending_reset = 0;
     g_pending_quit = 0;
+    g_pending_circuit = 0;
 }
 #endif
 
@@ -375,13 +384,37 @@ static void telemetry(const vrx_sim_state *sim)
 
 static vrx_race g_race;
 
-int main(void)
+/* Circuit from the command line (S5-8): "offroad" or "1" picks the
+ * off-road figure 8, anything else the test circuit. */
+static int circuit_from_args(int argc, char **argv)
+{
+    int i;
+
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "offroad") == 0 || strcmp(argv[i], "1") == 0 ||
+            strcmp(argv[i], "--circuit=1") == 0) {
+            return VRX_CIRCUIT_OFFROAD_8;
+        }
+    }
+    return VRX_CIRCUIT_TEST;
+}
+
+static void load_circuit(int id)
+{
+    uint16_t segs = vrx_circuit_load(id);
+
+    printf("track: %s -> %u segments (C = next circuit)\n",
+           vrx_circuit_get(id)->name, (unsigned)segs);
+}
+
+int main(int argc, char **argv)
 {
     vrx_race *race = &g_race;
     vrx_sim_state *const sim_p = &g_race.player; /* car 0 */
     vrx_lap_state *const lap_p = &g_race.lap[0];
     vrx_sim_input input = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
     pc_keys keys;
+    int circuit = circuit_from_args(argc, argv);
     int64_t start_us;
     uint32_t last_telemetry_tick = 0;
     int quit = 0;
@@ -401,10 +434,10 @@ int main(void)
            vrx_core_name(), vrx_core_version());
 #ifdef _WIN32
     printf("drive: W/Up=throttle  S/Down=brake  A/D or Left/Right=steer"
-           "  R=reset  F1=debug view  Esc/Q=quit\n");
+           "  R=reset  C=next circuit  F1=debug view  Esc/Q=quit\n");
 #else
     printf("drive: W/Up=throttle  S/Down=brake  A/D or Left/Right=steer"
-           "  R=reset  Q=quit\n");
+           "  R=reset  C=next circuit  Q=quit\n");
 #endif
 
     pc_kb_init();
@@ -413,12 +446,9 @@ int main(void)
      * spawned at the origin by vrx_sim_reset, yaw 0 - starts on the
      * start straight facing the direction of travel. The world module
      * is portable; the Linux terminal driver ignores the track. */
-    {
-        uint16_t track_segs =
-            vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
-        printf("track: circuit_v1 -> %u segments\n", (unsigned)track_segs);
-        vrx_scenery_init(); /* S3d: placed from the track, drawn on Windows */
-    }
+    /* S5-8: the circuit table loads the track and places the scenery
+     * (S3d, drawn on Windows). */
+    load_circuit(circuit);
 #ifdef _WIN32
     /* S3a: render window + portable core. If the window cannot be
      * created (no display/driver), keep driving headless - the sim
@@ -457,6 +487,12 @@ int main(void)
         quit |= pc_render_poll_quit(); /* window close == Esc/Q */
         debug_view ^= keys.debug;
 #endif
+        if (keys.circuit) {
+            /* C: the next circuit, a new race on it (S5-8). */
+            circuit = (circuit + 1) % VRX_CIRCUIT_COUNT;
+            load_circuit(circuit);
+            keys.reset = 1;
+        }
         if (keys.reset) {
             /* R: back to the grid, a new race. */
             vrx_race_start(race, RACE_CARS, RACE_PLAYER_SLOT,

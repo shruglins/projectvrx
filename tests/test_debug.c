@@ -211,7 +211,7 @@ VRX_TEST(scenery_stays_outside_the_boundary)
     VRX_CHECK(s->post_count == 128 && kept == 256, "barrier has no gaps");
 
     for (i = 0; i < s->tree_count; i++) {
-        vrx_scenery_point p = { s->tree[i].x, s->tree[i].z };
+        vrx_scenery_point p = { s->tree[i].x, s->tree[i].z, 0 };
         bad += edge_distance(p) < 12.5f; /* minus 1.5 m crown = 11 m */
     }
     VRX_CHECK(s->tree_count >= 15 && bad == 0, "trees clear of the road");

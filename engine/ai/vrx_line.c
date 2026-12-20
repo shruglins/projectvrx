@@ -158,6 +158,7 @@ static void overtake_line(int n)
 static void speeds(int line, int n)
 {
     fx32 *v = g_speed[line];
+    const vrx_track_segment *segs = vrx_track_segments();
     int i, lap;
 
     for (i = 0; i < n; i++) {
@@ -178,7 +179,10 @@ static void speeds(int line, int n)
         dh = dh < 0 ? -dh : dh;
         /* v^2 = a_lat * R = a_lat * ds / dtheta, dtheta = dh * 2pi / 65536
          * rad, ds ~ the distance from a to q. */
-        num = (int64_t)VRX_LINE_A_LAT * dist(a, q); /* Q32 */
+        /* S5-8 (D-S5-23): scaled by the road's grip, exactly 1 on dry
+         * asphalt. */
+        num = (int64_t)fx32_mul(VRX_LINE_A_LAT, segs[i].friction) *
+              dist(a, q); /* Q32 */
         den = (int64_t)dh * VRX_2PI;                /* Q16 * 2^16 = Q32 */
         if (den == 0 ||
             num >= (int64_t)fx32_mul(VRX_LINE_V_TOP, VRX_LINE_V_TOP) * den /
@@ -212,7 +216,8 @@ static void speeds(int line, int n)
             point(line, j, b);
             lim = vrx_line_sqrt(fx32_add(
                 fx32_mul(v[j], v[j]),
-                fx32_mul(2 * VRX_LINE_A_BRAKE, dist(a, b))));
+                fx32_mul(2 * fx32_mul(VRX_LINE_A_BRAKE, segs[i].friction),
+                         dist(a, b))));
             if (v[i] > lim) {
                 v[i] = lim;
             }

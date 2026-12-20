@@ -39,7 +39,7 @@ void vrx_debug_view_draw(uint8_t *framebuffer_rgb, const vrx_sim_state *sim,
                          const vrx_render_memory *memory)
 {
     static const char *const surface[] = {
-        "DRY", "WET", "GRASS", "GRAVEL", "KERB"
+        "DRY", "WET", "GRASS", "GRAVEL", "KERB", "DIRT"
     };
     const vrx_vehicle_state *car = &sim->vehicle;
     fx_vec3 vel = { car->velocity[0], car->velocity[1], car->velocity[2] };
@@ -58,7 +58,7 @@ void vrx_debug_view_draw(uint8_t *framebuffer_rgb, const vrx_sim_state *sim,
     put(framebuffer_rgb, COL_TEXT, s);
     snprintf(s, sizeof s, "STEER %+.1f DEG  SURFACE %s  GRIP %.2f",
              (float)car->steering_angle * TURN_TO_DEG,
-             sim->surface < 5 ? surface[sim->surface] : "?",
+             sim->surface < 6 ? surface[sim->surface] : "?",
              fx32_to_float(telemetry->mu));
     put(framebuffer_rgb, COL_TEXT, s);
 

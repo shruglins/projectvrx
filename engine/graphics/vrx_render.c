@@ -121,16 +121,24 @@ static const S3L_Index g_ground_tris[6] = {0, 1, 2, 0, 2, 3};
 static fx32 g_track_mesh_fx[VRX_TRACK_MAX_SEGMENTS * 2 * 3];
 static S3L_Unit g_track_verts[VRX_TRACK_MAX_SEGMENTS * 2 * 3];
 static uint16_t g_track_tris[VRX_TRACK_MAX_SEGMENTS * 2 * 3];
+/* Segment of each road triangle (S5-8): the triangle list is compacted
+ * by vrx_render_track_cull on circuits with relief. */
+static uint16_t g_track_tri_seg[VRX_TRACK_MAX_SEGMENTS * 2];
 
 /* Scenery mesh scratch (S3d, D-S3-47), sized for the placement caps.
  * Barrier: 2 vertices per post, 2 triangles per panel. Tree: 3-sided
  * trunk (6 vertices, 6 triangles) + 4-sided crown (5, 4). Gantry: two
  * legs + a beam in six pieces (short pieces cull cleanly, D-S3-48), all
  * boxes. The start line is painted on the road mesh, not modelled. */
+/* S5-8: raised road sides (verge + embankment, 2 quads per side) on up to
+ * VRX_SCN_MAX_BANK_SEGS segments of a circuit with relief. */
+#define VRX_SCN_MAX_BANK_SEGS 1024
 #define VRX_SCN_MAX_VERTS (2 * VRX_SCENERY_MAX_POSTS * 2 + \
-                           VRX_SCENERY_MAX_TREES * 11 + 8 * 8)
+                           VRX_SCENERY_MAX_TREES * 11 + 8 * 8 + \
+                           VRX_SCN_MAX_BANK_SEGS * 2 * 8)
 #define VRX_SCN_MAX_TRIS  (2 * VRX_SCENERY_MAX_POSTS * 2 + \
-                           VRX_SCENERY_MAX_TREES * 10 + 8 * 12)
+                           VRX_SCENERY_MAX_TREES * 10 + 8 * 12 + \
+                           VRX_SCN_MAX_BANK_SEGS * 2 * 4)
 #define VRX_SCN_BASE_M (-0.25f) /* below the dropped ground: no gap */
 
 static S3L_Unit g_scn_verts[VRX_SCN_MAX_VERTS * 3];
@@ -439,12 +447,12 @@ static void vrx_render_pixel(S3L_PixelInfo *p)
         /* triangleIndex -> segment (two triangles per quad) -> surface.
          * The palette stays outside the suite-10 detection bands. */
         const vrx_track *trk = vrx_track_get();
-        uint16_t seg = (uint16_t)(p->triangleIndex >> 1);
+        uint16_t seg = g_track_tri_seg[p->triangleIndex];
         color = VRX_COLOR_ROAD; /* defensive fallback */
         if (trk != NULL && seg < trk->header.segment_count) {
             uint16_t surf = vrx_track_segments()[seg].surface_type;
             if (surf < VRX_SURFACE_COUNT) {
-                color = VRX_COLOR_ROAD + surf;
+                color = vrx_surface_color(surf);
             }
             if (g_start_line && seg == trk->checkpoints[0]) {
                 color = VRX_COLOR_START_LINE;
@@ -622,6 +630,7 @@ static int vrx_render_track_build(void)
         t[3] = (uint16_t)(i * 2);
         t[4] = (uint16_t)(j * 2 + 1);
         t[5] = (uint16_t)(j * 2);
+        g_track_tri_seg[i * 2] = g_track_tri_seg[i * 2 + 1] = i;
     }
 
     /* D-S3-10: model3DInit takes VERTEX and TRIANGLE counts (the library
@@ -681,6 +690,113 @@ static void scn_beam(int *nv, int *nt, float ax, float az, float bx, float bz,
     }
 }
 
+/* 1 when the XZ point (x, z) lies within the barrier of a segment whose
+ * centre is more than VRX_SCENERY_LEVEL_M below `y` (S5-8: this part of a
+ * raised road is a bridge over another road). */
+static int over_road(float x, float z, float y)
+{
+    const vrx_track_segment *segs = vrx_track_segments();
+    int n = vrx_track_get()->header.segment_count, k;
+    float level = fx32_to_float(VRX_SCENERY_LEVEL_M);
+
+    for (k = 0; k < n; k++) {
+        float dx = x - fx32_to_float(segs[k].center[0]);
+        float dz = z - fx32_to_float(segs[k].center[2]);
+        float lim = fx32_to_float((segs[k].width >> 1) + segs[k].barrier) +
+                    1.0f;
+        if (y - fx32_to_float(segs[k].center[1]) > level &&
+            dx * dx + dz * dz < lim * lim) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Raised road sides (S5-8, D-S5-23). Beyond the road edge the physics
+ * ground stays at the edge height out to the barrier; where that is
+ * visibly above the ground plane, draw it: a verge at the edge height out
+ * to the barrier line, then an embankment down to the ground - except
+ * where the road is a bridge over another road. Needs the track mesh
+ * (g_track_mesh_fx, true geometry) of this frame. Nothing on a flat
+ * circuit. */
+#define VRX_BANK_MIN_M 0.15f
+
+static void vrx_render_banks_build(int *nv, int *nt)
+{
+    const vrx_track *trk = vrx_track_get();
+    const vrx_track_segment *segs;
+    int n, i, side, used = 0;
+
+    if (trk == NULL || !vrx_track_has_relief()) {
+        return;
+    }
+    segs = vrx_track_segments();
+    n = trk->header.segment_count;
+    if (vrx_track_mesh_build(segs, (uint16_t)n, g_track_mesh_fx) == 0) {
+        return;
+    }
+    for (i = 0; i < n && used < VRX_SCN_MAX_BANK_SEGS; i++) {
+        int j = (i + 1) % n, any = 0;
+
+        for (side = 0; side < 2; side++) {
+            /* Vertex 2i + side: side 0 = the +X (right) edge, 1 = -X. */
+            const fx32 *ea = &g_track_mesh_fx[(2 * i + side) * 3];
+            const fx32 *eb = &g_track_mesh_fx[(2 * j + side) * 3];
+            float ya = fx32_to_float(ea[1]), yb = fx32_to_float(eb[1]);
+            float ax = fx32_to_float(ea[0]), az = fx32_to_float(ea[2]);
+            float bx = fx32_to_float(eb[0]), bz = fx32_to_float(eb[2]);
+            float ca = fx32_to_float(segs[i].barrier);
+            float cb = fx32_to_float(segs[j].barrier);
+            float ra[2], rb[2], len, oax, oaz, obx, obz;
+            int base;
+
+            if (ya < VRX_BANK_MIN_M && yb < VRX_BANK_MIN_M) {
+                continue;
+            }
+            /* Outward unit vectors: from the centre through the edge. */
+            ra[0] = ax - fx32_to_float(segs[i].center[0]);
+            ra[1] = az - fx32_to_float(segs[i].center[2]);
+            rb[0] = bx - fx32_to_float(segs[j].center[0]);
+            rb[1] = bz - fx32_to_float(segs[j].center[2]);
+            len = sqrtf(ra[0] * ra[0] + ra[1] * ra[1]);
+            if (len <= 0.0f) {
+                continue;
+            }
+            oax = ax + ra[0] / len * ca;
+            oaz = az + ra[1] / len * ca;
+            len = sqrtf(rb[0] * rb[0] + rb[1] * rb[1]);
+            if (len <= 0.0f) {
+                continue;
+            }
+            obx = bx + rb[0] / len * cb;
+            obz = bz + rb[1] / len * cb;
+            any = 1;
+
+            /* Verge, a little above the road lift's ground drop. */
+            base = *nv;
+            scn_vert(nv, ax, ya, az);
+            scn_vert(nv, bx, yb, bz);
+            scn_vert(nv, obx, yb, obz);
+            scn_vert(nv, oax, ya, oaz);
+            scn_tri(nt, base, base + 1, base + 2,
+                    VRX_COLOR_ROAD + VRX_SURFACE_GRASS);
+            scn_tri(nt, base, base + 2, base + 3,
+                    VRX_COLOR_ROAD + VRX_SURFACE_GRASS);
+            /* Embankment, unless this is a bridge over a road. */
+            if (!over_road(oax, oaz, ya) && !over_road(obx, obz, yb)) {
+                base = *nv;
+                scn_vert(nv, oax, ya, oaz);
+                scn_vert(nv, obx, yb, obz);
+                scn_vert(nv, obx, VRX_SCN_BASE_M, obz);
+                scn_vert(nv, oax, VRX_SCN_BASE_M, oaz);
+                scn_tri(nt, base, base + 1, base + 2, VRX_COLOR_EARTH);
+                scn_tri(nt, base, base + 2, base + 3, VRX_COLOR_EARTH);
+            }
+        }
+        used += any;
+    }
+}
+
 /* Build the scenery mesh from the placement singleton (S3d, D-S3-47).
  * Rebuilt per frame like the track mesh, for the same reason (no stale
  * cache across re-inits). Returns 1 when there is something to draw. */
@@ -698,12 +814,20 @@ static int vrx_render_scenery_build(void)
         for (i = 0; i < n; i++) {
             float x = fx32_to_float(scn->post[side][i].x);
             float z = fx32_to_float(scn->post[side][i].z);
-            scn_vert(&nv, x, VRX_SCN_BASE_M, z);
-            scn_vert(&nv, x, 0.8f, z);
+            float y = fx32_to_float(scn->post[side][i].y);
+            float top = y + 0.8f;
+            if (scn->post_top[side][i] != 0) { /* tunnel wall (S5-8) */
+                top = fx32_to_float(scn->post_top[side][i]) - 0.3f;
+            }
+            scn_vert(&nv, x, y + VRX_SCN_BASE_M, z);
+            scn_vert(&nv, x, top, z);
         }
         for (i = 0; i < n; i++) {
             int j = (i + 1) % n;
             int c = ((i >> 1) & 1) ? VRX_COLOR_BARRIER_WHITE : VRX_COLOR_BARRIER_RED;
+            if (scn->post_top[side][i] != 0 || scn->post_top[side][j] != 0) {
+                c = VRX_COLOR_CONCRETE;
+            }
             if (scn->post_ok[side][i] && scn->post_ok[side][j]) {
                 scn_tri(&nt, base + 2 * i, base + 2 * j, base + 2 * j + 1, c);
                 scn_tri(&nt, base + 2 * i, base + 2 * j + 1, base + 2 * i + 1,
@@ -746,6 +870,8 @@ static int vrx_render_scenery_build(void)
                     (k & 1) ? VRX_COLOR_LEAF_DARK : VRX_COLOR_LEAF);
         }
     }
+
+    vrx_render_banks_build(&nv, &nt);
 
     if (scn->has_gantry) {
         float lx = fx32_to_float(scn->gantry[0].x);
@@ -808,6 +934,35 @@ static void vrx_render_scenery_cull(void)
     m->triangleCount = (S3L_Index)out;
 }
 
+/* The same for the road mesh, on circuits with relief only (S5-8): from
+ * the tunnel the bridge deck is level with the camera and wide, and
+ * wrapped it covers the whole picture. Flat circuits keep every road
+ * triangle (their pictures are pinned by the tests). */
+static void vrx_render_track_cull(void)
+{
+    S3L_Model3D *m = &g_models[VRX_MODEL_TRACK];
+    int in, out = 0, k;
+
+    for (in = 0; in < m->triangleCount; in++) {
+        S3L_Unit z_min = 0, side = 0;
+        for (k = 0; k < 3; k++) {
+            const S3L_Unit *p = &g_track_verts[g_track_tris[in * 3 + k] * 3];
+            if (k == 0 || p[2] < z_min) {
+                z_min = p[2];
+            }
+            side = S3L_max(side, S3L_max(S3L_abs(p[0]), S3L_abs(p[1])));
+        }
+        if (side > S3L_max(z_min, S3L_NEAR) * VRX_SCN_MAX_SLOPE) {
+            continue;
+        }
+        for (k = 0; k < 3; k++) {
+            g_track_tris[out * 3 + k] = g_track_tris[in * 3 + k];
+        }
+        g_track_tri_seg[out++] = g_track_tri_seg[in];
+    }
+    m->triangleCount = (S3L_Index)out;
+}
+
 /* Backdrop with scenery on (D-S3-47/48): sky above the horizon, ground
  * colour below it, so ground the library fails to draw (D-S3-30) is not a
  * hole. The camera never rolls, so the horizon is one pixel row. */
@@ -852,7 +1007,8 @@ void vrx_render_memory_get(vrx_render_memory *out)
                              sizeof g_car_tris + sizeof g_ground_view +
                              sizeof g_ground_verts + sizeof g_ground_tris +
                              sizeof g_track_mesh_fx + sizeof g_track_verts +
-                             sizeof g_track_tris + sizeof g_scn_verts +
+                             sizeof g_track_tris + sizeof g_track_tri_seg +
+                             sizeof g_scn_verts +
                              sizeof g_scn_tris + sizeof g_scn_color);
     /* The track singleton's storage is fixed by D-S3-16. */
     out->world = (uint32_t)(sizeof(vrx_track) +
@@ -1001,6 +1157,9 @@ void vrx_render_frame(const vrx_render_scene *scene,
         if (track_on) {
             view_mesh(&view, g_track_verts, g_track_verts,
                       vrx_track_get()->header.segment_count * 2, 0);
+            if (vrx_track_has_relief()) {
+                vrx_render_track_cull();
+            }
         }
         if (scene->draw_scenery) {
             vrx_render_backdrop(framebuffer_rgb, &view, scene->draw_ground);

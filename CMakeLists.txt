@@ -26,6 +26,8 @@ add_library(vrx_core
   engine/world/vrx_track_mesh.c
   engine/world/vrx_scenery.c
   engine/world/track_circuit_v1.c
+  engine/world/track_offroad_8.c
+  engine/world/vrx_circuits.c
   engine/world/vrx_lap.c
   engine/ai/vrx_line.c
   engine/ai/vrx_opponent.c

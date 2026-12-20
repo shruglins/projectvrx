@@ -24,5 +24,17 @@ const uint8_t vrx_palette[VRX_COLOR_COUNT][3] = {
     { 245, 215,   0 }, /* opponent 2, yellow */
     { 240, 130,  20 }, /* opponent 3, orange */
     { 130,  60, 170 }, /* opponent 4, purple */
-    {   0, 150, 150 }  /* opponent 5, teal */
+    {   0, 150, 150 }, /* opponent 5, teal */
+    { 150, 110,  75 }, /* dirt road */
+    { 110,  85,  55 }, /* embankment sides */
+    { 160, 160, 150 }  /* tunnel walls */
 };
+
+vrx_color vrx_surface_color(unsigned surface)
+{
+    if (surface == 5u) {
+        return VRX_COLOR_DIRT;
+    }
+    return surface < 5u ? (vrx_color)(VRX_COLOR_ROAD + (int)surface)
+                        : VRX_COLOR_ROAD;
+}

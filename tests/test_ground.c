@@ -10,9 +10,19 @@
 #include "world/track_circuit_v1.h"
 #include "world/vrx_track.h"
 #include "world/vrx_track_mesh.h"
+#include "world/vrx_circuits.h"
+#include "world/vrx_scenery.h"
+#include "world/track_offroad_8.h"
+#include "ai/vrx_race.h"
+#include "graphics/vrx_camera.h"
+#include "graphics/vrx_palette.h"
+#include "graphics/vrx_render.h"
+#include "graphics/vrx_scene.h"
+#include "physics/vrx_contact.h"
 
-/* Ground tests (suite 19, S5-7): height, slope, banking and bumps under
- * the wheels (D-S5-20, D-S5-21). A stadium like circuit v1 with a hill on
+/* Ground tests (suite 19, S5-7 and S5-8): height, slope, banking and
+ * bumps under the wheels (D-S5-20, D-S5-21), then the off-road figure 8
+ * and the circuit table (D-S5-23, D-S5-24). A stadium like circuit v1 with a hill on
  * the right straight, banked curves and a bumpy left straight. */
 
 #define FXM(m) ((fx32)((m) * 65536))
@@ -360,6 +370,243 @@ VRX_TEST(ground_bumps_shake_the_car)
     VRX_CHECK(!vrx_fx32_saturated(), "no saturation over the bumps");
 }
 
+/* ---- S5-8: circuits and the off-road figure 8 ---------------------- */
+
+static vrx_track_segment g_v1_segs[256];
+
+/* Loading circuit v1 through the table is exactly vrx_track_init. */
+VRX_TEST(circuit_table)
+{
+    VRX_CHECK(vrx_circuit_get(-1) == NULL &&
+                  vrx_circuit_get(VRX_CIRCUIT_COUNT) == NULL,
+              "unknown ids");
+    VRX_CHECK(vrx_circuit_load(VRX_CIRCUIT_COUNT) == 0, "unknown id loads nothing");
+    VRX_CHECK(vrx_track_init(vrx_track_circuit_v1,
+                             VRX_TRACK_CIRCUIT_V1_COUNT) == 256, "v1");
+    memcpy(g_v1_segs, vrx_track_segments(), sizeof g_v1_segs);
+    VRX_CHECK(vrx_circuit_load(VRX_CIRCUIT_OFFROAD_8) == 480, "figure 8");
+    VRX_CHECK(vrx_circuit_load(VRX_CIRCUIT_TEST) == 256, "test circuit");
+    VRX_CHECK(memcmp(g_v1_segs, vrx_track_segments(), sizeof g_v1_segs) == 0,
+              "same segments as vrx_track_init");
+    VRX_CHECK(vrx_scenery_get() != NULL, "scenery placed");
+}
+
+static fx32 seg_dist_xz(const vrx_track_segment *a, const vrx_track_segment *b)
+{
+    fx_vec3 d = { fx32_sub(a->center[0], b->center[0]), 0,
+                  fx32_sub(a->center[2], b->center[2]) };
+    return fx_vec3_len(d);
+}
+
+/* The layout the owner asked for: two straights crossing at different
+ * heights, banked loops turning opposite ways, bumps only on the flat
+ * straight. Measured 2026-12-20: 480 segments, lap 654 m, steepest
+ * 15.7 %, 5.4 m between the roads where their barriers overlap. */
+VRX_TEST(offroad_layout)
+{
+    const vrx_track_segment *s;
+    int i, j, n, crossings = 0, bad = 0, rough_bad = 0, rough = 0;
+    fx32 min_sep = FXM(100), lap = 0, ymax = 0;
+
+    n = vrx_circuit_load(VRX_CIRCUIT_OFFROAD_8);
+    s = vrx_track_segments();
+    VRX_CHECK(n == 480 && vrx_track_has_relief(), "480 segments, relief");
+    for (i = 0; i < n; i++) {
+        lap = fx32_add(lap, seg_dist_xz(&s[i], &s[(i + 1) % n]));
+        ymax = s[i].center[1] > ymax ? s[i].center[1] : ymax;
+        if (s[i].roughness > 0) {
+            rough++;
+            /* Bumps only on the lower straight: level, unbanked, gravel. */
+            if (s[i].center[1] > FXM(0.05) || s[i].center[1] < -FXM(0.05) ||
+                s[i].banking != 0 || s[i].surface_type != VRX_SURFACE_GRAVEL) {
+                rough_bad++;
+            }
+        }
+        for (j = i + 40; j < n; j++) {
+            fx32 need, dy;
+
+            if (n - (j - i) < 40) {
+                continue;
+            }
+            need = fx32_add(fx32_add(s[i].width >> 1, s[i].barrier),
+                            fx32_add(s[j].width >> 1, s[j].barrier));
+            if (seg_dist_xz(&s[i], &s[j]) >= need) {
+                continue;
+            }
+            dy = fx32_sub(s[i].center[1], s[j].center[1]);
+            dy = dy < 0 ? -dy : dy;
+            crossings++;
+            min_sep = dy < min_sep ? dy : min_sep;
+            if (dy < FXM(5)) {
+                bad++;
+            }
+        }
+    }
+    VRX_CHECK(lap > FXM(640) && lap < FXM(670), "lap about 654 m");
+    VRX_CHECK(crossings > 0 && bad == 0,
+              "the roads only meet at the crossing, 5 m or more apart");
+    VRX_CHECK(min_sep > FXM(5), "bridge at least 5 m above the tunnel road");
+    VRX_CHECK(ymax > FXM(5.4) && ymax < FXM(5.6), "bridge 5.5 m high");
+    VRX_CHECK(rough > 50 && rough_bad == 0, "bumps only on the flat straight");
+    /* Loop A (around segment 140) turns left and banks right edge up;
+     * loop B (around 380) the other way. */
+    {
+        int ha = (int16_t)(fx_atan2(s[144].tangent[0], s[144].tangent[2]) -
+                           fx_atan2(s[140].tangent[0], s[140].tangent[2]));
+        int hb = (int16_t)(fx_atan2(s[384].tangent[0], s[384].tangent[2]) -
+                           fx_atan2(s[380].tangent[0], s[380].tangent[2]));
+        VRX_CHECK(ha < 0 && (int16_t)s[140].banking < 0,
+                  "loop A: left turn, banked for it");
+        VRX_CHECK(hb > 0 && (int16_t)s[380].banking > 0,
+                  "loop B: right turn, banked for it");
+    }
+}
+
+/* At the crossing a search without a hint picks the road the point is on;
+ * with the car's own hint the ground is its own road. */
+VRX_TEST(offroad_crossing_levels)
+{
+    fx32 low[3] = { 0, FXM(0.45), 0 }, high[3] = { 0, FXM(5.95), 0 };
+    vrx_track_hit hl, hh;
+    vrx_track_ground gl, gh;
+    const vrx_track_segment *s;
+
+    vrx_circuit_load(VRX_CIRCUIT_OFFROAD_8);
+    s = vrx_track_segments();
+    VRX_CHECK(vrx_track_detect(low, -1, &hl) && vrx_track_detect(high, -1, &hh),
+              "found");
+    VRX_CHECK(s[hl.segment].center[1] < FXM(0.1) &&
+                  s[hh.segment].center[1] > FXM(5),
+              "each point finds its own road");
+    VRX_CHECK(vrx_track_ground_at(low, hl.segment, &gl) &&
+                  vrx_track_ground_at(high, hh.segment, &gh),
+              "ground found");
+    VRX_CHECK(gl.height > -FXM(0.05) && gl.height < FXM(0.05) &&
+                  gh.height > FXM(5.4),
+              "tunnel floor and bridge deck");
+    {
+        /* Cars at the same XZ on the two levels do not touch. */
+        vrx_opponent a, b;
+
+        vrx_opponent_reset(&a);
+        vrx_opponent_reset(&b);
+        b.body.position[1] = FXM(6);
+        VRX_CHECK(vrx_contact_solve(&a.body, &b.body) == 0,
+                  "no contact through the bridge");
+        b.body.position[1] = a.body.position[1];
+        VRX_CHECK(vrx_contact_solve(&a.body, &b.body) == 1,
+                  "contact at the same level");
+    }
+}
+
+/* Barrier posts: walls in the tunnel, rails kept on the bridge above it. */
+VRX_TEST(offroad_scenery)
+{
+    const vrx_scenery *scn;
+    int i, side, walls = 0, rails_high = 0;
+
+    vrx_circuit_load(VRX_CIRCUIT_OFFROAD_8);
+    scn = vrx_scenery_get();
+    VRX_CHECK(scn != NULL, "placed");
+    for (side = 0; side < 2; side++) {
+        for (i = 0; i < scn->post_count; i++) {
+            walls += scn->post_top[side][i] != 0 && scn->post_ok[side][i];
+            rails_high += scn->post[side][i].y > FXM(5) &&
+                          scn->post_ok[side][i];
+        }
+    }
+    VRX_CHECK(walls >= 6, "tunnel walls under the bridge");
+    VRX_CHECK(rails_high >= 6, "rails on the bridge");
+    /* No start gantry here: its right leg would stand under the bridge
+     * ramp, 9 m from its edge (the placement rule drops it). */
+    VRX_CHECK(!scn->has_gantry, "no start gantry under the ramp");
+}
+
+/* From inside the tunnel the picture shows the road and the sky past the
+ * bridge, not one colour over everything (the deck used to wrap). */
+static uint8_t g_fb[VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT * 3];
+
+static int64_t no_clock(void)
+{
+    return 0;
+}
+
+VRX_TEST(offroad_tunnel_picture)
+{
+    vrx_sim_state sim;
+    vrx_render_scene scene;
+    vrx_chase_camera cam;
+    const vrx_track_segment *s;
+    int i, sky = 0, road = 0, seg = 8;
+    const uint8_t *sky_c = vrx_palette[VRX_COLOR_SKY];
+    const uint8_t *road_c = vrx_palette[VRX_COLOR_ROAD + VRX_SURFACE_GRAVEL];
+
+    vrx_circuit_load(VRX_CIRCUIT_OFFROAD_8);
+    s = vrx_track_segments();
+    vrx_sim_reset(&sim);
+    sim.vehicle.position[0] = s[seg].center[0];
+    sim.vehicle.position[2] = s[seg].center[2];
+    sim.vehicle.rotation[0] = fx_atan2(s[seg].tangent[0], s[seg].tangent[2]);
+    sim.track_hint = (int16_t)seg;
+    memset(&scene, 0, sizeof scene);
+    vrx_scene_set_car(&scene, &sim);
+    scene.draw_ground = scene.draw_track = scene.draw_scenery = 1;
+    vrx_chase_camera_reset(&cam);
+    vrx_chase_camera_update(&cam, &sim, &scene);
+    vrx_render_init(no_clock);
+    vrx_render_set_opponents(NULL, 0);
+    vrx_render_frame(&scene, g_fb, NULL);
+    for (i = 0; i < VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT; i++) {
+        const uint8_t *p = &g_fb[i * 3];
+        sky += p[0] == sky_c[0] && p[1] == sky_c[1] && p[2] == sky_c[2];
+        road += p[0] == road_c[0] && p[1] == road_c[1] && p[2] == road_c[2];
+    }
+    VRX_CHECK(sky > 5000 && road > 20000, "road and sky visible in the tunnel");
+}
+
+/* One lap from the grid on the figure 8 with the slow test driver: the
+ * player goes over the bridge and through the tunnel, all six finish,
+ * nothing saturates, and the result is pinned. */
+static vrx_race g_race8;
+#define OFFROAD_PIN_TICK 3921u        /* 2026-12-20 */
+#define OFFROAD_PIN_HASH 0xab1c62d3u
+
+VRX_TEST(offroad_one_lap)
+{
+    int t = 0, places = 0, i;
+    fx32 bridge = 0, tunnel = FXM(9);
+
+    vrx_circuit_load(VRX_CIRCUIT_OFFROAD_8);
+    vrx_fx32_clear_flag();
+    vrx_race_start(&g_race8, 6, 5, 1);
+    while (g_race8.phase != VRX_RACE_FINISHED && t++ < 60 * 120) {
+        vrx_sim_input in;
+        const fx32 *p = g_race8.player.vehicle.position;
+
+        vrx_determinism_drive(&g_race8.player, &in);
+        vrx_race_step(&g_race8, &in);
+        if (p[0] > -FXM(2) && p[0] < FXM(2) && p[2] > -FXM(2) &&
+            p[2] < FXM(2)) {
+            bridge = p[1] > bridge ? p[1] : bridge;
+            tunnel = p[1] < tunnel ? p[1] : tunnel;
+        }
+    }
+    for (i = 0; i < 6; i++) {
+        places |= 1 << g_race8.finish_place[i];
+    }
+    printf("    figure 8: finished at tick %u, hash %08x\n",
+           (unsigned)vrx_race_tick(&g_race8),
+           (unsigned)vrx_race_hash(&g_race8));
+    VRX_CHECK(g_race8.phase == VRX_RACE_FINISHED && places == 0x7E,
+              "six finishers");
+    VRX_CHECK(bridge > FXM(5.8) && tunnel < FXM(0.6),
+              "over the bridge (CoM 5.9 m) and through the tunnel (0.45 m)");
+    VRX_CHECK(!vrx_fx32_saturated(), "no saturation");
+    VRX_CHECK(vrx_race_tick(&g_race8) == OFFROAD_PIN_TICK &&
+                  vrx_race_hash(&g_race8) == OFFROAD_PIN_HASH,
+              "result as pinned");
+}
+
 const vrx_test_case vrx_ground_tests[] = {
     { "ground: flat circuit", ground_flat_circuit },
     { "ground: extras checked", ground_ext_rejections },
@@ -369,6 +616,12 @@ const vrx_test_case vrx_ground_tests[] = {
     { "ground: car on the hill", ground_car_on_the_hill },
     { "ground: car leans with the bank", ground_car_leans_with_the_bank },
     { "ground: bumps shake the car", ground_bumps_shake_the_car },
+    { "circuits: table", circuit_table },
+    { "figure 8: layout", offroad_layout },
+    { "figure 8: crossing levels", offroad_crossing_levels },
+    { "figure 8: scenery", offroad_scenery },
+    { "figure 8: tunnel picture", offroad_tunnel_picture },
+    { "figure 8: one lap", offroad_one_lap },
 };
 const int vrx_ground_count =
     (int)(sizeof vrx_ground_tests / sizeof vrx_ground_tests[0]);

@@ -328,8 +328,14 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
                                                vrx_line_speed(VRX_LINE_RACING,
                                                               seg + 2)),
                                       o->blend)));
-    if (grip < VRX_LINE_A_LAT) { /* off the road: slower */
-        want = fx32_mul(want, fx32_div(grip, VRX_LINE_A_LAT));
+    {
+        /* Off the road: slower. The line already allows for the road's
+         * own grip (S5-8). */
+        fx32 road = fx32_mul(VRX_LINE_A_LAT, vrx_track_segments()[seg].friction);
+
+        if (grip < road) {
+            want = fx32_mul(want, fx32_div(grip, road));
+        }
     }
     traffic(o, cars, count, self, u, want);
     if (o->speed_cap != 0 && want > o->speed_cap) {

@@ -34,10 +34,13 @@ static vrx_scenery_point beside(const vrx_track_segment *s, fx32 lateral)
     vrx_scenery_point p;
     p.x = fx32_add(s->center[0], fx32_mul(r.x, lateral));
     p.z = fx32_add(s->center[2], fx32_mul(r.z, lateral));
+    p.y = 0;
     return p;
 }
 
-/* 1 when p is at least `margin` beyond the road edge of every segment. */
+/* 1 when p is at least `margin` beyond the road edge of every segment
+ * (margin < 0: each segment's own barrier distance; then a segment more
+ * than VRX_SCENERY_LEVEL_M above or below p is not in the way, S5-8). */
 static int is_clear(vrx_scenery_point p, fx32 margin,
                     const vrx_track_segment *segs, uint16_t count)
 {
@@ -45,13 +48,58 @@ static int is_clear(vrx_scenery_point p, fx32 margin,
     for (i = 0; i < count; i++) {
         int64_t dx = (int64_t)p.x - segs[i].center[0];
         int64_t dz = (int64_t)p.z - segs[i].center[2];
-        int64_t lim = (int64_t)(segs[i].width >> 1) + margin -
-                      CLEARANCE_SLACK;
+        int64_t lim;
+        if (margin < 0) {
+            fx32 dy = fx32_sub(segs[i].center[1], p.y);
+            if (dy > VRX_SCENERY_LEVEL_M || dy < -VRX_SCENERY_LEVEL_M) {
+                continue;
+            }
+            lim = (int64_t)(segs[i].width >> 1) + segs[i].barrier -
+                  CLEARANCE_SLACK;
+        } else {
+            lim = (int64_t)(segs[i].width >> 1) + margin - CLEARANCE_SLACK;
+        }
         if (dx * dx + dz * dz < lim * lim) {
             return 0;
         }
     }
     return 1;
+}
+
+/* S5-8: world height of the underside of the lowest road passing at least
+ * VRX_SCENERY_LEVEL_M above p, within its barrier; 0 when none. */
+static fx32 roof_above(vrx_scenery_point p, const vrx_track_segment *segs,
+                       uint16_t count)
+{
+    fx32 roof = 0;
+    uint16_t i;
+    for (i = 0; i < count; i++) {
+        int64_t dx = (int64_t)p.x - segs[i].center[0];
+        int64_t dz = (int64_t)p.z - segs[i].center[2];
+        int64_t lim = (int64_t)(segs[i].width >> 1) + segs[i].barrier +
+                      65536;
+        if (fx32_sub(segs[i].center[1], p.y) > VRX_SCENERY_LEVEL_M &&
+            dx * dx + dz * dz < lim * lim &&
+            (roof == 0 || segs[i].center[1] < roof)) {
+            roof = segs[i].center[1];
+        }
+    }
+    return roof;
+}
+
+/* S5-8: p.y = the ground height at p, seen from segment `seg`. */
+static void on_ground(vrx_scenery_point *p, uint16_t seg)
+{
+    fx32 pos[3];
+    vrx_track_ground g;
+
+    pos[0] = p->x;
+    pos[1] = 0;
+    pos[2] = p->z;
+    p->y = 0;
+    if (vrx_track_has_relief() && vrx_track_ground_at(pos, seg, &g)) {
+        p->y = g.height;
+    }
 }
 
 /* Integer hash: scatters the trees the same way on every platform. */
@@ -87,12 +135,14 @@ int vrx_scenery_init(void)
     g_scenery.post_count = (uint16_t)(count / step);
     for (i = 0; i < g_scenery.post_count; i++) {
         const vrx_track_segment *s = &segs[i * step];
-        fx32 off = fx32_add(s->width >> 1, VRX_SCENERY_BARRIER_M);
+        fx32 off = fx32_add(s->width >> 1, s->barrier);
         for (side = 0; side < 2; side++) {
             vrx_scenery_point p = beside(s, side ? off : -off);
+            on_ground(&p, (uint16_t)(i * step));
             g_scenery.post[side][i] = p;
-            g_scenery.post_ok[side][i] =
-                (uint8_t)is_clear(p, VRX_SCENERY_BARRIER_M, segs, count);
+            g_scenery.post_ok[side][i] = (uint8_t)is_clear(p, -1, segs, count);
+            g_scenery.post_top[side][i] =
+                vrx_track_has_relief() ? roof_above(p, segs, count) : 0;
         }
     }
 

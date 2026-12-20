@@ -19,7 +19,8 @@ const fx32 vrx_surface_friction[VRX_SURFACE_COUNT] = {
     45875, /* wet asphalt  0.70 */
     29491, /* grass        0.45 */
     36045, /* gravel       0.55 */
-    55706  /* kerbs        0.85 */
+    55706, /* kerbs        0.85 */
+    45875  /* dirt         0.70 (S5-8, D-S5-23) */
 };
 
 /* Static singleton storage (D-S3-16). */
