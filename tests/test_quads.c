@@ -730,8 +730,9 @@ VRX_TEST(cars_models_are_convex_and_split)
             }
             upper_hw = abs(v->x) > upper_hw ? abs(v->x) : upper_hw;
         }
-        /* The wheels' outer faces are at 0.85 m. */
-        VRX_CHECK(upper_hw >= fx32_from_float(0.84f), "fenders over wheels");
+        /* The wheels stand 5 cm out of the body sides (D-CAR-8). */
+        VRX_CHECK(upper_hw >= VRX_CAR_LOWER_HALF_WIDTH,
+                  "upper body as wide as the lower body");
 
         for (i = 0; i < m->part_count; i++) {
             const vrx_car_part *p = &m->part[i];
@@ -752,8 +753,8 @@ VRX_TEST(cars_models_are_convex_and_split)
 
                 if (i == VRX_CAR_PART_LOWER) {
                     VRX_CHECK(v->y <= m->fender_y &&
-                                  abs(v->x) < VRX_CAR_LOWER_HALF_WIDTH,
-                              "lower body below the fenders, inside wheels");
+                                  abs(v->x) <= VRX_CAR_LOWER_HALF_WIDTH,
+                              "lower body below the fenders, within its sides");
                 } else if (i == VRX_CAR_PART_UPPER) {
                     VRX_CHECK(v->y >= m->fender_y && v->y <= m->belt_y,
                               "upper body between fenders and belt");
@@ -866,8 +867,9 @@ VRX_TEST(cars_quads_within_budget)
 /* The quad lists of the first 15 s of the race, six cars close together, as
  * recorded before the drawing was made faster (D-S5-27): the same quads in
  * the same order. Re-pin only with a change that is meant to be seen.
- * Re-pinned for the close chase camera (D-CAM-1, was 0x898784d2). */
-#define RACE_QUADS_HASH 0x865022ceu
+ * Re-pinned for the close chase camera (D-CAM-1, was 0x898784d2) and for the
+ * owner's car shapes (D-CAR-8, was 0x865022ce). */
+#define RACE_QUADS_HASH 0x1cb9835cu
 
 VRX_TEST(quads_race_start_lists)
 {

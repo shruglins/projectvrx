@@ -146,10 +146,14 @@ void vrx_car_spin_update(vrx_car_spin *spin, const vrx_render_scene *scene)
     }
 }
 
-/* Hexagonal prism, axle along x, steered about y. */
+/* Hexagonal prism, axle along x, steered about y. A wheel on the camera's
+ * side is drawn after the lower body, so `cut` brings its corners out to
+ * the body side (x = +-VRX_CAR_LOWER_HALF_WIDTH) and leaves out the tread
+ * faces that lie wholly on it: what is drawn is the part outside the body
+ * (D-CAR-8). */
 static void add_wheel(vrx_quad_list *list, const car_draw *c,
                       const vrx_render_scene *scene,
-                      const vrx_car_spin *spin, int w)
+                      const vrx_car_spin *spin, int w, int cut)
 {
     const frame *f = c->f;
     vrx_view_vertex v[2][6];
@@ -159,6 +163,7 @@ static void add_wheel(vrx_quad_list *list, const car_draw *c,
     fx32 length = scene->wheel_suspension[w];
     fx32 ex, ey, ez, cy;
     fx_vec3 mount;
+    unsigned inside = 0; /* bit 6 s + k: corner moved to the body side */
     int k, s;
 
     vrx_phys_wheel_mount_body(w, &mount);
@@ -184,8 +189,15 @@ static void add_wheel(vrx_quad_list *list, const car_draw *c,
         fx32 lx = s ? WHEEL_HALF : -WHEEL_HALF;
 
         for (k = 0; k < 6; k++) {
-            frame_point(f, mount.x + dot3(lx, cs, rz[k], sn, 0, 0),
-                        cy + ry[k],
+            fx32 x = mount.x + dot3(lx, cs, rz[k], sn, 0, 0);
+
+            if (cut && (mount.x > 0 ? x < VRX_CAR_LOWER_HALF_WIDTH
+                                    : x > -VRX_CAR_LOWER_HALF_WIDTH)) {
+                x = mount.x > 0 ? VRX_CAR_LOWER_HALF_WIDTH
+                                : -VRX_CAR_LOWER_HALF_WIDTH;
+                inside |= 1u << (6 * s + k);
+            }
+            frame_point(f, x, cy + ry[k],
                         mount.z + dot3(rz[k], cs, lx, -sn, 0, 0), &v[s][k]);
         }
     }
@@ -196,7 +208,10 @@ static void add_wheel(vrx_quad_list *list, const car_draw *c,
         fx32 my = ry[k] + ry[n], mz = rz[k] + rz[n];
         fx32 d = dot3(ey, my, ez, mz, 0, 0);
 
-        if (d > CM(9) * 3 / 2) {
+        unsigned on_body = (1u << k) | (1u << n) | (1u << (6 + k)) |
+                           (1u << (6 + n));
+
+        if (d > CM(9) * 3 / 2 && (inside & on_body) != on_body) {
             /* Unit normal: 2 |m| = 0.5196 m, 1 / 0.5196 = 1.9245. */
             fx32 ny = fx32_mul(my, 126123), nz = fx32_mul(mz, 126123);
 
@@ -263,8 +278,8 @@ static void add_part(vrx_quad_list *list, const car_draw *c, int index)
     }
 }
 
-/* Lower body and the wheels beside it. Planes x = +-0.65 m (the wheels'
- * inner faces) and z = 0 give the order. */
+/* Lower body and the wheels. The planes x = +-VRX_CAR_LOWER_HALF_WIDTH (the
+ * body sides) and z = 0 give the order (D-CAR-8). */
 static void add_lower(vrx_quad_list *list, const car_draw *c,
                       const vrx_render_scene *scene,
                       const vrx_car_spin *spin)
@@ -277,7 +292,7 @@ static void add_lower(vrx_quad_list *list, const car_draw *c,
         fx32 out = side ? eye->x : -eye->x;
 
         for (i = 0; i < 2 && out <= VRX_CAR_LOWER_HALF_WIDTH; i++) {
-            add_wheel(list, c, scene, spin, (first ^ (i * 2)) + side);
+            add_wheel(list, c, scene, spin, (first ^ (i * 2)) + side, 0);
         }
     }
     add_part(list, c, VRX_CAR_PART_LOWER);
@@ -285,7 +300,7 @@ static void add_lower(vrx_quad_list *list, const car_draw *c,
         fx32 out = side ? eye->x : -eye->x;
 
         for (i = 0; i < 2 && out > VRX_CAR_LOWER_HALF_WIDTH; i++) {
-            add_wheel(list, c, scene, spin, (first ^ (i * 2)) + side);
+            add_wheel(list, c, scene, spin, (first ^ (i * 2)) + side, 1);
         }
     }
 }

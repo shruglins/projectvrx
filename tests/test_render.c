@@ -65,6 +65,20 @@ static void fixed_cam_at_origin(vrx_render_scene *s)
     s->camera_pitch = 0;
 }
 
+/* From the left side, looking at the car: since D-CAR-8 the lower body is
+ * as wide as the upper one, so from behind only 5 cm of each wheel shows. */
+static void side_cam(vrx_render_scene *s)
+{
+    s->camera_follow = 0;
+    s->camera_position[0] = fx32_from_int(-6);
+    s->camera_position[1] = fx32_from_int(1);
+    s->camera_position[2] = 0;
+    s->camera_look_at = 1;
+    s->camera_target[0] = 0;
+    s->camera_target[1] = VRX_PHYS_CG_HEIGHT;
+    s->camera_target[2] = 0;
+}
+
 static int count_color(uint8_t r_lo, uint8_t g_lo, uint8_t b_lo,
                        uint8_t r_hi, uint8_t g_hi, uint8_t b_hi)
 {
@@ -361,6 +375,7 @@ VRX_TEST(render_car_wheels_visible)
 {
     vrx_render_scene scene = base_scene();
     fixed_cam_at_origin(&scene);
+    side_cam(&scene);
     memset(fb, 0, sizeof fb);
     vrx_render_init(fake_clock);
     vrx_render_frame(&scene, fb, NULL);
@@ -402,6 +417,7 @@ VRX_TEST(render_suspension_response)
 {
     vrx_render_scene scene = base_scene();
     fixed_cam_at_origin(&scene);
+    side_cam(&scene);
     int i;
 
     /* Full bump (clamped to SUS_MIN by the render core) vs full droop:
@@ -428,6 +444,7 @@ VRX_TEST(render_wheel_spin_advances)
 {
     vrx_render_scene scene = base_scene();
     fixed_cam_at_origin(&scene);
+    side_cam(&scene);
     int i;
 
     vrx_render_init(fake_clock);

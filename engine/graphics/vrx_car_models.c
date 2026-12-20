@@ -52,10 +52,10 @@ enum { B = VRX_CAR_ROLE_BODY, G = VRX_CAR_ROLE_GLASS, T = VRX_CAR_ROLE_TRIM,
 static const model_def g_defs[VRX_CAR_MODEL_COUNT] = {
     /* BMW 323Ci: long bonnet, fast windscreen, short boot. */
     { "Autobahn 3", 3, 5, 17, 41, 0,
-      { { 4, { 185, 185, -228, -228 }, { -32, 17, 17, -32 }, 64, 64,
+      { { 4, { 193, 193, -238, -238 }, { -32, 17, 17, -32 }, 80, 80,
              { B, N, B, T }, B },
         { 6, { 193, 193, 75, -200, -238, -238 },
-             { 17, 29, 41, 41, 33, 17 }, 86, 86,
+             { 17, 29, 41, 41, 33, 17 }, 80, 80,
              { B, B, B, B, B, T }, B },
         { 4, { 75, -5, -95, -162 }, { 41, 92, 92, 41 }, 80, 62,
              { G, B, G, N }, G } },
@@ -65,10 +65,10 @@ static const model_def g_defs[VRX_CAR_MODEL_COUNT] = {
     /* Ford Focus Mk1: short sloping bonnet, tall cabin, steep hatch, tall
      * rear lights up the pillars. */
     { "Henry F", 3, 5, 17, 47, 0,
-      { { 4, { 205, 205, -197, -197 }, { -31, 17, 17, -31 }, 64, 64,
+      { { 4, { 205, 205, -197, -197 }, { -31, 17, 17, -31 }, 80, 80,
              { B, N, B, T }, B },
         { 6, { 207, 207, 105, -195, -202, -202 },
-             { 17, 25, 47, 47, 42, 17 }, 85, 85,
+             { 17, 25, 47, 47, 42, 17 }, 80, 80,
              { B, B, B, B, B, T }, B },
         { 4, { 105, 10, -160, -195 }, { 47, 98, 96, 47 }, 80, 63,
              { G, B, G, N }, G } },
@@ -78,10 +78,10 @@ static const model_def g_defs[VRX_CAR_MODEL_COUNT] = {
     /* Mazda Eunos Roadster NA: low, open, windshield and roll bar on the
      * deck, cockpit between them. */
     { "Bird Roadster", 4, 4, 17, 35, -20,
-      { { 4, { 198, 198, -216, -216 }, { -33, 17, 17, -33 }, 64, 64,
+      { { 4, { 198, 198, -216, -216 }, { -33, 17, 17, -33 }, 80, 80,
              { B, N, B, T }, B },
         { 6, { 200, 200, 55, -185, -224, -224 },
-             { 17, 22, 35, 35, 28, 17 }, 84, 84,
+             { 17, 22, 35, 35, 28, 17 }, 80, 80,
              { B, B, B, B, B, T }, B },
         { 4, { -50, -50, -62, -62 }, { 35, 60, 60, 35 }, 55, 55,
              { T, T, T, N }, T },

@@ -13,8 +13,8 @@
  * A model is a few convex parts, so the faces of one part that face the
  * camera never overlap, and flat planes between the parts give the drawing
  * order without sorting:
- *   - the lower body, narrower than the wheels (|x| <= LOWER_HALF_WIDTH), and
- *     the wheels beside it, all below fender_y;
+ *   - the lower body (|x| <= LOWER_HALF_WIDTH) and the wheels, which stand
+ *     partly inside it, all below fender_y;
  *   - the upper body, full width, between fender_y and belt_y;
  *   - one or two top parts above belt_y (cabin; or windshield and roll bar,
  *     split by the plane z = top_split_z).
@@ -57,8 +57,10 @@ enum {
     VRX_CAR_MAX_DECALS = 8
 };
 
-/* Lower body half width limit: the inner face of the wheels. */
-#define VRX_CAR_LOWER_HALF_WIDTH ((fx32)(65 * 65536 / 100))
+/* Lower body half width limit (D-CAR-8, owner): the body side, as wide as
+ * the upper body. The wheels (0.65-0.85 m out) stand 5 cm out of it; the
+ * Saturn draws the wheels on the camera's side cut at this plane. */
+#define VRX_CAR_LOWER_HALF_WIDTH ((fx32)(80 * 65536 / 100))
 
 typedef struct vrx_car_face {
     uint8_t v[4];  /* part vertices, in order round the face; a triangle
