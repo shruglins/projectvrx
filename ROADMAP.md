@@ -183,6 +183,16 @@ doc docs/tasks/S5_racing_features.md):
 Saturn timings from S4 decide how opponents are simulated.
 ### S6 - 32X feasibility (Milestone 6)                      [ ] deferred
 
+## Future ideas (unscoped)
+Ideas the owner wants to explore some day. Not milestones: no tasks, no
+dates, no commitments. Each needs its own decision pass before any work.
+
+- Top-down racing game on the VRX base (owner, 2026-12-20). Reuse the
+  engine being built (fixed-point sim, vehicle physics, track format) for a
+  racer seen from above. Camera in the spirit of Super Woden GP or Super
+  Off Road on the SNES. Open: asphalt circuits or off-road (not decided).
+  Related: D-S5-12 (one game with two modes, or two games on this base).
+
 ## Decision log
 - 2026-12-06: Project started from spec v0.1. Chose incremental subproject
   plan above. M1 split into S1a/S1b/S1c. Saturn work deferred until S3 exit.
