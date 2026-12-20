@@ -17,7 +17,8 @@ enum {
     COMMAND_LAPS = 2,
     COMMAND_RACE = 3,
     COMMAND_OFFROAD_RACE = 4,
-    COMMAND_OFFROAD_LAP = 5
+    COMMAND_OFFROAD_LAP = 5,
+    COMMAND_MENU = 6
 };
 
 int main(void)
@@ -42,6 +43,10 @@ int main(void)
         break;
     case COMMAND_OFFROAD_RACE:
         sat_game_run_race(VRX_CIRCUIT_OFFROAD_8, sat_host_command(1));
+        break;
+    case COMMAND_MENU:
+        sat_game_run_menu(sat_host_command(1), sat_host_command(2),
+                          sat_host_command(3));
         break;
     case COMMAND_OFFROAD_LAP:
         sat_game_run_offroad_lap(sat_host_command(1));

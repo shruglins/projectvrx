@@ -32,6 +32,14 @@ typedef enum vrx_color {
     VRX_COLOR_TRIM,       /* bumpers, sills, interior, grille */
     VRX_COLOR_TAIL_LIGHT,
     VRX_COLOR_HEAD_LIGHT,
+    /* Pre-race menus (vrx_menu.h, D-MENU-3). */
+    VRX_COLOR_MENU_BG,
+    VRX_COLOR_MENU_PANEL,  /* inside a square */
+    VRX_COLOR_MENU_BLACK,  /* square not selected */
+    VRX_COLOR_MENU_YELLOW, /* square or item selected */
+    VRX_COLOR_MENU_TEXT,
+    VRX_COLOR_MENU_DIM,    /* items that cannot be picked yet */
+    VRX_COLOR_MENU_TRACK,  /* circuit lines */
     /* Road marks (vrx_road_marks.h, D-MARK-1). */
     VRX_COLOR_ROAD_LINE,  /* edge and centre lines */
     VRX_COLOR_SKID,       /* skid marks */

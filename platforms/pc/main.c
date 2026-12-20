@@ -6,8 +6,11 @@
  * circuit (S5-8; or start with the argument "offroad"), M next car model
  * (2026-12-20; or start with "bmw", "focus" or "mx5"),
  * Esc/Q quit) while the simulation runs in real time against the wall
- * clock. The accumulator-based fixed-timestep loop is unchanged
- * (spec section 7): ticks_due = floor(elapsed_us * 3 / 50000), catch-up
+ * clock. With a window the pre-race menus come first (D-MENU-1..3): arrows
+ * or WASD move, Enter or Space select, Backspace back; they pick the car and
+ * the circuit, and "--no-menu" skips them. The accumulator-based
+ * fixed-timestep loop is unchanged (spec section 7):
+ * ticks_due = floor(elapsed_us * 3 / 50000), catch-up
  * capped at MAX_TICKS_PER_FRAME per iteration so one slow frame cannot
  * freeze the driver.
  *
@@ -32,6 +35,7 @@
 #include "core/vrx_core.h"
 #include "core/vrx_sim.h"
 #include "graphics/vrx_car_models.h"
+#include "graphics/vrx_menu.h"
 #include "world/vrx_circuits.h"
 #include "world/vrx_lap.h"
 #include "world/vrx_scenery.h"
@@ -41,6 +45,7 @@
 #include "graphics/vrx_camera.h"
 #include "graphics/vrx_debug_view.h"
 #include "graphics/vrx_hud.h"
+#include "graphics/vrx_menu_render.h"
 #include "graphics/vrx_road_marks.h"
 #include "pc_render.h" /* S3a: SDL2 present glue (D-S3-7: _WIN32 only) */
 #endif
@@ -68,6 +73,7 @@ typedef struct pc_keys {
                       * Windows only - the terminal driver draws nothing) */
     int circuit;     /* edge since last poll: next circuit (C, S5-8) */
     int car;         /* edge since last poll: next car model (M) */
+    vrx_menu_input menu; /* edges for the pre-race menus (D-MENU-3) */
 } pc_keys;
 
 #ifdef _WIN32
@@ -136,6 +142,29 @@ static void pc_keys_poll(pc_keys *keys)
     prev_circuit = circuit_key;
     keys->car = car_key && !prev_car;
     prev_car = car_key;
+    {
+        /* Menu edges: arrows or WASD move, Enter or Space confirm,
+         * Backspace back. */
+        static int prev[6];
+        int now[6];
+        int k;
+
+        now[0] = up;
+        now[1] = down;
+        now[2] = left;
+        now[3] = right;
+        now[4] = pc_key_down(VK_RETURN) || pc_key_down(VK_SPACE);
+        now[5] = pc_key_down(VK_BACK);
+        keys->menu.up = (uint8_t)(now[0] && !prev[0]);
+        keys->menu.down = (uint8_t)(now[1] && !prev[1]);
+        keys->menu.left = (uint8_t)(now[2] && !prev[2]);
+        keys->menu.right = (uint8_t)(now[3] && !prev[3]);
+        keys->menu.confirm = (uint8_t)(now[4] && !prev[4]);
+        keys->menu.back = (uint8_t)(now[5] && !prev[5]);
+        for (k = 0; k < 6; k++) {
+            prev[k] = now[k];
+        }
+    }
 }
 #else
 #include <time.h>
@@ -276,6 +305,7 @@ static void pc_keys_poll(pc_keys *keys)
     keys->debug = 0;
     keys->circuit = g_pending_circuit;
     keys->car = g_pending_car;
+    memset(&keys->menu, 0, sizeof keys->menu); /* no menu here */
     g_pending_reset = 0;
     g_pending_quit = 0;
     g_pending_circuit = 0;
@@ -440,6 +470,57 @@ static int car_from_args(int argc, char **argv)
     return VRX_CAR_BMW_323CI;
 }
 
+/* "--no-menu" goes straight to the race (the circuit and car arguments
+ * still apply). */
+static int menu_from_args(int argc, char **argv)
+{
+    int i;
+
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--no-menu") == 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+#ifdef _WIN32
+/* The pre-race menus (D-MENU-1..3), 60 pictures a second, until a circuit
+ * is picked: then *car and *circuit hold the picks and it returns 1. Esc,
+ * Q or closing the window returns 0. */
+static int run_menu(int *car, int *circuit)
+{
+    vrx_menu menu;
+    pc_keys keys;
+    int64_t next = pc_now_us();
+
+    vrx_menu_init(&menu, *car, *circuit);
+    for (;;) {
+        int64_t wait;
+
+        pc_keys_poll(&keys);
+        if (keys.quit || pc_render_poll_quit()) {
+            return 0;
+        }
+        if (vrx_menu_update(&menu, &keys.menu)) {
+            break;
+        }
+        vrx_menu_render(&menu, g_render_fb);
+        pc_render_present(g_render_fb);
+        next += 16667;
+        wait = next - pc_now_us();
+        if (wait > 0) {
+            pc_sleep_ms(wait / 1000);
+        } else {
+            next = pc_now_us();
+        }
+    }
+    *car = menu.car;
+    *circuit = menu.circuit;
+    return 1;
+}
+#endif
+
 static void load_circuit(int id)
 {
     uint16_t segs = vrx_circuit_load(id);
@@ -492,9 +573,7 @@ int main(int argc, char **argv)
      * is portable; the Linux terminal driver ignores the track. */
     /* S5-8: the circuit table loads the track and places the scenery
      * (S3d, drawn on Windows). */
-    load_circuit(circuit);
     g_car_model = car_from_args(argc, argv);
-    printf("car: %s (M = next car)\n", vrx_car_model_name(g_car_model));
 #ifdef _WIN32
     /* S3a: render window + portable core. If the window cannot be
      * created (no display/driver), keep driving headless - the sim
@@ -509,8 +588,20 @@ int main(int argc, char **argv)
            " total=%u bytes\n",
            render_memory.framebuffer, render_memory.z_buffer,
            render_memory.meshes, render_memory.world, render_memory.total);
+    /* The menus come first with a window (D-MENU-1); they pick the car
+     * and the circuit. */
+    if (have_window && menu_from_args(argc, argv) &&
+        !run_menu(&g_car_model, &circuit)) {
+        vrx_render_shutdown();
+        pc_render_shutdown();
+        pc_kb_done();
+        printf("quit from the menu\n");
+        return 0;
+    }
     g_perf_start_us = pc_now_us();
 #endif
+    load_circuit(circuit);
+    printf("car: %s (M = next car)\n", vrx_car_model_name(g_car_model));
     vrx_race_start(race, RACE_CARS, RACE_PLAYER_SLOT, VRX_RACE_LAPS_DEFAULT);
 #ifdef _WIN32
     scene_from_sim(&scene_now, sim_p);

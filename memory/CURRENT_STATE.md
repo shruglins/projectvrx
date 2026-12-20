@@ -1,21 +1,33 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 23:29
-Last session by: claude (road marks on the test circuit, branch asphalt-road-markings)
-Working tree: clean except ?? patch_context_tool.py (main checkout, carry-over 2).
-Branch: main. saturn-physics-second-cpu (D-S5-33) and
-saturn-circuit-button-fix (D-S5-32) merged 2026-12-20 22:38 (owner: "merge
-both branches now to main"). main pushed to origin 2026-12-20 22:42
-(owner's word). main is not checked out in any folder.
+Last updated: 2026-12-21 00:17
+Last session by: claude (road marks merged to local main)
+Working tree: clean on prerace-menus (.worktrees/prerace-menus); main checkout
+still has ?? patch_context_tool.py (carry-over 2).
+Branch: main = prerace-menus (fast-forward fc96df2 -> 28c1f52, owner 2026-12-20
+"looks good, merge to main"), LOCAL ONLY: main not pushed (owner said merge
+only). main is checked out in .worktrees/_menu_base.
+asphalt-road-markings (D-MARK-1..4) merged to local main 2026-12-21 00:17
+(owner: "remove one third of the skidmarks and we're good to go"). Not
+pushed.
 Active profile for next session: owner picks - see AGENTS.md.
 
-## Road marks (D-MARK-1..3): branch asphalt-road-markings, NOT merged
-Owner asked 2026-12-20 22:00 (Virtua Racing style lines, skid marks,
-patches; test circuit only, figure-8 ideas as a proposal). Code a5f2bbb in
-.worktrees/asphalt-road-markings. PC build + ctest green; Saturn disc
-built, commands 2 and 3 same as the PC, six-car start 18.9 -> 22.4 ms avg.
-Figure-8 proposal: Claude Doc (link in decisions/marks.md). Waits for the
-owner: look, then merge or not. Not pushed.
+## Road marks (D-MARK-1..4), merged to local main
+Owner asked 2026-12-20: Virtua Racing style edge lines, dashed centre
+line, skid marks around curves, patched asphalt; test circuit only.
+engine/graphics/vrx_road_marks.c/.h, circuit flag road_marks. Saturn
+six-car start 18.9 -> 22.0 ms avg; races same as the PC. Figure-8 ideas
+in a Claude Doc (link in decisions/marks.md), waiting for the owner's pick.
+
+## Pre-race menus (D-MENU-1..5), merged to local main
+Owner asked 2026-12-20: main screen (PROJECT VRX; ARCADE, CAREER, OPTIONS,
+the last two not selectable), car selection (three cars in squares, black /
+yellow when selected), circuit selection (track lines, third square empty),
+then the race. Cars renamed Autobahn 3 / Henry F / Bird Roadster.
+Files: engine/graphics/vrx_menu.c/.h (logic + layout, both platforms),
+vrx_menu_render.c/.h (PC), platforms/saturn/sat_menu.c/.h, tests/test_menu.c
+(suite 20), tools/menu_preview.c. PC "--no-menu" skips it; Saturn runner
+command 6 scripts it. Saturn race times unchanged (D-MENU-4).
 
 ## Physics on the second CPU (D-S5-33), merged to main
 Owner asked 2026-12-20 ("move all the physics to the second CPU").
@@ -89,7 +101,9 @@ main; they can be removed.
 - Saturn: docs/saturn_build.md (build in WSL, then tools\saturn_run.ps1).
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes);
   build/vrx.exe offroad starts on the figure 8, C switches circuit.
-Last recorded green (2026-12-20 20:07, main 0843508): PC build +
+Last recorded green (2026-12-20 23:55, prerace-menus 8ad40d2): PC build +
+ctest 1/1 (20 suites), Saturn build, runner 3, 4, 6,3,0,0 and 6,3,2,1 same
+as the PC. Before (2026-12-20 20:07, main 0843508): PC build +
 ctest 1/1, Saturn build (normal disc), runner commands 3 and 4 same as the
 PC. Before, on the branch: PC build +
 ctest 1/1, Saturn build, runner commands 2, 3, 4, 5 and 5,6 same as the PC.
@@ -98,24 +112,17 @@ OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
-asphalt-road-markings (D-MARK-1..3) waits for the owner's look and word on
-merging; figure-8 marks wait for the owner's pick from the proposal.
-NO ACTIVE TASK on main. Both Saturn branches are merged to local main (D-S5-32,
-33) and pushed to origin. Start nothing without a
-directive (D-S5-31 still holds for physics speed work; four cars stays a
-fallback only). Main checkout is still on saturn-circuit-button-fix.
-saturn-resolution-352 (by: claude, D-S5-34) is merged to main and pushed
-(owner 2026-12-20 22:53): the disc at 352x240, CPUs at 28.64 MHz. Figure-8
-start 27.9 -> 27.2 ms avg, test circuit 19.4 -> 18.9; races same as the PC.
+NO ACTIVE TASK. Menus (D-MENU-5) and road marks (D-MARK-4) merged to local
+main; pushing main waits
+for the owner's word. Figure-8 marks wait for the owner's pick from the
+proposal. Start nothing without a directive.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
 of this project's progress, not this conversation. AGENTS.md says which
 profile you are.
 1. Read memory/CURRENT_STATE.md, the memory/DECISIONS.md index, then only
-   memory/decisions/s5.md as the task needs (D-S5-31..33 for the Saturn).
-2. Verify reality (git log, git status; Saturn build + runner command 4
-   per docs/saturn_build.md) on main.
-3. asphalt-road-markings is not merged (D-MARK-1..3). NO ACTIVE TASK on
-   main. No new speed work without a
-   directive.
+   the decisions file the task cites (menus.md for the menus).
+2. Verify reality on main (git log, git status; PC build + ctest; Saturn
+   build + runner command 6,3,2,1).
+3. NO ACTIVE TASK. No push of main without the owner's word.

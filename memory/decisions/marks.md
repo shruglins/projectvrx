@@ -37,3 +37,12 @@ max, same as the PC. About 15 us per mark corner on screen (~190 corners
 per picture on a lap). Figure 8 untouched; proposal for it in the Claude
 Doc "Road markings for the off-road figure 8: proposal"
 (https://claude.ai/artifact/MoNS9oM2seGnLVN3LZmX4D).
+
+## D-MARK-4 2026-12-21 00:17, by: claude
+Owner 2026-12-21: "it's good, only there's too many skidmarks, remove one
+third of the existing ones and we're good to go". Every third skid mark is
+taken away after it is made, so the others keep their places (472 marks).
+Saturn six-car start 22.0 ms avg, 25.7 max; lap 18.8 avg; both same as the
+PC. Branch merged with main (pre-race menus: palette entries after the
+menu colours), PC ctest and Saturn commands 2 and 3 green again, then main
+fast-forwarded to it. Not pushed.

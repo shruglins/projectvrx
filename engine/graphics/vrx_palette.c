@@ -32,6 +32,14 @@ const uint8_t vrx_palette[VRX_COLOR_COUNT][3] = {
     {  28,  28,  30 }, /* car trim */
     { 190,  25,  30 }, /* tail lights */
     { 235, 230, 200 }, /* head lights */
+    {  24,  34,  58 }, /* menu background */
+    {  52,  66,  96 }, /* menu square inside */
+    {   6,   6,   8 }, /* menu square, not selected (near black: pure
+                        * black is "nothing drawn" in the tests) */
+    { 255, 214,   0 }, /* menu selection */
+    { 240, 240, 240 }, /* menu text */
+    { 110, 118, 135 }, /* menu text, not available */
+    { 232, 232, 220 }, /* menu circuit line */
     { 230, 230, 225 }, /* road lines */
     {  58,  58,  60 }, /* skid marks */
     { 112, 112, 110 }, /* patch, lighter */
