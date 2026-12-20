@@ -5,8 +5,8 @@ Last session by: claude (merged physics on CPU 2 and the circuit button)
 Working tree: clean except ?? patch_context_tool.py (main checkout, carry-over 2).
 Branch: main. saturn-physics-second-cpu (D-S5-33) and
 saturn-circuit-button-fix (D-S5-32) merged 2026-12-20 22:38 (owner: "merge
-both branches now to main"). main is local; pushing it waits for the
-owner's word. main is not checked out in any folder.
+both branches now to main"). main pushed to origin 2026-12-20 22:42
+(owner's word). main is not checked out in any folder.
 Active profile for next session: owner picks - see AGENTS.md.
 
 ## Physics on the second CPU (D-S5-33), merged to main
@@ -91,7 +91,7 @@ ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
 NO ACTIVE TASK. Both Saturn branches are merged to local main (D-S5-32,
-33). Pushing main waits for the owner's word. Start nothing without a
+33) and pushed to origin. Start nothing without a
 directive (D-S5-31 still holds for physics speed work; four cars stays a
 fallback only). Main checkout is still on saturn-circuit-button-fix.
 
@@ -103,5 +103,5 @@ profile you are.
    memory/decisions/s5.md as the task needs (D-S5-31..33 for the Saturn).
 2. Verify reality (git log, git status; Saturn build + runner command 4
    per docs/saturn_build.md) on main.
-3. NO ACTIVE TASK. No push of main and no new speed work without a
+3. NO ACTIVE TASK. No new speed work without a
    directive.
