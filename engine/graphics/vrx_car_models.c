@@ -51,7 +51,7 @@ enum { B = VRX_CAR_ROLE_BODY, G = VRX_CAR_ROLE_GLASS, T = VRX_CAR_ROLE_TRIM,
  * closes the profile); the two sides follow. */
 static const model_def g_defs[VRX_CAR_MODEL_COUNT] = {
     /* BMW 323Ci: long bonnet, fast windscreen, short boot. */
-    { "BMW 323Ci", 3, 5, 17, 41, 0,
+    { "Autobahn 3", 3, 5, 17, 41, 0,
       { { 4, { 185, 185, -228, -228 }, { -32, 17, 17, -32 }, 64, 64,
              { B, N, B, T }, B },
         { 6, { 193, 193, 75, -200, -238, -238 },
@@ -64,7 +64,7 @@ static const model_def g_defs[VRX_CAR_MODEL_COUNT] = {
         { 1, 4, TL, 30, 120, 140, 194 } } },
     /* Ford Focus Mk1: short sloping bonnet, tall cabin, steep hatch, tall
      * rear lights up the pillars. */
-    { "Ford Focus 1.8i", 3, 5, 17, 47, 0,
+    { "Henry F", 3, 5, 17, 47, 0,
       { { 4, { 205, 205, -197, -197 }, { -31, 17, 17, -31 }, 64, 64,
              { B, N, B, T }, B },
         { 6, { 207, 207, 105, -195, -202, -202 },
@@ -77,7 +77,7 @@ static const model_def g_defs[VRX_CAR_MODEL_COUNT] = {
         { 2, 2, TL, 50, 190, 172, 196 } } },
     /* Mazda Eunos Roadster NA: low, open, windshield and roll bar on the
      * deck, cockpit between them. */
-    { "Mazda MX-5 NA", 4, 4, 17, 35, -20,
+    { "Bird Roadster", 4, 4, 17, 35, -20,
       { { 4, { 198, 198, -216, -216 }, { -33, 17, 17, -33 }, 64, 64,
              { B, N, B, T }, B },
         { 6, { 200, 200, 55, -185, -224, -224 },

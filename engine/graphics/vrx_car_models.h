@@ -96,7 +96,8 @@ typedef struct vrx_car_model {
 /* The model; an id out of range gives the default. Built on first use. */
 const vrx_car_model *vrx_car_model_get(int id);
 
-/* Short name for menus and the console ("BMW 323Ci", ...). */
+/* Name shown in the game (owner 2026-12-20, D-MENU-2): "Autobahn 3"
+ * (BMW 323Ci), "Henry F" (Ford Focus), "Bird Roadster" (Mazda MX-5). */
 const char *vrx_car_model_name(int id);
 
 /* Direction toward the light in the world, unit length (from above, behind

@@ -56,6 +56,8 @@ add_library(vrx_render
   engine/graphics/vrx_font.c
   engine/graphics/vrx_hud_values.c
   engine/graphics/vrx_debug_view.c
+  engine/graphics/vrx_menu.c
+  engine/graphics/vrx_menu_render.c
 )
 target_include_directories(vrx_render PUBLIC engine)
 target_include_directories(vrx_render PRIVATE third_party/small3dlib)
@@ -113,6 +115,7 @@ add_executable(vrx_tests
   tests/test_quads.c
   tests/test_race.c
   tests/test_ground.c
+  tests/test_menu.c
   tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)

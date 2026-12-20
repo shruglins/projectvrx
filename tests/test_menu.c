@@ -1,0 +1,209 @@
+#include "test_harness.h"
+
+#include <string.h>
+
+#include "graphics/vrx_car_models.h"
+#include "graphics/vrx_menu.h"
+#include "graphics/vrx_menu_render.h"
+#include "graphics/vrx_palette.h"
+#include "graphics/vrx_render.h"
+#include "world/vrx_circuits.h"
+
+/* Menu tests (suite 20, D-MENU-1..3): the pre-race screens, their
+ * navigation, the layout on the PC and Saturn screens, the track lines and
+ * the PC picture. */
+
+static vrx_menu_input key(char c)
+{
+    vrx_menu_input in;
+
+    memset(&in, 0, sizeof in);
+    in.up = c == 'u';
+    in.down = c == 'd';
+    in.left = c == 'l';
+    in.right = c == 'r';
+    in.confirm = c == 'a';
+    in.back = c == 'b';
+    return in;
+}
+
+/* Presses in order; returns what the last update returned. */
+static int press(vrx_menu *m, const char *keys)
+{
+    int started = 0;
+
+    for (; *keys != '\0'; keys++) {
+        vrx_menu_input in = key(*keys);
+        started = vrx_menu_update(m, &in);
+    }
+    return started;
+}
+
+VRX_TEST(menu_names)
+{
+    VRX_ASSERT(strcmp(vrx_car_model_name(VRX_CAR_BMW_323CI), "Autobahn 3") ==
+               0);
+    VRX_ASSERT(strcmp(vrx_car_model_name(VRX_CAR_FORD_FOCUS), "Henry F") ==
+               0);
+    VRX_ASSERT(strcmp(vrx_car_model_name(VRX_CAR_MAZDA_MX5),
+                      "Bird Roadster") == 0);
+}
+
+VRX_TEST(menu_main_screen)
+{
+    vrx_menu m;
+
+    vrx_menu_init(&m, 0, 0);
+    VRX_ASSERT(m.screen == VRX_MENU_MAIN && m.cursor == VRX_MENU_ARCADE);
+    VRX_CHECK(!vrx_menu_enabled(VRX_MENU_MAIN, VRX_MENU_CAREER) &&
+                  !vrx_menu_enabled(VRX_MENU_MAIN, VRX_MENU_OPTIONS),
+              "career and options cannot be picked yet");
+    press(&m, "dd");
+    VRX_CHECK(m.cursor == VRX_MENU_ARCADE, "down skips what is not there");
+    press(&m, "b");
+    VRX_CHECK(m.screen == VRX_MENU_MAIN, "back on the main screen stays");
+    press(&m, "a");
+    VRX_ASSERT(m.screen == VRX_MENU_CAR);
+}
+
+VRX_TEST(menu_car_and_circuit)
+{
+    vrx_menu m;
+
+    vrx_menu_init(&m, 0, 0);
+    VRX_ASSERT(press(&m, "arrr") == 0);
+    VRX_CHECK(m.screen == VRX_MENU_CAR && m.cursor == 2,
+              "three cars, no wrap");
+    press(&m, "l");
+    VRX_ASSERT(m.cursor == 1);
+    press(&m, "a");
+    VRX_ASSERT(m.screen == VRX_MENU_CIRCUIT && m.car == 1);
+    press(&m, "rrr");
+    VRX_CHECK(m.cursor == VRX_CIRCUIT_COUNT - 1,
+              "the empty third square cannot be selected");
+    VRX_ASSERT(!vrx_menu_enabled(VRX_MENU_CIRCUIT, 2));
+    press(&m, "b");
+    VRX_CHECK(m.screen == VRX_MENU_CAR && m.cursor == 1,
+              "back to the car picked");
+    VRX_ASSERT(press(&m, "ara") == 1);
+    VRX_ASSERT(m.screen == VRX_MENU_START && m.car == 1 &&
+               m.circuit == VRX_CIRCUIT_OFFROAD_8);
+}
+
+/* Every item inside the screen, squares black or yellow as the owner asked. */
+static void check_layout(int w, int h)
+{
+    static const char *const keys[3] = { "", "a", "aa" };
+    vrx_menu_draw d[VRX_MENU_MAX_DRAW];
+    int s, i, n;
+
+    for (s = 0; s < 3; s++) {
+        vrx_menu m;
+        int frames = 0, yellow = 0;
+
+        vrx_menu_init(&m, 0, 0);
+        press(&m, keys[s]);
+        n = vrx_menu_layout(&m, w, h, d);
+        VRX_ASSERT(n > 3 && n < VRX_MENU_MAX_DRAW);
+        for (i = 0; i < n; i++) {
+            VRX_CHECK(d[i].x >= 0 && d[i].y >= 0 && d[i].x + d[i].w <= w &&
+                          d[i].y + d[i].h <= h,
+                      "item inside the screen");
+            if (d[i].kind == VRX_MENU_FRAME) {
+                frames++;
+                yellow += d[i].color == VRX_COLOR_MENU_YELLOW;
+                VRX_ASSERT(d[i].color == VRX_COLOR_MENU_YELLOW ||
+                           d[i].color == VRX_COLOR_MENU_BLACK);
+            }
+        }
+        VRX_CHECK(frames == 3 && yellow == 1, "three squares, one yellow");
+    }
+}
+
+VRX_TEST(menu_layout_pc_and_saturn)
+{
+    check_layout(VRX_RENDER_WIDTH, VRX_RENDER_HEIGHT);
+    check_layout(352, 240);
+    check_layout(320, 224);
+}
+
+VRX_TEST(menu_track_lines)
+{
+    static int16_t p[VRX_MENU_MAX_TRACK_POINTS][2];
+    int c, i;
+
+    for (c = 0; c < VRX_CIRCUIT_COUNT; c++) {
+        int n = vrx_menu_track_line(c, 10, 20, 100, 80, p,
+                                    VRX_MENU_MAX_TRACK_POINTS);
+        int top = 999, bottom = -1;
+
+        VRX_ASSERT(n == vrx_circuit_get(c)->cp_count *
+                                VRX_MENU_TRACK_STEPS + 1);
+        VRX_ASSERT(p[0][0] == p[n - 1][0] && p[0][1] == p[n - 1][1]);
+        for (i = 0; i < n; i++) {
+            VRX_ASSERT(p[i][0] >= 10 && p[i][0] <= 110 && p[i][1] >= 20 &&
+                       p[i][1] <= 100);
+            top = p[i][1] < top ? p[i][1] : top;
+            bottom = p[i][1] > bottom ? p[i][1] : bottom;
+        }
+        VRX_CHECK(top == 20 && bottom == 100,
+                  "the long way fills the box (both circuits are tall)");
+    }
+    VRX_ASSERT(vrx_menu_track_line(VRX_CIRCUIT_COUNT, 0, 0, 10, 10, p, 4) ==
+               0);
+}
+
+static uint8_t g_fb[VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT *
+                    VRX_RENDER_BYTES_PER_PIXEL];
+
+static int count_color(int color, int x0, int y0, int x1, int y1)
+{
+    int x, y, n = 0;
+
+    for (y = y0; y < y1; y++) {
+        for (x = x0; x < x1; x++) {
+            n += memcmp(&g_fb[(y * VRX_RENDER_WIDTH + x) * 3],
+                        vrx_palette[color], 3) == 0;
+        }
+    }
+    return n;
+}
+
+VRX_TEST(menu_pc_picture)
+{
+    vrx_menu_draw d[VRX_MENU_MAX_DRAW];
+    vrx_menu m;
+    int i, n, cars = 0;
+
+    vrx_render_init(NULL);
+    vrx_menu_init(&m, 0, 0);
+    press(&m, "a");
+    vrx_menu_render(&m, g_fb);
+    n = vrx_menu_layout(&m, VRX_RENDER_WIDTH, VRX_RENDER_HEIGHT, d);
+    for (i = 0; i < n; i++) {
+        if (d[i].kind == VRX_MENU_CAR_VIEW) {
+            int panel = count_color(VRX_COLOR_MENU_PANEL, d[i].x, d[i].y,
+                                    d[i].x + d[i].w, d[i].y + d[i].h);
+            int area = d[i].w * d[i].h;
+
+            cars++;
+            VRX_CHECK(panel < area * 9 / 10 && panel > area / 4,
+                      "a car fills part of its square");
+        }
+    }
+    VRX_ASSERT(cars == 3);
+    VRX_CHECK(count_color(VRX_COLOR_MENU_YELLOW, 0, 0, VRX_RENDER_WIDTH,
+                          VRX_RENDER_HEIGHT) > 500,
+              "the selected square is yellow");
+}
+
+const vrx_test_case vrx_menu_tests[] = {
+    { "menu: car names", menu_names },
+    { "menu: main screen", menu_main_screen },
+    { "menu: car and circuit", menu_car_and_circuit },
+    { "menu: layout on the PC and the Saturn", menu_layout_pc_and_saturn },
+    { "menu: track lines", menu_track_lines },
+    { "menu: PC picture", menu_pc_picture },
+};
+const int vrx_menu_count =
+    (int)(sizeof vrx_menu_tests / sizeof vrx_menu_tests[0]);

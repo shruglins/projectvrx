@@ -18,6 +18,7 @@
 #include "sat_check.h"
 #include "sat_host.h"
 #include "sat_hud.h"
+#include "sat_menu.h"
 #include "sat_slave.h"
 #include "sat_time.h"
 #include "sat_video.h"
@@ -38,6 +39,7 @@ typedef struct pad_state {
     bool times; /* pressed since the last frame */
     bool car;   /* Y: next car model, pressed since the last frame */
     bool circuit; /* R or Z: next circuit, pressed since the last frame */
+    vrx_menu_input menu; /* the pre-race menus: D-pad, A/C/START, B */
 } pad_state;
 
 /* What the time of a picture goes into. VDP1 draws beside the CPU, and so
@@ -190,6 +192,28 @@ static void pad_read(pad_state *out)
     was_x = x;
     was_y = y;
     was_right = right;
+    {
+        static uint16_t was_menu;
+        uint16_t now = (uint16_t)(
+            (pad.pressed.button.up ? 1u : 0u) |
+            (pad.pressed.button.down ? 2u : 0u) |
+            (pad.pressed.button.left ? 4u : 0u) |
+            (pad.pressed.button.right ? 8u : 0u) |
+            (pad.pressed.button.a || pad.pressed.button.c ||
+                     pad.pressed.button.start
+                 ? 16u
+                 : 0u) |
+            (pad.pressed.button.b ? 32u : 0u));
+        uint16_t edge = (uint16_t)(now & ~was_menu);
+
+        out->menu.up = (edge & 1u) != 0;
+        out->menu.down = (edge & 2u) != 0;
+        out->menu.left = (edge & 4u) != 0;
+        out->menu.right = (edge & 8u) != 0;
+        out->menu.confirm = (edge & 16u) != 0;
+        out->menu.back = (edge & 32u) != 0;
+        was_menu = now;
+    }
 }
 
 /* The time since *start belongs to `what`; the next stage starts now. */
@@ -577,10 +601,90 @@ static void frame_end(void)
     sat_video_show();
 }
 
+/* Pictures of the menu: CPU time (pad, menu, quads, text) and VDP1 time. */
+typedef struct menu_times {
+    uint32_t pictures, cpu_sum_us, cpu_max, vdp1_max, quads_max;
+} menu_times;
+
+/* The pre-race menus until a circuit is picked (D-MENU-1), one picture every
+ * two blanks like the race. With `script` (the runner) the pad is replaced
+ * by its presses, one per picture: u d l r = D-pad, a = A, b = B, '.' =
+ * nothing; after the script it returns after `hold` more pictures, or when a
+ * circuit is picked. The picks go to g_car_model and g_circuit. */
+static void menu_run(const char *script, uint32_t hold, menu_times *times)
+{
+    vrx_menu menu;
+    pad_state pad;
+
+    physics_wait();
+    vrx_menu_init(&menu, g_car_model, g_circuit);
+    (void)vrx_car_model_get(0); /* builds the models now, not in a picture */
+    sat_hud_show(false);
+    dbgio_puts("\x1b[H\x1b[2J");
+    dbgio_flush();
+    sat_menu_init();
+    vdp_sync_vblank_in_set(on_blank_in, NULL);
+    vdp_sync_vblank_out_set(on_blank_out, NULL);
+    g_last_blank = g_blanks;
+    for (;;) {
+        uint32_t due;
+        uint16_t start;
+        int quads;
+
+        while (g_blanks - g_last_blank < BLANKS_PER_FRAME) {
+        }
+        due = g_blanks - g_last_blank;
+        g_last_blank += due;
+        start = sat_time_now();
+        pad_read(&pad);
+        if (script != NULL) {
+            char c = *script;
+
+            memset(&pad.menu, 0, sizeof pad.menu);
+            pad.menu.up = c == 'u';
+            pad.menu.down = c == 'd';
+            pad.menu.left = c == 'l';
+            pad.menu.right = c == 'r';
+            pad.menu.confirm = c == 'a';
+            pad.menu.back = c == 'b';
+            if (c != '\0') {
+                script++;
+            } else if (hold-- == 0) {
+                break;
+            }
+        }
+        if (vrx_menu_update(&menu, &pad.menu)) {
+            break;
+        }
+        /* The selected car turns at the same pace at any picture rate. */
+        menu.frames += due > 1 ? due - 1 : 0;
+        quads = sat_menu_draw(&menu);
+        if (times != NULL) {
+            uint32_t counts = sat_time_since(start);
+            uint32_t vdp1 = sat_video_plot_time();
+
+            times->pictures++;
+            times->cpu_sum_us += sat_time_us(counts);
+            times->cpu_max = counts > times->cpu_max ? counts : times->cpu_max;
+            times->vdp1_max = vdp1 > times->vdp1_max ? vdp1 : times->vdp1_max;
+            times->quads_max = (uint32_t)quads > times->quads_max
+                                   ? (uint32_t)quads
+                                   : times->quads_max;
+        }
+        while (g_blanks == g_last_blank) {
+        }
+        sat_video_show();
+    }
+    sat_menu_done();
+    g_car_model = menu.car;
+    g_circuit = menu.circuit;
+}
+
 void sat_game_run(void)
 {
     pad_state pad;
 
+    menu_run(NULL, 0, NULL);
     game_init(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
     while (true) {
         uint32_t ticks = frame_begin();
@@ -857,4 +961,50 @@ void sat_game_run_offroad_lap(int cars)
                     (unsigned long)vrx_race_tick(&g_race),
                     (unsigned long)want->ticks);
     race_check(want->hash);
+}
+
+void sat_game_run_menu(int screen, int car, int circuit)
+{
+    static char script[16];
+    menu_times times = { 0, 0, 0, 0, 0 };
+    int n = 0, i;
+
+    if (screen >= 1) {
+        script[n++] = 'a'; /* ARCADE */
+        for (i = 0; i < car && n < 8; i++) {
+            script[n++] = 'r';
+        }
+    }
+    if (screen >= 2) {
+        script[n++] = 'a'; /* the car */
+        for (i = 0; i < circuit && n < 14; i++) {
+            script[n++] = 'r';
+        }
+    }
+    if (screen >= 3) {
+        script[n++] = 'a'; /* the circuit: the race starts */
+    }
+    script[n] = '\0';
+    g_car_model = 0;
+    g_circuit = VRX_CIRCUIT_TEST;
+    menu_run(script, screen >= 3 ? 0 : 600, &times); /* 20 s */
+    sat_host_printf("MENU, screen %d, script \"%s\"\n", screen, script);
+    sat_host_printf("%lu pictures; CPU us avg %lu max %lu; VDP1 max %lu us; "
+                    "quads max %lu\n",
+                    (unsigned long)times.pictures,
+                    (unsigned long)(times.pictures != 0
+                                        ? times.cpu_sum_us / times.pictures
+                                        : 0),
+                    (unsigned long)sat_time_us(times.cpu_max),
+                    (unsigned long)sat_time_us(times.vdp1_max),
+                    (unsigned long)times.quads_max);
+    sat_host_printf("picked: car %d (%s), circuit %d (%s)\n", g_car_model,
+                    vrx_car_model_name(g_car_model), g_circuit,
+                    vrx_circuit_get(g_circuit)->name);
+    if (screen >= 3) {
+        /* The race the menu started, measured like commands 3 and 4. */
+        sat_game_run_race(g_circuit, 0);
+    } else {
+        sat_host_printf("RESULT: DONE\n");
+    }
 }

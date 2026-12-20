@@ -1,0 +1,48 @@
+# Decisions - pre-race menus (owner task 2026-12-20)
+
+Format: D-MENU-<n> | date | by | decision | rationale.
+
+## D-MENU-1 - Scope from the owner (2026-12-20 23:28) - by: claude
+
+Owner (project chat 2026-12-20 22:21, mockups approved 22:25, "start
+implementing the menus"): before the race, three screens.
+1. Main: title PROJECT VRX; ARCADE, CAREER, OPTIONS. Career and options are
+   shown but cannot be picked for now.
+2. Arcade, car: the three cars side by side, each in a square, black by
+   default, yellow when selected.
+3. Arcade, circuit: three squares with the track line of each circuit, same
+   colours; the third is empty (two circuits exist). Picking a circuit
+   starts the race.
+Both the PC and the Saturn (352x240). The Saturn race frame time must not
+change (measure it); the physics stays on the second CPU.
+
+## D-MENU-2 - Car names (2026-12-20 23:28) - by: claude
+
+Owner: show "autobhan 3", "henry f", "bird roadster" instead of the real
+names. Read "autobhan" as a typo for "Autobahn 3" (said so to the owner).
+vrx_car_model_name now returns Autobahn 3 / Henry F / Bird Roadster
+everywhere (menu, Saturn name line, PC console); the source comments keep
+the real cars the shapes were taken from.
+
+## D-MENU-3 - How the menus are built (2026-12-20 23:28) - by: claude
+
+- One portable module, engine/graphics/vrx_menu.c/.h, in vrx_render (PC)
+  and the Saturn disc: the state machine (screens, cursor, picks), the
+  names, and the LAYOUT as a list of draw items (fill, frame, text, car,
+  track line) computed for any screen size. The PC (640x480) and the
+  Saturn (352x240) only turn the items into pixels, so both menus look the
+  same and the tests cover the logic and the layout.
+- Menu colours are new palette entries at the end of vrx_palette (older
+  numbers unchanged), so the Saturn's VDP1 colour table has them.
+- Cars are the real flat-shaded models, each drawn with its own camera
+  into its square; the selected car turns slowly. Track lines are the
+  circuit's control points through a Catmull-Rom curve, fitted to the
+  square.
+- PC: overlay primitives plus one small render per car. Saturn: VDP1 quads
+  for fills, frames, track lines (thin quads) and cars (vrx_car_quads_add,
+  moved to the square); text on the VDP2 NBG0 bitmap with the HUD's font,
+  written only when the screen or the selection changes.
+- Input: PC arrows/WASD move, Enter/Space confirm, Backspace back (Esc still
+  quits). Saturn pad: D-pad moves, A, C or START confirm, B back.
+- The menu runs before game_init: the race loop and the second-CPU physics
+  are not touched. The runner commands 1..5 skip the menu as before.

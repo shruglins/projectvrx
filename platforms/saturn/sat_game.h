@@ -12,7 +12,8 @@
 
 #include <stdbool.h>
 
-/* Drive with the pad. Never returns. */
+/* The pre-race menus (D-MENU-1..3), then drive with the pad. Never
+ * returns. */
 void sat_game_run(void);
 
 /* Drive VRX_DETERMINISM_LAPS laps with the shared test driver and report
@@ -30,5 +31,11 @@ void sat_game_run_race(int circuit, unsigned seconds);
  * the player: alone (cars 0 or 1) or the six-car field (6). The same report,
  * checked against the PC. */
 void sat_game_run_offroad_lap(int cars);
+
+/* The pre-race menus driven by a script (D-MENU-3): screen 0 main, 1 car
+ * (car `car` selected), 2 circuit (`circuit` selected) shown for 20 s; 3
+ * picks both and runs the first 15 s of that race like sat_game_run_race,
+ * with its check against the PC. Reports the menu's picture times. */
+void sat_game_run_menu(int screen, int car, int circuit);
 
 #endif /* VRX_SAT_GAME_H */

@@ -36,7 +36,11 @@ the worst case (cars packed together), and checks the result against the PC
 (`-Command 3,30` takes 30 s, without the check). `-Command 4` is the same on
 the off-road figure 8 (`-Command 4,30` too). `-Command 5` drives one lap of the
 figure 8 alone, from the grid, and checks it against the PC; `-Command 5,6`
-drives it with all six cars (about 80 seconds each). With a disc built by
+drives it with all six cars (about 80 seconds each). `-Command 6,S,C,T`
+drives the pre-race menus with the pad replaced by a script: screen S 0 main,
+1 car (car C selected), 2 circuit (circuit T selected) stays 20 s for
+pictures (`-ShotAt 14`); S 3 picks car C and circuit T and then runs the
+first 15 s of that race exactly like commands 3 and 4, with their check. With a disc built by
 `tools/saturn_build.sh profile` it also lists the time of each part of the
 physics and the drawing; those timers cost a little, so take whole-picture
 times from a normal disc.
@@ -59,9 +63,13 @@ C:\Users\admin\tools\ymir-0.4.3\ymir-sdl3.exe -p C:\Users\admin\tools\ymir-0.4.3
 The disc runs at 352x240 (D-S5-34). The old 320x224 disc:
 `wsl -d Ubuntu-24.04 -u vrx -- env VRX_WIDE=0 bash tools/saturn_build.sh clean`.
 
-Pad: left/right steer, A or C throttle, B brake, START back to the start line,
-X the stage times on or off, Y the next car model (BMW 323Ci, Ford Focus,
-Mazda MX-5; looks only), R or Z the next circuit and a new race on it, L held
+The disc starts with the pre-race menus (D-MENU-1..3): D-pad moves, A, C or
+START selects, B goes back. ARCADE, then a car, then a circuit starts the
+race. In Ymir's default keys: WASD, J/L (or F/G/H) select, K back.
+
+Race pad: left/right steer, A or C throttle, B brake, START back to the start
+line, X the stage times on or off, Y the next car model (Autobahn 3, Henry F,
+Bird Roadster; looks only), R or Z the next circuit and a new race on it, L held
 with R or Z the determinism check. In Ymir's default bindings, next circuit is
 E or O on the keyboard and the right shoulder button (Saturn Z) or right
 trigger (Saturn R) on a gamepad; L is Q or the left trigger. The disc starts on the test circuit; the other
