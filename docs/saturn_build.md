@@ -33,7 +33,10 @@ minute) and reports the lap time, final state and the time of every stage.
 `-Command 2,0,1` shows the stage times on the screen as well.
 `-Command 3` drives the first 15 s of the real six-car race after the release,
 the worst case (cars packed together), and checks the result against the PC
-(`-Command 3,30` takes 30 s, without the check). With a disc built by
+(`-Command 3,30` takes 30 s, without the check). `-Command 4` is the same on
+the off-road figure 8 (`-Command 4,30` too). `-Command 5` drives one lap of the
+figure 8 alone, from the grid, and checks it against the PC; `-Command 5,6`
+drives it with all six cars (about 80 seconds each). With a disc built by
 `tools/saturn_build.sh profile` it also lists the time of each part of the
 physics and the drawing; those timers cost a little, so take whole-picture
 times from a normal disc:
@@ -50,13 +53,17 @@ C:\Users\admin\tools\ymir-0.4.3\ymir-sdl3.exe -p C:\Users\admin\tools\ymir-0.4.3
 
 Pad: left/right steer, A or C throttle, B brake, START back to the start line,
 X the stage times on or off, Y the next car model (BMW 323Ci, Ford Focus,
-Mazda MX-5; looks only), Z the determinism check. Ymir's keyboard bindings are under Settings, Input.
+Mazda MX-5; looks only), Z the determinism check, R (right shoulder) the next
+circuit and a new race on it. The disc starts on the test circuit; the other
+one is the off-road figure 8 (its bridge and tunnel are not drawn properly
+yet, D-S5-28). Ymir's keyboard bindings are under Settings, Input.
 
 ## Determinism check
 
 `engine/core/vrx_determinism.c` holds a scripted 1800-tick run with the three
-state hashes it must give, and a one-lap driven run with its lap time and
-final hash. The PC tests (suite 16) and the disc both compare against those
+state hashes it must give, a one-lap driven run with its lap time and final
+hash, and the race starts and figure-8 laps of runner commands 3 to 5. The PC
+tests (suites 16 and 19) and the disc both compare against those
 tables, so a change on either side is caught.
 
 ## How the runner talks to the disc (D-S4-12)
