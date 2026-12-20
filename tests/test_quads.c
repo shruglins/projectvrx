@@ -869,7 +869,7 @@ VRX_TEST(cars_quads_within_budget)
  * the same order. Re-pin only with a change that is meant to be seen.
  * Re-pinned for the close chase camera (D-CAM-1, was 0x898784d2) and for the
  * owner's car shapes (D-CAR-8, was 0x865022ce). */
-#define RACE_QUADS_HASH 0x1cb9835cu
+#define RACE_QUADS_HASH 0xf20dac06u
 
 VRX_TEST(quads_race_start_lists)
 {

@@ -147,10 +147,9 @@ void vrx_car_spin_update(vrx_car_spin *spin, const vrx_render_scene *scene)
 }
 
 /* Hexagonal prism, axle along x, steered about y. A wheel on the camera's
- * side is drawn after the lower body, so `cut` brings its corners out to
- * the body side (x = +-VRX_CAR_LOWER_HALF_WIDTH) and leaves out the tread
- * faces that lie wholly on it: what is drawn is the part outside the body
- * (D-CAR-8). */
+ * side is drawn after the lower body, so with `cut` its inner face is the
+ * body side (x = +-VRX_CAR_LOWER_HALF_WIDTH): only the part outside the body
+ * is drawn (D-CAR-8). Steered, a corner may dip a little into the body. */
 static void add_wheel(vrx_quad_list *list, const car_draw *c,
                       const vrx_render_scene *scene,
                       const vrx_car_spin *spin, int w, int cut)
@@ -163,7 +162,6 @@ static void add_wheel(vrx_quad_list *list, const car_draw *c,
     fx32 length = scene->wheel_suspension[w];
     fx32 ex, ey, ez, cy;
     fx_vec3 mount;
-    unsigned inside = 0; /* bit 6 s + k: corner moved to the body side */
     int k, s;
 
     vrx_phys_wheel_mount_body(w, &mount);
@@ -188,16 +186,13 @@ static void add_wheel(vrx_quad_list *list, const car_draw *c,
     for (s = 0; s < 2; s++) {
         fx32 lx = s ? WHEEL_HALF : -WHEEL_HALF;
 
+        if (cut && (mount.x > 0) == (s == 0)) { /* the inner face */
+            lx = mount.x > 0 ? VRX_CAR_LOWER_HALF_WIDTH - mount.x
+                             : -VRX_CAR_LOWER_HALF_WIDTH - mount.x;
+        }
         for (k = 0; k < 6; k++) {
-            fx32 x = mount.x + dot3(lx, cs, rz[k], sn, 0, 0);
-
-            if (cut && (mount.x > 0 ? x < VRX_CAR_LOWER_HALF_WIDTH
-                                    : x > -VRX_CAR_LOWER_HALF_WIDTH)) {
-                x = mount.x > 0 ? VRX_CAR_LOWER_HALF_WIDTH
-                                : -VRX_CAR_LOWER_HALF_WIDTH;
-                inside |= 1u << (6 * s + k);
-            }
-            frame_point(f, x, cy + ry[k],
+            frame_point(f, mount.x + dot3(lx, cs, rz[k], sn, 0, 0),
+                        cy + ry[k],
                         mount.z + dot3(rz[k], cs, lx, -sn, 0, 0), &v[s][k]);
         }
     }
@@ -208,10 +203,7 @@ static void add_wheel(vrx_quad_list *list, const car_draw *c,
         fx32 my = ry[k] + ry[n], mz = rz[k] + rz[n];
         fx32 d = dot3(ey, my, ez, mz, 0, 0);
 
-        unsigned on_body = (1u << k) | (1u << n) | (1u << (6 + k)) |
-                           (1u << (6 + n));
-
-        if (d > CM(9) * 3 / 2 && (inside & on_body) != on_body) {
+        if (d > CM(9) * 3 / 2) {
             /* Unit normal: 2 |m| = 0.5196 m, 1 / 0.5196 = 1.9245. */
             fx32 ny = fx32_mul(my, 126123), nz = fx32_mul(mz, 126123);
 
