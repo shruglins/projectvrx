@@ -156,7 +156,9 @@ static void car_view(vrx_quad_list *list, const vrx_menu_draw *d)
     vrx_menu_car_scene(&scene, d->id, d->yaw, VRX_QUADS_FOCAL, d->w);
     vrx_view_set(&view, &scene);
     spin.tick = scene.sim_tick;
+    vrx_view_set_zoom(scene.camera_zoom);
     vrx_car_quads_add(list, &view, &scene, &spin);
+    vrx_view_set_zoom(1);
     for (i = first; i < list->count; i++) {
         for (k = 0; k < 4; k++) {
             list->quads[i].v[k][0] = (int16_t)(list->quads[i].v[k][0] + dx);

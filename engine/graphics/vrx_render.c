@@ -1309,7 +1309,8 @@ void vrx_render_frame(const vrx_render_scene *scene,
         /* g_models is the persistent model array (VRX_MODEL_*);
          * the scene references it directly. */
         S3L_sceneInit(g_models, VRX_MODEL_COUNT, &s3l_scene);
-        s3l_scene.camera.focalLength = S3L_F;
+        s3l_scene.camera.focalLength =
+            scene->camera_zoom > 1 ? S3L_F * scene->camera_zoom : S3L_F;
 
         /* World -> view (D-S3-49); the library camera stays identity. The
          * track and scenery meshes are rebuilt every frame, so they are

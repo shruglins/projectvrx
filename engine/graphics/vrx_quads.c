@@ -49,6 +49,14 @@ int vrx_view_horizon(const vrx_view *view)
     return row < 0 ? 0 : row > VRX_QUADS_HEIGHT ? VRX_QUADS_HEIGHT : row;
 }
 
+/* Focal length in Q16.16 (vrx_view_set_zoom). */
+static int32_t g_focal_q16 = VRX_QUADS_FOCAL << 16;
+
+void vrx_view_set_zoom(int zoom)
+{
+    g_focal_q16 = (zoom > 1 ? zoom : 1) * (VRX_QUADS_FOCAL << 16);
+}
+
 /* Screen position. Clipping rounds, so a corner may lie a hair in front of
  * the near plane or outside the guard band; the limits leave room for it. */
 static inline void place(vrx_view_vertex *v)
@@ -56,7 +64,7 @@ static inline void place(vrx_view_vertex *v)
     fx32 z = v->z < VRX_QUADS_NEAR ? VRX_QUADS_NEAR : v->z;
     /* Pixels per metre at this depth, Q16.16: at most 2 * focal. */
     int32_t rem;
-    int32_t scale = vrx_fx32_divide(VRX_QUADS_FOCAL << 16, z, &rem);
+    int32_t scale = vrx_fx32_divide(g_focal_q16, z, &rem);
 #if VRX_QUADS_FOCAL_Y == VRX_QUADS_FOCAL
     int32_t scale_y = scale;
 #else

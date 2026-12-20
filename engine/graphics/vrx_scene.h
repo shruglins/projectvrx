@@ -57,6 +57,9 @@ typedef struct vrx_render_scene {
     int camera_look_at;      /* 1 = aim at camera_target instead of using
                               * yaw/pitch; camera_follow == 0 only (D-S3-38) */
     fx32 camera_target[3];   /* m; used when camera_look_at == 1 */
+    int camera_zoom; /* focal length times this (narrower view); 0 or 1 =
+                      * the normal 90 degrees. Menu car views only
+                      * (D-CAR-7); the race never sets it. */
 } vrx_render_scene;
 
 /* Copy the car fields and the tick from the simulation (D-S3-28: its state is

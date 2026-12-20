@@ -19,6 +19,10 @@
 #define CAR_SPIN       182              /* per tick: one turn in 6 s */
 #define CAMERA_RISE    ((fx_turn)3300)  /* about 18 degrees down */
 #define CAR_SIZE       ((fx32)(46 * 65536 / 10)) /* m across in the square */
+/* Focal length times this, camera as much farther (D-CAR-7): at the normal
+ * 90 degrees the camera stood about 8 m away and the near end of the car
+ * looked swollen against the far end. */
+#define CAR_ZOOM       3
 
 static const char *const g_main_label[VRX_MENU_MAIN_ITEMS] = {
     "ARCADE", "CAREER", "OPTIONS"
@@ -404,7 +408,8 @@ void vrx_menu_car_scene(vrx_render_scene *scene, int car, fx_turn yaw,
         box = 1;
     }
     /* Camera ahead of the origin (-Z) and above, looking at the car. */
-    dist = (fx32)((int64_t)CAR_SIZE * focal / box);
+    scene->camera_zoom = CAR_ZOOM;
+    dist = (fx32)((int64_t)CAR_SIZE * focal * CAR_ZOOM / box);
     cy = scene->car_position[1];
     scene->camera_follow = 0;
     scene->camera_look_at = 1;
