@@ -1,10 +1,10 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 13:33
-Last session by: claude (S4 Saturn port, steps 1-8)
-Working tree: clean except ?? patch_context_tool.py.
-Branch: main. s4-saturn-port was pushed and merged by fast-forward on the
-owner's word (2026-12-20).
+Last updated: 2026-12-20 14:13
+Last session by: claude (S5-1..S5-5, LARGE-CONTEXT, cloud container)
+Working tree: clean on s5-race-field (container clone). The owner's
+checkout still has ?? patch_context_tool.py (carry-over 2).
+Branch: s5-race-field, 7 commits on top of main e5f17f9. Not merged.
 Active profile for next session: owner picks - see AGENTS.md.
 
 ## Where we are
@@ -14,21 +14,17 @@ S3d D-S3-43..48, shared text overlay D-S3-33. Per-criterion evidence is in
 docs/tasks/S3_pc_renderer.md, S3d "acceptance check".
 Checkpoint: memory/checkpoints/2026-12-19_2355_s3bcd_code_complete.md.
 
-## NO ACTIVE TASK. Last: S4 Saturn port, S4-1 to S4-8, done
-Owner directive 2026-12-20: do the first 8 steps of
-docs/tasks/S4_saturn_port.md in order, one commit per step. S4-9 (real
-consoles) is out of scope.
-Done: S4-1 (build, determinism check, runner; D-S4-11/12).
-S4-2 (faster engine, 10.5 -> 2.7 ms per step in Ymir; D-S4-13).
-S4-3 (game loop, pad, driven laps equal on PC and disc; D-S4-14).
-S4-4 (shared scene and palette, fixed-point camera and quad list; D-S4-15).
-S4-5 (road on VDP1, 30 FPS in Ymir; D-S4-16).
-S4-6 (car, barriers, trees and gantry as depth-sorted quads, 30 FPS in Ymir; D-S4-17).
-S4-7 (sky, ground and HUD on VDP2, same values as the PC; D-S4-18).
-S4-8 (stage times, tables filled, no picture over 33.3 ms in three laps; D-S4-19).
-
-Background: S5 scope is recorded (D-S5-1..12, docs/tasks/S5_racing_features.md),
-not started.
+## Active task: S5 racing features, items S5-1..S5-5 DONE, stop before S5-6
+Owner directive 2026-12-20 12:47 (D-S5-13): start S5 tasks 1-5, stop
+before 6. Decisions D-S5-13..19 in memory/decisions/s5.md; task list and
+how it was checked in docs/tasks/S5_racing_features.md.
+Done: S5-1 several cars (172c12c), S5-2 lines (07c7cc6), S5-3 opponent
+control (bdd5145), S5-4 contact (40708a2), S5-5 grid, positions, HUD, PC
+and Saturn wiring (ffa6788). Checkpoint:
+memory/checkpoints/2026-12-20_1413_s5_1-5_code_complete.md.
+New files: engine/ai/vrx_line, vrx_opponent, vrx_race; engine/physics/
+vrx_contact; tests/test_race.c (suite 18).
+S4: S4-1..S4-8 done and on main; S4-9 (real consoles) is the owner's.
 
 ## Branches and worktrees
 Leftover worktrees in .worktrees/ (ignored through .git/info/exclude):
@@ -61,6 +57,12 @@ main; they can be removed.
 
 11. OWNER, not blocking: one game with circuit and off-road modes, or two
    games (D-S5-12).
+12. S5 not verified on Windows or the Saturn (see Next action). Field
+   pace and overtaking are first guesses (D-S5-19). Saturn HUD shows no
+   race position; the disc does not check the race hash (af11e9c7).
+13. Linux container gcc 13 needs -Wno-type-limits (tests/test_render.c:107)
+   and -lm for vrx_tests; platforms/pc/main.c's POSIX path needs
+   _POSIX_C_SOURCE under -std=c99. Older than S5; not fixed.
 
 ## Verification commands (this machine, Windows)
 - Build:  "C:/Program Files/CMake/bin/cmake.exe" --build build
@@ -80,14 +82,23 @@ as before S4, vrx.exe started for 6 s; Saturn disc: determinism check and three
 driven laps (one since D-MEM-9) equal to the PC in Ymir. Pad presses on the disc: not checked, owner.
 
 ## Next action
-S4-9, real hardware, is the owner's: load build-saturn/vrx.cue through the SAROO, press Z (hashes must say SAME AS THE PC), drive with X on (stage times), compare with the Ymir table in docs/tasks/S4_saturn_port.md. Agents: wait for the owner's directive.
+1. Owner or local agent, on Windows: build + ctest (commands above) on
+   s5-race-field; expect 1/1 passed (suite 18 race included).
+2. Owner: drive build/vrx.exe - a 3-lap race from the back of the grid;
+   R restarts. Say how the opponents' pace and overtaking feel.
+3. Saturn: build in WSL (docs/saturn_build.md), Z check (must still say
+   SAME AS THE PC: the driven-laps check runs a one-car race), then drive
+   with X on and note the physics stage with five opponents.
+Agents: S5-6 (tuning) waits for an owner directive.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
 of this project's progress, not this conversation. AGENTS.md says which
 profile you are.
 1. Read memory/CURRENT_STATE.md, the memory/DECISIONS.md index, then only
-   the entries the task cites (S4: memory/decisions/s4.md; S5: s5.md).
-2. Verify reality (git log, git status, build + ctest per this file).
-3. S4-1..S4-8 are done and on main. Next is S4-9 on the owner's
-   consoles; start nothing without an owner directive.
+   memory/decisions/s5.md (S5) or s4.md (S4) as the task needs.
+2. Verify reality (git log, git status, build + ctest per this file) on
+   branch s5-race-field.
+3. S5-1..S5-5 are committed on s5-race-field, not merged. Next is the
+   Windows build + ctest and the owner's drive (Next action). Do not start
+   S5-6 without an owner directive.

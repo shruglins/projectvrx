@@ -1,7 +1,8 @@
 # S5 - Racing features (spec Milestone 5)
 
-STATUS: planned, not started. Owner decisions of 2026-12-20 recorded as
-D-S5-1..12 in memory/decisions/s5.md; that file has the reasons and limits.
+STATUS: S5-1..S5-5 code done on branch s5-race-field (2026-12-20, owner
+directive D-S5-13); S5-6 and later not started. Decisions D-S5-1..19 in
+memory/decisions/s5.md; that file has the reasons and limits.
 
 ## Scope
 
@@ -36,28 +37,56 @@ is fixed (D-S5-10).
 - [ ] Owner: one game with two modes, or two games (D-S5-12). Not blocking.
 - [ ] Off-road ground: how height, slopes and bumps reach the wheels, and
       which loose surfaces to add (D-S5-11).
-- [ ] Opponent motion model: light line follower or the full physics step
-      (D-S5-2). Needs Saturn timings from S4.
+- [x] Opponent motion model: light line follower (D-S5-14, from the S4
+      timings in D-S4-19).
 - [ ] Probe: does front/rear stiffness change the handling? (D-S5-6)
-- [ ] Car-to-car contact: response and cost. No reverse gear exists
-      (D-S2d-6), so stuck or blocked cars need a recovery rule.
+- [x] Car-to-car contact: three circles per car, planar impulse; stuck
+      opponents go back on the line (D-S5-17).
 - [ ] Compact track layout, version 2 (D-S5-3), with S4 measurements.
 
-## Work outline (slices to be numbered when S5 starts)
+## Work outline
 
-- [ ] Several cars: sim state, lap state and render scene per car; fixed
-      update order.
-- [ ] Racing line and overtaking line generation from the segments, with
-      target speeds (engine/ai/).
-- [ ] Opponent control: follow the line, switch to overtake, keep distance.
-- [ ] Car-to-car contact.
-- [ ] Starting grid, race positions.
+Items 1-5 numbered S5-1..S5-5 (D-S5-13); the rest are numbered when the
+owner starts them.
+
+- [x] S5-1 Several cars: sim state, lap state and render scene per car;
+      fixed update order. engine/ai/vrx_race, vrx_opponent; opponents drawn
+      on the PC and the Saturn quad path, depth-sorted with the scenery.
+- [x] S5-2 Racing line and overtaking line generation from the segments,
+      with target speeds. engine/ai/vrx_line.
+- [x] S5-3 Opponent control: follow the line, switch to overtake, keep
+      distance. engine/ai/vrx_opponent.
+- [x] S5-4 Car-to-car contact. engine/physics/vrx_contact; stuck-opponent
+      recovery.
+- [x] S5-5 Starting grid, race positions, countdown, PC race HUD; PC and
+      Saturn games run a six-car race (R / START restart from the grid).
 - [ ] Tuning: spring rate rescale, steering rack (D-S2d-7), setup parameters,
       tests at the lowest, default and highest level of each setting.
 - [ ] Off-road ground physics: height, slopes, bumps, loose surfaces.
 - [ ] Off-road circuit, circuit selection; visibility by track section if
       the circuit is long.
 - [ ] Race modes and menus, audio: after the owner decides.
+
+## S5-1..S5-5: how it was checked (2026-12-20, by claude)
+
+- Linux container, gcc 13: vrx_tests 18 suites PASS (new suite 18, race:
+  20 tests). Built with -Wno-type-limits and -lm added locally: gcc 13
+  flags tests/test_render.c:107 and vrx_camera.c needs libm there; both
+  are older than S5 and the owner's Windows toolchain does not hit them.
+- Race suite also clean under -fsanitize=undefined,address, and the new
+  engine files compile warning-free with gcc and clang at -O2.
+- platforms/pc/main.c: Windows path compiled against stub windows.h and
+  run headless with stub pc_render (pictures looked at: grid, opponents in
+  their colours, race panel); Linux path compiled.
+- platforms/saturn/sat_game.c: syntax-checked against a stub yaul.h only.
+  NOT built with YAUL and NOT run in Ymir; Saturn timings with five
+  opponents are not measured.
+- Not done: Windows build + ctest, driving it (owner), Saturn disc.
+
+Measured in the container: opponents lap circuit v1 in 22.5-24.5 s
+(skill 1.00-0.94); a scripted full-physics driver on the same line does
+22.6-23.5 s; a player at full throttle riding the outside barrier does
+about 23.2 s, faster than the default field (D-S5-19).
 
 ## Constraints
 
