@@ -1,23 +1,28 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 20:07
-Last session by: claude (figure 8 on the Saturn: search + draw order)
+Last updated: 2026-12-20 21:34
+Last session by: claude (close chase camera merged to main and pushed, D-CAM-4)
 Working tree: clean except ?? patch_context_tool.py (carry-over 2).
 Branch: main. saturn-figure8-measure and saturn-figure8-search-draw-order
-are merged (fast-forward d78b394 -> 0843508, owner's word). LOCAL ONLY:
-main is not pushed to origin, the owner has not asked for it.
+are merged (fast-forward d78b394 -> 0843508, owner's word). main was
+pushed to origin on 2026-12-20 21:34 with the camera merge (owner's word).
 saturn-race-profile and car-models-flat-shading are merged;
 their worktrees are still in .worktrees/.
 Active profile for next session: owner picks - see AGENTS.md.
 
-## Close chase camera (branch camera-closer-chase, not merged)
+## Close chase camera: accepted, merged to main and pushed to origin
+2026-12-20 21:34, by: claude. Owner: "looks great, merge to main and push
+main" (D-CAM-4). main fast-forwarded to camera-closer-chase and pushed to
+origin; the worktree and branch stay in .worktrees/.
+
+Earlier record (branch camera-closer-chase):
 2026-12-20 20:59, by: claude. Gran Turismo style close, low camera on PC
 and Saturn (D-CAM-1); exact per-pixel PC depth, ground in its own pass, 64-bit fix
 for a small3dlib overflow (D-CAM-2); checks (D-CAM-3), memory/decisions/camera.md.
 Worktree .worktrees/camera-closer-chase. Verified on Windows: PC build +
 debug ctest 1/1; Saturn commands 2, 3, 4 same as the PC, frame times same
 or slightly lower. The HUD now covers the car's lower part on the Saturn.
-Waits for the owner's look before merging.
+Owner looked and accepted it (see above).
 
 ## Where we are
 S3 / M3 DONE and on main. S4-1..S4-8 on main; S4-9 (real consoles) is the

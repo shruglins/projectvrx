@@ -88,3 +88,9 @@ cam-1b on main a40b1fe).
   (shots at 25 s, 35 s, lap at 40 s, figure 8 at 25 s; the shots taken
   when the disc is done are blank) and _camera_preview/pc/after_480.png,
   after_f8.png.
+
+## D-CAM-4 - Accepted and merged (2026-12-20 21:34) - by: claude
+
+Owner: "looks great, merge to main and push main". main fast-forwarded to
+camera-closer-chase (cam-1, cam-2, cam-1b, notes) and pushed to origin.
+The worktree .worktrees/camera-closer-chase and the branch stay in place.
