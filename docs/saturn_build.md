@@ -39,7 +39,12 @@ figure 8 alone, from the grid, and checks it against the PC; `-Command 5,6`
 drives it with all six cars (about 80 seconds each). With a disc built by
 `tools/saturn_build.sh profile` it also lists the time of each part of the
 physics and the drawing; those timers cost a little, so take whole-picture
-times from a normal disc:
+times from a normal disc.
+
+The race physics runs on the second SH-2, one picture ahead of the drawing
+(D-S5-33, `platforms/saturn/sat_slave.c`). In the report "physics" is the
+time the first CPU waits for it and "CPU 2" the second CPU's work per
+picture; the driven-laps check (command 2) still runs on one CPU.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\saturn_run.ps1 -Command 2 -Seconds 200 -Shot build-saturn\shot.png

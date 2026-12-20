@@ -3,7 +3,8 @@
 
 /* Game loop (S4-3, D-S4-14): 60 Hz ticks counted by the vertical blank, one
  * picture every two blanks (30 FPS). A late picture is followed by more
- * ticks, so the car and the lap clock keep real time.
+ * ticks, so the car and the lap clock keep real time. The ticks run on the
+ * second CPU while this one draws the picture before (D-S5-33).
  *
  * Pad 1: left/right steer, A or C throttle, B brake, START back to the start
  * line, X the stage times, Y the next car, Z the determinism check, R (right

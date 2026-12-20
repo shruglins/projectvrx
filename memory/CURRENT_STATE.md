@@ -1,28 +1,22 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 21:34
-Last session by: claude (close chase camera merged to main and pushed, D-CAM-4)
-Working tree: clean except ?? patch_context_tool.py (carry-over 2).
-Branch: main. saturn-figure8-measure and saturn-figure8-search-draw-order
-are merged (fast-forward d78b394 -> 0843508, owner's word). main was
-pushed to origin on 2026-12-20 21:34 with the camera merge (owner's word).
-saturn-race-profile and car-models-flat-shading are merged;
-their worktrees are still in .worktrees/.
+Last updated: 2026-12-20 22:11
+Last session by: claude (race physics on the second SH-2, D-S5-33)
+Working tree: clean except ?? patch_context_tool.py (main checkout, carry-over 2).
+Branch: saturn-physics-second-cpu (worktree .worktrees/figure8-frame-timing,
+from main 95d8fb2), pushed to origin, NOT merged: waits for the owner.
+Other branch: saturn-circuit-button-fix (D-S5-32, main checkout), not
+merged either; the two touch different parts of sat_game.c.
 Active profile for next session: owner picks - see AGENTS.md.
 
-## Close chase camera: accepted, merged to main and pushed to origin
-2026-12-20 21:34, by: claude. Owner: "looks great, merge to main and push
-main" (D-CAM-4). main fast-forwarded to camera-closer-chase and pushed to
-origin; the worktree and branch stay in .worktrees/.
+## Physics on the second CPU (D-S5-33), waiting for the owner
+Owner asked 2026-12-20 ("move all the physics to the second CPU").
+New platforms/saturn/sat_slave.c/.h; sat_game.c runs the ticks there, one
+picture ahead of the drawing. Figure-8 six-car start: 41.5 -> 27.9 ms avg,
+57.5 -> 34.8 worst, late 174 -> 1. All runner commands same as the PC.
+Not on a real Saturn. PC not rebuilt: no PC file changed.
 
-Earlier record (branch camera-closer-chase):
-2026-12-20 20:59, by: claude. Gran Turismo style close, low camera on PC
-and Saturn (D-CAM-1); exact per-pixel PC depth, ground in its own pass, 64-bit fix
-for a small3dlib overflow (D-CAM-2); checks (D-CAM-3), memory/decisions/camera.md.
-Worktree .worktrees/camera-closer-chase. Verified on Windows: PC build +
-debug ctest 1/1; Saturn commands 2, 3, 4 same as the PC, frame times same
-or slightly lower. The HUD now covers the car's lower part on the Saturn.
-Owner looked and accepted it (see above).
+## Close chase camera: on main and pushed (D-CAM-4)
 
 ## Where we are
 S3 / M3 DONE and on main. S4-1..S4-8 on main; S4-9 (real consoles) is the
@@ -72,7 +66,8 @@ main; they can be removed.
 11. OWNER, not blocking: one game with two modes, or two games (D-S5-12).
 12. S5 builds and passes on Windows; not verified on the Saturn. Field pace is a first guess
    (D-S5-19, 22). Saturn HUD shows no race position. Saturn boots on
-   circuit v1; R switches to the figure 8 (D-S5-28).
+   circuit v1; R switches to the figure 8 (D-S5-28). Physics on the
+   second CPU (D-S5-33) adds one picture of input delay.
 13. Linux container gcc 13 needs -Wno-type-limits (tests/test_render.c:107)
    and -lm for vrx_tests; main.c's POSIX path needs _POSIX_C_SOURCE.
 14. BACKLOG: revisit the bump system. The owner drove the figure 8 and is
@@ -94,22 +89,19 @@ OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
-STOPPED: the owner's "fix the track search first, then fix all the polygon
-draw order" is done (D-S5-29, D-S5-30) and merged to local main. The owner
-tests the disc from main in Ymir; pushing main waits for the owner's word. Open: 30 FPS does not hold with six cars on the
-figure 8 (42.7 ms average at the start). Candidates: cheaper drawing of the
-raised road, second CPU, S5-6, the bump system (carry-over 14). Start none
-without an owner directive. Owner (D-S5-31): no more physics speed work for
-now; four cars is an allowed fallback, but do NOT change it yet.
+Owner: drive the disc from branch saturn-physics-second-cpu in Ymir (feel
+of the extra picture of input delay) and say whether to merge it to main.
+Merging saturn-circuit-button-fix as well needs a merge of sat_game.c.
+Start nothing else without a directive (D-S5-31 still holds for physics
+speed work; four cars stays a fallback only).
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
 of this project's progress, not this conversation. AGENTS.md says which
 profile you are.
 1. Read memory/CURRENT_STATE.md, the memory/DECISIONS.md index, then only
-   memory/decisions/s5.md as the task needs (D-S5-28..31 for the Saturn).
-2. Verify reality (git log, git status, build + ctest per this file) on
-   main.
-3. NO ACTIVE TASK: search and draw order are merged to local main and wait
-   for the owner's test. No speed work, no push of main, no S5-6 and no bump revisit without a
-   directive.
+   memory/decisions/s5.md as the task needs (D-S5-31..33 for the Saturn).
+2. Verify reality (git log, git status; Saturn build + runner command 4
+   per docs/saturn_build.md) on saturn-physics-second-cpu.
+3. NO ACTIVE TASK: the branch waits for the owner's test and word on
+   merging. No push of main and no new speed work without a directive.
