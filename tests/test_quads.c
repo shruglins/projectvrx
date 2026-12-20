@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "ai/vrx_race.h"
 #include "core/vrx_determinism.h"
 #include "graphics/vrx_camera.h"
 #include "graphics/vrx_camera_fx.h"
@@ -861,7 +862,70 @@ VRX_TEST(cars_quads_within_budget)
     VRX_CHECK(most <= 34, "any view: at most 34 quads");
 }
 
+/* The quad lists of the first 15 s of the race, six cars close together, as
+ * recorded before the drawing was made faster (D-S5-27): the same quads in
+ * the same order. Re-pin only with a change that is meant to be seen. */
+#define RACE_QUADS_HASH 0x898784d2u
+
+VRX_TEST(quads_race_start_lists)
+{
+    static vrx_race race;
+    static vrx_quad storage[700];
+    static vrx_render_scene opp[VRX_RACE_MAX_OPPONENTS], scene;
+    static vrx_car_spin spin[VRX_RACE_MAX_CARS];
+    vrx_chase_camera_fx camera;
+    uint32_t h = 2166136261u;
+    int i, k, dropped = 0;
+
+    vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
+    vrx_race_start(&race, 6, 5, VRX_RACE_LAPS_DEFAULT);
+    vrx_scenery_init();
+    vrx_road_quads_init();
+    vrx_chase_camera_fx_reset(&camera);
+    memset(spin, 0, sizeof spin);
+    while (race.player.tick < VRX_DETERMINISM_RACE_TICKS) {
+        vrx_quad_list list;
+        vrx_sim_input in;
+        vrx_view view;
+
+        vrx_determinism_drive(&race.player, &in);
+        vrx_race_step(&race, &in);
+        if (race.player.tick % 2 != 0) {
+            continue;
+        }
+        vrx_scene_set_car(&scene, &race.player);
+        scene.flat_shading = 1;
+        vrx_chase_camera_fx_update(&camera, &race.player, &scene);
+        vrx_view_set(&view, &scene);
+        vrx_quad_list_init(&list, storage, 700);
+        vrx_road_quads_add(&list, &view, race.player.track_hint);
+        for (i = 0; i < VRX_RACE_MAX_OPPONENTS; i++) {
+            vrx_scene_set_body(&opp[i], vrx_race_body(&race, i + 1),
+                               race.player.tick);
+            opp[i].car_model = (1 + i) % VRX_CAR_MODEL_COUNT;
+            opp[i].flat_shading = 1;
+            vrx_car_spin_update(&spin[i + 1], &opp[i]);
+        }
+        vrx_object_quads_set_opponents(opp, spin + 1, VRX_RACE_MAX_OPPONENTS);
+        vrx_car_spin_update(&spin[0], &scene);
+        vrx_object_quads_add(&list, &view, &scene, &spin[0],
+                             race.player.track_hint);
+        dropped += list.dropped;
+        for (i = 0; i < list.count; i++) {
+            for (k = 0; k < 8; k++) {
+                h = (h ^ (uint16_t)storage[i].v[k >> 1][k & 1]) * 16777619u;
+            }
+            h = (h ^ storage[i].color) * 16777619u;
+        }
+    }
+    vrx_object_quads_set_opponents(NULL, NULL, 0);
+    printf("    race start quads %08x\n", (unsigned)h);
+    VRX_CHECK(dropped == 0, "lists large enough");
+    VRX_CHECK(h == RACE_QUADS_HASH, "same quads as recorded");
+}
+
 const vrx_test_case vrx_quads_tests[] = {
+    { "quads: race start lists as recorded", quads_race_start_lists },
     { "quads: camera matches the float camera", quads_camera_matches_float },
     { "quads: projection matches float", quads_projection_matches_float },
     { "quads: horizon matches float", quads_horizon_matches_float },

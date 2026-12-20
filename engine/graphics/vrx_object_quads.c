@@ -431,13 +431,62 @@ static void add_item(int after_car, fx32 depth, int type, int side, int index,
 #define GANTRY_PARTS 5 /* two legs, three pieces of beam */
 #define SINGLE_POSTS 12 /* drawn one by one this far from the car */
 
-static void post_at(const vrx_view *view, const vrx_scenery_point *p,
-                    post_view *out)
+/* Barrier posts (D-S5-27). Every post of the circuit is looked at for every
+ * picture, most of them out of view, so this is done in two steps: first
+ * the two turns about the vertical, enough to tell that a post is far
+ * outside, then the rest, with the parts that are the same for all posts
+ * worked out once. Same numbers as vrx_view_point and vrx_view_project. */
+typedef struct post_setup {
+    int64_t y_cos, y_sin; /* camera height, turned by the pitch */
+    fx32 top_y, top_z;    /* foot to top of a post */
+    fx32 slack;           /* more than height and pitch can move depth by */
+    int can_be_behind;
+} post_setup;
+
+enum { POST_LEFT = 1, POST_RIGHT = 2, POST_BEHIND = 4 };
+
+static void posts_setup(const vrx_view *view, post_setup *s)
 {
-    vrx_view_point(view, p->x, 0, p->z, &out->foot);
+    fx32 y = -view->pos[1];
+    fx32 sn = view->sin_pitch < 0 ? -view->sin_pitch : view->sin_pitch;
+
+    s->y_cos = (int64_t)y * view->cos_pitch;
+    s->y_sin = (int64_t)y * view->sin_pitch;
+    s->top_y = fx32_mul(PANEL_HEIGHT, view->cos_pitch);
+    s->top_z = fx32_mul(PANEL_HEIGHT, view->sin_pitch);
+    s->slack = (y < 0 ? -y : y) + VRX_ONE;
+    s->can_be_behind = sn < view->cos_pitch; /* pitch under 45 degrees */
+}
+
+/* First step: foot.x, and in foot.z the distance ahead. Returns the planes
+ * that the whole post is certainly outside of. Two posts outside the same
+ * plane have no visible panel between them. */
+static int post_turn(const vrx_view *view, const post_setup *s,
+                     const vrx_scenery_point *p, post_view *out)
+{
+    fx32 x = p->x - view->pos[0], z = p->z - view->pos[2];
+    fx32 side = dot3(x, view->cos_yaw, z, -view->sin_yaw, 0, 0);
+    fx32 ahead = dot3(x, view->sin_yaw, z, view->cos_yaw, 0, 0);
+    fx32 reach = (ahead > 0 ? ahead : 0) + s->slack; /* depth at most */
+
+    out->foot.x = side;
+    out->foot.z = ahead;
+    return (side < -reach ? POST_LEFT : side > reach ? POST_RIGHT : 0) |
+           (ahead < -s->slack && s->can_be_behind ? POST_BEHIND : 0);
+}
+
+/* Second step. */
+static void post_finish(const vrx_view *view, const post_setup *s,
+                        post_view *out)
+{
+    fx32 ahead = out->foot.z;
+
+    out->foot.y = (fx32)((s->y_cos - (int64_t)ahead * view->sin_pitch) >> 16);
+    out->foot.z = (fx32)((s->y_sin + (int64_t)ahead * view->cos_pitch) >> 16);
+    vrx_view_project(&out->foot);
     out->top.x = out->foot.x;
-    out->top.y = out->foot.y + fx32_mul(PANEL_HEIGHT, view->cos_pitch);
-    out->top.z = out->foot.z + fx32_mul(PANEL_HEIGHT, view->sin_pitch);
+    out->top.y = out->foot.y + s->top_y;
+    out->top.z = out->foot.z + s->top_z;
     vrx_view_project(&out->top);
 }
 
@@ -481,14 +530,21 @@ static void collect_barrier(const vrx_scenery *scn, const vrx_view *view,
                             const vrx_render_scene *scene, fx32 car_depth,
                             int near_post)
 {
+    static uint8_t outside[VRX_SCENERY_MAX_POSTS]; /* planes */
+    static uint8_t done[VRX_SCENERY_MAX_POSTS];
+    post_setup setup;
     int n = scn->post_count;
     int side, i, d;
 
+    posts_setup(view, &setup);
     for (side = 0; side < 2; side++) {
         const uint8_t *ok = scn->post_ok[side];
 
         for (i = 0; i < n; i += 2) {
-            post_at(view, &scn->post[side][i], &g_posts[side][i]);
+            outside[i] = (uint8_t)post_turn(view, &setup,
+                                            &scn->post[side][i],
+                                            &g_posts[side][i]);
+            done[i] = 0;
         }
         /* Panels change colour every two, so a pair can be one quad. Near
          * the car they stay single, to keep the bends round. */
@@ -497,6 +553,18 @@ static void collect_barrier(const vrx_scenery *scn, const vrx_view *view,
 
             d = i > near_post ? i - near_post : near_post - i;
             d = d > n / 2 ? n - d : d;
+            if ((outside[i] & outside[end]) && d > SINGLE_POSTS && ok[i] &&
+                ok[i + 1] && ok[end]) {
+                continue; /* collect_panel would drop it */
+            }
+            if (!done[i]) {
+                post_finish(view, &setup, &g_posts[side][i]);
+                done[i] = 1;
+            }
+            if (!done[end]) {
+                post_finish(view, &setup, &g_posts[side][end]);
+                done[end] = 1;
+            }
             if (d > SINGLE_POSTS && ok[i] && ok[i + 1] && ok[end]) {
                 collect_panel(scn, view, scene, car_depth, side, i, 2);
                 continue;
@@ -504,7 +572,9 @@ static void collect_barrier(const vrx_scenery *scn, const vrx_view *view,
             if (!ok[i + 1]) {
                 continue; /* both panels touch it */
             }
-            post_at(view, &scn->post[side][i + 1], &g_posts[side][i + 1]);
+            (void)post_turn(view, &setup, &scn->post[side][i + 1],
+                            &g_posts[side][i + 1]);
+            post_finish(view, &setup, &g_posts[side][i + 1]);
             if (ok[i]) {
                 collect_panel(scn, view, scene, car_depth, side, i, 1);
             }
