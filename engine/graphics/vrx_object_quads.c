@@ -1047,11 +1047,16 @@ static void raised_block(const raised_draw *d, int k)
 {
     const raised_view *rv = d->rv;
     int above = d->view->pos[1] > block_height(rv->r, k, rv->along);
+    int by_bridge = k >= rv->r->open_first - FAR_EARTH &&
+                    k <= rv->r->open_last + FAR_EARTH;
     int side;
 
-    if (rv->near_side >= 0 && d->seen[k] &&
-        k >= rv->r->open_first - FAR_EARTH &&
-        k <= rv->r->open_last + FAR_EARTH) {
+    if (!above && rv->near_side >= 0 && !by_bridge) {
+        /* The near bank and barrier hide the road and the far barrier. */
+        raised_block_cars(d, k);
+        return;
+    }
+    if (rv->near_side >= 0 && d->seen[k] && by_bridge) {
         /* The far side shows through the gaps beside the tunnel walls. */
         raised_earth(d, k, !rv->near_side);
     }
