@@ -1,10 +1,10 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 17:55
-Last session by: claude (race start made faster, D-S5-27)
+Last updated: 2026-12-20 18:12
+Last session by: claude (race speed-up merged to main)
 Working tree: clean except ?? patch_context_tool.py (carry-over 2).
-Branch: saturn-race-profile (from main 0314364, not merged). car-models-flat-shading is merged; its worktree is still in
-.worktrees/.
+Branch: main. saturn-race-profile and car-models-flat-shading are merged;
+their worktrees are still in .worktrees/.
 Active profile for next session: owner picks - see AGENTS.md.
 
 ## Where we are
@@ -73,9 +73,9 @@ OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
-WAITING FOR THE OWNER: branch saturn-race-profile holds 30 FPS in Ymir for
-the race (D-S5-27), not merged or pushed. Owner decides on merging and on
-the second CPU. Otherwise only with a directive: S5-6 or the bump
+NO ACTIVE TASK. The race speed-up (D-S5-27) is on main, accepted by the
+owner in Ymir; the check on a real Saturn is still open. Candidates, only
+with an owner directive: second CPU for drawing, S5-6, or the bump
 system (carry-over 14). Do not start either without one.
 
 ## Handoff prompt
