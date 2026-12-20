@@ -1,23 +1,22 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 14:31
-Last session by: claude (S5-7, S5-8, LARGE-CONTEXT, cloud container)
-Working tree: clean on s5-offroad-circuit (container clone). The owner's
-checkout still has ?? patch_context_tool.py (carry-over 2).
-Branch: s5-offroad-circuit, 3 commits on top of main cc3a0e4. Not merged,
-not pushed (delivered to the owner's checkout as a local branch).
+Last updated: 2026-12-20 15:45
+Last session by: claude (S5-7/8 acceptance and merge, owner's Windows PC)
+Working tree: clean except ?? patch_context_tool.py (carry-over 2).
+Branch: main; s5-offroad-circuit merged into it (fast-forward).
 Active profile for next session: owner picks - see AGENTS.md.
 
 ## Where we are
 S3 / M3 DONE and on main. S4-1..S4-8 on main; S4-9 (real consoles) is the
-owner's. S5-1..S5-5 on main (D-S5-13..19).
+owner's. S5-1..S5-5, S5-7, S5-8 on main
+(D-S5-13..25).
 
-## Active task: S5 racing features, S5-7 and S5-8 DONE, S5-6 not started
+## NO ACTIVE TASK (S5: S5-7 and S5-8 accepted and merged; S5-6 not started)
 Owner directive 2026-12-20 (D-S5-20): "tackle S5 7-8" - off-road ground
 physics and an off-road figure-8 circuit with a bridge over a tunnel,
 small banked curves, small bumps only on the flat straight.
 Done: S5-7 ground under each wheel (7ed9a7a), S5-8 figure 8 + circuit
-selection (14bb6a8). Decisions D-S5-20..24 in memory/decisions/s5.md;
+selection (14bb6a8). Decisions D-S5-20..25 in memory/decisions/s5.md;
 how it was checked in docs/tasks/S5_racing_features.md. Checkpoint:
 memory/checkpoints/2026-12-20_1431_s5_7-8_code_complete.md.
 New files: engine/world/track_offroad_8, vrx_circuits; tests/test_ground.c
@@ -45,13 +44,14 @@ main; they can be removed.
 9. No reverse gear (D-S2d-6); barrier drive-away assist instead (D-S3-35).
 10. Fresh build dir from Git Bash: -DCMAKE_RANLIB:INTERNAL=: (D-S4).
 11. OWNER, not blocking: one game with two modes, or two games (D-S5-12).
-12. S5 not verified on Windows or the Saturn. Field pace is a first guess
+12. S5 builds and passes on Windows; not verified on the Saturn. Field pace is a first guess
    (D-S5-19, 22). Saturn HUD shows no race position; the disc does not
    check the race hash. Saturn stays on circuit v1 (D-S5-23).
 13. Linux container gcc 13 needs -Wno-type-limits (tests/test_render.c:107)
    and -lm for vrx_tests; main.c's POSIX path needs _POSIX_C_SOURCE.
-14. Figure 8 values to confirm by driving: bumps 3.5 cm, dirt grip 0.70,
-   banking 6 deg, bridge ramps up to 15.7 % (D-S5-21/23).
+14. BACKLOG: revisit the bump system. The owner drove the figure 8 and is
+   not convinced by the bumpy straight (D-S5-25). Ask what feels wrong
+   before changing anything. Other figure-8 values: no objection.
 
 ## Verification commands (this machine, Windows)
 - Build:  "C:/Program Files/CMake/bin/cmake.exe" --build build
@@ -59,17 +59,13 @@ main; they can be removed.
 - Saturn: docs/saturn_build.md (build in WSL, then tools\saturn_run.ps1).
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes);
   build/vrx.exe offroad starts on the figure 8, C switches circuit.
-Last recorded green (2026-12-20 14:31, container, s5-offroad-circuit):
-vrx_tests all suites PASS (gcc 13, also ASan/UBSan); circuit v1 race hash
-af11e9c7; figure-8 race hash ab1c62d3 at tick 3921. Windows not run.
+Last recorded green (2026-12-20 15:38, owner's Windows PC, b9d002a): build
+OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
+ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
-1. Owner or local agent, on Windows: build + ctest on s5-offroad-circuit;
-   expect 1/1 passed. A new CMake configure is needed (new source files).
-2. Owner: drive build/vrx.exe offroad - the bumpy gravel straight, the
-   tunnel, the bridge, the banked loops; say how bumps and grip feel.
-3. Then merge to main if accepted.
-Agents: S5-6 (tuning) waits for an owner directive.
+None without an owner directive. Candidates: S5-6 (tuning), the bump
+system (carry-over 14).
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
@@ -78,7 +74,7 @@ profile you are.
 1. Read memory/CURRENT_STATE.md, the memory/DECISIONS.md index, then only
    memory/decisions/s5.md as the task needs.
 2. Verify reality (git log, git status, build + ctest per this file) on
-   branch s5-offroad-circuit.
-3. S5-7 and S5-8 are committed on s5-offroad-circuit, not merged. Next is
-   the Windows build + ctest and the owner's drive of the figure 8 (Next
-   action). Do not start S5-6 without an owner directive.
+   main.
+3. No active task: S5-7 and S5-8 are on main. Wait for an owner directive;
+   candidates are in "Next action". Do not start S5-6 or the bump revisit
+   without one.

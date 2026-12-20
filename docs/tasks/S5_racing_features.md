@@ -1,9 +1,9 @@
 # S5 - Racing features (spec Milestone 5)
 
 STATUS: S5-1..S5-5 done and on main (2026-12-20, owner directive
-D-S5-13). S5-7 and S5-8 code done on branch s5-offroad-circuit
-(2026-12-20, owner directive D-S5-20). S5-6 (tuning) not started.
-Decisions D-S5-1..24 in memory/decisions/s5.md; that file has the reasons
+D-S5-13). S5-7 and S5-8 done, accepted and on main
+(2026-12-20, D-S5-20, D-S5-25). S5-6 (tuning) not started.
+Decisions D-S5-1..25 in memory/decisions/s5.md; that file has the reasons
 and limits.
 
 ## Scope
@@ -72,6 +72,8 @@ them.
 - [x] S5-8 Off-road circuit "figure 8" with bridge, tunnel, banked loops and
       a bumpy gravel straight; circuit table, C key on the PC (D-S5-23/24).
       The circuit is short (654 m): no visibility by track section.
+- [ ] Backlog: revisit the bump system (D-S5-25). The owner is not convinced
+      by the bumpy gravel straight; get the details from the owner first.
 - [ ] Race modes and menus, audio: after the owner decides.
 
 ## S5-1..S5-5: how it was checked (2026-12-20, by claude)
@@ -109,8 +111,10 @@ about 23.2 s, faster than the default field (D-S5-19).
 - PC: main.c built on Linux (POSIX path) and syntax-checked for Windows
   against a stub windows.h. Pictures rendered headless and looked at:
   grid, tunnel with walls and the deck above, bridge, banked loops.
-- Not done: Windows build + ctest, driving it (owner), Saturn (stays on
-  circuit v1, D-S5-23).
+- Owner's Windows PC, 2026-12-20 15:38: build OK, ctest 1/1 passed, same
+  two race hashes. The owner then drove it and accepted it, except the
+  bumps (D-S5-25).
+- Not done: Saturn (stays on circuit v1, D-S5-23).
 
 ## Constraints
 
