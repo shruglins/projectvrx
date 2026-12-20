@@ -1,10 +1,10 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 13:18
+Last updated: 2026-12-20 13:33
 Last session by: claude (S4 Saturn port, steps 1-8)
 Working tree: clean except ?? patch_context_tool.py.
-Branch: s4-saturn-port (from main 909cb37). Not pushed, not merged: ask the
-owner first.
+Branch: main. s4-saturn-port was pushed and merged by fast-forward on the
+owner's word (2026-12-20).
 Active profile for next session: owner picks - see AGENTS.md.
 
 ## Where we are
@@ -80,7 +80,7 @@ as before S4, vrx.exe started for 6 s; Saturn disc: determinism check and three
 driven laps (one since D-MEM-9) equal to the PC in Ymir. Pad presses on the disc: not checked, owner.
 
 ## Next action
-S4-9, real hardware, is the owner's: load build-saturn/vrx.cue through the SAROO, press Z (hashes must say SAME AS THE PC), drive with X on (stage times), compare with the Ymir table in docs/tasks/S4_saturn_port.md. Agents: wait for the owner's directive; pushing or merging s4-saturn-port needs the owner's yes.
+S4-9, real hardware, is the owner's: load build-saturn/vrx.cue through the SAROO, press Z (hashes must say SAME AS THE PC), drive with X on (stage times), compare with the Ymir table in docs/tasks/S4_saturn_port.md. Agents: wait for the owner's directive.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
@@ -89,5 +89,5 @@ profile you are.
 1. Read memory/CURRENT_STATE.md, the memory/DECISIONS.md index, then only
    the entries the task cites (S4: memory/decisions/s4.md; S5: s5.md).
 2. Verify reality (git log, git status, build + ctest per this file).
-3. S4-1..S4-8 are done on s4-saturn-port. Next is S4-9 on the owner's
+3. S4-1..S4-8 are done and on main. Next is S4-9 on the owner's
    consoles; start nothing without an owner directive.
