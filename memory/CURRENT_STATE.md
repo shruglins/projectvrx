@@ -1,10 +1,9 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 00:33
-Last session by: claude (S5 scope recorded, docs only)
+Last updated: 2026-12-20 01:01
+Last session by: claude (S4 Saturn plan, docs only)
 Working tree: clean except ?? patch_context_tool.py.
-Branch: main (S5 docs merged from claude/project-thread-kiummm at the
-owner's request, 2026-12-20; main pushed to origin).
+Branch: s4-saturn-plan (local, not pushed, not merged; from main b1be12a).
 Active profile for next session: owner picks - see AGENTS.md.
 
 ## Where we are
@@ -19,6 +18,10 @@ Camera smoothing (D-S3-49/50) is done: the owner drove it and accepted it
 (2026-12-20); merged to main. S5 scope is recorded (D-S5-1..12,
 docs/tasks/S5_racing_features.md) but S5 is not started. Wait for an owner
 directive.
+S4 plan is written on branch s4-saturn-plan (D-S4-1..9,
+docs/tasks/S4_saturn_port.md), not started. Three owner questions are open
+there: loading discs on a real Saturn, NTSC first (D-S4-3), controllers
+(D-S4-7). None blocks S4-1.
 
 ## Branches and worktrees
 Leftover worktrees in .worktrees/ (ignored through .git/info/exclude):
@@ -62,13 +65,13 @@ main; they can be removed.
   -Ithird_party/small3dlib <engine/core,math,physics,graphics,world .c +
   tests/*.c> -o build/vrx_tests_linux
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes).
-Re-checked 2026-12-20 00:24 on main 88b4dd0: build up to date, ctest 1/1.
+Re-checked 2026-12-20 01:01 on s4-saturn-plan: build and ctest 1/1.
 Last recorded green (2026-12-20 00:06, branch camera-smoothing): build clean, ctest 1/1
 (15 suites, 131 tests), Linux cross-build of tests and app compiled, not run;
 vrx.exe started and rendered for 6 s (~12 ms per frame, debug build).
 
 ## Next action
-Ask the owner what comes next (ROADMAP.md
+Ask the owner for the three S4 answers and whether to start S4-1 (ROADMAP.md
 lists the milestones).
 
 ## Handoff prompt
@@ -76,6 +79,6 @@ Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
 of this project's progress, not this conversation. AGENTS.md says which
 profile you are.
 1. Read memory/CURRENT_STATE.md, the memory/DECISIONS.md index, then only
-   the entries the task cites (S5 planning: memory/decisions/s5.md).
+   the entries the task cites (S4: memory/decisions/s4.md; S5: s5.md).
 2. Verify reality (git log, git status, build + ctest per this file).
 3. Scope: no active task; wait for an owner directive.
