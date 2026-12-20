@@ -111,3 +111,10 @@ as it is if it needs a lot of changes"). Branch car-models-flat-shading.
   357 / 539 both. Menu 6,1,1,0: CPU avg 6.2 ms, max 18.2, quads max 111.
 - The race chase camera has the same 90 degree effect on the player's own
   car; not changed (whole game look, Saturn polygon load). Owner's call.
+- 2026-12-21 00:23, owner: "what you did is incorrect". D-CAR-7 is NOT
+  what the owner meant; do not merge it. Next: the owner shows the problem
+  with pins in the car model viewer (artifact "VRX car model viewer",
+  https://claude.ai/artifact/RWdPVhpUtpVbM1yvj96Eda, source
+  tools/car_viewer/index.html: the model data of vrx_car_models.c redrawn
+  in three.js, pins with notes, profile editor that copies C, OBJ copy for
+  Blender).

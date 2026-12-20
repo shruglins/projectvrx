@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VRX car model viewer</title>
+<meta name="claude:search" content="A 3D viewer of the three low-poly car models of the Project VRX racing game. Turn each car with the mouse, look at it from the side, front, rear or top, click on the body to drop numbered pins with notes, and edit the side profiles and widths of each part with the numbers copied back as C. Looks like a small model inspector with a dark viewport and a side panel.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#0f1117);--panel:light-dark(#ffffff,#171a22);--ink:light-dark(#15171c,#e9ebf0);--mute:light-dark(#5b6170,#9aa1b2);--line:light-dark(#d9dce3,#2a2f3b);--acc:#ffd600;--view:#202838}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Inter",system-ui,sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+h1{font:700 22px/1.1 "Space Grotesk","Inter",sans-serif;margin:0 12px 0 0}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:calc(100vh - 60px)}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+#stage{position:relative;background:var(--view);min-height:420px}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#hud{position:absolute;left:12px;top:12px;right:12px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
+#hud>*{pointer-events:auto}
+#tip{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 24px);background:#000a;color:#fff;padding:8px 10px;border-radius:6px;font-size:13px;white-space:pre-line}
+#dims{position:absolute;right:12px;bottom:56px;background:#000a;color:#fff;padding:8px 10px;border-radius:6px;font-size:13px}
+#dims td{padding:0 6px}
+aside{background:var(--panel);border-left:1px solid var(--line);padding:14px 16px;overflow:auto;max-height:calc(100vh - 60px)}
+@media(max-width:900px){aside{max-height:none;border-left:0;border-top:1px solid var(--line)}}
+h2{font:700 16px/1.2 "Space Grotesk","Inter",sans-serif;margin:18px 0 8px}
+h2:first-child{margin-top:0}
+p{margin:6px 0;color:var(--mute);font-size:13px}
+button,select{font:inherit;font-size:14px;min-height:36px;padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0}
+.seg button[aria-pressed=true]{background:var(--acc);color:#111;font-weight:600}
+#hud button{background:#000a;color:#fff;border-color:#fff3}
+#hud button[aria-pressed=true]{background:var(--acc);color:#111}
+label.chk{display:inline-flex;gap:6px;align-items:center;font-size:14px}
+table.ed{border-collapse:collapse;width:100%;font-size:13px}
+table.ed td,table.ed th{padding:2px 4px;text-align:left}
+table.ed input{width:64px;font:inherit;font-size:13px;padding:4px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink)}
+.part{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0}
+.part h3{margin:0 0 4px;font-size:14px;display:flex;align-items:center;gap:8px}
+.sw{width:12px;height:12px;border-radius:3px;display:inline-block}
+.pin{border-top:1px solid var(--line);padding:6px 0}
+.pin textarea{width:100%;font:inherit;font-size:14px;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);min-height:44px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#msg{font-size:13px;color:var(--mute);min-height:1.2em}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@700&display=swap">
+</head>
+<body>
+<header>
+  <h1>VRX car models</h1>
+  <div class="seg" id="cars" role="group" aria-label="Car"></div>
+  <label class="chk"><input type="checkbox" id="byPart"> Colour by part</label>
+  <label class="chk"><input type="checkbox" id="edges" checked> Edges</label>
+  <label class="chk"><input type="checkbox" id="ortho"> No perspective</label>
+</header>
+<main>
+  <div id="stage">
+    <div id="hud" role="group" aria-label="Views"></div>
+    <div id="tip">Drag to turn, wheel or pinch to zoom. Click the car to drop a pin.</div>
+    <div id="dims"></div>
+  </div>
+  <aside>
+    <h2>Pins</h2>
+    <p>Click the car where something looks wrong and write what you mean. Copy the notes and paste them in the chat.</p>
+    <div id="pins"></div>
+    <div class="row" style="margin-top:8px"><button id="copyPins">Copy notes</button><button id="clearPins">Clear pins</button></div>
+    <h2>Shape</h2>
+    <p>Each part is a side profile (z forward, y up, in cm from the centre of mass; ground is y = -45) pushed out sideways to a half width that can change from the lowest to the highest point. Wheels stay where the physics puts them.</p>
+    <div id="parts"></div>
+    <div class="row"><button id="copyC">Copy as C</button><button id="copyObj">Copy OBJ for Blender</button><button id="reset">Reset this car</button></div>
+    <div id="msg" aria-live="polite"></div>
+  </aside>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+/* Model data copied from engine/graphics/vrx_car_models.c (main 350ce3f). */
+const B=0,G=1,T=2,TL=3,HL=4,N=255;
+const ROLE_RGB={0:[200,0,0],1:[45,60,80],2:[28,28,30],3:[190,25,30],4:[235,230,200]};
+const TYRE=[40,40,45];
+const PART_NAME=[["lower body","upper body","cabin"],["lower body","upper body","cabin"],["lower body","upper body","windshield","roll bar"]];
+const PART_TINT=[[60,140,255],[255,150,40],[60,200,120],[200,90,220]];
+const DEFS0=[
+ {name:"Autobahn 3",real:"BMW 323Ci E46 coupe",dims:[4488,1757,1369],fender:17,belt:41,split:0,
+  parts:[{z:[185,185,-228,-228],y:[-32,17,17,-32],hw:[64,64],er:[B,N,B,T],sr:B},
+   {z:[193,193,75,-200,-238,-238],y:[17,29,41,41,33,17],hw:[86,86],er:[B,B,B,B,B,T],sr:B},
+   {z:[75,-5,-95,-162],y:[41,92,92,41],hw:[80,62],er:[G,B,G,N],sr:G}],
+  decals:[[1,0,HL,20,180,8,60],[1,0,T,20,160,88,112],[1,0,HL,20,180,140,192],[1,4,TL,30,120,6,60],[1,4,TL,30,120,140,194]]},
+ {name:"Henry F",real:"Ford Focus Mk1 5-door",dims:[4152,1702,1430],fender:17,belt:47,split:0,
+  parts:[{z:[205,205,-197,-197],y:[-31,17,17,-31],hw:[64,64],er:[B,N,B,T],sr:B},
+   {z:[207,207,105,-195,-202,-202],y:[17,25,47,47,42,17],hw:[85,85],er:[B,B,B,B,B,T],sr:B},
+   {z:[105,10,-160,-195],y:[47,98,96,47],hw:[80,63],er:[G,B,G,N],sr:G}],
+  decals:[[1,1,HL,0,50,6,60],[1,1,HL,0,50,140,194],[1,0,T,10,190,76,124],[2,2,TL,50,190,4,28],[2,2,TL,50,190,172,196]]},
+ {name:"Bird Roadster",real:"Mazda Eunos Roadster NA",dims:[3955,1675,1235],fender:17,belt:35,split:-20,
+  parts:[{z:[198,198,-216,-216],y:[-33,17,17,-33],hw:[64,64],er:[B,N,B,T],sr:B},
+   {z:[200,200,55,-185,-224,-224],y:[17,22,35,35,28,17],hw:[84,84],er:[B,B,B,B,B,T],sr:B},
+   {z:[-50,-50,-62,-62],y:[35,60,60,35],hw:[55,55],er:[T,T,T,N],sr:T},
+   {z:[55,13,9,51],y:[35,74,74,35],hw:[66,58],er:[G,T,G,N],sr:T}],
+  decals:[[1,2,T,2,120,24,176],[1,4,TL,40,140,10,56],[1,4,TL,40,140,144,190],[1,0,T,40,200,60,140]]}
+];
+const clone=o=>JSON.parse(JSON.stringify(o));
+/* Wheels: physics mounts (x +-75, z +120 / -135 cm), centre at the static
+ * suspension length, radius 30, half width 10, six sides. */
+const WHEELS=[[-75,-14.6,120],[75,-14.6,120],[-75,-15.8,-135],[75,-15.8,-135]];
+/* Game light in body space, shade levels 0..7, each 20/256 darker. */
+const L=[-0.5,0.75,-0.43];
+
+const h=self.claude?.hot;
+let S=h?.data&&h.data.defs?h.data:{car:0,defs:clone(DEFS0),pins:[],byPart:false,edges:true,ortho:false};
+h?.snapshot(()=>S);
+
+const $=id=>document.getElementById(id);
+const stage=$("stage");
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+stage.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x202838);
+const persp=new THREE.PerspectiveCamera(30,1,0.05,200);
+const orthoCam=new THREE.OrthographicCamera(-1,1,1,-1,0.05,200);
+const root=new THREE.Group();scene.add(root);
+const grid=new THREE.GridHelper(8,80,0x55607a,0x323a4d);grid.position.y=-0.45;scene.add(grid);
+const g10=new THREE.GridHelper(8,8,0x8090b0,0x8090b0);g10.position.y=-0.449;scene.add(g10);
+const pinGroup=new THREE.Group();scene.add(pinGroup);
+
+/* game (x right, y up, z forward, cm) -> three (m, -z) */
+const V=(x,y,z)=>new THREE.Vector3(x/100,y/100,-z/100);
+
+function shadeRGB(rgb,n){
+  const d=n[0]*L[0]+n[1]*L[1]+n[2]*L[2];
+  const lit=Math.max(0,d);const lvl=Math.min(7,Math.round((1-lit)*7));
+  const f=(256-20*lvl)/256;return rgb.map(c=>c*f/255);
+}
+function normalOf(a,b,c,centre){
+  const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
+  let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+  const l=Math.hypot(...n)||1;n=n.map(x=>x/l);
+  const w=[a[0]-centre[0],a[1]-centre[1],a[2]-centre[2]];
+  if(n[0]*w[0]+n[1]*w[1]+n[2]*w[2]<0)n=n.map(x=>-x);
+  return n;
+}
+/* One part as in build_part(): vertex 2i left (-x), 2i+1 right. */
+function buildPart(p){
+  const n=p.z.length,ylo=Math.min(...p.y),yhi=Math.max(...p.y);
+  const hw=y=>yhi===ylo?p.hw[0]:p.hw[0]+(p.hw[1]-p.hw[0])*(y-ylo)/(yhi-ylo);
+  const vert=[];let cy=0,cz=0;
+  for(let i=0;i<n;i++){const w=hw(p.y[i]);vert.push([-w,p.y[i],p.z[i]],[w,p.y[i],p.z[i]]);cy+=p.y[i]/n;cz+=p.z[i]/n;}
+  const centre=[0,cy,cz],faces=[];
+  for(let i=0;i<n;i++){const j=(i+1)%n;
+    faces.push({v:[2*i,2*j,2*j+1,2*i+1],role:p.er[i],label:edgeLabel(p,i,j),edge:i});}
+  const L2=[],R2=[];for(let i=0;i<n;i++){L2.push(2*i);R2.push(2*i+1);}
+  faces.push({v:L2,role:p.sr,label:"left side",side:1},{v:R2,role:p.sr,label:"right side",side:1});
+  for(const f of faces){const q=f.v.map(k=>vert[k]);f.n=normalOf(q[0],q[1],q[q.length-1],centre);}
+  return {vert,faces,centre};
+}
+function edgeLabel(p,i,j){
+  const dz=p.z[j]-p.z[i],dy=p.y[j]-p.y[i];
+  let what=Math.abs(dy)>Math.abs(dz)*2?(Math.max(p.z[i],p.z[j])>0?"front face":"rear face"):Math.abs(dz)>Math.abs(dy)*2?(dy===0&&p.y[i]===Math.min(...p.y)?"bottom":"top"):(dz<0?(dy>0?"slope up, going back":"slope down, going back"):"slope");
+  return `${what} (profile points ${i}-${j})`;
+}
+function addPoly(group,pts,rgb,data,edges){
+  const geo=new THREE.BufferGeometry();const pos=[];
+  for(let k=1;k+1<pts.length;k++)pos.push(...pts[0].toArray(),...pts[k].toArray(),...pts[k+1].toArray());
+  geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+  const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:new THREE.Color(...rgb),side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
+  m.userData=data;group.add(m);
+  if(edges){const lp=[];for(let k=0;k<pts.length;k++)lp.push(pts[k],pts[(k+1)%pts.length]);
+    group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lp),new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:.55})));}
+  return m;
+}
+let pickables=[];
+function build(){
+  root.clear();pickables=[];
+  const d=S.defs[S.car];const built=d.parts.map(buildPart);
+  built.forEach((bp,pi)=>{bp.faces.forEach((f,fi)=>{
+    if(f.role===N)return;
+    const base=S.byPart?PART_TINT[pi]:ROLE_RGB[f.role];
+    const rgb=shadeRGB(base,f.n);
+    const pts=f.v.map(k=>V(...bp.vert[k]));
+    pickables.push(addPoly(root,pts,rgb,{part:pi,face:fi,label:PART_NAME[S.car][pi]+", "+f.label},S.edges));
+  });});
+  /* decals, 2 cm out of their face */
+  for(const [pi,fi,role,u0,u1,v0,v1] of d.decals){
+    const bp=built[pi],f=bp.faces[fi];if(!f)continue;
+    const [a,b,c,e]=f.v.map(k=>bp.vert[k]);
+    const lerp=(p,q,t)=>p.map((x,i)=>x+(q[i]-x)*t/200);
+    const pts=[[u0,v0],[u1,v0],[u1,v1],[u0,v1]].map(([u,v])=>{const l=lerp(a,b,u),r=lerp(e,c,u);const p=lerp(l,r,v);return V(p[0]+f.n[0]*2,p[1]+f.n[1]*2,p[2]+f.n[2]*2);});
+    addPoly(root,pts,shadeRGB(ROLE_RGB[role],f.n),{part:pi,face:fi,label:"decal on "+PART_NAME[S.car][pi]},false);
+  }
+  /* wheels */
+  WHEELS.forEach(([x,y,z],w)=>{
+    const ring=s=>[0,1,2,3,4,5].map(k=>{const a=k*Math.PI/3;return [x+s,y+30*Math.cos(a),z+30*Math.sin(a)];});
+    const A=ring(-10),Bv=ring(10);
+    for(let k=0;k<6;k++){const j=(k+1)%6;const mid=[0,Math.cos((k+.5)*Math.PI/3),Math.sin((k+.5)*Math.PI/3)];
+      pickables.push(addPoly(root,[A[k],A[j],Bv[j],Bv[k]].map(p=>V(...p)),shadeRGB(TYRE,mid),{label:"wheel (physics, not editable)"},S.edges));}
+    const capN=[x>0?1:-1,0,0];
+    pickables.push(addPoly(root,(x>0?Bv:A).map(p=>V(...p)),shadeRGB(TYRE,capN),{label:"wheel (physics, not editable)"},S.edges));
+  });
+  /* dimensions */
+  let zmin=1e9,zmax=-1e9,ymax=-1e9,xmax=0,ymin=1e9;
+  d.parts.forEach(p=>{zmin=Math.min(zmin,...p.z);zmax=Math.max(zmax,...p.z);ymax=Math.max(ymax,...p.y);ymin=Math.min(ymin,...p.y);xmax=Math.max(xmax,...p.hw);});
+  const real=d.dims;
+  $("dims").innerHTML=`<table><tr><td></td><td>model</td><td>${esc(d.real)}</td></tr>
+  <tr><td>length</td><td>${(zmax-zmin)*10} mm</td><td>${real[0]} mm</td></tr>
+  <tr><td>width</td><td>${2*xmax*10} mm</td><td>${real[1]} mm</td></tr>
+  <tr><td>height</td><td>${(ymax+45)*10} mm</td><td>${real[2]} mm</td></tr>
+  <tr><td>clearance</td><td>${(ymin+45)*10} mm</td><td></td></tr></table>`;
+  drawPins();
+}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* ---- camera ---- */
+const cam={yaw:-0.6,pitch:0.32,dist:12,target:new THREE.Vector3(0,0.15,0),fov:30};
+function place(){
+  const c=S.ortho?orthoCam:persp;
+  const t=cam.target;const x=t.x+cam.dist*Math.cos(cam.pitch)*Math.sin(cam.yaw),y=t.y+cam.dist*Math.sin(cam.pitch),z=t.z+cam.dist*Math.cos(cam.pitch)*Math.cos(cam.yaw);
+  c.position.set(x,y,z);c.up.set(0,1,0);c.lookAt(t);
+  persp.fov=cam.fov;
+  const w=stage.clientWidth,hh=stage.clientHeight;
+  persp.aspect=w/hh;persp.updateProjectionMatrix();
+  const half=cam.dist*Math.tan(cam.fov*Math.PI/360);
+  orthoCam.left=-half*w/hh;orthoCam.right=half*w/hh;orthoCam.top=half;orthoCam.bottom=-half;orthoCam.updateProjectionMatrix();
+  renderer.render(scene,c);
+}
+function resize(){renderer.setSize(stage.clientWidth,stage.clientHeight,false);place();}
+const ro=new ResizeObserver(resize);ro.observe(stage);
+const VIEWS=[
+ ["Side",()=>({yaw:-Math.PI/2,pitch:0,dist:11,fov:30})],
+ ["Front",()=>({yaw:Math.PI,pitch:0,dist:11,fov:30})],
+ ["Rear",()=>({yaw:0,pitch:0,dist:11,fov:30})],
+ ["Top",()=>({yaw:-Math.PI/2,pitch:1.5,dist:11,fov:30})],
+ ["3/4 front",()=>({yaw:-2.3,pitch:0.32,dist:11,fov:30})],
+ ["3/4 rear",()=>({yaw:-0.6,pitch:0.32,dist:11,fov:30})],
+ ["Game menu camera",()=>({yaw:-0.6,pitch:0.314,dist:8.4,fov:74})],
+ ["Chase camera",()=>({yaw:0,pitch:0.2,dist:5.5,fov:74})]
+];
+$("hud").innerHTML=VIEWS.map((v,i)=>`<button data-v="${i}">${v[0]}</button>`).join("");
+$("hud").addEventListener("click",e=>{const i=e.target.dataset.v;if(i==null)return;Object.assign(cam,VIEWS[i][1]());place();});
+
+let drag=null;const cv=renderer.domElement;const ptrs=new Map();
+cv.addEventListener("pointerdown",e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);drag={x:e.clientX,y:e.clientY,moved:0};cv.style.cursor="grabbing";});
+cv.addEventListener("pointermove",e=>{
+  if(!ptrs.has(e.pointerId)){hover(e);return;}
+  const prev=ptrs.get(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()];const other=[...ptrs.entries()].find(([k])=>k!==e.pointerId)[1];
+    const d0=Math.hypot(prev[0]-other[0],prev[1]-other[1]),d1=Math.hypot(a[0]-b[0],a[1]-b[1]);if(d0>0)cam.dist=Math.min(40,Math.max(2,cam.dist*d0/d1));place();return;}
+  const dx=e.clientX-prev[0],dy=e.clientY-prev[1];drag.moved+=Math.abs(dx)+Math.abs(dy);
+  cam.yaw-=dx*0.008;cam.pitch=Math.max(-1.5,Math.min(1.55,cam.pitch+dy*0.008));place();
+});
+cv.addEventListener("pointerup",e=>{ptrs.delete(e.pointerId);cv.style.cursor="grab";if(drag&&drag.moved<5&&ptrs.size===0)addPin(e);drag=null;});
+cv.addEventListener("pointercancel",e=>ptrs.delete(e.pointerId));
+cv.addEventListener("wheel",e=>{e.preventDefault();cam.dist=Math.min(40,Math.max(2,cam.dist*Math.exp(e.deltaY*0.001)));place();},{passive:false});
+
+const ray=new THREE.Raycaster();
+function pick(e){
+  const r=cv.getBoundingClientRect();
+  const m=new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
+  ray.setFromCamera(m,S.ortho?orthoCam:persp);
+  return ray.intersectObjects(pickables,false)[0];
+}
+let hl=null;
+function hover(e){
+  const hit=pick(e);
+  if(hl){scene.remove(hl);hl=null;}
+  if(hit){
+    hl=new THREE.LineSegments(new THREE.EdgesGeometry(hit.object.geometry),new THREE.LineBasicMaterial({color:0xffd600}));
+    scene.add(hl);
+    const p=hit.point;$("tip").textContent=`${hit.object.userData.label}\nx ${Math.round(p.x*100)}  y ${Math.round(p.y*100)}  z ${Math.round(-p.z*100)} cm`;
+  }else $("tip").textContent="Drag to turn, wheel or pinch to zoom. Click the car to drop a pin.";
+  place();
+}
+
+/* ---- pins ---- */
+function addPin(e){
+  const hit=pick(e);if(!hit)return;const p=hit.point;
+  S.pins.push({car:S.car,label:hit.object.userData.label,x:Math.round(p.x*100),y:Math.round(p.y*100),z:Math.round(-p.z*100),note:""});
+  drawPins();renderPins();
+  const ta=document.querySelectorAll("#pins textarea");ta[ta.length-1]?.focus();
+}
+function pinSprite(n){
+  const c=document.createElement("canvas");c.width=c.height=64;const g=c.getContext("2d");
+  g.fillStyle="#ffd600";g.beginPath();g.arc(32,32,28,0,7);g.fill();g.fillStyle="#111";g.font="bold 34px sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillText(n,32,34);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false}));s.scale.set(.22,.22,1);return s;
+}
+function drawPins(){
+  pinGroup.clear();
+  S.pins.forEach((p,i)=>{if(p.car!==S.car)return;const s=pinSprite(i+1);s.position.copy(V(p.x,p.y,p.z));pinGroup.add(s);});
+  place();
+}
+function renderPins(){
+  $("pins").innerHTML=S.pins.length?S.pins.map((p,i)=>`<div class="pin"><div class="row"><strong>${i+1}</strong> ${esc(S.defs[p.car].name)}: ${esc(p.label)} <span style="color:var(--mute)">(x ${p.x}, y ${p.y}, z ${p.z})</span> <button data-del="${i}" aria-label="Remove pin ${i+1}">Remove</button></div><textarea id="pin-note-${i}" data-i="${i}" placeholder="What should change here?">${esc(p.note)}</textarea></div>`).join(""):`<p>No pins yet.</p>`;
+}
+$("pins").addEventListener("input",e=>{const i=e.target.dataset.i;if(i!=null)S.pins[i].note=e.target.value;});
+$("pins").addEventListener("click",e=>{const i=e.target.dataset.del;if(i==null)return;S.pins.splice(+i,1);renderPins();drawPins();});
+$("clearPins").onclick=()=>{S.pins=[];renderPins();drawPins();};
+async function copy(text,what){
+  try{await navigator.clipboard.writeText(text);$("msg").textContent=what+" copied.";}
+  catch{$("msg").textContent="Copy was refused by the browser.";}
+}
+$("copyPins").onclick=()=>copy(S.pins.map((p,i)=>`Pin ${i+1}, ${S.defs[p.car].name}, ${p.label} (x ${p.x}, y ${p.y}, z ${p.z} cm): ${p.note||"(no note)"}`).join("\n")+(edited()?"\n\nShape edits:\n"+cText():""),"Notes");
+
+/* ---- editor ---- */
+function renderParts(){
+  const d=S.defs[S.car];
+  $("parts").innerHTML=`<div class="row" style="font-size:13px">fender line y <input class="g" data-k="fender" value="${d.fender}" style="width:56px" aria-label="fender line"> belt line y <input class="g" data-k="belt" value="${d.belt}" style="width:56px" aria-label="belt line"></div>`+
+  d.parts.map((p,pi)=>`<div class="part"><h3><span class="sw" style="background:rgb(${PART_TINT[pi]})"></span>${PART_NAME[S.car][pi]}</h3>
+  <div class="row" style="font-size:13px">half width low <input data-p="${pi}" data-k="hw0" value="${p.hw[0]}" style="width:56px" aria-label="half width at lowest point"> high <input data-p="${pi}" data-k="hw1" value="${p.hw[1]}" style="width:56px" aria-label="half width at highest point"></div>
+  <table class="ed"><tr><th>point</th><th>z (fwd)</th><th>y (up)</th></tr>
+  ${p.z.map((z,i)=>`<tr><td>${i}</td><td><input data-p="${pi}" data-i="${i}" data-k="z" value="${z}" aria-label="point ${i} z"></td><td><input data-p="${pi}" data-i="${i}" data-k="y" value="${p.y[i]}" aria-label="point ${i} y"></td></tr>`).join("")}</table></div>`).join("");
+}
+$("parts").addEventListener("input",e=>{
+  const t=e.target,v=parseInt(t.value,10);if(isNaN(v))return;const d=S.defs[S.car];
+  if(t.classList.contains("g")){d[t.dataset.k]=v;}
+  else{const p=d.parts[t.dataset.p];if(t.dataset.k==="hw0")p.hw[0]=v;else if(t.dataset.k==="hw1")p.hw[1]=v;else p[t.dataset.k][t.dataset.i]=v;}
+  build();
+});
+const edited=()=>JSON.stringify(S.defs)!==JSON.stringify(DEFS0);
+const RN={0:"B",1:"G",2:"T",3:"TL",4:"HL",255:"N"};
+function cText(){
+  return S.defs.map((d,ci)=>JSON.stringify(d)===JSON.stringify(DEFS0[ci])?null:
+`    /* ${d.real} (${d.name}) */
+    { "...", ${d.parts.length}, ${d.decals.length}, ${d.fender}, ${d.belt}, ${d.split},
+      { ${d.parts.map(p=>`{ ${p.z.length}, { ${p.z.join(", ")} }, { ${p.y.join(", ")} }, ${p.hw[0]}, ${p.hw[1]},
+             { ${p.er.map(r=>RN[r]).join(", ")} }, ${RN[p.sr]} }`).join(",\n        ")} },
+      { ${d.decals.map(x=>`{ ${x[0]}, ${x[1]}, ${RN[x[2]]}, ${x.slice(3).join(", ")} }`).join(", ")} } },`).filter(Boolean).join("\n")||"(no changes)";
+}
+$("copyC").onclick=()=>copy(cText(),"C for vrx_car_models.c");
+$("reset").onclick=()=>{S.defs[S.car]=clone(DEFS0[S.car]);renderParts();build();};
+$("copyObj").onclick=()=>{
+  /* Blender: File > Import > Wavefront (.obj) after saving the text as car.obj. Metres, Y up, -Z forward. */
+  let out=`# ${S.defs[S.car].name}\n`,base=1;
+  root.children.forEach((o,i)=>{if(!o.isMesh)return;const a=o.geometry.attributes.position.array;out+=`o f${i}\n`;
+    for(let k=0;k<a.length;k+=3)out+=`v ${a[k].toFixed(3)} ${a[k+1].toFixed(3)} ${a[k+2].toFixed(3)}\n`;
+    for(let k=0;k<a.length/3;k+=3)out+=`f ${base+k} ${base+k+1} ${base+k+2}\n`;base+=a.length/3;});
+  copy(out,"OBJ text (save it as car.obj and import it in Blender)");
+};
+
+/* ---- top bar ---- */
+function renderCars(){$("cars").innerHTML=S.defs.map((d,i)=>`<button aria-pressed="${i===S.car}" data-c="${i}">${esc(d.name)}</button>`).join("");}
+$("cars").addEventListener("click",e=>{const i=e.target.dataset.c;if(i==null)return;S.car=+i;renderCars();renderParts();build();});
+for(const k of ["byPart","edges","ortho"]){$(k).checked=S[k];$(k).addEventListener("change",e=>{S[k]=e.target.checked;build();});}
+
+renderCars();renderParts();renderPins();build();resize();
+}
+</script>
+</body>
+</html>

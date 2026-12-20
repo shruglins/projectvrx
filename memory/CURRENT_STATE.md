@@ -106,7 +106,8 @@ OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
-Owner to look at car-body-proportions (D-CAR-7) and say merge or not.
+Owner rejected D-CAR-7 (menu camera); wait for the owner to point at the
+problem in the car model viewer (cars.md D-CAR-7 note), then fix the models.
 Otherwise NO ACTIVE TASK. Menus merged to local main (D-MENU-5); pushing main waits
 for the owner's word. Start nothing without a directive.
 
