@@ -1,7 +1,7 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 17:26
-Last session by: claude (real race timed on the Saturn)
+Last updated: 2026-12-20 17:55
+Last session by: claude (race start made faster, D-S5-27)
 Working tree: clean except ?? patch_context_tool.py (carry-over 2).
 Branch: saturn-race-profile (from main 0314364, not merged). car-models-flat-shading is merged; its worktree is still in
 .worktrees/.
@@ -73,8 +73,9 @@ OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
-NO ACTIVE TASK. The real race misses 30 FPS on the Saturn (D-S5-26, branch
-saturn-race-profile). Wait for an owner directive: that, S5-6 or the bump
+WAITING FOR THE OWNER: branch saturn-race-profile holds 30 FPS in Ymir for
+the race (D-S5-27), not merged or pushed. Owner decides on merging and on
+the second CPU. Otherwise only with a directive: S5-6 or the bump
 system (carry-over 14). Do not start either without one.
 
 ## Handoff prompt
