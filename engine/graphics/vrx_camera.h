@@ -3,12 +3,14 @@
 
 /* Third-person chase camera (S3c, D-S3-37). Caller-owned state, advanced
  * in whole sim ticks: calling it again for the same tick returns the same
- * view. Reads sim state, never writes it. No SDL, no I/O. */
+ * view. Reads sim state, never writes it. No SDL, no I/O.
+ *
+ * vrx_camera_fx.h is the same camera in fixed point: change both. */
 
 #include <stdint.h>
 
 #include "core/vrx_sim.h"
-#include "graphics/vrx_render.h"
+#include "graphics/vrx_scene.h"
 
 typedef struct vrx_chase_camera {
     int valid;       /* 0 = snap behind the car on the next update */

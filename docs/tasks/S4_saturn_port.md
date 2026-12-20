@@ -59,7 +59,7 @@ Every slice: PC build and ctest green, disc image boots in Ymir.
       late frames catch up with extra ticks (capped), pad to vrx_sim_input,
       lap timing, values as debug text. Done when: the car can be driven blind
       and a lap is timed.
-- [ ] S4-4 Renderer seam (D-S4-5). Scene struct kept, framebuffer argument
+- [x] S4-4 Renderer seam (D-S4-5). Scene struct kept, framebuffer argument
       moved out of the shared interface; camera, projection and quad list in
       fx32, tested on the PC against the float camera. Done when: the PC
       picture is unchanged and the quad list tests pass.

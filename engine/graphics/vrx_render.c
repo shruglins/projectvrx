@@ -16,6 +16,8 @@
 
 #include "graphics/vrx_render.h"
 
+#include "graphics/vrx_palette.h"
+
 #include "physics/vrx_physics.h" /* geometry constants + mount offsets
                                   * (read-only; D-S3-26/27) */
 #include "world/vrx_scenery.h"
@@ -121,14 +123,9 @@ static uint16_t g_track_tris[VRX_TRACK_MAX_SEGMENTS * 2 * 3];
                            VRX_SCENERY_MAX_TREES * 10 + 8 * 12)
 #define VRX_SCN_BASE_M (-0.25f) /* below the dropped ground: no gap */
 
-enum {
-    SCN_BARRIER_RED, SCN_BARRIER_WHITE, SCN_TRUNK, SCN_LEAF, SCN_LEAF_DARK,
-    SCN_GANTRY, SCN_GANTRY_BEAM, SCN_COLOR_COUNT
-};
-
 static S3L_Unit g_scn_verts[VRX_SCN_MAX_VERTS * 3];
 static S3L_Index g_scn_tris[VRX_SCN_MAX_TRIS * 3];
-static uint8_t g_scn_color[VRX_SCN_MAX_TRIS]; /* SCN_* per triangle */
+static uint8_t g_scn_color[VRX_SCN_MAX_TRIS]; /* vrx_color per triangle */
 static int g_start_line; /* paint the finish segment white this frame */
 
 /* Framebuffer target for the current frame (set in vrx_render_frame). */
@@ -402,71 +399,45 @@ static void vrx_render_pixel(S3L_PixelInfo *p)
     /* Flat shading by model index (spec section 10 baseline): car = red,
      * ground = green, track = per-segment surface palette (D-S3-18). */
     size_t off = ((size_t)p->y * VRX_RENDER_WIDTH + p->x) * VRX_RENDER_BYTES_PER_PIXEL;
-    uint8_t r = 0, g = 0, b = 0;
+    int color = VRX_COLOR_COUNT;
     switch ((int)p->modelIndex) {
-    case VRX_MODEL_CAR: {
-        /* Per-part colours by triangle range (D-S3-27): body + nose keep
-         * the S3a car red; tyres near-black. Both bands stay outside the
-         * suite-10 car-red / ground-green detection bands (and the track
-         * palette). */
-        uint16_t tri = (uint16_t)p->triangleIndex;
-        if (tri < VRX_CAR_TRI_BODYNOSE) {
-            r = 200; /* body + nose */
-        } else {
-            r = 40; g = 40; b = 45;    /* tyre */
-        }
+    case VRX_MODEL_CAR:
+        /* Parts by triangle range (D-S3-27). Both colours stay outside the
+         * suite-10 car-red / ground-green detection bands. */
+        color = p->triangleIndex < VRX_CAR_TRI_BODYNOSE ? VRX_COLOR_CAR
+                                                        : VRX_COLOR_TYRE;
         break;
-    }
     case VRX_MODEL_GROUND:
-        g = 90;
+        color = VRX_COLOR_GROUND;
         break;
     case VRX_MODEL_TRACK: {
-        /* triangleIndex -> segment (two triangles per quad) -> surface
-         * -> flat palette. Palette entries stay outside the suite-10
-         * car-red / ground-green detection bands. */
-        static const uint8_t pal[VRX_SURFACE_COUNT][3] = {
-            { 90,  90,  90 }, /* dry asphalt */
-            { 55,  55,  62 }, /* wet asphalt */
-            { 70, 120,  55 }, /* grass */
-            {140, 115,  70 }, /* gravel */
-            {190,  70,  60 }  /* kerbs */
-        };
+        /* triangleIndex -> segment (two triangles per quad) -> surface.
+         * The palette stays outside the suite-10 detection bands. */
         const vrx_track *trk = vrx_track_get();
         uint16_t seg = (uint16_t)(p->triangleIndex >> 1);
+        color = VRX_COLOR_ROAD; /* defensive fallback */
         if (trk != NULL && seg < trk->header.segment_count) {
             uint16_t surf = vrx_track_segments()[seg].surface_type;
             if (surf < VRX_SURFACE_COUNT) {
-                r = pal[surf][0]; g = pal[surf][1]; b = pal[surf][2];
+                color = VRX_COLOR_ROAD + surf;
+            }
+            if (g_start_line && seg == trk->checkpoints[0]) {
+                color = VRX_COLOR_START_LINE;
             }
         }
-        if (g_start_line && trk != NULL && seg == trk->checkpoints[0]) {
-            r = 235; g = 235; b = 235;
-        }
-        if (r == 0 && g == 0 && b == 0) { /* defensive fallback */
-            r = 90; g = 90; b = 90;
-        }
         break;
     }
-    case VRX_MODEL_SCENERY: {
-        static const uint8_t pal[SCN_COLOR_COUNT][3] = {
-            {205,  75,  65 }, /* barrier, red panel */
-            {225, 225, 225 }, /* barrier, white panel */
-            {105,  75,  50 }, /* trunk */
-            { 60, 135,  60 }, /* crown, lit faces */
-            { 55, 110,  55 }, /* crown, shaded faces */
-            {120, 125, 135 }, /* gantry legs */
-            {240, 190,  60 }  /* gantry beam */
-        };
-        const uint8_t *c = pal[g_scn_color[p->triangleIndex]];
-        r = c[0]; g = c[1]; b = c[2];
+    case VRX_MODEL_SCENERY:
+        color = g_scn_color[p->triangleIndex];
         break;
-    }
     default:
         break;
     }
-    g_fb[off + 0] = r;
-    g_fb[off + 1] = g;
-    g_fb[off + 2] = b;
+    if (color < VRX_COLOR_COUNT) {
+        memcpy(&g_fb[off], vrx_palette[color], VRX_RENDER_BYTES_PER_PIXEL);
+    } else {
+        memset(&g_fb[off], 0, VRX_RENDER_BYTES_PER_PIXEL);
+    }
 }
 
 void vrx_render_init(vrx_render_clock_fn now_us)
@@ -686,7 +657,7 @@ static int vrx_render_scenery_build(void)
         }
         for (i = 0; i < n; i++) {
             int j = (i + 1) % n;
-            int c = ((i >> 1) & 1) ? SCN_BARRIER_WHITE : SCN_BARRIER_RED;
+            int c = ((i >> 1) & 1) ? VRX_COLOR_BARRIER_WHITE : VRX_COLOR_BARRIER_RED;
             if (scn->post_ok[side][i] && scn->post_ok[side][j]) {
                 scn_tri(&nt, base + 2 * i, base + 2 * j, base + 2 * j + 1, c);
                 scn_tri(&nt, base + 2 * i, base + 2 * j + 1, base + 2 * i + 1,
@@ -715,9 +686,9 @@ static int vrx_render_scenery_build(void)
         for (k = 0; k < 3; k++) {
             int j = (k + 1) % 3;
             scn_tri(&nt, base + 2 * k, base + 2 * j, base + 2 * j + 1,
-                    SCN_TRUNK);
+                    VRX_COLOR_TRUNK);
             scn_tri(&nt, base + 2 * k, base + 2 * j + 1, base + 2 * k + 1,
-                    SCN_TRUNK);
+                    VRX_COLOR_TRUNK);
         }
         base = nv;
         for (k = 0; k < 4; k++) {
@@ -726,7 +697,7 @@ static int vrx_render_scenery_build(void)
         scn_vert(&nv, x, h, z);
         for (k = 0; k < 4; k++) {
             scn_tri(&nt, base + k, base + (k + 1) % 4, base + 4,
-                    (k & 1) ? SCN_LEAF_DARK : SCN_LEAF);
+                    (k & 1) ? VRX_COLOR_LEAF_DARK : VRX_COLOR_LEAF);
         }
     }
 
@@ -741,13 +712,13 @@ static int vrx_render_scenery_build(void)
             /* Legs grow outward from the reserved points. */
             float ux = dx / len * 0.4f, uz = dz / len * 0.4f;
             scn_beam(&nv, &nt, lx - ux, lz - uz, lx, lz, VRX_SCN_BASE_M, 6.0f,
-                     0.2f, SCN_GANTRY);
+                     0.2f, VRX_COLOR_GANTRY);
             scn_beam(&nv, &nt, rx, rz, rx + ux, rz + uz, VRX_SCN_BASE_M, 6.0f,
-                     0.2f, SCN_GANTRY);
+                     0.2f, VRX_COLOR_GANTRY);
             for (k = 0; k < 6; k++) {
                 float a = (float)k / 6.0f, b = (float)(k + 1) / 6.0f;
                 scn_beam(&nv, &nt, lx + dx * a, lz + dz * a, lx + dx * b,
-                         lz + dz * b, 6.0f, 7.0f, 0.2f, SCN_GANTRY_BEAM);
+                         lz + dz * b, 6.0f, 7.0f, 0.2f, VRX_COLOR_GANTRY_BEAM);
             }
         }
     }
@@ -797,8 +768,6 @@ static void vrx_render_scenery_cull(void)
 static void vrx_render_backdrop(uint8_t *fb, const render_view *view,
                                 int draw_ground)
 {
-    static const uint8_t sky[3] = { 135, 180, 225 };
-    static const uint8_t ground[3] = { 0, 90, 0 };
     const size_t row = (size_t)VRX_RENDER_WIDTH * VRX_RENDER_BYTES_PER_PIXEL;
     float h = VRX_RENDER_HEIGHT * 0.5f;
     int horizon = VRX_RENDER_HEIGHT, y;
@@ -813,7 +782,8 @@ static void vrx_render_backdrop(uint8_t *fb, const render_view *view,
     for (y = 0; y < VRX_RENDER_HEIGHT; y++) {
         uint8_t *dst = fb + (size_t)y * row;
         if (y == 0 || y == horizon) {
-            const uint8_t *col = y < horizon ? sky : ground;
+            const uint8_t *col = vrx_palette[y < horizon ? VRX_COLOR_SKY
+                                                        : VRX_COLOR_GROUND];
             for (i = 0; i < row; i++) {
                 dst[i] = col[i % VRX_RENDER_BYTES_PER_PIXEL];
             }

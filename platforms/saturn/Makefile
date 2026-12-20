@@ -35,7 +35,10 @@ ENGINE_SRCS := \
 	engine/world/vrx_scenery.c \
 	engine/world/track_circuit_v1.c \
 	engine/world/vrx_lap.c \
-	engine/graphics/vrx_hud_values.c
+	engine/graphics/vrx_hud_values.c \
+	engine/graphics/vrx_palette.c \
+	engine/graphics/vrx_quads.c \
+	engine/graphics/vrx_camera_fx.c
 
 SH_SRCS := \
 	main.c \

@@ -1,0 +1,87 @@
+#ifndef VRX_GRAPHICS_VRX_QUADS_H
+#define VRX_GRAPHICS_VRX_QUADS_H
+
+/* World to screen quads in fixed point (S4-4, D-S4-5), for hardware that
+ * draws flat quads in list order and neither clips nor sorts: the Saturn's
+ * VDP1. Platform-free, so the PC tests cover it.
+ *
+ * A quad goes in as four view-space corners and comes out as zero or more
+ * screen quads that are entirely in front of the camera and inside the
+ * guard band. The caller adds quads from far to near. */
+
+#include <stdint.h>
+
+#include "graphics/vrx_palette.h"
+#include "graphics/vrx_scene.h"
+#include "math/fx32.h"
+
+/* 90 degrees across, as on the PC: focal length = half the width. */
+#define VRX_QUADS_WIDTH    320
+#define VRX_QUADS_HEIGHT   224
+#define VRX_QUADS_CENTER_X 160
+#define VRX_QUADS_CENTER_Y 112
+#define VRX_QUADS_FOCAL    160
+#define VRX_QUADS_NEAR     ((fx32)32768) /* 0.5 m */
+/* Corners stay within 4 half-widths of the centre: x -480..800, y -528..752.
+ * VDP1 takes -1024..1023. */
+#define VRX_QUADS_GUARD    (4 * VRX_QUADS_FOCAL)
+
+typedef struct vrx_view {
+    fx32 pos[3];
+    fx32 sin_yaw, cos_yaw;
+    fx32 sin_pitch, cos_pitch;
+} vrx_view;
+
+/* A corner in view space (+X right, +Y up, +Z into the screen) and on the
+ * screen. sx and sy are valid only when no VRX_CODE_CLIP bit is set. */
+typedef struct vrx_view_vertex {
+    fx32 x, y, z;
+    int16_t sx, sy;
+    uint16_t code; /* VRX_CODE_* */
+} vrx_view_vertex;
+
+enum {
+    VRX_CODE_LEFT = 1, VRX_CODE_RIGHT = 2, VRX_CODE_ABOVE = 4,
+    VRX_CODE_BELOW = 8, /* outside that edge of the screen */
+    VRX_CODE_NEAR = 16, /* closer than the near plane, or behind */
+    VRX_CODE_GUARD_LEFT = 32, VRX_CODE_GUARD_RIGHT = 64,
+    VRX_CODE_GUARD_ABOVE = 128, VRX_CODE_GUARD_BELOW = 256,
+    VRX_CODE_CLIP = 16 + 32 + 64 + 128 + 256
+};
+
+typedef struct vrx_quad {
+    int16_t v[4][2]; /* x, y */
+    uint16_t color;  /* vrx_color */
+} vrx_quad;
+
+typedef struct vrx_quad_list {
+    vrx_quad *quads; /* caller's storage */
+    uint16_t capacity;
+    uint16_t count;
+    uint16_t dropped; /* quads that did not fit */
+} vrx_quad_list;
+
+/* Camera of a scene with camera_follow == 0 (the chase camera's output). */
+void vrx_view_set(vrx_view *view, const vrx_render_scene *scene);
+
+/* Screen row of the horizon, clamped to 0..VRX_QUADS_HEIGHT. */
+int vrx_view_horizon(const vrx_view *view);
+
+/* World point -> view space, outcode and, when nothing needs clipping,
+ * screen position. */
+void vrx_view_point(const vrx_view *view, fx32 x, fx32 y, fx32 z,
+                    vrx_view_vertex *out);
+
+/* The same for a point already in view space (out->x, y, z set). */
+void vrx_view_project(vrx_view_vertex *vertex);
+
+void vrx_quad_list_init(vrx_quad_list *list, vrx_quad *storage,
+                        uint16_t capacity);
+
+/* Clip and append one convex quad, corners in order around it. Repeat a
+ * corner for a triangle. Returns the number of screen quads added. */
+int vrx_quad_add(vrx_quad_list *list, const vrx_view_vertex *a,
+                 const vrx_view_vertex *b, const vrx_view_vertex *c,
+                 const vrx_view_vertex *d, vrx_color color);
+
+#endif /* VRX_GRAPHICS_VRX_QUADS_H */

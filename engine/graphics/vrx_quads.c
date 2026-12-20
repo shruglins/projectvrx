@@ -1,0 +1,241 @@
+/* World to screen quads (S4-4). See vrx_quads.h. */
+
+#include "graphics/vrx_quads.h"
+
+#include "math/fx_trig.h"
+#include "math/fx_vec3.h"
+
+#define MAX_CORNERS 9 /* 4 + one per clip plane */
+
+/* (a * b + c * d) >> 16 without range checks: the factors are a position
+ * within a few km and a sine or cosine. */
+static inline fx32 mul2(fx32 a, fx32 b, fx32 c, fx32 d)
+{
+    return (fx32)(((int64_t)a * b + (int64_t)c * d) >> 16);
+}
+
+void vrx_view_set(vrx_view *view, const vrx_render_scene *scene)
+{
+    fx_turn yaw = scene->camera_yaw;
+    fx_turn pitch = scene->camera_pitch;
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        view->pos[i] = scene->camera_position[i];
+    }
+    if (scene->camera_look_at) {
+        fx_vec3 d = { scene->camera_target[0] - view->pos[0], VRX_ZERO,
+                      scene->camera_target[2] - view->pos[2] };
+        yaw = fx_atan2(d.x, d.z);
+        pitch = fx_atan2(scene->camera_target[1] - view->pos[1],
+                         fx_vec3_len(d));
+    }
+    view->sin_yaw = fx_sin(yaw);
+    view->cos_yaw = fx_cos(yaw);
+    view->sin_pitch = fx_sin(pitch);
+    view->cos_pitch = fx_cos(pitch);
+}
+
+int vrx_view_horizon(const vrx_view *view)
+{
+    int row;
+
+    if (view->cos_pitch < 655) { /* looking straight up or down */
+        return VRX_QUADS_HEIGHT;
+    }
+    row = VRX_QUADS_CENTER_Y +
+          (int)(fx32_div(view->sin_pitch, view->cos_pitch) *
+                (int64_t)VRX_QUADS_FOCAL >> 16);
+    return row < 0 ? 0 : row > VRX_QUADS_HEIGHT ? VRX_QUADS_HEIGHT : row;
+}
+
+/* Screen position. Clipping rounds, so a corner may lie a hair in front of
+ * the near plane or outside the guard band; the limits leave room for it. */
+static inline void place(vrx_view_vertex *v)
+{
+    fx32 z = v->z < VRX_QUADS_NEAR ? VRX_QUADS_NEAR : v->z;
+    /* Pixels per metre at this depth, Q16.16: at most 320. */
+    int32_t rem;
+    int32_t scale = vrx_fx32_divide(VRX_QUADS_FOCAL << 16, z, &rem);
+
+    v->sx = (int16_t)(VRX_QUADS_CENTER_X +
+                      (int32_t)(((int64_t)v->x * scale + 0x80000000LL) >> 32));
+    v->sy = (int16_t)(VRX_QUADS_CENTER_Y -
+                      (int32_t)(((int64_t)v->y * scale + 0x80000000LL) >> 32));
+}
+
+void vrx_view_project(vrx_view_vertex *v)
+{
+    fx32 x = v->x, y = v->y, z = v->z;
+    fx32 guard = z * 4;
+    /* Half the screen height over the focal length, rounded up to a sum of
+     * shifts: 0.7031 for 0.7. */
+    fx32 half = (z >> 1) + (z >> 3) + (z >> 4) + (z >> 6);
+    unsigned code = 0;
+
+    code |= x < -z ? VRX_CODE_LEFT : 0;
+    code |= x > z ? VRX_CODE_RIGHT : 0;
+    code |= y > half ? VRX_CODE_ABOVE : 0;
+    code |= y < -half ? VRX_CODE_BELOW : 0;
+    code |= z < VRX_QUADS_NEAR ? VRX_CODE_NEAR : 0;
+    code |= x < -guard ? VRX_CODE_GUARD_LEFT : 0;
+    code |= x > guard ? VRX_CODE_GUARD_RIGHT : 0;
+    code |= y > guard ? VRX_CODE_GUARD_ABOVE : 0;
+    code |= y < -guard ? VRX_CODE_GUARD_BELOW : 0;
+    v->code = (uint16_t)code;
+    if (!(code & VRX_CODE_CLIP)) {
+        place(v);
+    }
+}
+
+void vrx_view_point(const vrx_view *view, fx32 x, fx32 y, fx32 z,
+                    vrx_view_vertex *out)
+{
+    fx32 ahead;
+
+    x -= view->pos[0];
+    y -= view->pos[1];
+    z -= view->pos[2];
+    ahead = mul2(x, view->sin_yaw, z, view->cos_yaw);
+    out->x = mul2(x, view->cos_yaw, z, -view->sin_yaw);
+    out->y = mul2(y, view->cos_pitch, ahead, -view->sin_pitch);
+    out->z = mul2(y, view->sin_pitch, ahead, view->cos_pitch);
+    vrx_view_project(out);
+}
+
+void vrx_quad_list_init(vrx_quad_list *list, vrx_quad *storage,
+                        uint16_t capacity)
+{
+    list->quads = storage;
+    list->capacity = capacity;
+    list->count = 0;
+    list->dropped = 0;
+}
+
+static int emit(vrx_quad_list *list, const vrx_view_vertex *a,
+                const vrx_view_vertex *b, const vrx_view_vertex *c,
+                const vrx_view_vertex *d, vrx_color color)
+{
+    vrx_quad *q;
+
+    if (list->count >= list->capacity) {
+        list->dropped++;
+        return 0;
+    }
+    q = &list->quads[list->count++];
+    q->v[0][0] = a->sx;
+    q->v[0][1] = a->sy;
+    q->v[1][0] = b->sx;
+    q->v[1][1] = b->sy;
+    q->v[2][0] = c->sx;
+    q->v[2][1] = c->sy;
+    q->v[3][0] = d->sx;
+    q->v[3][1] = d->sy;
+    q->color = (uint16_t)color;
+    return 1;
+}
+
+/* Signed distance to the inside of one clip plane (not normalised). */
+static fx32 inside(const vrx_view_vertex *v, unsigned plane)
+{
+    switch (plane) {
+    case VRX_CODE_NEAR:
+        return v->z - VRX_QUADS_NEAR;
+    case VRX_CODE_GUARD_LEFT:
+        return v->z * 4 + v->x;
+    case VRX_CODE_GUARD_RIGHT:
+        return v->z * 4 - v->x;
+    case VRX_CODE_GUARD_ABOVE:
+        return v->z * 4 - v->y;
+    default:
+        return v->z * 4 + v->y;
+    }
+}
+
+/* Where the edge from `in` (distance di >= 0) to `out` (distance do_ < 0)
+ * meets the plane. Always from the inside end, so two quads sharing the edge
+ * get the same point and no crack opens between them. */
+static void cross(const vrx_view_vertex *in, fx32 di,
+                  const vrx_view_vertex *out, fx32 do_, vrx_view_vertex *r)
+{
+    fx32 t = fx32_div(di, di - do_);
+
+    r->x = in->x + (fx32)(((int64_t)(out->x - in->x) * t) >> 16);
+    r->y = in->y + (fx32)(((int64_t)(out->y - in->y) * t) >> 16);
+    r->z = in->z + (fx32)(((int64_t)(out->z - in->z) * t) >> 16);
+}
+
+/* Sutherland-Hodgman against one plane; returns the new corner count. */
+static int clip_plane(const vrx_view_vertex *in, int n, unsigned plane,
+                      vrx_view_vertex *out)
+{
+    int i, m = 0;
+
+    for (i = 0; i < n; i++) {
+        const vrx_view_vertex *a = &in[i];
+        const vrx_view_vertex *b = &in[i + 1 < n ? i + 1 : 0];
+        fx32 da = inside(a, plane), db = inside(b, plane);
+
+        if (da >= 0) {
+            out[m++] = *a;
+            if (db < 0) {
+                cross(a, da, b, db, &out[m++]);
+            }
+        } else if (db >= 0) {
+            cross(b, db, a, da, &out[m++]);
+        }
+    }
+    return m;
+}
+
+static int add_clipped(vrx_quad_list *list, const vrx_view_vertex *corner[4],
+                       unsigned planes, vrx_color color)
+{
+    vrx_view_vertex poly[2][MAX_CORNERS + 1];
+    unsigned plane;
+    int cur = 0, n = 4, i, added = 0;
+
+    for (i = 0; i < 4; i++) {
+        poly[0][i] = *corner[i];
+    }
+    for (plane = VRX_CODE_NEAR; plane <= VRX_CODE_GUARD_BELOW; plane <<= 1) {
+        if (planes & plane) {
+            n = clip_plane(poly[cur], n, plane, poly[!cur]);
+            cur = !cur;
+            if (n < 3) {
+                return 0;
+            }
+        }
+    }
+    for (i = 0; i < n; i++) {
+        place(&poly[cur][i]);
+    }
+    for (i = 1; i + 1 < n; i += 2) {
+        const vrx_view_vertex *p = poly[cur];
+        const vrx_view_vertex *last = &p[i + 2 < n ? i + 2 : i + 1];
+
+        added += emit(list, &p[0], &p[i], &p[i + 1], last, color);
+    }
+    return added;
+}
+
+int vrx_quad_add(vrx_quad_list *list, const vrx_view_vertex *a,
+                 const vrx_view_vertex *b, const vrx_view_vertex *c,
+                 const vrx_view_vertex *d, vrx_color color)
+{
+    unsigned any = a->code | b->code | c->code | d->code;
+
+    if (a->code & b->code & c->code & d->code) {
+        return 0; /* all corners outside the same plane */
+    }
+    if (any & VRX_CODE_CLIP) {
+        const vrx_view_vertex *corner[4];
+
+        corner[0] = a;
+        corner[1] = b;
+        corner[2] = c;
+        corner[3] = d;
+        return add_clipped(list, corner, any, color);
+    }
+    return emit(list, a, b, c, d, color);
+}

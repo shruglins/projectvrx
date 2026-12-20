@@ -37,7 +37,10 @@ target_compile_options(vrx_core PRIVATE -Wall -Wextra -Werror)
 add_library(vrx_render
   engine/graphics/vrx_render.c
   engine/graphics/vrx_overlay.c
+  engine/graphics/vrx_palette.c
+  engine/graphics/vrx_quads.c
   engine/graphics/vrx_camera.c
+  engine/graphics/vrx_camera_fx.c
   engine/graphics/vrx_hud.c
   engine/graphics/vrx_hud_values.c
   engine/graphics/vrx_debug_view.c
@@ -95,6 +98,7 @@ add_executable(vrx_tests
   tests/test_hud.c
   tests/test_debug.c
   tests/test_determinism.c
+  tests/test_quads.c
   tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)

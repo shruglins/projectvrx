@@ -1,0 +1,52 @@
+#ifndef VRX_GRAPHICS_VRX_SCENE_H
+#define VRX_GRAPHICS_VRX_SCENE_H
+
+/* What to draw, the same for every backend (spec principle 2, D-S4-5). How it
+ * reaches the screen is the backend's business: vrx_render.h on the PC,
+ * vrx_quads.h and platforms/saturn on the Saturn. */
+
+#include <stdint.h>
+
+#include "math/fx32.h"
+
+/* Scene input for one frame: everything the renderer needs. S3a scope
+ * is car + ground; S3b-3 adds the track road mesh (D-S3-18): the render
+ * core reads the v1 track singleton (read-only) when draw_track is set. */
+typedef struct vrx_render_scene {
+    fx32 car_position[3]; /* m, world frame: +X right, +Y up, +Z fwd.
+                           * The CoM: the car mesh is built in body space
+                           * around it (D-S3-26). */
+    fx_turn car_yaw;      /* turn units; + = right (nose toward +X) */
+    fx_turn car_pitch;    /* turn units; + = nose up */
+    fx_turn car_roll;     /* turn units; + = right side down */
+
+    /* Car physical elements (D-S3-28, owner task 2026-12-19): read-only
+     * sim-state snapshot the wheel/strut mesh is built from. Wheel order
+     * 0=FL, 1=FR, 2=RL, 3=RR (vrx_physics.h). Zero-filled scenes render
+     * the wheels clamped to full bump (defensive, never crash). */
+    fx32 car_steer;           /* turn units, + = right (front wheels);
+                               * same type/units as the sim's steering */
+    fx32 wheel_suspension[4]; /* m per wheel (suspension length) */
+    fx32 wheel_speed[4];      /* m/s per wheel: drives the visual spin
+                               * phase (render-core float accumulator) */
+    uint32_t sim_tick;        /* sim tick of this snapshot (spin dt) */
+
+    int draw_ground; /* 1 = draw the ground plane (tests may disable) */
+    int draw_track;  /* 1 = draw the road mesh from the initialized v1
+                      * track singleton (S3b-3, D-S3-18); 0 keeps S3a
+                      * behaviour. No-op when no track is initialized. */
+
+    int draw_scenery; /* 1 = draw the vrx_scenery singleton over a sky
+                       * background (S3d, D-S3-47); 0 = neither. Without
+                       * placed scenery only the sky is drawn. */
+
+    int camera_follow; /* 1 = follow camera behind the car (S3a default) */
+    fx32 camera_position[3]; /* m; used when camera_follow == 0 */
+    fx_turn camera_yaw;      /* turn units; used when camera_follow == 0 */
+    fx_turn camera_pitch;    /* turn units; used when camera_follow == 0 */
+    int camera_look_at;      /* 1 = aim at camera_target instead of using
+                              * yaw/pitch; camera_follow == 0 only (D-S3-38) */
+    fx32 camera_target[3];   /* m; used when camera_look_at == 1 */
+} vrx_render_scene;
+
+#endif /* VRX_GRAPHICS_VRX_SCENE_H */
