@@ -68,8 +68,14 @@ duplicate consecutive points; the loop closes last -> first.
 | banking      | fx_turn| turn u. | + = left edge raised (banks into a right turn)       |
 | elevation    | fx32   | m       | terrain height under segment center; v1 = 0 (flat)   |
 | friction     | fx32   | Q16.16  | effective grip multiplier; from the surface table    |
-| roughness    | fx32   | -       | reserved; v1 = 0, no physics effect                  |
+| roughness    | fx32   | m       | bump amplitude (S5-7, D-S5-21); 0 = smooth           |
 | surface_type | u16    | -       | surface enum index (section 6)                       |
+| barrier      | fx32   | m       | road edge -> barrier (S5-7, D-S5-21); default 9 m    |
+
+S5-7 (D-S5-21): roughness and barrier come from an optional table
+parallel to the control points (vrx_track_cp_ext, vrx_track_init_ext) and
+interpolate across a span like the width. Without it every segment is
+smooth with the 9 m barrier, exactly as before.
 
 Closed loop: segment i connects to segment i+1; the last segment connects
 to the first (index wraps).
@@ -117,6 +123,12 @@ left-handed cross product (docs/fixed_point.md), which yields +X when
 tangent = +Z. Edges = center ± right * width/2, rotated by the banking
 angle around the tangent.
 
+S5-7 (D-S5-20): until then the mesh builder raised the +X (right) edge for
++ banking, the opposite of this section, and negative banking blended the
+long way round; no circuit had banking. Both are fixed: the mesh and the
+physics ground (height at lateral l = centre - l * tan(banking)) follow
+this section.
+
 ## 6. Surface enum (spec section 9 table)
 
 | Index | Surface     | Grip multiplier | fx32 (Q16.16) |
@@ -126,6 +138,10 @@ angle around the tangent.
 | 2     | grass       | 0.45            | 29491         |
 | 3     | gravel      | 0.55            | 36045         |
 | 4     | kerbs       | 0.85            | 55706         |
+| 5     | dirt        | 0.70            | 45875         |
+
+Dirt added in S5-8 (D-S5-23); its colour is VRX_COLOR_DIRT
+(vrx_surface_color), the others stay VRX_COLOR_ROAD + index.
 
 Multipliers are engine constants (gameplay tuning starting points, spec
 section 9), not per-file data - tuning changes go through code + tests.
@@ -147,7 +163,8 @@ Segment-based, no signed-distance field, no spatial grid:
   the centerline.
 - On/off road from |offset| vs width/2 (section 6).
 - Boundary (spec 14 criterion 6, "the car cannot drive off indefinitely"):
-  a barrier on both sides, 9 m beyond the road edge, measured as XZ distance
+  a barrier on both sides, 9 m beyond the road edge (S5-7: the segment's
+  barrier field, D-S5-21), measured as XZ distance
   from the centreline (vrx_track_barrier, D-S3-34). The car's outline (nose
   + four corners) is pushed back to the line and takes a planar impulse,
   so a hit also turns the car along the wall (engine/physics/vrx_barrier,
@@ -173,13 +190,14 @@ Spec section 9 "generate or provide" list, mapped to v1:
 ## 9. Out of scope for v1
 
 - File I/O, binary track files, track editor (deferred; section 1).
-- Multiple tracks / track selection (S3 exit is one test circuit). S5 adds
-  at least one off-road circuit (D-S5-11); one circuit is loaded at a time.
+- Multiple tracks / track selection: S5-8 adds the circuit table
+  (engine/world/vrx_circuits, D-S5-24) and the off-road figure 8
+  (engine/world/track_offroad_8, D-S5-23); one circuit is loaded at a
+  time.
 - Per-segment friction overrides (friction is always the surface-table
   value in v1).
-- Roughness / suspension-unevenness physics (field reserved, 0), and physics
-  ground height (flat plane at y = 0). The S5 off-road circuit needs both
-  (D-S5-11).
+- (Done in S5-7, D-S5-20/21: physics ground height, slope, banking and
+  bumps from roughness, via vrx_track_ground_at.)
 - Wet/dry weather variation (wet asphalt exists in the enum for future
   use).
 - Kerb strips as separate geometry (kerbs enum value exists for future
