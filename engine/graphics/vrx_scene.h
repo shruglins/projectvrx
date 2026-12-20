@@ -7,6 +7,7 @@
 
 #include <stdint.h>
 
+#include "core/vrx_sim.h"
 #include "math/fx32.h"
 
 /* Scene input for one frame: everything the renderer needs. S3a scope
@@ -48,5 +49,9 @@ typedef struct vrx_render_scene {
                               * yaw/pitch; camera_follow == 0 only (D-S3-38) */
     fx32 camera_target[3];   /* m; used when camera_look_at == 1 */
 } vrx_render_scene;
+
+/* Copy the car fields and the tick from the simulation (D-S3-28: its state is
+ * the single source). The camera fields and switches are left alone. */
+void vrx_scene_set_car(vrx_render_scene *scene, const vrx_sim_state *sim);
 
 #endif /* VRX_GRAPHICS_VRX_SCENE_H */

@@ -10,6 +10,7 @@
 #include "graphics/vrx_camera.h"
 #include "graphics/vrx_camera_fx.h"
 #include "graphics/vrx_quads.h"
+#include "graphics/vrx_road_quads.h"
 #include "world/track_circuit_v1.h"
 #include "world/vrx_track.h"
 
@@ -204,18 +205,21 @@ VRX_TEST(quads_horizon_matches_float)
     VRX_CHECK(off == 0, "horizon row within a pixel");
 }
 
-/* Inside a convex screen quad, either winding, repeated corners allowed. */
+/* Inside a convex screen quad, either winding, repeated corners allowed. The
+ * box test is for quads seen edge-on: every point of their line is "inside". */
 static int covers(const vrx_quad *q, float x, float y)
 {
-    int i, pos = 0, neg = 0;
+    int i, pos = 0, neg = 0, left = 0, right = 0;
     for (i = 0; i < 4; i++) {
         const int16_t *a = q->v[i], *b = q->v[(i + 1) & 3];
         float c = (float)(b[0] - a[0]) * (y - (float)a[1]) -
                   (float)(b[1] - a[1]) * (x - (float)a[0]);
         pos |= c > 0.0f;
         neg |= c < 0.0f;
+        left |= (float)a[0] <= x;
+        right |= (float)a[0] >= x;
     }
-    return !(pos && neg);
+    return !(pos && neg) && left && right;
 }
 
 /* Does the ray through pixel (x, y) hit the parallelogram o + u e + v g in
@@ -372,12 +376,104 @@ VRX_TEST(quads_list_is_bounded)
               "off-screen quad is skipped");
 }
 
+/* A driven lap: every sampled pixel whose ray meets the ground on the road
+ * must be covered by a road quad, and no other pixel may be. */
+VRX_TEST(quads_road_matches_the_track)
+{
+    static vrx_quad storage[700];
+    vrx_sim_state sim;
+    vrx_sim_input in;
+    vrx_chase_camera_fx cam;
+    vrx_render_scene scene;
+    int t, i, k, most = 0, range = 0, dropped = 0;
+    int samples = 0, on_road = 0, wrong = 0;
+
+    vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
+    VRX_CHECK(vrx_road_quads_init() == 1, "road edges built");
+    vrx_sim_reset(&sim);
+    vrx_chase_camera_fx_reset(&cam);
+    memset(&scene, 0, sizeof scene);
+    for (t = 0; t < 2800; t++) {
+        vrx_quad_list list;
+        vrx_view view;
+        fview fv;
+        int x, y;
+
+        vrx_determinism_drive(&sim, &in);
+        vrx_sim_step(&sim, &in);
+        vrx_chase_camera_fx_update(&cam, &sim, &scene);
+        vrx_view_set(&view, &scene);
+        vrx_quad_list_init(&list, storage, 700);
+        vrx_road_quads_add(&list, &view, sim.track_hint);
+        most = list.count > most ? list.count : most;
+        dropped += list.dropped;
+        for (i = 0; i < list.count; i++) {
+            for (k = 0; k < 4; k++) {
+                range += storage[i].v[k][0] < -500 ||
+                         storage[i].v[k][0] > 820 ||
+                         storage[i].v[k][1] < -548 ||
+                         storage[i].v[k][1] > 772;
+            }
+        }
+        if (t % 20 != 0) {
+            continue;
+        }
+        fview_set(&fv, &scene);
+        for (y = 2; y < 224; y += 4) {
+            for (x = 3; x < 320; x += 7) {
+                float dx = ((float)x - 160.0f) / 160.0f;
+                float dy = (112.0f - (float)y) / 160.0f;
+                float ahead = fv.cp - dy * fv.sp;
+                float down = -(dy * fv.cp + fv.sp);
+                float reach, lat, rim;
+                fx32 p[3];
+                vrx_track_hit hit;
+                int want, drawn = 0;
+
+                if (down < 0.01f) {
+                    continue; /* sky */
+                }
+                reach = fv.pos[1] / down;
+                p[0] = fx32_from_float(
+                    fv.pos[0] + reach * (ahead * fv.sy + dx * fv.cy));
+                p[1] = 0;
+                p[2] = fx32_from_float(
+                    fv.pos[2] + reach * (ahead * fv.cy - dx * fv.sy));
+                if (reach > 150.0f || !vrx_track_detect(p, -1, &hit)) {
+                    continue;
+                }
+                lat = fabsf(fx32_to_float(hit.lateral_offset));
+                want = lat < 6.0f;
+                /* One pixel on the ground here, plus the bend of the
+                 * segments the nearest-segment test does not see. */
+                rim = 0.35f + 1.5f * reach * reach / (160.0f * fv.pos[1]);
+                if (fabsf(lat - 6.0f) < rim) {
+                    continue;
+                }
+                for (i = 0; i < list.count; i++) {
+                    drawn |= covers(&storage[i], (float)x, (float)y);
+                }
+                samples++;
+                on_road += want;
+                wrong += drawn != want;
+            }
+        }
+    }
+    printf("    up to %d road quads; %d samples, %d on the road, %d wrong\n",
+           most, samples, on_road, wrong);
+    VRX_CHECK(dropped == 0 && most < 250, "the list is small enough");
+    VRX_CHECK(range == 0, "all corners inside the VDP1 range");
+    VRX_CHECK(on_road > 10000 && samples - on_road > 10000, "both kinds");
+    VRX_CHECK(wrong == 0, "the drawn road is the driven road");
+}
+
 const vrx_test_case vrx_quads_tests[] = {
     { "quads: camera matches the float camera", quads_camera_matches_float },
     { "quads: projection matches float", quads_projection_matches_float },
     { "quads: horizon matches float", quads_horizon_matches_float },
     { "quads: clipping matches ray casting",
       quads_clipping_matches_ray_casting },
+    { "quads: road matches the track", quads_road_matches_the_track },
     { "quads: list is bounded", quads_list_is_bounded },
 };
 const int vrx_quads_count = (int)(sizeof(vrx_quads_tests) /

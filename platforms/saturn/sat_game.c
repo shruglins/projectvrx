@@ -7,10 +7,13 @@
 #include <stdio.h>
 
 #include "core/vrx_determinism.h"
+#include "graphics/vrx_camera_fx.h"
 #include "graphics/vrx_hud_values.h"
+#include "graphics/vrx_road_quads.h"
 #include "sat_check.h"
 #include "sat_host.h"
 #include "sat_time.h"
+#include "sat_video.h"
 #include "world/track_circuit_v1.h"
 #include "world/vrx_lap.h"
 #include "world/vrx_track.h"
@@ -31,12 +34,17 @@ typedef struct frame_stats {
     uint32_t max_ticks;
     uint32_t work_max, physics_max;       /* timer counts */
     uint32_t work_sum_us, physics_sum_us;
+    uint32_t quads_max, quads_dropped;
+    uint32_t build_sum_us, build_max;     /* camera and quad list */
+    uint32_t plot_sum_us, plot_max;       /* VDP1 */
 } frame_stats;
 
 static volatile uint32_t g_blanks;
 static uint32_t g_last_blank;
 static vrx_sim_state g_sim;
 static vrx_lap_state g_lap;
+static vrx_render_scene g_scene;
+static vrx_chase_camera_fx g_camera;
 static frame_stats g_stats;
 
 static void on_blank_in(void *work)
@@ -84,6 +92,8 @@ static void game_init(void)
     vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
     vrx_sim_reset(&g_sim);
     vrx_lap_init(&g_lap);
+    vrx_road_quads_init();
+    vrx_chase_camera_fx_reset(&g_camera);
     g_stats = (frame_stats){ 0 };
     vdp_sync_vblank_in_set(on_blank_in, NULL);
     vdp_sync_vblank_out_set(on_blank_out, NULL);
@@ -109,24 +119,47 @@ static uint32_t frame_begin(void)
     return due;
 }
 
+/* Largest and sum of one measured stage. */
+static void note(uint32_t counts, uint32_t *sum_us, uint32_t *max)
+{
+    *sum_us += sat_time_us(counts);
+    *max = counts > *max ? counts : *max;
+}
+
 static vrx_lap_event tick(const vrx_sim_input *input)
 {
     uint16_t start = sat_time_now();
     vrx_lap_event event;
-    uint32_t counts;
 
     vrx_sim_step(&g_sim, input);
     event = vrx_lap_update(&g_lap, g_sim.vehicle.position, g_sim.tick);
-    counts = sat_time_since(start);
-    g_stats.physics_sum_us += sat_time_us(counts);
-    if (counts > g_stats.physics_max) {
-        g_stats.physics_max = counts;
-    }
+    note(sat_time_since(start), &g_stats.physics_sum_us,
+         &g_stats.physics_max);
     return event;
 }
 
+static void draw_world(void)
+{
+    uint16_t start = sat_time_now();
+    vrx_quad_list *list = sat_video_begin();
+    vrx_view view;
+
+    vrx_scene_set_car(&g_scene, &g_sim);
+    vrx_chase_camera_fx_update(&g_camera, &g_sim, &g_scene);
+    vrx_view_set(&view, &g_scene);
+    vrx_road_quads_add(list, &view, g_sim.track_hint);
+    note(sat_time_since(start), &g_stats.build_sum_us, &g_stats.build_max);
+
+    if (list->count > g_stats.quads_max) {
+        g_stats.quads_max = list->count;
+    }
+    g_stats.quads_dropped += list->dropped;
+    note(sat_video_plot_time(), &g_stats.plot_sum_us, &g_stats.plot_max);
+    sat_video_draw();
+}
+
 /* Debug text until the HUD exists (S4-7). */
-static void draw(void)
+static void draw_text(void)
 {
     vrx_hud_values hud;
     char now[12], last[12], best[12];
@@ -139,7 +172,7 @@ static void draw(void)
                  " %3d km/h  gear %d  %4d rpm \n\n"
                  " LAP %u  %s\n LAST   %s\n BEST   %s\n\n"
                  " segment %3d  off road %s\n"
-                 " late pictures %lu  \n\n"
+                 " late pictures %lu  \n"
                  " A/C throttle  B brake  </> steer\n"
                  " START restart  Z check\n",
                  hud.kmh, hud.gear, hud.rpm, hud.lap, now, last, best,
@@ -152,12 +185,11 @@ static void draw(void)
 
 static void frame_end(uint16_t start)
 {
-    uint32_t counts = sat_time_since(start);
-
-    g_stats.work_sum_us += sat_time_us(counts);
-    if (counts > g_stats.work_max) {
-        g_stats.work_max = counts;
+    note(sat_time_since(start), &g_stats.work_sum_us, &g_stats.work_max);
+    /* Not before the first blank: the picture belongs to the second. */
+    while (g_blanks == g_last_blank) {
     }
+    sat_video_show();
 }
 
 void sat_game_run(void)
@@ -192,7 +224,8 @@ void sat_game_run(void)
         while (ticks-- > 0) {
             tick(&pad.input);
         }
-        draw();
+        draw_world();
+        draw_text();
         frame_end(start);
     }
 }
@@ -224,7 +257,8 @@ void sat_game_run_laps(void)
                                 (unsigned long)want);
             }
         }
-        draw();
+        draw_world();
+        draw_text();
         frame_end(start);
     }
     blanks = g_blanks - blanks;
@@ -244,5 +278,14 @@ void sat_game_run_laps(void)
                     (unsigned long)sat_time_us(g_stats.physics_max),
                     (unsigned long)(g_stats.work_sum_us / g_stats.frames),
                     (unsigned long)sat_time_us(g_stats.work_max));
+    sat_host_printf("us building the quad list: avg %lu max %lu; VDP1: avg "
+                    "%lu max %lu\n",
+                    (unsigned long)(g_stats.build_sum_us / g_stats.frames),
+                    (unsigned long)sat_time_us(g_stats.build_max),
+                    (unsigned long)(g_stats.plot_sum_us / g_stats.frames),
+                    (unsigned long)sat_time_us(g_stats.plot_max));
+    sat_host_printf("quads: max %lu, dropped %lu\n",
+                    (unsigned long)g_stats.quads_max,
+                    (unsigned long)g_stats.quads_dropped);
     sat_host_printf(ok ? "RESULT: SAME AS THE PC\n" : "RESULT: DIFFERENT\n");
 }

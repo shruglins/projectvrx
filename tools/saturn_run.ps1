@@ -17,16 +17,19 @@ placed in that profile's backup RAM; the disc writes its report there
             that the disc did not touch the backup RAM
 #>
 param(
-    [byte[]]$Command = @(),
+    [string]$Command = '',
     [int]$Seconds = 90,
     [string]$Shot = '',
-    [double[]]$ShotAt = @(),
+    [string]$ShotAt = '',
     [switch]$NoCache,
     [switch]$NoMarker,
     [string]$Disc = '',
     [string]$Ymir = 'C:\Users\admin\tools\ymir-0.4.3'
 )
 $ErrorActionPreference = 'Stop'
+# Lists arrive as text: powershell -File does not split "1,0,2".
+$commandBytes = @($Command -split ',' | Where-Object { $_ } | ForEach-Object { [byte]$_ })
+$shotTimes = @($ShotAt -split ',' | Where-Object { $_ } | ForEach-Object { [int]$_ })
 
 $root = Split-Path -Parent $PSScriptRoot
 $out = Join-Path $root 'build-saturn'
@@ -60,7 +63,7 @@ $bytes = [IO.File]::ReadAllBytes($bup)
 if ($bytes.Length -ne 32768) { throw "Unexpected backup RAM size $($bytes.Length)" }
 for ($i = 0x6000; $i -lt 0x8000; $i++) { $bytes[$i] = 0 }
 if (-not $NoMarker) { [Text.Encoding]::ASCII.GetBytes('VRXHOST1').CopyTo($bytes, 0x6000) }
-for ($i = 0; $i -lt [Math]::Min($Command.Length, 8); $i++) { $bytes[0x6008 + $i] = $Command[$i] }
+for ($i = 0; $i -lt [Math]::Min($commandBytes.Length, 8); $i++) { $bytes[0x6008 + $i] = $commandBytes[$i] }
 [IO.File]::WriteAllBytes($bup, $bytes)
 
 function Read-Report {
@@ -106,7 +109,7 @@ function Save-Window($proc, $path) {
 # --- Run -------------------------------------------------------------------
 $proc = Start-Process (Join-Path $Ymir 'ymir-sdl3.exe') -PassThru -ArgumentList @('-p', "`"$prof`"", "`"$Disc`"")
 $clock = [Diagnostics.Stopwatch]::StartNew()
-$pending = @($ShotAt | Sort-Object)
+$pending = @($shotTimes | Sort-Object)
 $report = $null
 try {
     while ($clock.Elapsed.TotalSeconds -lt $Seconds -and -not $proc.HasExited) {

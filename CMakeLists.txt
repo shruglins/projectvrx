@@ -37,8 +37,10 @@ target_compile_options(vrx_core PRIVATE -Wall -Wextra -Werror)
 add_library(vrx_render
   engine/graphics/vrx_render.c
   engine/graphics/vrx_overlay.c
+  engine/graphics/vrx_scene.c
   engine/graphics/vrx_palette.c
   engine/graphics/vrx_quads.c
+  engine/graphics/vrx_road_quads.c
   engine/graphics/vrx_camera.c
   engine/graphics/vrx_camera_fx.c
   engine/graphics/vrx_hud.c

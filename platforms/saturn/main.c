@@ -6,6 +6,7 @@
 #include "sat_game.h"
 #include "sat_host.h"
 #include "sat_time.h"
+#include "sat_video.h"
 
 /* First command byte from the test runner; without one the game starts. */
 enum { COMMAND_GAME = 0, COMMAND_CHECK = 1, COMMAND_LAPS = 2 };
@@ -43,6 +44,7 @@ void user_init(void)
     vdp2_tvmd_display_res_set(VDP2_TVMD_INTERLACE_NONE,
                               VDP2_TVMD_HORZ_NORMAL_A, VDP2_TVMD_VERT_224);
     vdp2_scrn_back_color_set(VDP2_VRAM_ADDR(3, 0x01FFFE),
-                             RGB1555(1, 2, 3, 8));
+                             RGB1555(1, 0, 11, 0)); /* ground */
+    sat_video_init();
     vdp2_tvmd_display_set();
 }

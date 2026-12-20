@@ -1,0 +1,104 @@
+/* Road quads (S4-5). See vrx_road_quads.h. */
+
+#include "graphics/vrx_road_quads.h"
+
+#include <stddef.h>
+
+#include "world/vrx_track.h"
+#include "world/vrx_track_mesh.h"
+
+/* Left and right edge point of a segment, in view space. */
+typedef struct edge_pair {
+    vrx_view_vertex left, right;
+} edge_pair;
+
+static fx32 g_edges[VRX_TRACK_MAX_SEGMENTS * 2 * 3];
+static uint8_t g_colors[VRX_TRACK_MAX_SEGMENTS]; /* vrx_color */
+static int g_count;
+
+int vrx_road_quads_init(void)
+{
+    const vrx_track *trk = vrx_track_get();
+    const vrx_track_segment *segs = vrx_track_segments();
+    int i;
+
+    g_count = 0;
+    if (trk == NULL || segs == NULL ||
+        vrx_track_mesh_build(segs, trk->header.segment_count, g_edges) == 0) {
+        return 0;
+    }
+    g_count = trk->header.segment_count;
+    for (i = 0; i < g_count; i++) {
+        g_colors[i] = (uint8_t)(VRX_COLOR_ROAD + segs[i].surface_type);
+    }
+    g_colors[trk->checkpoints[0]] = VRX_COLOR_START_LINE;
+    return 1;
+}
+
+static int wrap(int i)
+{
+    return i >= g_count ? i - g_count : i < 0 ? i + g_count : i;
+}
+
+static void edges_at(const vrx_view *view, int segment, edge_pair *out)
+{
+    const fx32 *p = &g_edges[segment * 6];
+
+    vrx_view_point(view, p[0], p[1], p[2], &out->left);
+    vrx_view_point(view, p[3], p[4], p[5], &out->right);
+}
+
+/* Segments first .. first + length - 1 between two known edge pairs. */
+static void add_block(vrx_quad_list *list, const vrx_view *view, int first,
+                      int length, const edge_pair *from, const edge_pair *to)
+{
+    int color = g_colors[first];
+    int i, mixed = 0;
+
+    for (i = 1; i < length; i++) {
+        mixed |= g_colors[first + i] ^ color;
+    }
+    if (mixed) {
+        /* Start line or a change of surface inside: one by one. */
+        edge_pair a = *from, b;
+
+        for (i = 0; i < length; i++, a = b) {
+            edges_at(view, wrap(first + i + 1), &b);
+            vrx_quad_add(list, &a.left, &a.right, &b.right, &b.left,
+                         (vrx_color)g_colors[first + i]);
+        }
+        return;
+    }
+    vrx_quad_add(list, &from->left, &from->right, &to->right, &to->left,
+                 (vrx_color)color);
+}
+
+void vrx_road_quads_add(vrx_quad_list *list, const vrx_view *view,
+                        int near_segment)
+{
+    /* Blocks start at multiples of 4, so they do not change shape while the
+     * car moves; the segment count is a multiple of 16. */
+    int base = near_segment & ~3;
+    int d = g_count / 2; /* distance from base, both ways */
+    edge_pair ahead, behind, next;
+
+    if (g_count == 0 || near_segment < 0 || near_segment >= g_count) {
+        return;
+    }
+    edges_at(view, wrap(base + d), &ahead);
+    behind = ahead;
+    while (d > 0) {
+        int step = d > VRX_ROAD_PAIRS ? 4 : d > VRX_ROAD_SINGLE ? 2 : 1;
+        int first;
+
+        d -= step;
+        first = wrap(base + d);
+        edges_at(view, first, &next);
+        add_block(list, view, first, step, &next, &ahead);
+        ahead = next;
+
+        edges_at(view, wrap(base - d), &next);
+        add_block(list, view, wrap(base - d - step), step, &behind, &next);
+        behind = next;
+    }
+}

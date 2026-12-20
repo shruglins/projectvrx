@@ -1,6 +1,6 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 01:26
+Last updated: 2026-12-20 01:38
 Last session by: claude (S4 Saturn port, steps 1-8)
 Working tree: clean except ?? patch_context_tool.py.
 Branch: s4-saturn-port (from main 909cb37). Not pushed, not merged: ask the
@@ -22,6 +22,7 @@ Done: S4-1 (build, determinism check, runner; D-S4-11/12).
 S4-2 (faster engine, 10.5 -> 2.7 ms per step in Ymir; D-S4-13).
 S4-3 (game loop, pad, driven laps equal on PC and disc; D-S4-14).
 S4-4 (shared scene and palette, fixed-point camera and quad list; D-S4-15).
+S4-5 (road on VDP1, 30 FPS in Ymir; D-S4-16).
 
 Background: S5 scope is recorded (D-S5-1..12, docs/tasks/S5_racing_features.md),
 not started.
@@ -75,7 +76,7 @@ Last recorded green (2026-12-20 00:06, branch camera-smoothing): build clean, ct
 vrx.exe started and rendered for 6 s (~12 ms per frame, debug build).
 
 ## Next action
-S4-5, road on VDP1.
+S4-6, car and trackside as quads: car about 52 quads, barriers, start gantry, trees if the budget allows; check drawing order from every chase camera angle. Then S4-7 and S4-8. Owner directive covers S4-6 to S4-8. Linux cross-build not run since S4 began.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record

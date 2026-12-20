@@ -38,6 +38,8 @@ ENGINE_SRCS := \
 	engine/graphics/vrx_hud_values.c \
 	engine/graphics/vrx_palette.c \
 	engine/graphics/vrx_quads.c \
+	engine/graphics/vrx_road_quads.c \
+	engine/graphics/vrx_scene.c \
 	engine/graphics/vrx_camera_fx.c
 
 SH_SRCS := \
@@ -45,6 +47,7 @@ SH_SRCS := \
 	sat_check.c \
 	sat_game.c \
 	sat_host.c \
+	sat_video.c \
 	$(addprefix $(ROOT)/,$(ENGINE_SRCS))
 
 # Track cap: 64 control points = 1024 segments (D-S4-9).

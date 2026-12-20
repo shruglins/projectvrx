@@ -63,7 +63,7 @@ Every slice: PC build and ctest green, disc image boots in Ymir.
       moved out of the shared interface; camera, projection and quad list in
       fx32, tested on the PC against the float camera. Done when: the PC
       picture is unchanged and the quad list tests pass.
-- [ ] S4-5 Road on VDP1. Visible window of road segments, far to near, near
+- [x] S4-5 Road on VDP1. Visible window of road segments, far to near, near
       edge clipped on the CPU, every vertex checked against the VDP1
       coordinate range. Done when: a lap can be driven on a drawn road with
       no flashing or wrapped quads.
