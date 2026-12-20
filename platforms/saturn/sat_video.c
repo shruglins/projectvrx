@@ -14,7 +14,9 @@
 static vdp1_cmdt_t g_commands[FIRST_QUAD + SAT_VIDEO_MAX_QUADS + 1];
 static vrx_quad g_quads[SAT_VIDEO_MAX_QUADS];
 static vrx_quad_list g_list;
-static uint16_t g_colors[VRX_COLOR_COUNT]; /* VDP1 colour words */
+/* VDP1 colour of every palette entry at every shade level (flat shading,
+ * vrx_palette.h): [color * VRX_SHADE_LEVELS + level]. */
+static uint16_t g_colors[VRX_COLOR_COUNT * VRX_SHADE_LEVELS];
 
 /* Back screen: one colour per row. The table in VRAM has a screen of sky, then
  * a screen of ground; showing it from row VRX_QUADS_HEIGHT - horizon on puts
@@ -44,16 +46,20 @@ void sat_video_init(void)
     vdp1_env_t env;
     int i;
 
-    for (i = 0; i < VRX_COLOR_COUNT; i++) {
-        const uint8_t *c = vrx_palette[i];
+    for (i = 0; i < VRX_COLOR_COUNT * VRX_SHADE_LEVELS; i++) {
+        uint8_t c[3];
 
+        vrx_color_word_rgb(VRX_COLOR_WORD(i / VRX_SHADE_LEVELS,
+                                          i % VRX_SHADE_LEVELS),
+                           c);
         g_colors[i] = RGB1555(1, c[0] >> 3, c[1] >> 3, c[2] >> 3).raw;
     }
 
     for (i = 0; i < 2 * VRX_QUADS_HEIGHT; i++) {
         MEMORY_WRITE(16, BACK_SCREEN + 2 * i,
-                     g_colors[i < VRX_QUADS_HEIGHT ? VRX_COLOR_SKY
-                                                   : VRX_COLOR_GROUND]);
+                     g_colors[(i < VRX_QUADS_HEIGHT ? VRX_COLOR_SKY
+                                                    : VRX_COLOR_GROUND) *
+                              VRX_SHADE_LEVELS]);
     }
     sat_video_horizon(0);
 
@@ -109,7 +115,8 @@ void sat_video_draw(void)
         g_commands[end].cmd_ctrl = VDP1_CMDT_POLYGON;
     }
     for (i = 0; i < g_list.count; i++, q++, cmd++) {
-        cmd->cmd_colr = g_colors[q->color];
+        cmd->cmd_colr = g_colors[VRX_COLOR_BASE(q->color) * VRX_SHADE_LEVELS +
+                                 VRX_COLOR_LEVEL(q->color)];
         memcpy(cmd->cmd_vertices, q->v, sizeof q->v);
     }
     end = FIRST_QUAD + g_list.count;

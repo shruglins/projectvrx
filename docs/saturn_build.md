@@ -43,7 +43,8 @@ C:\Users\admin\tools\ymir-0.4.3\ymir-sdl3.exe -p C:\Users\admin\tools\ymir-0.4.3
 ```
 
 Pad: left/right steer, A or C throttle, B brake, START back to the start line,
-X the stage times on or off, Z the determinism check. Ymir's keyboard bindings are under Settings, Input.
+X the stage times on or off, Y the next car model (BMW 323Ci, Ford Focus,
+Mazda MX-5; looks only), Z the determinism check. Ymir's keyboard bindings are under Settings, Input.
 
 ## Determinism check
 

@@ -3,7 +3,8 @@
  *
  * Replaces the S1c scripted demo: the car is driven from the keyboard
  * (W/Up throttle, S/Down brake, A/D or Left/Right steer, R reset, C next
- * circuit (S5-8; or start with the argument "offroad"),
+ * circuit (S5-8; or start with the argument "offroad"), M next car model
+ * (2026-12-20; or start with "bmw", "focus" or "mx5"),
  * Esc/Q quit) while the simulation runs in real time against the wall
  * clock. The accumulator-based fixed-timestep loop is unchanged
  * (spec section 7): ticks_due = floor(elapsed_us * 3 / 50000), catch-up
@@ -30,6 +31,7 @@
 #include "ai/vrx_race.h"
 #include "core/vrx_core.h"
 #include "core/vrx_sim.h"
+#include "graphics/vrx_car_models.h"
 #include "world/vrx_circuits.h"
 #include "world/vrx_lap.h"
 #include "world/vrx_scenery.h"
@@ -64,6 +66,7 @@ typedef struct pc_keys {
     int debug;       /* edge since last poll: toggle the debug view (F1;
                       * Windows only - the terminal driver draws nothing) */
     int circuit;     /* edge since last poll: next circuit (C, S5-8) */
+    int car;         /* edge since last poll: next car model (M) */
 } pc_keys;
 
 #ifdef _WIN32
@@ -102,7 +105,7 @@ static void pc_kb_done(void) { }
 
 static void pc_keys_poll(pc_keys *keys)
 {
-    static int prev_reset, prev_quit, prev_debug, prev_circuit;
+    static int prev_reset, prev_quit, prev_debug, prev_circuit, prev_car;
     int up = pc_key_down(VK_UP) || pc_key_down('W');
     int down = pc_key_down(VK_DOWN) || pc_key_down('S');
     int left = pc_key_down(VK_LEFT) || pc_key_down('A');
@@ -111,6 +114,7 @@ static void pc_keys_poll(pc_keys *keys)
     int quit_key = pc_key_down(VK_ESCAPE) || pc_key_down('Q');
     int debug_key = pc_key_down(VK_F1);
     int circuit_key = pc_key_down('C');
+    int car_key = pc_key_down('M');
 
     keys->throttle = up ? VRX_ONE : VRX_ZERO;
     keys->brake = down ? VRX_ONE : VRX_ZERO;
@@ -129,6 +133,8 @@ static void pc_keys_poll(pc_keys *keys)
     prev_debug = debug_key;
     keys->circuit = circuit_key && !prev_circuit;
     prev_circuit = circuit_key;
+    keys->car = car_key && !prev_car;
+    prev_car = car_key;
 }
 #else
 #include <time.h>
@@ -171,7 +177,7 @@ static void pc_sleep_ms(int64_t ms)
 enum { K_UP, K_DOWN, K_LEFT, K_RIGHT, K_N };
 static int64_t g_last_event_ms[K_N];
 static int g_esc;               /* 1 = ESC seen, 2 = ESC '[' seen */
-static int g_pending_reset, g_pending_quit, g_pending_circuit;
+static int g_pending_reset, g_pending_quit, g_pending_circuit, g_pending_car;
 static struct termios g_tio_saved;
 static int g_raw;
 
@@ -248,6 +254,7 @@ static void pc_keys_poll(pc_keys *keys)
             case 'd': pc_key_event(K_RIGHT); break;
             case 'r': g_pending_reset = 1; break;
             case 'c': g_pending_circuit = 1; break;
+            case 'm': g_pending_car = 1; break;
             case 'q': g_pending_quit = 1; break;
             default: break;
             }
@@ -267,13 +274,23 @@ static void pc_keys_poll(pc_keys *keys)
     keys->quit = g_pending_quit;
     keys->debug = 0;
     keys->circuit = g_pending_circuit;
+    keys->car = g_pending_car;
     g_pending_reset = 0;
     g_pending_quit = 0;
     g_pending_circuit = 0;
+    g_pending_car = 0;
 }
 #endif
 
+/* The player's car model (looks only); opponents take the others in turn. */
+static int g_car_model = VRX_CAR_BMW_323CI;
+
 #ifdef _WIN32
+static int opponent_model(int i)
+{
+    return (g_car_model + 1 + i) % VRX_CAR_MODEL_COUNT;
+}
+
 /* ---- S3a render hook (Windows only, D-S3-7) --------------------------
  * The portable core (engine/graphics/vrx_render.c) reads the sim state
  * (READ-only; the renderer never writes it) and draws the fixed 640x480
@@ -298,6 +315,8 @@ static void opponents_from_race(const vrx_race *race, int keep_previous)
         }
         vrx_scene_set_body(&g_opp_now[i - 1], vrx_race_body(race, i),
                            vrx_race_tick(race));
+        g_opp_now[i - 1].car_model = opponent_model(i - 1);
+        g_opp_now[i - 1].flat_shading = 1;
         if (!keep_previous) {
             g_opp_prev[i - 1] = g_opp_now[i - 1];
         }
@@ -310,6 +329,8 @@ static void scene_from_sim(vrx_render_scene *scene, const vrx_sim_state *sim)
     scene->draw_ground = 1;
     scene->draw_track = 1; /* S3b-3: road mesh from the v1 track */
     scene->draw_scenery = 1; /* S3d: barrier, trees, gantry, sky */
+    scene->car_model = g_car_model;
+    scene->flat_shading = 1;
     /* The chase camera fills the position and target (D-S3-37). */
     scene->camera_yaw = 0;
     scene->camera_pitch = 0;
@@ -399,6 +420,25 @@ static int circuit_from_args(int argc, char **argv)
     return VRX_CIRCUIT_TEST;
 }
 
+/* Car model from the command line: "bmw", "focus", "mx5" or --car=0..2. */
+static int car_from_args(int argc, char **argv)
+{
+    static const char *const names[VRX_CAR_MODEL_COUNT] = { "bmw", "focus",
+                                                            "mx5" };
+    int i, k;
+
+    for (i = 1; i < argc; i++) {
+        for (k = 0; k < VRX_CAR_MODEL_COUNT; k++) {
+            if (strcmp(argv[i], names[k]) == 0 ||
+                (strncmp(argv[i], "--car=", 6) == 0 &&
+                 argv[i][6] == (char)('0' + k) && argv[i][7] == 0)) {
+                return k;
+            }
+        }
+    }
+    return VRX_CAR_BMW_323CI;
+}
+
 static void load_circuit(int id)
 {
     uint16_t segs = vrx_circuit_load(id);
@@ -434,10 +474,11 @@ int main(int argc, char **argv)
            vrx_core_name(), vrx_core_version());
 #ifdef _WIN32
     printf("drive: W/Up=throttle  S/Down=brake  A/D or Left/Right=steer"
-           "  R=reset  C=next circuit  F1=debug view  Esc/Q=quit\n");
+           "  R=reset  C=next circuit  M=next car  F1=debug view"
+           "  Esc/Q=quit\n");
 #else
     printf("drive: W/Up=throttle  S/Down=brake  A/D or Left/Right=steer"
-           "  R=reset  C=next circuit  Q=quit\n");
+           "  R=reset  C=next circuit  M=next car  Q=quit\n");
 #endif
 
     pc_kb_init();
@@ -449,6 +490,8 @@ int main(int argc, char **argv)
     /* S5-8: the circuit table loads the track and places the scenery
      * (S3d, drawn on Windows). */
     load_circuit(circuit);
+    g_car_model = car_from_args(argc, argv);
+    printf("car: %s (M = next car)\n", vrx_car_model_name(g_car_model));
 #ifdef _WIN32
     /* S3a: render window + portable core. If the window cannot be
      * created (no display/driver), keep driving headless - the sim
@@ -492,6 +535,19 @@ int main(int argc, char **argv)
             circuit = (circuit + 1) % VRX_CIRCUIT_COUNT;
             load_circuit(circuit);
             keys.reset = 1;
+        }
+        if (keys.car) {
+            /* M: the next car model, looks only - the race goes on. */
+            g_car_model = (g_car_model + 1) % VRX_CAR_MODEL_COUNT;
+            printf("car: %s\n", vrx_car_model_name(g_car_model));
+#ifdef _WIN32
+            scene_now.car_model = g_car_model;
+            scene_prev.car_model = g_car_model;
+            for (i = 0; i + 1 < race->car_count; i++) {
+                g_opp_now[i].car_model = opponent_model(i);
+                g_opp_prev[i].car_model = opponent_model(i);
+            }
+#endif
         }
         if (keys.reset) {
             /* R: back to the grid, a new race. */

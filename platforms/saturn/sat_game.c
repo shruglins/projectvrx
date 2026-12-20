@@ -10,6 +10,7 @@
 #include "ai/vrx_race.h"
 #include "core/vrx_determinism.h"
 #include "graphics/vrx_camera_fx.h"
+#include "graphics/vrx_car_models.h"
 #include "graphics/vrx_hud_values.h"
 #include "graphics/vrx_object_quads.h"
 #include "graphics/vrx_road_quads.h"
@@ -33,6 +34,7 @@ typedef struct pad_state {
     bool reset; /* pressed since the last frame */
     bool check; /* pressed since the last frame */
     bool times; /* pressed since the last frame */
+    bool car;   /* Y: next car model, pressed since the last frame */
 } pad_state;
 
 /* What the time of a picture goes into. VDP1 draws beside the CPU. */
@@ -84,6 +86,8 @@ static frame_stats g_stats;
 static uint32_t g_stage_counts[STAGE_COUNT]; /* picture in progress */
 static uint16_t g_all_start;
 static bool g_show_times;
+static int g_car_model;   /* the player's vrx_car_model_id */
+static int g_name_frames; /* pictures the car name stays on screen */
 
 static vrx_sim_state g_extra[MAX_EXTRA_CARS];
 static vrx_car_spin g_extra_spin[MAX_EXTRA_CARS];
@@ -103,9 +107,9 @@ static void on_blank_out(void *work)
 
 static void pad_read(pad_state *out)
 {
-    static bool was_start, was_x, was_z;
+    static bool was_start, was_x, was_z, was_y;
     smpc_peripheral_digital_t pad;
-    bool start, x, z;
+    bool start, x, y, z;
 
     smpc_peripheral_process();
     smpc_peripheral_digital_port(1, &pad);
@@ -123,12 +127,15 @@ static void pad_read(pad_state *out)
     }
     start = pad.pressed.button.start;
     x = pad.pressed.button.x;
+    y = pad.pressed.button.y;
     z = pad.pressed.button.z;
+    out->car = y && !was_y;
     out->reset = start && !was_start;
     out->check = z && !was_z;
     out->times = x && !was_x;
     was_start = start;
     was_x = x;
+    was_y = y;
     was_z = z;
 }
 
@@ -229,6 +236,8 @@ static void draw_extra_cars(vrx_quad_list *list, const vrx_view *view)
 
     for (i = g_extra_count - 1; i >= 0; i--) {
         vrx_scene_set_car(&scene, &g_extra[i]);
+        scene.car_model = (g_car_model + 1 + i) % VRX_CAR_MODEL_COUNT;
+        scene.flat_shading = 1;
         vrx_car_spin_update(&g_extra_spin[i], &scene);
         vrx_car_quads_add(list, view, &scene, &g_extra_spin[i]);
     }
@@ -241,6 +250,8 @@ static void draw_world(void)
     vrx_view view;
 
     vrx_scene_set_car(&g_scene, &g_sim);
+    g_scene.car_model = g_car_model;
+    g_scene.flat_shading = 1;
     vrx_chase_camera_fx_update(&g_camera, &g_sim, &g_scene);
     vrx_view_set(&view, &g_scene);
     sat_video_horizon(vrx_view_horizon(&view));
@@ -254,6 +265,10 @@ static void draw_world(void)
         for (i = 0; i < n; i++) {
             vrx_scene_set_body(&g_opp_scene[i], vrx_race_body(&g_race, i + 1),
                                g_sim.tick);
+            /* The other models in turn (looks only). */
+            g_opp_scene[i].car_model =
+                (g_car_model + 1 + i) % VRX_CAR_MODEL_COUNT;
+            g_opp_scene[i].flat_shading = 1;
             vrx_car_spin_update(&g_opp_spin[i], &g_opp_scene[i]);
         }
         vrx_object_quads_set_opponents(g_opp_scene, g_opp_spin, n);
@@ -299,6 +314,25 @@ static void show_times(void)
                  (unsigned long)g_stats.late, (unsigned long)g_stats.quads,
                  (unsigned long)g_stats.quads_max);
     dbgio_flush();
+}
+
+/* Y: the next car model, its name on the top line for two seconds. */
+static void car_next(void)
+{
+    g_car_model = (g_car_model + 1) % VRX_CAR_MODEL_COUNT;
+    g_name_frames = 60;
+    if (!g_show_times) {
+        dbgio_printf("\x1b[H %-20s\n", vrx_car_model_name(g_car_model));
+        dbgio_flush();
+    }
+}
+
+static void car_name_fade(void)
+{
+    if (g_name_frames > 0 && --g_name_frames == 0 && !g_show_times) {
+        dbgio_printf("\x1b[H %-20s\n", "");
+        dbgio_flush();
+    }
 }
 
 /* Sky and ground alone, for pages of text. */
@@ -363,6 +397,10 @@ void sat_game_run(void)
         if (pad.reset) {
             race_begin(false); /* START: back to the grid */
         }
+        if (pad.car) {
+            car_next(); /* looks only: the race goes on */
+        }
+        car_name_fade();
         while (ticks-- > 0) {
             tick(&pad.input);
         }
