@@ -46,3 +46,25 @@ the real cars the shapes were taken from.
   quits). Saturn pad: D-pad moves, A, C or START confirm, B back.
 - The menu runs before game_init: the race loop and the second-CPU physics
   are not touched. The runner commands 1..5 skip the menu as before.
+
+## D-MENU-4 - Checks (2026-12-20 23:55) - by: claude
+
+Branch prerace-menus (worktree .worktrees/prerace-menus), commit 8ad40d2.
+Not merged, not pushed: waits for the owner.
+- PC: build OK, ctest 1/1 passed; vrx_tests 20 suites, suite 20 (menu: 6
+  tests) passes. build/vrx.exe opens on the main menu (window picture
+  taken; no keys sent, owner rule).
+- Saturn: disc builds; runner on a disc built from main (fc96df2, worktree
+  .worktrees/_menu_base) against this branch, normal discs:
+  | command | race | all avg ms | all max | CPU 2 avg | late |
+  |---|---|---|---|---|---|
+  | 3 test circuit | 873d4c00 | 18.93 -> 18.94 | 23.2 -> 23.3 | 7.70 -> 7.72 | 0 -> 0 |
+  | 4 figure 8 | b59f2d76 | 27.20 -> 27.22 | 33.9 -> 34.0 | 10.76 -> 10.80 | 0 -> 0 |
+  Same as the PC both times. Through the menus (command 6,3,0,0 and
+  6,3,2,1: Bird Roadster on the figure 8) the race gives the same hashes
+  and times (18.94 / 27.29 ms avg).
+- Menu pictures on the Saturn: CPU 1.5 ms avg on the main screen, 6-8 ms
+  with the cars or the track lines, 18-20 ms on a picture that rewrites the
+  text; VDP1 at most 2.2 ms; at most 200 quads. Never late at 30 FPS.
+- Pictures: .worktrees/_menu_preview/pc_*.png (tools/menu_preview.c) and
+  saturn/m0-14s.png, m11-14s.png, m201-18s.png (runner -ShotAt).
