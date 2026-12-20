@@ -4,7 +4,12 @@
 
 void vrx_scene_set_car(vrx_render_scene *scene, const vrx_sim_state *sim)
 {
-    const vrx_vehicle_state *v = &sim->vehicle;
+    vrx_scene_set_body(scene, &sim->vehicle, sim->tick);
+}
+
+void vrx_scene_set_body(vrx_render_scene *scene, const vrx_vehicle_state *v,
+                        uint32_t tick)
+{
     int i;
 
     for (i = 0; i < 3; i++) {
@@ -18,5 +23,5 @@ void vrx_scene_set_car(vrx_render_scene *scene, const vrx_sim_state *sim)
         scene->wheel_suspension[i] = v->suspension_length[i];
         scene->wheel_speed[i] = v->wheel_speed[i];
     }
-    scene->sim_tick = sim->tick;
+    scene->sim_tick = tick;
 }

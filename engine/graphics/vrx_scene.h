@@ -10,6 +10,9 @@
 #include "core/vrx_sim.h"
 #include "math/fx32.h"
 
+/* Opponent cars a backend can draw beside the player's (S5-1). */
+#define VRX_SCENE_MAX_OPPONENTS 5
+
 /* Scene input for one frame: everything the renderer needs. S3a scope
  * is car + ground; S3b-3 adds the track road mesh (D-S3-18): the render
  * core reads the v1 track singleton (read-only) when draw_track is set. */
@@ -53,5 +56,9 @@ typedef struct vrx_render_scene {
 /* Copy the car fields and the tick from the simulation (D-S3-28: its state is
  * the single source). The camera fields and switches are left alone. */
 void vrx_scene_set_car(vrx_render_scene *scene, const vrx_sim_state *sim);
+
+/* The same from any car body (S5-1: opponents), with the tick given. */
+void vrx_scene_set_body(vrx_render_scene *scene, const vrx_vehicle_state *v,
+                        uint32_t tick);
 
 #endif /* VRX_GRAPHICS_VRX_SCENE_H */

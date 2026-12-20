@@ -44,7 +44,8 @@
 #define VRX_MODEL_GROUND 1
 #define VRX_MODEL_TRACK 2 /* S3b-3 road mesh (D-S3-18) */
 #define VRX_MODEL_SCENERY 3 /* S3d scenery (D-S3-47) */
-#define VRX_MODEL_COUNT 4
+#define VRX_MODEL_OPPONENT 4 /* S5-1: + 0..VRX_RENDER_MAX_OPPONENTS-1 */
+#define VRX_MODEL_COUNT (VRX_MODEL_OPPONENT + VRX_RENDER_MAX_OPPONENTS)
 
 /* Anti-z-fight constants (D-S3-18): the ground quad sits at y = 0 and
  * the road surface is at y ~= 0. The road renders this far ABOVE its
@@ -88,6 +89,15 @@ static S3L_Unit g_car_verts[VRX_CAR_VERT_COUNT * 3]; /* body space */
 static S3L_Unit g_car_view[VRX_CAR_VERT_COUNT * 3];  /* view space (D-S3-49) */
 static S3L_Index g_car_tris[VRX_CAR_TRI_COUNT * 3];
 static S3L_Model3D g_models[VRX_MODEL_COUNT];
+
+/* Opponent cars (S5-1): the same mesh, one view-space copy and one set of
+ * wheel phases each. The scenes belong to the caller
+ * (vrx_render_set_opponents). */
+static S3L_Unit g_opp_view[VRX_RENDER_MAX_OPPONENTS][VRX_CAR_VERT_COUNT * 3];
+static float g_opp_spin[VRX_RENDER_MAX_OPPONENTS][4];
+static uint32_t g_opp_tick[VRX_RENDER_MAX_OPPONENTS];
+static const vrx_render_scene *g_opp_scene;
+static int g_opp_count;
 
 /* Visual wheel-spin phase (radians) + the sim tick it was last integrated
  * to (D-S3-28). Float-only, render-core-local: touches no fx32 sim state,
@@ -176,7 +186,8 @@ static void view_mesh(const render_view *v, const S3L_Unit *in, S3L_Unit *out,
 }
 
 /* Car body space -> view space: roll, pitch, yaw, then the car position. */
-static void view_car(const render_view *v, const vrx_render_scene *scene)
+static void view_car(const render_view *v, const vrx_render_scene *scene,
+                     S3L_Unit *out)
 {
     float yaw = turn_to_rad(scene->car_yaw);
     float pitch = turn_to_rad(scene->car_pitch);
@@ -196,7 +207,7 @@ static void view_car(const render_view *v, const vrx_render_scene *scene)
         float y = y0 * cp + (float)b[2] * sp;
         float z = (float)b[2] * cp - y0 * sp;
         view_point(v, px + x * cy + z * sy, py + y, pz + z * cy - x * sy,
-                   &g_car_view[i * 3]);
+                   &out[i * 3]);
     }
 }
 
@@ -347,34 +358,48 @@ static void vrx_car_wheel_build(const vrx_render_scene *scene, int w,
 /* Rebuild the dynamic car parts (wheels + struts) from the scene's sim
  * snapshot and integrate the visual spin phases (D-S3-28). Called from
  * the collect stage. */
-static void vrx_car_dynamic_build(const vrx_render_scene *scene)
+static void vrx_car_spin_build(const vrx_render_scene *scene, float spin[4],
+                               uint32_t *last_tick)
 {
     const float two_pi = 6.2831853f;
     float dt = 0.0f;
     int w;
 
-    if (scene->sim_tick < g_last_tick) {
+    if (scene->sim_tick < *last_tick) {
         /* Sim reset (tick regressed): restart the phases. */
         for (w = 0; w < 4; w++) {
-            g_wheel_spin[w] = 0.0f;
+            spin[w] = 0.0f;
         }
-        g_last_tick = scene->sim_tick;
+        *last_tick = scene->sim_tick;
     } else {
-        dt = (float)(scene->sim_tick - g_last_tick) / 60.0f;
-        g_last_tick = scene->sim_tick;
+        dt = (float)(scene->sim_tick - *last_tick) / 60.0f;
+        *last_tick = scene->sim_tick;
     }
 
     for (w = 0; w < 4; w++) {
-        float ph = g_wheel_spin[w] +
+        float ph = spin[w] +
                    (fx32_to_float(scene->wheel_speed[w]) /
                     VRX_CAR_WHEEL_R_M) * dt;
         ph = fmodf(ph, two_pi);
         if (ph < 0.0f) {
             ph += two_pi;
         }
-        g_wheel_spin[w] = ph;
+        spin[w] = ph;
         vrx_car_wheel_build(scene, w, ph);
     }
+}
+
+static void vrx_car_dynamic_build(const vrx_render_scene *scene)
+{
+    vrx_car_spin_build(scene, g_wheel_spin, &g_last_tick);
+}
+
+void vrx_render_set_opponents(const vrx_render_scene *cars, int count)
+{
+    g_opp_scene = cars;
+    g_opp_count = cars == NULL || count < 0 ? 0
+                  : count > VRX_RENDER_MAX_OPPONENTS ? VRX_RENDER_MAX_OPPONENTS
+                                                     : count;
 }
 
 static void vrx_ground_mesh_build(void)
@@ -431,6 +456,13 @@ static void vrx_render_pixel(S3L_PixelInfo *p)
         color = g_scn_color[p->triangleIndex];
         break;
     default:
+        if (p->modelIndex >= VRX_MODEL_OPPONENT &&
+            p->modelIndex < VRX_MODEL_COUNT) {
+            color = p->triangleIndex < VRX_CAR_TRI_BODYNOSE
+                        ? VRX_COLOR_OPPONENT +
+                              ((int)p->modelIndex - VRX_MODEL_OPPONENT)
+                        : VRX_COLOR_TYRE;
+        }
         break;
     }
     if (color < VRX_COLOR_COUNT) {
@@ -442,6 +474,8 @@ static void vrx_render_pixel(S3L_PixelInfo *p)
 
 void vrx_render_init(vrx_render_clock_fn now_us)
 {
+    int i;
+
     g_clock = now_us;
     g_fb = NULL;
 
@@ -452,6 +486,10 @@ void vrx_render_init(vrx_render_clock_fn now_us)
      * integrates dt = 0, so test output stays deterministic. */
     memset(g_wheel_spin, 0, sizeof g_wheel_spin);
     g_last_tick = 0;
+    memset(g_opp_spin, 0, sizeof g_opp_spin);
+    memset(g_opp_tick, 0, sizeof g_opp_tick);
+    g_opp_scene = NULL;
+    g_opp_count = 0;
 
     /* NOTE: S3L_model3DInit counts are VERTEX and TRIANGLE counts (the
      * library multiplies by 3 internally); passing component counts made
@@ -466,6 +504,14 @@ void vrx_render_init(vrx_render_clock_fn now_us)
      * default.) */
     g_models[VRX_MODEL_GROUND].config.backfaceCulling = 0;
     g_models[VRX_MODEL_CAR].config.backfaceCulling = 0;
+    for (i = 0; i < VRX_RENDER_MAX_OPPONENTS; i++) {
+        S3L_Model3D *m = &g_models[VRX_MODEL_OPPONENT + i];
+
+        S3L_model3DInit(g_opp_view[i], VRX_CAR_VERT_COUNT, g_car_tris,
+                        VRX_CAR_TRI_COUNT, m);
+        m->config.backfaceCulling = 0;
+        m->config.visible = 0;
+    }
     /* Track model (S3b-3): invisible until the first successful mesh
      * build (collect stage); no backface culling - the road is seen
      * from both sides like the ground (D-S3-18). */
@@ -802,6 +848,7 @@ void vrx_render_memory_get(vrx_render_memory *out)
                        VRX_RENDER_BYTES_PER_PIXEL;
     out->z_buffer = (uint32_t)sizeof S3L_zBuffer;
     out->meshes = (uint32_t)(sizeof g_car_verts + sizeof g_car_view +
+                             sizeof g_opp_view + sizeof g_opp_spin +
                              sizeof g_car_tris + sizeof g_ground_view +
                              sizeof g_ground_verts + sizeof g_ground_tris +
                              sizeof g_track_mesh_fx + sizeof g_track_verts +
@@ -905,6 +952,18 @@ void vrx_render_frame(const vrx_render_scene *scene,
          * decision, exact fixed-point precision is not needed. */
         float dot_m = fwd_x * dx_m + fwd_z * dz_m;
         g_models[VRX_MODEL_CAR].config.visible = (dot_m > -4.0f) ? 1 : 0;
+        for (i = 0; i < VRX_RENDER_MAX_OPPONENTS; i++) {
+            int on = 0;
+
+            if (i < g_opp_count) {
+                const vrx_render_scene *o = &g_opp_scene[i];
+
+                dx_m = fx32_to_float(o->car_position[0] - cam_pos[0]);
+                dz_m = fx32_to_float(o->car_position[2] - cam_pos[2]);
+                on = fwd_x * dx_m + fwd_z * dz_m > -4.0f;
+            }
+            g_models[VRX_MODEL_OPPONENT + i].config.visible = on;
+        }
     }
 
     t2 = now_us_or_zero();
@@ -920,7 +979,23 @@ void vrx_render_frame(const vrx_render_scene *scene,
         /* World -> view (D-S3-49); the library camera stays identity. The
          * track and scenery meshes are rebuilt every frame, so they are
          * transformed in place. */
-        view_car(&view, scene);
+        /* Opponents first: they share the body-space mesh, whose wheels
+         * are rebuilt per car; the player's go back last. */
+        for (i = 0; i < g_opp_count; i++) {
+            if (g_models[VRX_MODEL_OPPONENT + i].config.visible) {
+                vrx_car_spin_build(&g_opp_scene[i], g_opp_spin[i],
+                                   &g_opp_tick[i]);
+                view_car(&view, &g_opp_scene[i], g_opp_view[i]);
+            }
+        }
+        if (g_opp_count > 0) {
+            int w;
+
+            for (w = 0; w < 4; w++) {
+                vrx_car_wheel_build(scene, w, g_wheel_spin[w]);
+            }
+        }
+        view_car(&view, scene, g_car_view);
         view_mesh(&view, g_ground_verts, g_ground_view, 4,
                   track_on ? -VRX_GROUND_DROP_UNITS : 0);
         if (track_on) {

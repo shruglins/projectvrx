@@ -35,6 +35,8 @@ ENGINE_SRCS := \
 	engine/world/vrx_scenery.c \
 	engine/world/track_circuit_v1.c \
 	engine/world/vrx_lap.c \
+	engine/ai/vrx_opponent.c \
+	engine/ai/vrx_race.c \
 	engine/graphics/vrx_font.c \
 	engine/graphics/vrx_hud_values.c \
 	engine/graphics/vrx_palette.c \

@@ -188,6 +188,13 @@ void vrx_car_quads_add(vrx_quad_list *list, const vrx_view *view,
                        const vrx_render_scene *scene,
                        const vrx_car_spin *spin)
 {
+    vrx_car_quads_add_color(list, view, scene, spin, VRX_COLOR_CAR);
+}
+
+void vrx_car_quads_add_color(vrx_quad_list *list, const vrx_view *view,
+                             const vrx_render_scene *scene,
+                             const vrx_car_spin *spin, vrx_color color)
+{
     static const box body = { -BODY_HALF_WIDTH, BODY_HALF_WIDTH, -CM(20),
                               CM(55), -NOSE_START, NOSE_START };
     static const box nose = { -CM(35), CM(35), CM(55), CM(85), NOSE_START,
@@ -206,7 +213,7 @@ void vrx_car_quads_add(vrx_quad_list *list, const vrx_view *view,
      * wheels: the body sides; front and rear: z = 0), so the side of each
      * plane the camera is on gives the order. */
     if (f.eye.z < NOSE_START) {
-        add_box(list, &f, &nose, VRX_COLOR_CAR);
+        add_box(list, &f, &nose, color);
     }
     first = f.eye.z > 0 ? 2 : 0; /* rear wheels first when seen from ahead */
     for (side = 0; side < 2; side++) { /* wheels beyond the body */
@@ -216,7 +223,7 @@ void vrx_car_quads_add(vrx_quad_list *list, const vrx_view *view,
             add_wheel(list, &f, scene, spin, (first ^ (i * 2)) + side);
         }
     }
-    add_box(list, &f, &body, VRX_COLOR_CAR);
+    add_box(list, &f, &body, color);
     for (side = 0; side < 2; side++) { /* wheels on the camera's side */
         fx32 out = side ? f.eye.x : -f.eye.x;
 
@@ -225,13 +232,13 @@ void vrx_car_quads_add(vrx_quad_list *list, const vrx_view *view,
         }
     }
     if (f.eye.z >= NOSE_START) {
-        add_box(list, &f, &nose, VRX_COLOR_CAR);
+        add_box(list, &f, &nose, color);
     }
 }
 
 /* ---- Depth sorting --------------------------------------------------- */
 
-enum { ITEM_PANEL, ITEM_TREE, ITEM_GANTRY };
+enum { ITEM_PANEL, ITEM_TREE, ITEM_GANTRY, ITEM_CAR };
 
 typedef struct item {
     int16_t next;
@@ -240,7 +247,9 @@ typedef struct item {
     uint16_t index;
 } item;
 
-#define MAX_ITEMS (2 * VRX_SCENERY_MAX_POSTS + VRX_SCENERY_MAX_TREES + 8)
+#define MAX_ITEMS \
+    (2 * VRX_SCENERY_MAX_POSTS + VRX_SCENERY_MAX_TREES + 8 + \
+     VRX_SCENE_MAX_OPPONENTS)
 #define BUCKETS   256 /* 1 m of depth each; the rest shares the last one */
 
 typedef struct post_view {
@@ -252,6 +261,26 @@ static int g_item_count;
 /* [0] is drawn before the car, [1] after it. */
 static int16_t g_bucket[2][BUCKETS];
 static post_view g_posts[2][VRX_SCENERY_MAX_POSTS];
+
+static const vrx_render_scene *g_opp_scene;
+static const vrx_car_spin *g_opp_spin;
+static int g_opp_count;
+
+void vrx_object_quads_set_opponents(const vrx_render_scene *cars,
+                                    const vrx_car_spin *spins, int count)
+{
+    g_opp_scene = cars;
+    g_opp_spin = spins;
+    g_opp_count = cars == NULL || spins == NULL || count < 0 ? 0
+                  : count > VRX_SCENE_MAX_OPPONENTS ? VRX_SCENE_MAX_OPPONENTS
+                                                    : count;
+}
+
+static void draw_opponent(vrx_quad_list *list, const vrx_view *view, int k)
+{
+    vrx_car_quads_add_color(list, view, &g_opp_scene[k], &g_opp_spin[k],
+                            (vrx_color)(VRX_COLOR_OPPONENT + k));
+}
 
 static void add_item(int after_car, fx32 depth, int type, int side, int index,
                      int length)
@@ -470,6 +499,9 @@ static void draw_bucket_list(vrx_quad_list *list, const vrx_view *view,
             case ITEM_TREE:
                 draw_tree(list, view, &scn->tree[it->index]);
                 break;
+            case ITEM_CAR:
+                draw_opponent(list, view, it->index);
+                break;
             default:
                 gantry_box(it->index, gantry_length, &b);
                 add_box(list, gantry, &b,
@@ -508,6 +540,9 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
     int i;
 
     if (scn == NULL || trk == NULL || scn->post_count == 0) {
+        for (i = 0; i < g_opp_count; i++) {
+            draw_opponent(list, view, i);
+        }
         vrx_car_quads_add(list, view, scene, spin);
         return;
     }
@@ -523,6 +558,13 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
         if (depth_of(view, scn->tree[i].x, scn->tree[i].z, 2 * VRX_ONE,
                      &depth)) {
             add_item(depth < car_depth, depth, ITEM_TREE, 0, i, 0);
+        }
+    }
+    for (i = 0; i < g_opp_count; i++) {
+        const fx32 *p = g_opp_scene[i].car_position;
+
+        if (depth_of(view, p[0], p[2], 3 * VRX_ONE, &depth)) {
+            add_item(depth < car_depth, depth, ITEM_CAR, 0, i, 0);
         }
     }
     if (scn->has_gantry && gantry_frame(scn, view, &gantry, &gantry_length)) {

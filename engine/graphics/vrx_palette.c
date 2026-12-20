@@ -19,5 +19,10 @@ const uint8_t vrx_palette[VRX_COLOR_COUNT][3] = {
     { 120, 125, 135 }, /* gantry legs */
     { 240, 190,  60 }, /* gantry beam */
     { 135, 180, 225 }, /* sky */
-    {   0,  90,   0 }  /* ground */
+    {   0,  90,   0 }, /* ground */
+    {  30,  80, 200 }, /* opponent 1, blue */
+    { 245, 215,   0 }, /* opponent 2, yellow */
+    { 240, 130,  20 }, /* opponent 3, orange */
+    { 130,  60, 170 }, /* opponent 4, purple */
+    {   0, 150, 150 }  /* opponent 5, teal */
 };

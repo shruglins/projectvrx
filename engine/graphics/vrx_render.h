@@ -58,6 +58,14 @@ void vrx_render_scene_lerp(const vrx_render_scene *a,
                            const vrx_render_scene *b, float t,
                            vrx_render_scene *out);
 void vrx_render_resize(uint32_t width, uint32_t height);
+
+/* Opponent cars drawn with every following frame (S5-1): `count` scenes,
+ * of which only the car fields and sim_tick are read. The array belongs to
+ * the caller and must stay valid; NULL or 0 draws none (the default after
+ * vrx_render_init). Each car is drawn in its own colour,
+ * VRX_COLOR_OPPONENT + index. */
+#define VRX_RENDER_MAX_OPPONENTS VRX_SCENE_MAX_OPPONENTS
+void vrx_render_set_opponents(const vrx_render_scene *cars, int count);
 void vrx_render_shutdown(void);
 
 /* Render one frame into framebuffer_rgb: VRX_RENDER_WIDTH *

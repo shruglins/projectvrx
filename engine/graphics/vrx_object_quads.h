@@ -22,6 +22,18 @@ void vrx_car_quads_add(vrx_quad_list *list, const vrx_view *view,
                        const vrx_render_scene *scene,
                        const vrx_car_spin *spin);
 
+/* One car in the given body colour (S5-1: opponents). */
+void vrx_car_quads_add_color(vrx_quad_list *list, const vrx_view *view,
+                             const vrx_render_scene *scene,
+                             const vrx_car_spin *spin, vrx_color color);
+
+/* Opponent cars drawn by every following vrx_object_quads_add, depth-sorted
+ * with the scenery (S5-1): car fields of `count` scenes and their wheel
+ * spins, both owned by the caller. NULL or 0 = none (the default). Car k
+ * is drawn in VRX_COLOR_OPPONENT + k. */
+void vrx_object_quads_set_opponents(const vrx_render_scene *cars,
+                                    const vrx_car_spin *spins, int count);
+
 /* The car and the placed scenery (vrx_scenery_get), far to near.
  * near_segment: where the car is (vrx_sim_state track_hint). */
 void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,

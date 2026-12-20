@@ -21,7 +21,8 @@ typedef enum vrx_color {
     VRX_COLOR_GANTRY_BEAM,
     VRX_COLOR_SKY,
     VRX_COLOR_GROUND,
-    VRX_COLOR_COUNT
+    VRX_COLOR_OPPONENT, /* + 0..4: body and nose of opponent 1..5 (S5-1) */
+    VRX_COLOR_COUNT = VRX_COLOR_OPPONENT + 5
 } vrx_color;
 
 extern const uint8_t vrx_palette[VRX_COLOR_COUNT][3]; /* R, G, B */

@@ -26,6 +26,8 @@ add_library(vrx_core
   engine/world/vrx_scenery.c
   engine/world/track_circuit_v1.c
   engine/world/vrx_lap.c
+  engine/ai/vrx_opponent.c
+  engine/ai/vrx_race.c
 )
 target_include_directories(vrx_core PUBLIC engine)
 target_compile_options(vrx_core PRIVATE -Wall -Wextra -Werror)
@@ -103,6 +105,7 @@ add_executable(vrx_tests
   tests/test_debug.c
   tests/test_determinism.c
   tests/test_quads.c
+  tests/test_race.c
   tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)
