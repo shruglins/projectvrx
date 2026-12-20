@@ -18,6 +18,7 @@
 #include "sat_check.h"
 #include "sat_host.h"
 #include "sat_hud.h"
+#include "sat_slave.h"
 #include "sat_time.h"
 #include "sat_video.h"
 #include "world/vrx_circuits.h"
@@ -39,27 +40,30 @@ typedef struct pad_state {
     bool circuit; /* R: next circuit, pressed since the last frame */
 } pad_state;
 
-/* What the time of a picture goes into. VDP1 draws beside the CPU. */
+/* What the time of a picture goes into. VDP1 draws beside the CPU, and so
+ * does the second CPU, which runs the physics (D-S5-33). */
 typedef enum stage {
     STAGE_INPUT,   /* pad, or the test driver */
-    STAGE_PHYSICS, /* all ticks of the picture, lap clock */
+    STAGE_PHYSICS, /* waiting for the second CPU; in the driven-laps check
+                    * all ticks of the picture, on this CPU */
     STAGE_ROAD,    /* camera, view and road quads */
     STAGE_OBJECTS, /* cars and scenery, sorting */
     STAGE_COMMANDS, /* VDP1 command table and its transfer */
     STAGE_HUD,
     STAGE_ALL,     /* the whole CPU work */
     STAGE_VDP1,
+    STAGE_CPU2,    /* the second CPU's physics job: ticks and test driver */
     STAGE_COUNT
 } stage;
 
 static const char *const g_stage_name[STAGE_COUNT] = {
-    "input", "physics", "road", "objects", "commands", "HUD", "all", "VDP1"
+    "input", "physics", "road", "objects", "commands", "HUD", "all", "VDP1",
+    "CPU 2"
 };
 
 typedef struct frame_stats {
     uint32_t frames, late, dropped_ticks; /* late: more than two ticks due */
     uint32_t max_ticks;
-    uint32_t tick_max, tick_sum_us;       /* one physics step */
     uint32_t quads, quads_max, quads_dropped;
     uint32_t last[STAGE_COUNT], max[STAGE_COUNT]; /* timer counts */
     uint32_t worst[STAGE_COUNT];          /* of the slowest picture */
@@ -76,11 +80,40 @@ typedef struct frame_stats {
  * game bit for bit. */
 #define RACE_CARS 6
 
+/* One physics step, written by whichever CPU runs the ticks. Uncached, so
+ * the other CPU reads what is in memory. */
+typedef struct step_stats {
+    uint32_t tick_max, tick_sum_us;
+#ifdef VRX_PROF_HEADER
+    uint32_t parts[VRX_PROF_COUNT]; /* of the slowest step */
+#endif
+} step_stats;
+
+/* The second CPU's job (D-S5-33): up to `ticks` race ticks, with the pad
+ * input or, with `driver`, the test driver; it stops early at `end`. */
+typedef enum job_stop { STOP_NEVER, STOP_TICK, STOP_FINISH } job_stop;
+typedef struct physics_job {
+    uint32_t ticks, end;
+    uint8_t stop;
+    bool driver;
+    vrx_sim_input input;
+} physics_job;
+
 static volatile uint32_t g_blanks;
 static uint32_t g_last_blank;
+/* While a job runs, g_race is the second CPU's; this CPU draws g_shown, a
+ * copy taken when the job before ended. So the picture shows the race one
+ * picture late, and the physics of the next picture runs beside it. */
 static vrx_race g_race;
+static vrx_race g_shown;
 #define g_sim (g_race.player)  /* car 0 */
 #define g_lap (g_race.lap[0])
+#define g_shown_sim (g_shown.player)
+#define g_shown_lap (g_shown.lap[0])
+static physics_job g_job;     /* written here, read there after a purge */
+static bool g_job_out;        /* a job has started and not been waited for */
+static volatile uint32_t g_job_counts __uncached; /* its timer counts */
+static step_stats g_steps __uncached;
 static vrx_render_scene g_opp_scene[VRX_RACE_MAX_OPPONENTS];
 static vrx_car_spin g_opp_spin[VRX_RACE_MAX_OPPONENTS];
 static vrx_render_scene g_scene;
@@ -90,13 +123,13 @@ static frame_stats g_stats;
 static uint32_t g_ticks_due; /* in this picture */
 static uint32_t g_stage_counts[STAGE_COUNT]; /* picture in progress */
 #ifdef VRX_PROF_HEADER
-uint32_t sat_prof_counts[VRX_PROF_COUNT];
-int sat_prof_part;
-uint16_t sat_prof_start;
+uint32_t sat_prof_counts[2][VRX_PROF_COUNT];
+int sat_prof_part[2];
+uint16_t sat_prof_start[2];
+static uint32_t g_cpu2_parts[VRX_PROF_COUNT]; /* jobs ended this picture */
 static struct {
     uint32_t sum_us[VRX_PROF_COUNT], max[VRX_PROF_COUNT];
     uint32_t worst[VRX_PROF_COUNT]; /* of the slowest picture */
-    uint32_t step[VRX_PROF_COUNT];  /* of the slowest physics step */
 } g_parts;
 #endif
 static uint16_t g_all_start;
@@ -172,9 +205,45 @@ static void draw_hud(void)
     uint16_t start = sat_time_now();
     vrx_hud_values hud;
 
-    vrx_hud_values_get(&hud, &g_sim, &g_lap);
+    vrx_hud_values_get(&hud, &g_shown_sim, &g_shown_lap);
     sat_hud_update(&hud);
     stage_end(STAGE_HUD, &start);
+}
+
+/* The race as it is now becomes the picture's. Only with no job running. */
+static void shown_update(void)
+{
+    memcpy(&g_shown, &g_race, sizeof g_shown);
+}
+
+/* Wait for the second CPU's job, if one runs; then g_race is this CPU's to
+ * read and change again. */
+static void physics_wait(void)
+{
+    uint16_t start;
+
+    if (!g_job_out) {
+        return;
+    }
+    start = sat_time_now();
+    sat_slave_wait();
+    g_job_out = false;
+    stage_end(STAGE_PHYSICS, &start);
+    stage_end(STAGE_ALL, &g_all_start);
+    g_stage_counts[STAGE_CPU2] += g_job_counts;
+    /* This CPU may still hold the race as it was before the job. */
+    cpu_cache_area_purge(&g_race, sizeof g_race);
+#ifdef VRX_PROF_HEADER
+    {
+        int i;
+
+        cpu_cache_area_purge(sat_prof_counts[1], sizeof sat_prof_counts[1]);
+        for (i = 0; i < VRX_PROF_COUNT; i++) {
+            g_cpu2_parts[i] += sat_prof_counts[1][i];
+            sat_prof_counts[1][i] = 0;
+        }
+    }
+#endif
 }
 
 /* A new race of `cars` on the grid, the player in the last place; with
@@ -189,21 +258,26 @@ static void race_begin(int cars, int laps)
     memset(g_opp_spin, 0, sizeof g_opp_spin);
 }
 
+/* Only with no job running. */
 static void stats_clear(void)
 {
     g_stats = (frame_stats){ 0 };
     memset(g_stage_counts, 0, sizeof g_stage_counts);
+    memset((void *)&g_steps, 0, sizeof g_steps);
 #ifdef VRX_PROF_HEADER
     memset(&g_parts, 0, sizeof g_parts);
     memset(sat_prof_counts, 0, sizeof sat_prof_counts);
+    memset(g_cpu2_parts, 0, sizeof g_cpu2_parts);
 #endif
 }
 
 /* Loads g_circuit too: the determinism check leaves another one. */
 static void game_init(int cars, int laps)
 {
+    physics_wait();
     vrx_circuit_load(g_circuit);
     race_begin(cars, laps);
+    shown_update();
     vrx_road_quads_init();
     (void)vrx_car_model_get(0); /* builds the models now, not in a picture */
     g_spin = (vrx_car_spin){ 0 };
@@ -240,32 +314,94 @@ static uint32_t frame_begin(void)
     return due;
 }
 
-static vrx_lap_event tick(const vrx_sim_input *input)
+/* One race tick, on either CPU: every car, contact and laps. */
+static vrx_lap_event race_tick(const vrx_sim_input *input)
 {
     uint16_t start = sat_time_now();
     uint32_t counts;
-    vrx_lap_event event;
 #ifdef VRX_PROF_HEADER
+    uint32_t *prof = sat_prof_counts[sat_prof_cpu()];
     uint32_t before[VRX_PROF_COUNT];
     int i;
 
-    memcpy(before, sat_prof_counts, sizeof before);
+    memcpy(before, prof, sizeof before);
 #endif
-    vrx_race_step(&g_race, input); /* every car, contact and laps */
+    vrx_race_step(&g_race, input);
     counts = sat_time_since(start);
 #ifdef VRX_PROF_HEADER
-    for (i = 0; i < VRX_PROF_COUNT && counts > g_stats.tick_max; i++) {
-        g_parts.step[i] = sat_prof_counts[i] - before[i];
+    for (i = 0; i < VRX_PROF_COUNT && counts > g_steps.tick_max; i++) {
+        g_steps.parts[i] = prof[i] - before[i];
     }
 #endif
-    g_stats.tick_sum_us += sat_time_us(counts);
-    g_stats.tick_max =
-        counts > g_stats.tick_max ? counts : g_stats.tick_max;
-    event = g_race.last_event[0];
+    g_steps.tick_sum_us += sat_time_us(counts);
+    if (counts > g_steps.tick_max) {
+        g_steps.tick_max = counts;
+    }
+    return g_race.last_event[0];
+}
+
+/* One tick on this CPU (the driven-laps check). */
+static vrx_lap_event tick(const vrx_sim_input *input)
+{
+    uint16_t start = sat_time_now();
+    vrx_lap_event event = race_tick(input);
+
     stage_end(STAGE_PHYSICS, &start);
     /* In parts: the timer wraps after 78 ms, which many ticks can take. */
     stage_end(STAGE_ALL, &g_all_start);
     return event;
+}
+
+static bool race_going(const vrx_race *r, int stop, uint32_t end)
+{
+    switch (stop) {
+    case STOP_TICK:
+        return r->player.tick < end;
+    case STOP_FINISH:
+        return r->phase != VRX_RACE_FINISHED;
+    default:
+        return true;
+    }
+}
+
+/* The job, on the second CPU. */
+static void physics_job_run(void)
+{
+    uint32_t n = g_job.ticks, counts = 0;
+#ifdef VRX_PROF_HEADER
+    sat_prof_part[1] = VRX_PROF_NONE;
+    sat_prof_start[1] = sat_time_now();
+#endif
+    while (n-- > 0 && race_going(&g_race, g_job.stop, g_job.end)) {
+        uint16_t start = sat_time_now();
+        vrx_sim_input input = g_job.input;
+
+        if (g_job.driver) {
+            vrx_determinism_drive(&g_sim, &input);
+        }
+        (void)race_tick(&input);
+        counts += sat_time_since(start);
+    }
+#ifdef VRX_PROF_HEADER
+    (void)vrx_prof_enter(VRX_PROF_NONE);
+#endif
+    g_job_counts = counts;
+}
+
+/* Start the next `ticks` on the second CPU: the pad input for all of them,
+ * or the test driver with `input` NULL. */
+static void physics_start(uint32_t ticks, const vrx_sim_input *input,
+                          job_stop stop, uint32_t end)
+{
+    g_job.ticks = ticks;
+    g_job.end = end;
+    g_job.stop = (uint8_t)stop;
+    g_job.driver = input == NULL;
+    if (input != NULL) {
+        g_job.input = *input;
+    }
+    g_job_out = true;
+    sat_slave_start(physics_job_run);
 }
 
 /* Load test: the cars beside the player's, not sorted against the rest. */
@@ -289,22 +425,22 @@ static void draw_world(void)
     vrx_quad_list *list = sat_video_begin();
     vrx_view view;
 
-    vrx_scene_set_car(&g_scene, &g_sim);
+    vrx_scene_set_car(&g_scene, &g_shown_sim);
     g_scene.car_model = g_car_model;
     g_scene.flat_shading = 1;
-    vrx_chase_camera_fx_update(&g_camera, &g_sim, &g_scene);
+    vrx_chase_camera_fx_update(&g_camera, &g_shown_sim, &g_scene);
     vrx_view_set(&view, &g_scene);
     sat_video_horizon(vrx_view_horizon(&view));
-    vrx_road_quads_add(list, &view, g_sim.track_hint);
+    vrx_road_quads_add(list, &view, g_shown_sim.track_hint);
     stage_end(STAGE_ROAD, &start);
 
     draw_extra_cars(list, &view);
     {
-        int i, n = g_race.car_count - 1;
+        int i, n = g_shown.car_count - 1;
 
         for (i = 0; i < n; i++) {
-            vrx_scene_set_body(&g_opp_scene[i], vrx_race_body(&g_race, i + 1),
-                               g_sim.tick);
+            vrx_scene_set_body(&g_opp_scene[i], vrx_race_body(&g_shown, i + 1),
+                               g_shown_sim.tick);
             /* The other models in turn (looks only). */
             g_opp_scene[i].car_model =
                 (g_car_model + 1 + i) % VRX_CAR_MODEL_COUNT;
@@ -314,7 +450,7 @@ static void draw_world(void)
         vrx_object_quads_set_opponents(g_opp_scene, g_opp_spin, n);
     }
     vrx_car_spin_update(&g_spin, &g_scene);
-    vrx_object_quads_add(list, &view, &g_scene, &g_spin, g_sim.track_hint);
+    vrx_object_quads_add(list, &view, &g_scene, &g_spin, g_shown_sim.track_hint);
     stage_end(STAGE_OBJECTS, &start);
 
     g_stats.quads = list->count;
@@ -411,17 +547,19 @@ static void frame_end(void)
         memcpy(g_stats.worst, g_stage_counts, sizeof g_stats.worst);
         g_stats.worst_frame = g_stats.frames;
         g_stats.worst_ticks = g_ticks_due;
-        g_stats.worst_segment = (uint32_t)g_sim.track_hint;
+        g_stats.worst_segment = (uint32_t)g_shown_sim.track_hint;
     }
 #ifdef VRX_PROF_HEADER
     vrx_prof_enter(VRX_PROF_NONE); /* the rest of this picture */
     for (i = 0; i < VRX_PROF_COUNT; i++) {
-        uint32_t counts = sat_prof_counts[i];
+        /* Both CPUs: the parts of the job that ended in this picture. */
+        uint32_t counts = sat_prof_counts[0][i] + g_cpu2_parts[i];
 
         g_parts.sum_us[i] += sat_time_us(counts);
         g_parts.max[i] = counts > g_parts.max[i] ? counts : g_parts.max[i];
         g_parts.worst[i] = worst ? counts : g_parts.worst[i];
-        sat_prof_counts[i] = 0;
+        sat_prof_counts[0][i] = 0;
+        g_cpu2_parts[i] = 0;
     }
 #endif
     for (i = 0; i < STAGE_COUNT; i++) {
@@ -449,6 +587,10 @@ void sat_game_run(void)
 
         pad_read(&pad);
         stage_end(STAGE_INPUT, &input_start);
+        /* The ticks of the last picture are done: draw them now, while the
+         * second CPU runs the ticks of this one. */
+        physics_wait();
+        shown_update();
         if (pad.check) {
             clear_picture();
             sat_check_run();
@@ -479,9 +621,7 @@ void sat_game_run(void)
             car_next(); /* looks only: the race goes on */
         }
         name_fade();
-        while (ticks-- > 0) {
-            tick(&pad.input);
-        }
+        physics_start(ticks, &pad.input, STOP_NEVER, 0);
         draw_world();
         draw_hud();
         frame_end();
@@ -532,8 +672,8 @@ static void report_stages(uint32_t ticks, uint32_t blanks, int cars)
                     (unsigned long)g_stats.max_ticks,
                     (unsigned long)g_stats.dropped_ticks);
     sat_host_printf("%d cars; physics step: avg %lu max %lu us\n", cars,
-                    (unsigned long)(g_stats.tick_sum_us / ticks),
-                    (unsigned long)sat_time_us(g_stats.tick_max));
+                    (unsigned long)(g_steps.tick_sum_us / ticks),
+                    (unsigned long)sat_time_us(g_steps.tick_max));
     sat_host_printf("us per picture: avg, max, in the worst picture\n");
     for (i = 0; i < STAGE_COUNT; i++) {
         sat_host_printf(" %-8s %5lu %5lu %5lu\n", g_stage_name[i],
@@ -548,6 +688,8 @@ static void report_stages(uint32_t ticks, uint32_t blanks, int cars)
     sat_host_printf("quads: max %lu, dropped %lu\n",
                     (unsigned long)g_stats.quads_max,
                     (unsigned long)g_stats.quads_dropped);
+    sat_host_printf("CPU 2 stack: %lu bytes used\n",
+                    (unsigned long)sat_slave_stack_used());
 }
 
 void sat_game_run_laps(int extra_cars, bool show_times_page)
@@ -591,6 +733,7 @@ void sat_game_run_laps(int extra_cars, bool show_times_page)
                                 (unsigned long)want);
             }
         }
+        shown_update(); /* one CPU here: the picture is the race as it is */
         draw_world();
         draw_hud();
         frame_end();
@@ -625,43 +768,44 @@ static void report_parts(void)
                         (unsigned long)(g_parts.sum_us[i] / g_stats.frames),
                         (unsigned long)sat_time_us(g_parts.max[i]),
                         (unsigned long)sat_time_us(g_parts.worst[i]),
-                        (unsigned long)sat_time_us(g_parts.step[i]));
+                        (unsigned long)sat_time_us(g_steps.parts[i]));
     }
 #endif
 }
 
 /* Drive the race from game_init to tick `end`, or to the finish with
- * `end` 0, and report the stage times from the release on. */
+ * `end` 0, and report the stage times from the release on. The ticks run
+ * on the second CPU, one picture ahead of the drawing (D-S5-33). */
 static void race_measure(uint32_t end)
 {
+    job_stop stop = end != 0 ? STOP_TICK : STOP_FINISH;
     uint32_t start = 0, blanks = 0;
     bool released = false;
 
-    while (end != 0 ? g_sim.tick < end : g_race.phase != VRX_RACE_FINISHED) {
-        uint32_t ticks;
+    do {
+        uint32_t ticks = frame_begin();
 
+        physics_wait();
+        shown_update();
         if (!released && g_race.phase != VRX_RACE_COUNTDOWN) {
             /* Measure from the release: the grid stands still before. */
             released = true;
             stats_clear();
+            g_stats.frames = 1; /* this one */
+            g_stats.max_ticks = ticks;
             start = g_sim.tick;
-            blanks = g_blanks;
+            blanks = g_last_blank - ticks;
         }
-        ticks = frame_begin();
-        while (ticks-- > 0 && (end != 0 ? g_sim.tick < end
-                                        : g_race.phase != VRX_RACE_FINISHED)) {
-            vrx_sim_input input;
-            uint16_t input_start = sat_time_now();
-
-            vrx_determinism_drive(&g_sim, &input);
-            stage_end(STAGE_INPUT, &input_start);
-            tick(&input);
+        if (race_going(&g_race, stop, end)) {
+            physics_start(ticks, NULL, stop, end);
+        } else {
+            /* The blanks whose ticks ran; this picture only shows them. */
+            blanks = g_last_blank - ticks - blanks;
         }
         draw_world();
         draw_hud();
         frame_end();
-    }
-    blanks = g_blanks - blanks;
+    } while (g_job_out);
     clear_picture();
     report_stages(g_sim.tick - start, blanks, g_race.car_count);
     report_parts();

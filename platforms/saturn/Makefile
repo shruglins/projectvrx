@@ -58,6 +58,7 @@ SH_SRCS := \
 	sat_game.c \
 	sat_host.c \
 	sat_hud.c \
+	sat_slave.c \
 	sat_video.c \
 	$(addprefix $(ROOT)/,$(ENGINE_SRCS))
 
