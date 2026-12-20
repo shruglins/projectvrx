@@ -7,8 +7,8 @@
  * second CPU while this one draws the picture before (D-S5-33).
  *
  * Pad 1: left/right steer, A or C throttle, B brake, START back to the start
- * line, X the stage times, Y the next car, Z the determinism check, R (right
- * shoulder) the next circuit and a new race on it. */
+ * line, X the stage times, Y the next car, R or Z the next circuit and a new
+ * race on it, L held + R or Z the determinism check. */
 
 #include <stdbool.h>
 

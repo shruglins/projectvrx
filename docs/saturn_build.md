@@ -58,8 +58,10 @@ C:\Users\admin\tools\ymir-0.4.3\ymir-sdl3.exe -p C:\Users\admin\tools\ymir-0.4.3
 
 Pad: left/right steer, A or C throttle, B brake, START back to the start line,
 X the stage times on or off, Y the next car model (BMW 323Ci, Ford Focus,
-Mazda MX-5; looks only), Z the determinism check, R (right shoulder) the next
-circuit and a new race on it. The disc starts on the test circuit; the other
+Mazda MX-5; looks only), R or Z the next circuit and a new race on it, L held
+with R or Z the determinism check. In Ymir's default bindings, next circuit is
+E or O on the keyboard and the right shoulder button (Saturn Z) or right
+trigger (Saturn R) on a gamepad; L is Q or the left trigger. The disc starts on the test circuit; the other
 one is the off-road figure 8 (below 30 FPS at times with six cars,
 D-S5-30). Ymir's keyboard bindings are under Settings, Input.
 
