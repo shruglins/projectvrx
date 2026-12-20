@@ -15,7 +15,9 @@ void sat_game_run(void);
 
 /* Drive VRX_DETERMINISM_LAPS laps with the shared test driver and report
  * lap times, final state and stage times to the runner. extra_cars (0..5)
- * adds fully simulated and drawn cars as a load test (S4-8). */
-void sat_game_run_laps(int extra_cars, bool show_times_page);
+ * adds fully simulated and drawn cars as a load test (S4-8). race: the
+ * player starts in the six-car race of the game instead of alone; the times
+ * count, there is no PC result to compare with. */
+void sat_game_run_laps(int extra_cars, bool show_times_page, bool race);
 
 #endif /* VRX_SAT_GAME_H */

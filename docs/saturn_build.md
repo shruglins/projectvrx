@@ -30,7 +30,9 @@ script, which prints the text and can save pictures). `-Command 1` is the
 determinism check, `-Command 2` drives one lap with the test driver (about a
 minute) and reports the lap time, final state and the time of every stage.
 `-Command 2,5` adds five simulated and drawn cars as a load test,
-`-Command 2,0,1` shows the stage times on the screen as well:
+`-Command 2,0,1` shows the stage times on the screen as well.
+`-Command 3` drives one lap of the real six-car race (light opponents) and
+reports its stage times:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\saturn_run.ps1 -Command 2 -Seconds 200 -Shot build-saturn\shot.png

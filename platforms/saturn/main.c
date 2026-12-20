@@ -9,7 +9,12 @@
 #include "sat_video.h"
 
 /* First command byte from the test runner; without one the game starts. */
-enum { COMMAND_GAME = 0, COMMAND_CHECK = 1, COMMAND_LAPS = 2 };
+enum {
+    COMMAND_GAME = 0,
+    COMMAND_CHECK = 1,
+    COMMAND_LAPS = 2,
+    COMMAND_RACE = 3
+};
 
 int main(void)
 {
@@ -25,7 +30,11 @@ int main(void)
         sat_check_run();
         break;
     case COMMAND_LAPS:
-        sat_game_run_laps(sat_host_command(1), sat_host_command(2) != 0);
+        sat_game_run_laps(sat_host_command(1), sat_host_command(2) != 0,
+                          false);
+        break;
+    case COMMAND_RACE:
+        sat_game_run_laps(0, sat_host_command(1) != 0, true);
         break;
     default:
         sat_game_run();

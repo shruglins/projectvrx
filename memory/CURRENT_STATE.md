@@ -1,9 +1,9 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 17:20
-Last session by: claude (car models merged to main)
+Last updated: 2026-12-20 17:26
+Last session by: claude (real race timed on the Saturn)
 Working tree: clean except ?? patch_context_tool.py (carry-over 2).
-Branch: main. car-models-flat-shading is merged; its worktree is still in
+Branch: saturn-race-profile (from main 0314364, not merged). car-models-flat-shading is merged; its worktree is still in
 .worktrees/.
 Active profile for next session: owner picks - see AGENTS.md.
 
@@ -73,7 +73,8 @@ OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
-NO ACTIVE TASK. Wait for an owner directive: S5-6 (tuning) or the bump
+NO ACTIVE TASK. The real race misses 30 FPS on the Saturn (D-S5-26, branch
+saturn-race-profile). Wait for an owner directive: that, S5-6 or the bump
 system (carry-over 14). Do not start either without one.
 
 ## Handoff prompt

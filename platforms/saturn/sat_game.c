@@ -443,7 +443,7 @@ static void extra_cars_tick(void)
     stage_end(STAGE_PHYSICS, &start);
 }
 
-void sat_game_run_laps(int extra_cars, bool show_times_page)
+void sat_game_run_laps(int extra_cars, bool show_times_page, bool race)
 {
     uint32_t blanks, hash, hud_hash = VRX_HUD_HASH_START;
     bool ok = true;
@@ -452,8 +452,8 @@ void sat_game_run_laps(int extra_cars, bool show_times_page)
     g_show_times = show_times_page;
     vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
     extra_cars_init(extra_cars);
-    game_init(true);
-    sat_host_printf("DRIVEN LAPS\n");
+    game_init(!race);
+    sat_host_printf(race ? "RACE LAP\n" : "DRIVEN LAPS\n");
     blanks = g_blanks;
     while (g_lap.laps_completed < VRX_DETERMINISM_LAPS) {
         uint32_t ticks = frame_begin();
@@ -477,6 +477,12 @@ void sat_game_run_laps(int extra_cars, bool show_times_page)
                 uint32_t want =
                     vrx_determinism_lap_ticks[g_lap.laps_completed - 1];
 
+                if (race) { /* traffic: no PC table for it */
+                    sat_host_printf("lap %u: %lu ticks\n",
+                                    g_lap.laps_completed,
+                                    (unsigned long)g_lap.last_ticks);
+                    continue;
+                }
                 ok = ok && g_lap.last_ticks == want;
                 sat_host_printf("lap %u: %lu ticks, PC %lu\n",
                                 g_lap.laps_completed,
@@ -491,12 +497,17 @@ void sat_game_run_laps(int extra_cars, bool show_times_page)
     blanks = g_blanks - blanks;
     clear_picture();
     hash = vrx_state_hash(&g_sim);
-    ok = ok && hash == vrx_determinism_laps_hash;
-    sat_host_printf("state %08lx, PC %08lx\n", (unsigned long)hash,
-                    (unsigned long)vrx_determinism_laps_hash);
-    ok = ok && hud_hash == vrx_hud_laps_hash;
-    sat_host_printf("HUD %08lx, PC %08lx\n", (unsigned long)hud_hash,
-                    (unsigned long)vrx_hud_laps_hash);
+    if (race) {
+        sat_host_printf("state %08lx, HUD %08lx\n", (unsigned long)hash,
+                        (unsigned long)hud_hash);
+    } else {
+        ok = ok && hash == vrx_determinism_laps_hash;
+        sat_host_printf("state %08lx, PC %08lx\n", (unsigned long)hash,
+                        (unsigned long)vrx_determinism_laps_hash);
+        ok = ok && hud_hash == vrx_hud_laps_hash;
+        sat_host_printf("HUD %08lx, PC %08lx\n", (unsigned long)hud_hash,
+                        (unsigned long)vrx_hud_laps_hash);
+    }
     sat_host_printf("%lu ticks in %lu blanks, %lu pictures, %lu late, "
                     "max %lu ticks, %lu dropped\n",
                     (unsigned long)g_sim.tick, (unsigned long)blanks,
@@ -504,7 +515,7 @@ void sat_game_run_laps(int extra_cars, bool show_times_page)
                     (unsigned long)g_stats.max_ticks,
                     (unsigned long)g_stats.dropped_ticks);
     sat_host_printf("%d cars; physics step: avg %lu max %lu us\n",
-                    g_extra_count + 1,
+                    g_race.car_count + g_extra_count,
                     (unsigned long)(g_stats.tick_sum_us / g_sim.tick),
                     (unsigned long)sat_time_us(g_stats.tick_max));
     sat_host_printf("us per picture: avg, max\n");
@@ -516,5 +527,9 @@ void sat_game_run_laps(int extra_cars, bool show_times_page)
     sat_host_printf("quads: max %lu, dropped %lu\n",
                     (unsigned long)g_stats.quads_max,
                     (unsigned long)g_stats.quads_dropped);
+    if (race) {
+        sat_host_printf("RESULT: RACE LAP DONE\n");
+        return;
+    }
     sat_host_printf(ok ? "RESULT: SAME AS THE PC\n" : "RESULT: DIFFERENT\n");
 }
