@@ -5,6 +5,7 @@
 #include <yaul.h>
 
 #include <stdio.h>
+#include <string.h>
 
 #include "core/vrx_determinism.h"
 #include "graphics/vrx_camera_fx.h"
@@ -30,17 +31,38 @@ typedef struct pad_state {
     vrx_sim_input input;
     bool reset; /* pressed since the last frame */
     bool check; /* pressed since the last frame */
+    bool times; /* pressed since the last frame */
 } pad_state;
+
+/* What the time of a picture goes into. VDP1 draws beside the CPU. */
+typedef enum stage {
+    STAGE_INPUT,   /* pad, or the test driver */
+    STAGE_PHYSICS, /* all ticks of the picture, lap clock */
+    STAGE_ROAD,    /* camera, view and road quads */
+    STAGE_OBJECTS, /* cars and scenery, sorting */
+    STAGE_COMMANDS, /* VDP1 command table and its transfer */
+    STAGE_HUD,
+    STAGE_ALL,     /* the whole CPU work */
+    STAGE_VDP1,
+    STAGE_COUNT
+} stage;
+
+static const char *const g_stage_name[STAGE_COUNT] = {
+    "input", "physics", "road", "objects", "commands", "HUD", "all", "VDP1"
+};
 
 typedef struct frame_stats {
     uint32_t frames, late, dropped_ticks; /* late: more than two ticks due */
     uint32_t max_ticks;
-    uint32_t work_max, physics_max;       /* timer counts */
-    uint32_t work_sum_us, physics_sum_us;
-    uint32_t quads_max, quads_dropped;
-    uint32_t build_sum_us, build_max;     /* camera and quad list */
-    uint32_t plot_sum_us, plot_max;       /* VDP1 */
+    uint32_t tick_max, tick_sum_us;       /* one physics step */
+    uint32_t quads, quads_max, quads_dropped;
+    uint32_t last[STAGE_COUNT], max[STAGE_COUNT]; /* timer counts */
+    uint32_t sum_us[STAGE_COUNT];
 } frame_stats;
+
+/* Cars beside the player's in the load test, 8 m apart on the same line. */
+#define MAX_EXTRA_CARS 5
+#define EXTRA_CAR_TICKS 45
 
 static volatile uint32_t g_blanks;
 static uint32_t g_last_blank;
@@ -50,6 +72,13 @@ static vrx_render_scene g_scene;
 static vrx_chase_camera_fx g_camera;
 static vrx_car_spin g_spin;
 static frame_stats g_stats;
+static uint32_t g_stage_counts[STAGE_COUNT]; /* picture in progress */
+static uint16_t g_all_start;
+static bool g_show_times;
+
+static vrx_sim_state g_extra[MAX_EXTRA_CARS];
+static vrx_car_spin g_extra_spin[MAX_EXTRA_CARS];
+static int g_extra_count;
 
 static void on_blank_in(void *work)
 {
@@ -65,9 +94,9 @@ static void on_blank_out(void *work)
 
 static void pad_read(pad_state *out)
 {
-    static bool was_start, was_z;
+    static bool was_start, was_x, was_z;
     smpc_peripheral_digital_t pad;
-    bool start, z;
+    bool start, x, z;
 
     smpc_peripheral_process();
     smpc_peripheral_digital_port(1, &pad);
@@ -84,19 +113,33 @@ static void pad_read(pad_state *out)
         out->input.steering = STEER_LOCK;
     }
     start = pad.pressed.button.start;
+    x = pad.pressed.button.x;
     z = pad.pressed.button.z;
     out->reset = start && !was_start;
     out->check = z && !was_z;
+    out->times = x && !was_x;
     was_start = start;
+    was_x = x;
     was_z = z;
+}
+
+/* The time since *start belongs to `what`; the next stage starts now. */
+static void stage_end(stage what, uint16_t *start)
+{
+    uint16_t now = sat_time_now();
+
+    g_stage_counts[what] += (uint16_t)(now - *start);
+    *start = now;
 }
 
 static void draw_hud(void)
 {
+    uint16_t start = sat_time_now();
     vrx_hud_values hud;
 
     vrx_hud_values_get(&hud, &g_sim, &g_lap);
     sat_hud_update(&hud);
+    stage_end(STAGE_HUD, &start);
 }
 
 static void game_init(void)
@@ -114,6 +157,7 @@ static void game_init(void)
     draw_hud();
     sat_hud_show(true);
     g_stats = (frame_stats){ 0 };
+    memset(g_stage_counts, 0, sizeof g_stage_counts);
     vdp_sync_vblank_in_set(on_blank_in, NULL);
     vdp_sync_vblank_out_set(on_blank_out, NULL);
     g_last_blank = g_blanks;
@@ -135,26 +179,39 @@ static uint32_t frame_begin(void)
         due = MAX_TICKS;
     }
     g_stats.max_ticks = due > g_stats.max_ticks ? due : g_stats.max_ticks;
+    g_all_start = sat_time_now();
     return due;
-}
-
-/* Largest and sum of one measured stage. */
-static void note(uint32_t counts, uint32_t *sum_us, uint32_t *max)
-{
-    *sum_us += sat_time_us(counts);
-    *max = counts > *max ? counts : *max;
 }
 
 static vrx_lap_event tick(const vrx_sim_input *input)
 {
     uint16_t start = sat_time_now();
+    uint32_t counts;
     vrx_lap_event event;
 
     vrx_sim_step(&g_sim, input);
+    counts = sat_time_since(start);
+    g_stats.tick_sum_us += sat_time_us(counts);
+    g_stats.tick_max =
+        counts > g_stats.tick_max ? counts : g_stats.tick_max;
     event = vrx_lap_update(&g_lap, g_sim.vehicle.position, g_sim.tick);
-    note(sat_time_since(start), &g_stats.physics_sum_us,
-         &g_stats.physics_max);
+    stage_end(STAGE_PHYSICS, &start);
+    /* In parts: the timer wraps after 78 ms, which many ticks can take. */
+    stage_end(STAGE_ALL, &g_all_start);
     return event;
+}
+
+/* Load test: the cars beside the player's, not sorted against the rest. */
+static void draw_extra_cars(vrx_quad_list *list, const vrx_view *view)
+{
+    static vrx_render_scene scene;
+    int i;
+
+    for (i = g_extra_count - 1; i >= 0; i--) {
+        vrx_scene_set_car(&scene, &g_extra[i]);
+        vrx_car_spin_update(&g_extra_spin[i], &scene);
+        vrx_car_quads_add(list, view, &scene, &g_extra_spin[i]);
+    }
 }
 
 static void draw_world(void)
@@ -166,18 +223,52 @@ static void draw_world(void)
     vrx_scene_set_car(&g_scene, &g_sim);
     vrx_chase_camera_fx_update(&g_camera, &g_sim, &g_scene);
     vrx_view_set(&view, &g_scene);
+    sat_video_horizon(vrx_view_horizon(&view));
     vrx_road_quads_add(list, &view, g_sim.track_hint);
+    stage_end(STAGE_ROAD, &start);
+
+    draw_extra_cars(list, &view);
     vrx_car_spin_update(&g_spin, &g_scene);
     vrx_object_quads_add(list, &view, &g_scene, &g_spin, g_sim.track_hint);
-    sat_video_horizon(vrx_view_horizon(&view));
-    note(sat_time_since(start), &g_stats.build_sum_us, &g_stats.build_max);
+    stage_end(STAGE_OBJECTS, &start);
 
-    if (list->count > g_stats.quads_max) {
-        g_stats.quads_max = list->count;
-    }
+    g_stats.quads = list->count;
+    g_stats.quads_max =
+        list->count > g_stats.quads_max ? list->count : g_stats.quads_max;
     g_stats.quads_dropped += list->dropped;
-    note(sat_video_plot_time(), &g_stats.plot_sum_us, &g_stats.plot_max);
+    g_stage_counts[STAGE_VDP1] = sat_video_plot_time();
     sat_video_draw();
+    stage_end(STAGE_COMMANDS, &start);
+}
+
+/* Tenths of a millisecond. */
+static unsigned tenths(uint32_t us)
+{
+    return (unsigned)((us + 50) / 100);
+}
+
+/* Table of the stages, last picture, average and worst, in ms. */
+static void show_times(void)
+{
+    int i;
+
+    if (!g_show_times || g_stats.frames % 16 != 1 || g_stats.frames < 16) {
+        return;
+    }
+    dbgio_puts("\x1b[H ms       last   avg   max\n");
+    for (i = 0; i < STAGE_COUNT; i++) {
+        unsigned last = tenths(sat_time_us(g_stats.last[i]));
+        unsigned avg = tenths(g_stats.sum_us[i] / g_stats.frames);
+        unsigned max = tenths(sat_time_us(g_stats.max[i]));
+
+        dbgio_printf(" %-8s%3u.%u %3u.%u %3u.%u\n", g_stage_name[i],
+                     last / 10, last % 10, avg / 10, avg % 10, max / 10,
+                     max % 10);
+    }
+    dbgio_printf(" late %lu  quads %lu max %lu  \n",
+                 (unsigned long)g_stats.late, (unsigned long)g_stats.quads,
+                 (unsigned long)g_stats.quads_max);
+    dbgio_flush();
 }
 
 /* Sky and ground alone, for pages of text. */
@@ -190,9 +281,20 @@ static void clear_picture(void)
     dbgio_puts("\x1b[H\x1b[2J");
 }
 
-static void frame_end(uint16_t start)
+static void frame_end(void)
 {
-    note(sat_time_since(start), &g_stats.work_sum_us, &g_stats.work_max);
+    int i;
+
+    show_times();
+    stage_end(STAGE_ALL, &g_all_start);
+    for (i = 0; i < STAGE_COUNT; i++) {
+        uint32_t counts = g_stage_counts[i];
+
+        g_stats.last[i] = counts;
+        g_stats.sum_us[i] += sat_time_us(counts);
+        g_stats.max[i] = counts > g_stats.max[i] ? counts : g_stats.max[i];
+        g_stage_counts[i] = 0;
+    }
     /* Not before the first blank: the picture belongs to the second. */
     while (g_blanks == g_last_blank) {
     }
@@ -206,9 +308,10 @@ void sat_game_run(void)
     game_init();
     while (true) {
         uint32_t ticks = frame_begin();
-        uint16_t start = sat_time_now();
+        uint16_t input_start = sat_time_now();
 
         pad_read(&pad);
+        stage_end(STAGE_INPUT, &input_start);
         if (pad.check) {
             clear_picture();
             sat_check_run();
@@ -222,6 +325,11 @@ void sat_game_run(void)
             game_init();
             continue;
         }
+        if (pad.times) {
+            g_show_times = !g_show_times;
+            dbgio_puts("\x1b[H\x1b[2J");
+            dbgio_flush();
+        }
         if (pad.reset) {
             vrx_sim_reset(&g_sim);
             vrx_lap_restart(&g_lap);
@@ -231,28 +339,66 @@ void sat_game_run(void)
         }
         draw_world();
         draw_hud();
-        frame_end(start);
+        frame_end();
     }
 }
 
-void sat_game_run_laps(void)
+/* Put the extra cars on the road ahead of the player. */
+static void extra_cars_init(int count)
+{
+    int i, t;
+
+    g_extra_count = count > MAX_EXTRA_CARS ? MAX_EXTRA_CARS : count;
+    memset(g_extra_spin, 0, sizeof g_extra_spin);
+    for (i = 0; i < g_extra_count; i++) {
+        vrx_sim_reset(&g_extra[i]);
+        for (t = 0; t < 60 + (i + 1) * EXTRA_CAR_TICKS; t++) {
+            vrx_sim_input input;
+
+            vrx_determinism_drive(&g_extra[i], &input);
+            vrx_sim_step(&g_extra[i], &input);
+        }
+    }
+}
+
+static void extra_cars_tick(void)
+{
+    uint16_t start = sat_time_now();
+    int i;
+
+    for (i = 0; i < g_extra_count; i++) {
+        vrx_sim_input input;
+
+        vrx_determinism_drive(&g_extra[i], &input);
+        vrx_sim_step(&g_extra[i], &input);
+    }
+    stage_end(STAGE_PHYSICS, &start);
+}
+
+void sat_game_run_laps(int extra_cars, bool show_times_page)
 {
     uint32_t blanks, hash, hud_hash = VRX_HUD_HASH_START;
     bool ok = true;
+    int i;
 
+    g_show_times = show_times_page;
+    vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
+    extra_cars_init(extra_cars);
     game_init();
     sat_host_printf("DRIVEN LAPS\n");
     blanks = g_blanks;
     while (g_lap.laps_completed < VRX_DETERMINISM_LAPS) {
         uint32_t ticks = frame_begin();
-        uint16_t start = sat_time_now();
 
         while (ticks-- > 0 && g_lap.laps_completed < VRX_DETERMINISM_LAPS) {
             vrx_sim_input input;
             vrx_lap_event event;
+            uint16_t input_start = sat_time_now();
 
             vrx_determinism_drive(&g_sim, &input);
+            stage_end(STAGE_INPUT, &input_start);
             event = tick(&input);
+            extra_cars_tick();
             if (g_sim.tick % VRX_HUD_HASH_INTERVAL == 0) {
                 vrx_hud_values hud;
 
@@ -272,7 +418,7 @@ void sat_game_run_laps(void)
         }
         draw_world();
         draw_hud();
-        frame_end(start);
+        frame_end();
     }
     blanks = g_blanks - blanks;
     clear_picture();
@@ -289,18 +435,16 @@ void sat_game_run_laps(void)
                     (unsigned long)g_stats.frames, (unsigned long)g_stats.late,
                     (unsigned long)g_stats.max_ticks,
                     (unsigned long)g_stats.dropped_ticks);
-    sat_host_printf("us per tick: avg %lu max %lu; per picture: avg %lu "
-                    "max %lu\n",
-                    (unsigned long)(g_stats.physics_sum_us / g_sim.tick),
-                    (unsigned long)sat_time_us(g_stats.physics_max),
-                    (unsigned long)(g_stats.work_sum_us / g_stats.frames),
-                    (unsigned long)sat_time_us(g_stats.work_max));
-    sat_host_printf("us building the quad list: avg %lu max %lu; VDP1: avg "
-                    "%lu max %lu\n",
-                    (unsigned long)(g_stats.build_sum_us / g_stats.frames),
-                    (unsigned long)sat_time_us(g_stats.build_max),
-                    (unsigned long)(g_stats.plot_sum_us / g_stats.frames),
-                    (unsigned long)sat_time_us(g_stats.plot_max));
+    sat_host_printf("%d cars; physics step: avg %lu max %lu us\n",
+                    g_extra_count + 1,
+                    (unsigned long)(g_stats.tick_sum_us / g_sim.tick),
+                    (unsigned long)sat_time_us(g_stats.tick_max));
+    sat_host_printf("us per picture: avg, max\n");
+    for (i = 0; i < STAGE_COUNT; i++) {
+        sat_host_printf(" %-8s %5lu %5lu\n", g_stage_name[i],
+                        (unsigned long)(g_stats.sum_us[i] / g_stats.frames),
+                        (unsigned long)sat_time_us(g_stats.max[i]));
+    }
     sat_host_printf("quads: max %lu, dropped %lu\n",
                     (unsigned long)g_stats.quads_max,
                     (unsigned long)g_stats.quads_dropped);

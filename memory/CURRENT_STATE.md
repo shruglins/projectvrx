@@ -1,6 +1,6 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 12:56
+Last updated: 2026-12-20 13:13
 Last session by: claude (S4 Saturn port, steps 1-8)
 Working tree: clean except ?? patch_context_tool.py.
 Branch: s4-saturn-port (from main 909cb37). Not pushed, not merged: ask the
@@ -14,7 +14,7 @@ S3d D-S3-43..48, shared text overlay D-S3-33. Per-criterion evidence is in
 docs/tasks/S3_pc_renderer.md, S3d "acceptance check".
 Checkpoint: memory/checkpoints/2026-12-19_2355_s3bcd_code_complete.md.
 
-## Active task: S4 Saturn port, S4-1 to S4-8
+## NO ACTIVE TASK. Last: S4 Saturn port, S4-1 to S4-8, done
 Owner directive 2026-12-20: do the first 8 steps of
 docs/tasks/S4_saturn_port.md in order, one commit per step. S4-9 (real
 consoles) is out of scope.
@@ -25,6 +25,7 @@ S4-4 (shared scene and palette, fixed-point camera and quad list; D-S4-15).
 S4-5 (road on VDP1, 30 FPS in Ymir; D-S4-16).
 S4-6 (car, barriers, trees and gantry as depth-sorted quads, 30 FPS in Ymir; D-S4-17).
 S4-7 (sky, ground and HUD on VDP2, same values as the PC; D-S4-18).
+S4-8 (stage times, tables filled, no picture over 33.3 ms in three laps; D-S4-19).
 
 Background: S5 scope is recorded (D-S5-1..12, docs/tasks/S5_racing_features.md),
 not started.
@@ -73,12 +74,13 @@ main; they can be removed.
 - Saturn: docs/saturn_build.md (build in WSL, then tools\saturn_run.ps1).
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes).
 Re-checked 2026-12-20 01:01 on s4-saturn-plan: build and ctest 1/1.
-Last recorded green (2026-12-20 00:06, branch camera-smoothing): build clean, ctest 1/1
-(15 suites, 131 tests), Linux cross-build of tests and app compiled, not run;
-vrx.exe started and rendered for 6 s (~12 ms per frame, debug build).
+Last recorded green (2026-12-20, s4-saturn-port, after S4-8): build clean, ctest 1/1,
+Linux cross-build of the tests compiled and passed in WSL, PC pictures same hash
+as before S4, vrx.exe started for 6 s; Saturn disc: determinism check and three
+driven laps equal to the PC in Ymir. Pad presses on the disc: not checked, owner.
 
 ## Next action
-S4-8, profile and tune: stage times on screen, worst frame over three laps, linker map against the memory table, then 6 car meshes and 6 car steps to size S5. Owner directive covers S4-8. Linux cross-build not run since S4 began.
+S4-9, real hardware, is the owner's: load build-saturn/vrx.cue through the SAROO, press Z (hashes must say SAME AS THE PC), drive with X on (stage times), compare with the Ymir table in docs/tasks/S4_saturn_port.md. Agents: wait for the owner's directive; pushing or merging s4-saturn-port needs the owner's yes.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
@@ -87,4 +89,5 @@ profile you are.
 1. Read memory/CURRENT_STATE.md, the memory/DECISIONS.md index, then only
    the entries the task cites (S4: memory/decisions/s4.md; S5: s5.md).
 2. Verify reality (git log, git status, build + ctest per this file).
-3. Scope: S4-1..S4-8 in order, one commit per step, on s4-saturn-port.
+3. S4-1..S4-8 are done on s4-saturn-port. Next is S4-9 on the owner's
+   consoles; start nothing without an owner directive.

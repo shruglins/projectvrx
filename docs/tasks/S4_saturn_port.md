@@ -72,7 +72,7 @@ Every slice: PC build and ctest green, disc image boots in Ymir.
       allows. Done when: drawing order is right from every chase camera angle.
 - [x] S4-7 VDP2 sky, ground and HUD: speed, gear, rpm, lap, last and best
       time. Done when: the HUD matches the PC values.
-- [ ] S4-8 Profile and tune. Per-stage times on screen, worst-case frame over a
+- [x] S4-8 Profile and tune. Per-stage times on screen, worst-case frame over a
       lap, linker map against the memory table, test with 6 car meshes drawn
       and 6 car steps to size S5. Slave CPU work only if a measured stage needs
       it. Done when: no frame over 33.3 ms in three laps in Ymir.
@@ -80,23 +80,57 @@ Every slice: PC build and ctest green, disc image boots in Ymir.
       times, picture. Discs are loaded with the owner's SAROO (D-S4-10); check
       which image formats it takes. Owner drives and accepts.
 
-## Frame budget at 30 FPS (33.3 ms, master SH-2) - targets, to be measured
+## Frame budget at 30 FPS (33.3 ms, master SH-2)
 
-| Stage | Target |
-|---|---|
-| Physics, 2 steps, and lap logic | 7 ms |
-| Camera, transform, clip, quad list | 15 ms |
-| HUD, input, upload | 3 ms |
-| Reserve | 8 ms |
+Measured in Ymir 0.4.3 with SH-2 cache emulation, three driven laps, 3999
+pictures (S4-8, D-S4-19). Emulator figures: hardware follows in S4-9.
 
-VDP1 draws in parallel and must also finish inside the frame.
+| Stage | Target | Average | Worst |
+|---|---|---|---|
+| Physics, 2 steps, and lap logic | 7 ms | 4.7 ms | 8.0 ms |
+| Camera, road quads | | 3.2 ms | 3.4 ms |
+| Car and scenery quads, sorting | | 6.6 ms | 8.7 ms |
+| Camera, transform, clip, quad list together | 15 ms | 9.8 ms | 12.1 ms |
+| Input, VDP1 commands and upload, HUD | 3 ms | 2.3 ms | 6.1 ms |
+| Whole picture | 25.3 ms | 16.9 ms | 21.0 ms |
+| Left of 33.3 ms | 8 ms | 16.4 ms | 12.3 ms |
+
+The stages do not have their worst moments together, so the worst picture is
+less than the sum. No picture was late. VDP1 draws in parallel: 1.6 ms average,
+2.3 ms worst, at most 246 quads (the emulator's VDP1 timing is approximate).
+
+Load test for S5, same laps with six cars, all simulated in full and drawn:
+
+| | One car | Six cars |
+|---|---|---|
+| One tick of physics for all cars | 2.0 ms | about 12 ms |
+| Car and scenery quads | 6.6 ms | 12.2 ms |
+| Most quads in a picture | 246 | 372 |
+| Pictures per second | 30 | about 12 |
+
+So five more cars cost about 6 ms per picture to draw and fit; their full
+physics (about 20 ms per picture) does not. With the worst picture of today,
+opponents have about 6 ms per picture for everything but drawing: a lighter
+model, as D-S5-2 proposes, or the second SH-2.
 
 ## Memory
 
-- The probe is 88 KB of code and constants (with YAUL) and 239 KB of cleared
-  data, against 2 MB of main RAM.
-- 197 KB of that is the 4096-segment track cap; the circuit uses 256 segments
-  (12 KB). The cap becomes a platform setting (D-S4-9).
+From the linked program (S4-8), against 1 MB of high work RAM (the other 1 MB
+is slower and unused so far):
+
+| Part | Size |
+|---|---|
+| Code and constants, YAUL included | 127 KB |
+| Track: segments, derived values, road edges | 84 KB |
+| Scenery placement and projected posts | 51 KB |
+| VDP1 commands, quad list, sorting | 44 KB |
+| HUD copy in RAM | 5 KB |
+| YAUL: heap pool, peripherals, the rest | 53 KB |
+| Total | 364 KB |
+
+- Video memory: 64 KB of VDP2 for the HUD bitmap, 13 KB for debug text and the
+  sky and ground table; VDP1 commands at most 22 KB.
+- The track cap is a platform setting (D-S4-9): 1024 segments here, 256 used.
 - The PC renderer's buffers (640x480 RGB888 alone is 900 KB) are not used.
 
 ## Exit criteria

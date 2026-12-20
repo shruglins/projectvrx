@@ -28,7 +28,9 @@ Makefile. Result: `build-saturn/vrx.cue` + `vrx.iso`.
 Run a check without touching the keyboard (the disc reports back to the
 script, which prints the text and can save pictures). `-Command 1` is the
 determinism check, `-Command 2` drives three laps with the test driver (about
-2.5 minutes):
+2.5 minutes) and reports lap times, final state and the time of every stage.
+`-Command 2,5` adds five simulated and drawn cars as a load test,
+`-Command 2,0,1` shows the stage times on the screen as well:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\saturn_run.ps1 -Command 2 -Seconds 200 -Shot build-saturn\shot.png
@@ -41,7 +43,7 @@ C:\Users\admin\tools\ymir-0.4.3\ymir-sdl3.exe -p C:\Users\admin\tools\ymir-0.4.3
 ```
 
 Pad: left/right steer, A or C throttle, B brake, START back to the start line,
-Z the determinism check. Ymir's keyboard bindings are under Settings, Input.
+X the stage times on or off, Z the determinism check. Ymir's keyboard bindings are under Settings, Input.
 
 ## Determinism check
 

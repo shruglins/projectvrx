@@ -6,13 +6,16 @@
  * ticks, so the car and the lap clock keep real time.
  *
  * Pad 1: left/right steer, A or C throttle, B brake, START back to the start
- * line, Z the determinism check. */
+ * line, X the stage times, Z the determinism check. */
+
+#include <stdbool.h>
 
 /* Drive with the pad. Never returns. */
 void sat_game_run(void);
 
 /* Drive VRX_DETERMINISM_LAPS laps with the shared test driver and report
- * lap times, final state and frame statistics to the runner. */
-void sat_game_run_laps(void);
+ * lap times, final state and stage times to the runner. extra_cars (0..5)
+ * adds fully simulated and drawn cars as a load test (S4-8). */
+void sat_game_run_laps(int extra_cars, bool show_times_page);
 
 #endif /* VRX_SAT_GAME_H */

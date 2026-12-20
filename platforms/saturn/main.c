@@ -25,7 +25,7 @@ int main(void)
         sat_check_run();
         break;
     case COMMAND_LAPS:
-        sat_game_run_laps();
+        sat_game_run_laps(sat_host_command(1), sat_host_command(2) != 0);
         break;
     default:
         sat_game_run();
