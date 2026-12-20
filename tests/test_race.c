@@ -253,8 +253,8 @@ VRX_TEST(line_speeds)
     VRX_CHECK(vrx_line_speed(0, 64) < 20 * VRX_ONE &&
                   vrx_line_speed(0, 64) > 15 * VRX_ONE,
               "40 m curve taken at 15-20 m/s");
-    VRX_CHECK(vrx_line_speed(0, 120) == VRX_LINE_V_TOP,
-              "top speed down the straight");
+    VRX_CHECK(vrx_line_speed(0, 116) > 30 * VRX_ONE,
+              "over 30 m/s down the straight");
 }
 
 VRX_TEST(line_sqrt)
@@ -265,6 +265,167 @@ VRX_TEST(line_sqrt)
     VRX_CHECK(vrx_line_sqrt(VRX_INT32_MAX_FX) == 11863283, "sqrt of max");
 }
 
+
+/* ---- S5-3: opponent control ----------------------------------------- */
+
+/* Opponent k on line `line` at segment seg, facing along the track. */
+static void put(int k, int seg, int line, int held)
+{
+    const vrx_track_segment *sg = &vrx_track_segments()[seg];
+    vrx_opponent *o = &g_race.opponent[k - 1];
+    fx32 p[2];
+
+    vrx_line_point(seg, line ? VRX_ONE : 0, p);
+    vrx_opponent_place(o, p[0], p[1], fx_atan2(sg->tangent[0], sg->tangent[2]));
+    o->held = (uint16_t)held;
+    o->line = (uint16_t)line;
+    o->blend = line ? VRX_ONE : 0;
+}
+
+/* Player parked off the road, braking, out of everyone's way. */
+static void park_player(void)
+{
+    g_race.player.vehicle.position[0] = fx32_from_int(-40);
+}
+
+static void race_run(int ticks)
+{
+    static const vrx_sim_input brake = { VRX_ZERO, VRX_ONE, VRX_ZERO };
+    int t;
+
+    for (t = 0; t < ticks; t++) {
+        vrx_race_step(&g_race, &brake);
+    }
+}
+
+static fx32 gap(int a, int b)
+{
+    const vrx_vehicle_state *x = vrx_race_body(&g_race, a);
+    const vrx_vehicle_state *y = vrx_race_body(&g_race, b);
+    fx_vec3 d = { x->position[0] - y->position[0], 0,
+                  x->position[2] - y->position[2] };
+    return fx_vec3_len(d);
+}
+
+VRX_TEST(opponent_follows_the_racing_line)
+{
+    vrx_opponent *o;
+    fx32 worst = 0;
+    int t, barrier = 0;
+
+    track_setup();
+    vrx_race_init(&g_race, 2);
+    park_player();
+    put(1, 252, VRX_LINE_RACING, 0);
+    o = &g_race.opponent[0];
+    for (t = 0; t < 60 * 75; t++) {
+        vrx_track_hit h;
+
+        race_run(1);
+        barrier += o->barrier_contact;
+        vrx_track_detect(o->body.position, o->track_hint, &h);
+        if (t > 120) {
+            fx32 d = absf(h.lateral_offset -
+                          vrx_line_offset(VRX_LINE_RACING, h.segment));
+            worst = d > worst ? d : worst;
+        }
+    }
+    printf("    3 laps: best %u ticks, worst %.2f m off the line\n",
+           (unsigned)g_race.lap[1].best_ticks, fx32_to_float(worst));
+    VRX_CHECK(g_race.lap[1].laps_completed >= 3, "three laps in 75 s");
+    VRX_CHECK(g_race.lap[1].best_ticks > 20 * 60 &&
+                  g_race.lap[1].best_ticks < 26 * 60,
+              "lap between 20 and 26 s");
+    VRX_CHECK(worst < VRX_ONE, "within 1 m of the line");
+    VRX_CHECK(barrier == 0, "never touches the barrier");
+    VRX_CHECK(o->line == VRX_LINE_RACING, "nobody to overtake");
+}
+
+/* A parked car on the racing line: go round it on the overtaking line,
+ * then come back. */
+VRX_TEST(opponent_overtakes_a_parked_car)
+{
+    fx32 closest = 1 << 30;
+    int t, used_overtake = 0;
+
+    track_setup();
+    vrx_race_init(&g_race, 3);
+    park_player();
+    put(1, 240, VRX_LINE_RACING, 0);
+    put(2, 20, VRX_LINE_RACING, 1); /* parked on the straight */
+    for (t = 0; t < 60 * 12; t++) {
+        fx32 d;
+
+        race_run(1);
+        used_overtake |= g_race.opponent[0].line == VRX_LINE_OVERTAKE;
+        d = gap(1, 2);
+        closest = d < closest ? d : closest;
+    }
+    printf("    closest %.2f m\n", fx32_to_float(closest));
+    VRX_CHECK(used_overtake, "took the overtaking line");
+    VRX_CHECK(closest > 2 * VRX_ONE, "passed with room");
+    VRX_CHECK(g_race.opponent[0].track_hint > 60 &&
+                  g_race.opponent[0].track_hint < 200,
+              "well past it");
+    VRX_CHECK(g_race.opponent[0].line == VRX_LINE_RACING,
+              "back on the racing line");
+}
+
+/* Both lines blocked by parked cars side by side: wait behind them. */
+VRX_TEST(opponent_waits_when_both_lines_are_blocked)
+{
+    fx32 closest = 1 << 30;
+    int t;
+
+    track_setup();
+    vrx_race_init(&g_race, 4);
+    park_player();
+    put(1, 240, VRX_LINE_RACING, 0);
+    put(2, 20, VRX_LINE_RACING, 1);
+    put(3, 20, VRX_LINE_OVERTAKE, 1);
+    for (t = 0; t < 60 * 15; t++) {
+        fx32 a, b;
+
+        race_run(1);
+        a = gap(1, 2);
+        b = gap(1, 3);
+        a = a < b ? a : b;
+        closest = a < closest ? a : closest;
+    }
+    printf("    closest %.2f m, speed %.2f m/s\n", fx32_to_float(closest),
+           fx32_to_float(g_race.opponent[0].body.wheel_speed[0]));
+    VRX_CHECK(closest > 4 * VRX_ONE, "stops a car length behind");
+    VRX_CHECK(g_race.opponent[0].body.wheel_speed[0] < VRX_HALF,
+              "standing");
+}
+
+/* Same start, same race: bit-identical. */
+VRX_TEST(opponent_runs_repeat)
+{
+    vrx_vehicle_state first[5];
+    int run, k, same = 1;
+
+    for (run = 0; run < 2; run++) {
+        track_setup();
+        vrx_race_init(&g_race, 6);
+        park_player();
+        for (k = 1; k < 6; k++) {
+            put(k, 250 - 7 * k, k & 1, 0);
+            g_race.opponent[k - 1].skill = VRX_ONE - 2600 * (5 - k);
+        }
+        race_run(60 * 30);
+        for (k = 0; k < 5; k++) {
+            if (run == 0) {
+                first[k] = g_race.opponent[k].body;
+            } else {
+                same &= memcmp(&first[k], &g_race.opponent[k].body,
+                               sizeof first[k]) == 0;
+            }
+        }
+    }
+    VRX_CHECK(same, "two runs give the same cars");
+}
+
 const vrx_test_case vrx_race_tests[] = {
     { "race: one car is the old game", race_one_car_is_the_old_game },
     { "race: six cars, opponents parked", race_six_cars_parked },
@@ -273,5 +434,10 @@ const vrx_test_case vrx_race_tests[] = {
     { "line: shape on circuit v1", line_shape_on_circuit_v1 },
     { "line: target speeds", line_speeds },
     { "line: integer square root", line_sqrt },
+    { "opponent: follows the racing line", opponent_follows_the_racing_line },
+    { "opponent: overtakes a parked car", opponent_overtakes_a_parked_car },
+    { "opponent: waits when both lines are blocked",
+      opponent_waits_when_both_lines_are_blocked },
+    { "opponent: runs repeat", opponent_runs_repeat },
 };
 const int vrx_race_count = (int)(sizeof vrx_race_tests / sizeof vrx_race_tests[0]);

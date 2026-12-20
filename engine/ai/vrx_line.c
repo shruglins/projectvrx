@@ -14,6 +14,7 @@ static fx32 g_right[VRX_TRACK_MAX_SEGMENTS][2];
 static fx32 g_limit[VRX_TRACK_MAX_SEGMENTS]; /* largest |offset| */
 static fx32 g_work[VRX_TRACK_MAX_SEGMENTS];
 static uint16_t g_count;
+static fx32 g_seg_len;
 
 static int wrap(int i, int n)
 {
@@ -166,7 +167,7 @@ static void speeds(int line, int n)
         int64_t num, den;
 
         /* Heading change over 2 * VRX_LINE_SPAN segments, centred on i:
-         * the mean curvature of about 30 m of line. */
+         * the mean curvature of about 15 m of line. */
         point(line, wrap(i - VRX_LINE_SPAN, n), a);
         point(line, wrap(i - VRX_LINE_SPAN + 1, n), b);
         ha = fx_atan2(fx32_sub(b[0], a[0]), fx32_sub(b[1], a[1]));
@@ -186,6 +187,20 @@ static void speeds(int line, int n)
         } else {
             v[i] = vrx_line_sqrt((fx32)(num * 65536 / den));
         }
+    }
+    /* The tightest bit nearby sets the speed: minimum over +-SPAN. */
+    for (i = 0; i < n; i++) {
+        int k;
+        fx32 lo = v[i];
+
+        for (k = -VRX_LINE_SPAN; k <= VRX_LINE_SPAN; k++) {
+            fx32 x = v[wrap(i + k, n)];
+            lo = x < lo ? x : lo;
+        }
+        g_work[i] = lo;
+    }
+    for (i = 0; i < n; i++) {
+        v[i] = g_work[i];
     }
     /* Braking: v_i <= sqrt(v_next^2 + 2 a ds), backwards, twice round. */
     for (lap = 0; lap < 2; lap++) {
@@ -226,12 +241,28 @@ uint16_t vrx_line_init(void)
         g_right[i][1] = r.z;
         g_limit[i] = lim > 0 ? lim : 0;
     }
+    {
+        int64_t lap = 0;
+
+        for (i = 0; i < n; i++) {
+            const fx32 *a = segs[i].center, *b = segs[wrap(i + 1, n)].center;
+            fx_vec3 d = { fx32_sub(b[0], a[0]), VRX_ZERO,
+                          fx32_sub(b[2], a[2]) };
+            lap += fx_vec3_len(d);
+        }
+        g_seg_len = (fx32)(lap / n);
+    }
     racing_line(n);
     overtake_line(n);
     speeds(VRX_LINE_RACING, n);
     speeds(VRX_LINE_OVERTAKE, n);
     g_count = (uint16_t)n;
     return g_count;
+}
+
+fx32 vrx_line_segment_length(void)
+{
+    return g_count != 0 ? g_seg_len : 0;
 }
 
 uint16_t vrx_line_count(void)

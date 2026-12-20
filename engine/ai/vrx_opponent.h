@@ -1,21 +1,45 @@
 #ifndef VRX_AI_VRX_OPPONENT_H
 #define VRX_AI_VRX_OPPONENT_H
 
-/* Opponent car (S5, D-S5-14): a light line-following motion model instead
- * of the player's full tyre and suspension step, because six full steps do
- * not fit the Saturn's frame (D-S4-19).
+/* Opponent car (S5, D-S5-14, D-S5-16): a light line-following motion model
+ * instead of the player's full tyre and suspension step, because six full
+ * steps do not fit the Saturn's frame (D-S4-19).
  *
  * The body is a vrx_vehicle_state so the barrier solve, car-to-car contact
  * and the render scene treat every car the same way. Only position,
  * velocity, yaw, yaw rate, steering angle and wheel speeds change; ride
  * height, pitch, roll and suspension lengths keep their vrx_sim_reset
- * values (flat ground). fx32 only, no I/O, no heap; no SDL or console
- * headers (spec principle 1). */
+ * values (flat ground).
+ *
+ * Driving (vrx_opponent_step): follow the line from vrx_line.h at its
+ * target speed, keep distance to a car ahead, switch to the overtaking
+ * line when blocked and the other line is clear, switch back when past.
+ * fx32 only, no I/O, no heap; no SDL or console headers (spec
+ * principle 1). Needs vrx_line_init after vrx_track_init. */
 
 #include <stdint.h>
 
 #include "core/vrx_sim.h"
 #include "math/fx32.h"
+
+/* Motion limits (D-S5-14). Tune by driving. */
+#define VRX_OPP_ACCEL      ((fx32)229376)  /* 3.5 m/s^2 */
+#define VRX_OPP_BRAKE      ((fx32)458752)  /* 7.0 m/s^2, as the line */
+#define VRX_OPP_GRIP_MARGIN ((fx32)85197) /* 1.3: steering grip / a_lat */
+#define VRX_OPP_YAW_ACCEL  ((fx32)393216)  /* 6.0 rad/s^2 */
+#define VRX_OPP_PIVOT_YAW  ((fx32)45875)   /* 0.7 rad/s turning at rest */
+#define VRX_OPP_PIVOT_SPEED ((fx32)131072) /* 2.0 m/s: below it, pivot */
+/* Control (D-S5-16). */
+#define VRX_OPP_LOOK_BASE  ((fx32)(6 * 65536)) /* m */
+#define VRX_OPP_LOOK_TIME  ((fx32)26214)   /* 0.4 s of travel */
+#define VRX_OPP_FOLLOW     ((fx32)(12 * 65536)) /* m: car ahead counts,
+                                         * plus the braking distance */
+#define VRX_OPP_FOLLOW_MAX ((fx32)(100 * 65536))
+#define VRX_OPP_LANE       ((fx32)144179)  /* 2.2 m: same lane */
+#define VRX_OPP_SIDE       ((fx32)(3 * 65536)) /* m: alongside, keep apart */
+#define VRX_OPP_CAR_LENGTH ((fx32)(5 * 65536)) /* m, nose to nose gap 0 */
+#define VRX_OPP_CLEAR      ((fx32)(8 * 65536)) /* m clear to switch back */
+#define VRX_OPP_LINE_HOLD  120u            /* ticks on a line, at least */
 
 typedef struct vrx_opponent {
     vrx_vehicle_state body;
@@ -23,16 +47,38 @@ typedef struct vrx_opponent {
     uint16_t surface;        /* vrx_surface under the car */
     uint16_t barrier_contact;/* 1 when the barrier was touched last tick */
     uint16_t held;           /* 1 = parked: the step does not move it */
+    fx32 skill;              /* 0..1 scale of target speed and accel */
+    fx32 blend;              /* 0 = racing line .. VRX_ONE = overtaking */
+    uint16_t line;           /* line being moved to: VRX_LINE_* */
+    uint16_t line_ticks;     /* ticks since the last line change */
+    fx32 speed_cap;          /* m/s from the car ahead; 0 = none */
+    fx32 avoid;              /* m sideways away from cars alongside */
 } vrx_opponent;
 
-/* Standing car at the origin, yaw 0, held (vrx_sim_reset attitude). */
+/* Where a car is on the track, for the others to see (D-S5-16): nearest
+ * segment, how far past its centre (m), sideways offset (m, + = right)
+ * and speed along the track. */
+typedef struct vrx_car_track {
+    int16_t segment;
+    fx32 along;
+    fx32 lateral;
+    fx32 speed;
+} vrx_car_track;
+
+/* Fill *out for body v, searching from segment `hint`. */
+void vrx_car_track_get(const vrx_vehicle_state *v, int hint,
+                       vrx_car_track *out);
+
+/* Standing car at the origin, yaw 0, held, skill 1, racing line. */
 void vrx_opponent_reset(vrx_opponent *o);
 
 /* Put the car at (x, z) facing yaw, at standstill. Height, pitch, roll and
  * suspension stay at their reset values. */
 void vrx_opponent_place(vrx_opponent *o, fx32 x, fx32 z, fx_turn yaw);
 
-/* Advance one tick. A held car does not move. */
-void vrx_opponent_step(vrx_opponent *o);
+/* Advance one tick. `cars` says where every car in the race is, `self` is
+ * this car's index in it. A held car does not move. */
+void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
+                       int count, int self);
 
 #endif /* VRX_AI_VRX_OPPONENT_H */

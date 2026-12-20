@@ -1,9 +1,15 @@
-/* Opponent car (S5-1, D-S5-14). See vrx_opponent.h. */
+/* Opponent car (S5-1, S5-3; D-S5-14, D-S5-16). See vrx_opponent.h. */
 
 #include "ai/vrx_opponent.h"
 
+#include <stddef.h>
 #include <string.h>
 
+#include "ai/vrx_line.h"
+#include "math/fx_trig.h"
+#include "math/fx_vec3.h"
+#include "physics/vrx_barrier.h"
+#include "physics/vrx_physics.h"
 #include "world/vrx_track.h"
 
 void vrx_opponent_reset(vrx_opponent *o)
@@ -14,6 +20,8 @@ void vrx_opponent_reset(vrx_opponent *o)
     vrx_sim_reset(&s); /* static attitude and suspension of the frozen car */
     o->body = s.vehicle;
     o->held = 1;
+    o->skill = VRX_ONE;
+    o->line = VRX_LINE_RACING;
 }
 
 void vrx_opponent_place(vrx_opponent *o, fx32 x, fx32 z, fx_turn yaw)
@@ -33,6 +41,8 @@ void vrx_opponent_place(vrx_opponent *o, fx32 x, fx32 z, fx_turn yaw)
         v->wheel_speed[i] = VRX_ZERO;
     }
     v->steering_angle = VRX_ZERO;
+    v->throttle = VRX_ZERO;
+    v->brake = VRX_ZERO;
     o->track_hint = 0;
     o->surface = VRX_SURFACE_DRY_ASPHALT;
     if (vrx_track_detect(v->position, -1, &hit)) {
@@ -41,9 +51,301 @@ void vrx_opponent_place(vrx_opponent *o, fx32 x, fx32 z, fx_turn yaw)
     }
 }
 
-void vrx_opponent_step(vrx_opponent *o)
+static fx32 clampf(fx32 x, fx32 lo, fx32 hi)
 {
-    if (o->held) {
+    return x < lo ? lo : x > hi ? hi : x;
+}
+
+static fx32 absf(fx32 x)
+{
+    return x < 0 ? -x : x;
+}
+
+/* Turn units (signed) -> radians. */
+static fx32 turn_rad(int t)
+{
+    return (fx32)(((int64_t)t * VRX_2PI) >> 16);
+}
+
+/* Signed distance (m) along the track from car a to car b, the short way
+ * round: whole segments plus each car's place within its segment. */
+static fx32 along(const vrx_car_track *a, const vrx_car_track *b)
+{
+    int n = vrx_line_count(), d = b->segment - a->segment;
+
+    if (d > n / 2) {
+        d -= n;
+    } else if (d < -(n / 2)) {
+        d += n;
+    }
+    return fx32_add(d * vrx_line_segment_length(),
+                    fx32_sub(b->along, a->along));
+}
+
+/* Sideways position (m) of line blend `blend` at segment `seg`. */
+static fx32 lane_at(int seg, fx32 blend)
+{
+    fx32 a = vrx_line_offset(VRX_LINE_RACING, seg);
+
+    return fx32_add(a, fx32_mul(fx32_sub(vrx_line_offset(VRX_LINE_OVERTAKE,
+                                                         seg),
+                                         a),
+                                blend));
+}
+
+/* Is a car on `line` between `behind` metres back and `front` ahead? */
+static int lane_taken(const vrx_car_track *cars, int count, int self,
+                      int line, fx32 behind, fx32 front)
+{
+    int i;
+
+    for (i = 0; i < count; i++) {
+        fx32 ahead;
+
+        if (i == self) {
+            continue;
+        }
+        ahead = along(&cars[self], &cars[i]);
+        if (ahead > -behind && ahead < front &&
+            absf(fx32_sub(cars[i].lateral,
+                          vrx_line_offset(line, cars[i].segment))) <
+                VRX_OPP_LANE) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Keep apart from cars alongside, cap the speed for the nearest car ahead
+ * on this car's path, and pick the line (D-S5-16). Track coordinates, so
+ * it works the same in a curve as on a straight. */
+static void traffic(vrx_opponent *o, const vrx_car_track *cars, int count,
+                    int self, fx32 u, fx32 want)
+{
+    const vrx_car_track *me = &cars[self];
+    fx32 range, best, cap = 0;
+    int i, blocked = 0;
+
+    /* Far enough to slow from u to a stop at 80 % of the braking limit. */
+    range = fx32_add(VRX_OPP_FOLLOW,
+                     fx32_div(fx32_mul(u, u),
+                              fx32_mul(VRX_OPP_BRAKE, 85197 /* 1.3 */)));
+    range = range > VRX_OPP_FOLLOW_MAX ? VRX_OPP_FOLLOW_MAX : range;
+    best = range;
+    o->avoid = 0;
+    for (i = 0; i < count; i++) {
+        fx32 ahead, side;
+
+        if (i == self) {
+            continue;
+        }
+        ahead = along(me, &cars[i]);
+        side = fx32_sub(cars[i].lateral, me->lateral);
+        /* Alongside: steer away from it, more the closer it is. Where the
+         * two lines cross this keeps cars side by side. */
+        if (absf(ahead) < VRX_OPP_CAR_LENGTH && absf(side) < VRX_OPP_SIDE) {
+            fx32 push = fx32_sub(VRX_OPP_SIDE, absf(side));
+            o->avoid = side > 0 ? fx32_sub(o->avoid, push)
+                                : fx32_add(o->avoid, push);
+        }
+        if (ahead <= 0 || ahead >= best ||
+            absf(fx32_sub(cars[i].lateral,
+                          lane_at(cars[i].segment, o->blend))) >=
+                VRX_OPP_LANE) {
+            continue;
+        }
+        best = ahead;
+        {
+            /* The speed from which 80 % braking matches its speed a car
+             * length behind it. */
+            fx32 uo = cars[i].speed > 0 ? cars[i].speed : 0;
+            fx32 room = fx32_sub(ahead, VRX_OPP_CAR_LENGTH);
+
+            room = room > 0 ? room : 0;
+            cap = vrx_line_sqrt(fx32_add(
+                fx32_mul(uo, uo),
+                fx32_mul(fx32_mul(2 * VRX_OPP_BRAKE, 52429 /* 0.8 */),
+                         room)));
+            blocked = uo < fx32_sub(want, VRX_HALF);
+        }
+    }
+    /* A cap of 0 means none, so a stopped car ahead gives a tiny one. */
+    o->speed_cap = best < range && cap == 0 ? 1 : cap;
+
+    if (o->line_ticks < VRX_OPP_LINE_HOLD) {
         return;
+    }
+    if (o->line == VRX_LINE_RACING) {
+        if (blocked && !lane_taken(cars, count, self, VRX_LINE_OVERTAKE,
+                                   6 * VRX_ONE, best + 10 * VRX_ONE)) {
+            o->line = VRX_LINE_OVERTAKE;
+            o->line_ticks = 0;
+        }
+    } else if (!lane_taken(cars, count, self, VRX_LINE_RACING, VRX_OPP_CLEAR,
+                           range)) {
+        o->line = VRX_LINE_RACING;
+        o->line_ticks = 0;
+    }
+}
+
+void vrx_car_track_get(const vrx_vehicle_state *v, int hint,
+                       vrx_car_track *out)
+{
+    vrx_track_hit hit;
+
+    out->segment = (int16_t)hint;
+    out->lateral = 0;
+    out->along = 0;
+    out->speed = 0;
+    if (vrx_track_detect(v->position, hint, &hit)) {
+        const vrx_track_segment *sg = &vrx_track_segments()[hit.segment];
+        const fx32 *t = sg->tangent;
+
+        out->segment = (int16_t)hit.segment;
+        out->lateral = hit.lateral_offset;
+        out->along = fx32_add(
+            fx32_mul(fx32_sub(v->position[0], sg->center[0]), t[0]),
+            fx32_mul(fx32_sub(v->position[2], sg->center[2]), t[2]));
+        out->speed = fx32_add(fx32_mul(v->velocity[0], t[0]),
+                              fx32_mul(v->velocity[2], t[2]));
+    }
+}
+
+void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
+                       int count, int self)
+{
+    vrx_vehicle_state *v = &o->body;
+    vrx_track_hit hit;
+    fx32 s, co, u, w, grip, look, target[2], want, err_sin, wd, dw, lat;
+    fx32 seg_len = vrx_line_segment_length();
+    int seg, ahead, err, found;
+
+    if (o->held || seg_len <= 0) {
+        return;
+    }
+    grip = VRX_LINE_A_LAT;
+    lat = 0;
+    found = vrx_track_detect(v->position, o->track_hint, &hit);
+    if (found) {
+        o->track_hint = (int16_t)hit.segment;
+        o->surface = hit.surface_type;
+        grip = fx32_mul(grip, hit.friction);
+        lat = absf(hit.lateral_offset);
+    }
+    seg = o->track_hint;
+    s = fx_sin(v->rotation[0]);
+    co = fx_cos(v->rotation[0]);
+    u = fx32_add(fx32_mul(v->velocity[0], s), fx32_mul(v->velocity[2], co));
+    w = fx32_sub(fx32_mul(v->velocity[0], co), fx32_mul(v->velocity[2], s));
+
+    /* Line choice and the speed of the car ahead (D-S5-16). */
+    if (o->line_ticks < 0xFFFF) {
+        o->line_ticks++;
+    }
+    want = fx32_mul(o->skill,
+                    fx32_add(vrx_line_speed(VRX_LINE_RACING, seg + 2),
+                             fx32_mul(fx32_sub(vrx_line_speed(
+                                                   VRX_LINE_OVERTAKE, seg + 2),
+                                               vrx_line_speed(VRX_LINE_RACING,
+                                                              seg + 2)),
+                                      o->blend)));
+    if (grip < VRX_LINE_A_LAT) { /* off the road: slower */
+        want = fx32_mul(want, fx32_div(grip, VRX_LINE_A_LAT));
+    }
+    traffic(o, cars, count, self, u, want);
+    if (o->speed_cap != 0 && want > o->speed_cap) {
+        want = o->speed_cap;
+    }
+    o->blend = o->line == VRX_LINE_OVERTAKE
+                   ? clampf(fx32_add(o->blend, VRX_SIM_DT), 0, VRX_ONE)
+                   : clampf(fx32_sub(o->blend, VRX_SIM_DT), 0, VRX_ONE);
+
+    /* Steering: pure pursuit of a point on the line ahead. */
+    look = fx32_add(VRX_OPP_LOOK_BASE,
+                    fx32_mul(u > 0 ? u : 0, VRX_OPP_LOOK_TIME));
+    ahead = (int)(fx32_div(look, seg_len) >> 16);
+    ahead = seg + (ahead > 2 ? ahead : 2);
+    vrx_line_point(ahead, o->blend, target);
+    if (o->avoid != 0) {
+        fx32 r[2];
+
+        vrx_line_right(ahead, r);
+        target[0] = fx32_add(target[0], fx32_mul(r[0], o->avoid));
+        target[1] = fx32_add(target[1], fx32_mul(r[1], o->avoid));
+    }
+    err = (int16_t)(fx_atan2(fx32_sub(target[0], v->position[0]),
+                             fx32_sub(target[1], v->position[2])) -
+                    v->rotation[0]);
+    err_sin = fx_sin((fx_turn)err);
+    if (u < VRX_OPP_PIVOT_SPEED) {
+        /* At walking pace: turn on the spot toward the line (no reverse
+         * gear, D-S2d-6), as the barrier's drive-away assist does. */
+        wd = clampf(fx32_mul(turn_rad(err), 2 * VRX_ONE),
+                    -VRX_OPP_PIVOT_YAW, VRX_OPP_PIVOT_YAW);
+    } else {
+        /* The line plans corners at a_lat; steering may use 30 % more,
+         * which the player's tyres also have (D-S5-15 probe). */
+        fx32 lim = fx32_div(fx32_mul(grip, VRX_OPP_GRIP_MARGIN), u);
+
+        fx_vec3 d = { fx32_sub(target[0], v->position[0]), VRX_ZERO,
+                      fx32_sub(target[1], v->position[2]) };
+        fx32 dist = fx_vec3_len(d);
+
+        wd = fx32_div(fx32_mul(2 * u, err_sin),
+                      dist > VRX_ONE ? dist : VRX_ONE);
+        wd = clampf(wd, -lim, lim);
+    }
+    dw = fx32_mul(VRX_OPP_YAW_ACCEL, VRX_SIM_DT);
+    v->angular_velocity[1] =
+        clampf(wd, fx32_sub(v->angular_velocity[1], dw),
+               fx32_add(v->angular_velocity[1], dw));
+
+    /* Speed along the heading; sideways speed (from hits) gripped away. */
+    if (want > u) {
+        u = fx32_add(u, clampf(fx32_sub(want, u), 0,
+                               fx32_mul(fx32_mul(VRX_OPP_ACCEL, o->skill),
+                                        VRX_SIM_DT)));
+        v->throttle = VRX_ONE;
+        v->brake = VRX_ZERO;
+    } else {
+        u = fx32_sub(u, clampf(fx32_sub(u, want), 0,
+                               fx32_mul(VRX_OPP_BRAKE, VRX_SIM_DT)));
+        v->throttle = VRX_ZERO;
+        v->brake = u > want ? VRX_ONE : VRX_ZERO;
+    }
+    if (u < 0) {
+        u = 0; /* no reverse */
+    }
+    w = fx32_sub(w, clampf(w, -fx32_mul(grip, VRX_SIM_DT),
+                           fx32_mul(grip, VRX_SIM_DT)));
+    v->velocity[0] = fx32_add(fx32_mul(u, s), fx32_mul(w, co));
+    v->velocity[1] = VRX_ZERO;
+    v->velocity[2] = fx32_sub(fx32_mul(u, co), fx32_mul(w, s));
+
+    /* Front wheel angle that matches the yaw rate (for drawing):
+     * delta = omega * wheelbase / u, in turn units. */
+    v->steering_angle = 0;
+    if (u > VRX_ONE) {
+        fx32 d = fx32_div(fx32_mul(v->angular_velocity[1],
+                                   VRX_PHYS_WB_FRONT + VRX_PHYS_WB_REAR),
+                          u);
+        v->steering_angle = clampf(fx32_div(d, VRX_2PI), -4096, 4096);
+    }
+    {
+        int i;
+
+        for (i = 0; i < 4; i++) {
+            v->wheel_speed[i] = u;
+        }
+    }
+
+    vrx_phys_integrate_positions(v, VRX_SIM_DT);
+
+    /* The barrier, only when the car can reach it. */
+    o->barrier_contact = 0;
+    if (found && lat + VRX_BARRIER_REACH + VRX_ONE >
+                     fx32_add(vrx_track_segments()[seg].width / 2,
+                              VRX_TRACK_BARRIER_MARGIN)) {
+        o->barrier_contact = (uint16_t)vrx_barrier_solve(v, o->track_hint);
     }
 }

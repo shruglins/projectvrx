@@ -29,7 +29,8 @@
 #define VRX_LINE_COARSE   4    /* racing line solved on every 4th segment */
 #define VRX_LINE_SWEEPS   400  /* smoothing sweeps over the coarse points */
 #define VRX_LINE_AVERAGE  15   /* overtaking line: +-15 segment average */
-#define VRX_LINE_SPAN     8    /* curvature measured over +-8 segments */
+#define VRX_LINE_SPAN     4    /* curvature over +-4 segments, then the
+                                * lowest speed within +-4 */
 
 /* Generate both lines for the current track. Returns the segment count, or
  * 0 without a track (the lines are then empty and every query returns 0). */
@@ -42,6 +43,9 @@ uint16_t vrx_line_count(void);
  * (wrapped into range). */
 fx32 vrx_line_offset(int line, int seg);
 fx32 vrx_line_speed(int line, int seg);
+
+/* Mean distance between segment centres (m); 0 without lines. */
+fx32 vrx_line_segment_length(void);
 
 /* Unit right vector of segment `seg` in the XZ plane. */
 void vrx_line_right(int seg, fx32 out[2]);

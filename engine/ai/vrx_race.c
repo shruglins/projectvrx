@@ -4,6 +4,8 @@
 
 #include <string.h>
 
+#include "ai/vrx_line.h"
+
 void vrx_race_init(vrx_race *r, int car_count)
 {
     int i;
@@ -15,6 +17,7 @@ void vrx_race_init(vrx_race *r, int car_count)
         car_count = VRX_RACE_MAX_CARS;
     }
     r->car_count = (uint8_t)car_count;
+    vrx_line_init(); /* lines of the current track (D-S5-15) */
     vrx_sim_reset(&r->player);
     for (i = 0; i < VRX_RACE_MAX_OPPONENTS; i++) {
         vrx_opponent_reset(&r->opponent[i]);
@@ -26,12 +29,18 @@ void vrx_race_init(vrx_race *r, int car_count)
 
 void vrx_race_step(vrx_race *r, const vrx_sim_input *player_input)
 {
+    vrx_car_track cars[VRX_RACE_MAX_CARS];
     uint32_t tick;
     int i;
 
     vrx_sim_step(&r->player, player_input);
+    /* Where everyone is, once, before the opponents move. */
+    for (i = 0; i < r->car_count; i++) {
+        vrx_car_track_get(vrx_race_body(r, i), vrx_race_segment(r, i),
+                          &cars[i]);
+    }
     for (i = 1; i < r->car_count; i++) {
-        vrx_opponent_step(&r->opponent[i - 1]);
+        vrx_opponent_step(&r->opponent[i - 1], cars, r->car_count, i);
     }
     tick = r->player.tick;
     for (i = 0; i < r->car_count; i++) {
