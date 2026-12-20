@@ -43,9 +43,23 @@ VRX_TEST(determinism_hash_is_sensitive)
     VRX_CHECK(vrx_state_hash(&a) != vrx_state_hash(&b), "one unit of wheel");
 }
 
+/* The disc runs the same comparison against its hardware divider. */
+VRX_TEST(determinism_inline_math_is_exact)
+{
+#if !VRX_FP_CHECK_OVERFLOW
+    VRX_CHECK(vrx_determinism_math_errors(2000000u) == 0,
+              "inline fx32 operations equal the reference versions");
+    VRX_CHECK(!vrx_fx32_saturated(), "flag left clear");
+    (void)fx32_mul(VRX_INT32_MAX_FX, VRX_INT32_MAX_FX);
+    VRX_CHECK(vrx_fx32_saturated(), "inline path still reports saturation");
+    vrx_fx32_clear_flag();
+#endif
+}
+
 const vrx_test_case vrx_determinism_tests[] = {
     { "determinism: scripted run matches the table", determinism_hashes_match },
     { "determinism: the hash notices one unit", determinism_hash_is_sensitive },
+    { "determinism: inline math is exact", determinism_inline_math_is_exact },
 };
 const int vrx_determinism_count = (int)(sizeof(vrx_determinism_tests) /
                                         sizeof(vrx_determinism_tests[0]));

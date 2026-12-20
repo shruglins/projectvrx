@@ -25,6 +25,15 @@ const fx32 vrx_surface_friction[VRX_SURFACE_COUNT] = {
 static vrx_track g_track;
 static vrx_track_segment g_segments[VRX_TRACK_MAX_SEGMENTS];
 
+/* Values the nearest-segment query needs that depend only on the track:
+ * filled once by vrx_track_init (S4-2, D-S4-4). Not part of the runtime
+ * format. */
+typedef struct vrx_track_derived {
+    fx32 length;   /* m, straight line to the next centre */
+    fx32 right[2]; /* unit x, z to the road's right (D-S3-17 frame) */
+} vrx_track_derived;
+static vrx_track_derived g_derived[VRX_TRACK_MAX_SEGMENTS];
+
 /* +-2000 m position limit (format section 2) in Q16.16 units. */
 #define VRX_TRACK_MAX_POS_UNITS ((fx32)(2000 * 65536))
 
@@ -85,6 +94,26 @@ static void vrx_track_normalize_safe(fx_vec3 *v)
         v->z >>= 1;
     }
     fx_vec3_normalize(v);
+}
+
+static void vrx_track_derive(uint16_t count)
+{
+    static const fx_vec3 y = { VRX_ZERO, VRX_ONE, VRX_ZERO };
+    uint16_t i;
+
+    for (i = 0; i < count; i++) {
+        const vrx_track_segment *s = &g_segments[i];
+        const vrx_track_segment *sn = &g_segments[(i + 1) % count];
+        fx_vec3 t = { s->tangent[0], s->tangent[1], s->tangent[2] };
+        fx_vec3 c = { s->center[0], s->center[1], s->center[2] };
+        fx_vec3 n = { sn->center[0], sn->center[1], sn->center[2] };
+        fx_vec3 right = fx_vec3_cross(t, y); /* always horizontal */
+
+        fx_vec3_normalize(&right);
+        g_derived[i].length = fx_vec3_len(fx_vec3_sub(n, c));
+        g_derived[i].right[0] = right.x;
+        g_derived[i].right[1] = right.z;
+    }
 }
 
 uint16_t vrx_track_init(const vrx_track_cp *cps, uint16_t cp_count)
@@ -197,6 +226,8 @@ uint16_t vrx_track_init(const vrx_track_cp *cps, uint16_t cp_count)
         }
     }
 
+    vrx_track_derive(seg);
+
     g_track.header.magic = VRX_TRACK_MAGIC;
     g_track.header.version = VRX_TRACK_VERSION;
     g_track.header.segment_count = seg;
@@ -238,58 +269,41 @@ const vrx_track_segment *vrx_track_segments(void)
 
 /* Gap from the slab-clamped closest point on [center[i], center[i+1]]
  * to pos. */
-static fx_vec3 vrx_track_gap(const fx32 pos[3],
-                             const vrx_track_segment *segs,
-                             uint16_t count, int i)
+static fx_vec3 vrx_track_gap(const fx32 pos[3], int i)
 {
-    const vrx_track_segment *s = &segs[i];
-    const vrx_track_segment *sn = &segs[(uint16_t)((i + 1) % count)];
+    const vrx_track_segment *s = &g_segments[i];
     fx_vec3 t = { s->tangent[0], s->tangent[1], s->tangent[2] };
     fx_vec3 c = { s->center[0], s->center[1], s->center[2] };
     fx_vec3 p = { pos[0], pos[1], pos[2] };
-    fx_vec3 d = fx_vec3_sub(p, c);
-    fx32 s_par = fx_vec3_dot(d, t);          /* along-track, Q16.16 */
-    fx32 len = fx_vec3_len(fx_vec3_sub(
-        (fx_vec3){ sn->center[0], sn->center[1], sn->center[2] }, c));
-    fx32 sc = s_par;                          /* clamp to the slab */
-    if (sc < VRX_ZERO) {
+    fx32 len = g_derived[i].length;
+    fx32 sc = fx_vec3_dot(fx_vec3_sub(p, c), t); /* along-track, Q16.16 */
+    fx_vec3 closest;
+
+    if (sc < VRX_ZERO) { /* clamp to the slab */
         sc = VRX_ZERO;
     } else if (sc > len) {
         sc = len;
     }
-    fx_vec3 closest = fx_vec3_add(c, fx_vec3_scale(t, sc));
+    closest = fx_vec3_add(c, fx_vec3_scale(t, sc));
     return fx_vec3_sub(p, closest);
 }
 
-/* Rank one candidate segment: the gap's XZ squared distance (int64 Q32)
- * and the signed lateral offset (fx32, mesh-builder right frame). */
-static void vrx_track_rank(const fx32 pos[3],
-                           const vrx_track_segment *segs,
-                           uint16_t count, int i,
-                           int64_t *dist2_out, fx32 *lateral_out)
+/* Rank one candidate segment: the gap's XZ squared distance (int64 Q32).
+ * |pos| <= 2000 m (format section 2), so each component gap fits int32
+ * Q16.16 and the sum of squares fits int64 without saturation. */
+static int64_t vrx_track_rank(const fx32 pos[3], int i)
 {
-    const vrx_track_segment *s = &segs[i];
-    fx_vec3 t = { s->tangent[0], s->tangent[1], s->tangent[2] };
-    fx_vec3 q = vrx_track_gap(pos, segs, count, i);
+    fx_vec3 q = vrx_track_gap(pos, i);
+    return (int64_t)q.x * q.x + (int64_t)q.z * q.z;
+}
 
-    /* XZ gap in int64 Q32 units: |pos| <= 2000 m (format section 2),
-     * so each component gap fits int32 Q16.16 and the sum of squares
-     * fits int64 without saturation. */
-    {
-        int64_t dx = q.x;
-        int64_t dz = q.z;
-        *dist2_out = dx * dx + dz * dz;
-    }
-
-    /* Lateral offset in the mesh-builder frame (D-S3-17): right =
-     * tangent x +Y (left-handed cross; +X for a +Z tangent), so the
-     * physics query and the rendered edges cannot disagree. */
-    {
-        fx_vec3 y = { VRX_ZERO, VRX_ONE, VRX_ZERO };
-        fx_vec3 right = fx_vec3_cross(t, y);
-        fx_vec3_normalize(&right);
-        *lateral_out = fx_vec3_dot(q, right);
-    }
+/* Signed lateral offset from segment i in the mesh-builder frame (D-S3-17):
+ * right = tangent x +Y (left-handed cross; +X for a +Z tangent), so the
+ * physics query and the rendered edges cannot disagree. */
+static fx32 vrx_track_lateral(const fx32 pos[3], int i)
+{
+    fx_vec3 right = { g_derived[i].right[0], VRX_ZERO, g_derived[i].right[1] };
+    return fx_vec3_dot(vrx_track_gap(pos, i), right);
 }
 
 int vrx_track_detect(const fx32 pos[3], int hint, vrx_track_hit *out)
@@ -299,7 +313,6 @@ int vrx_track_detect(const fx32 pos[3], int hint, vrx_track_hit *out)
     uint16_t count;
     int i, best = -1;
     int64_t best_d2 = 0;
-    fx32 best_lat = VRX_ZERO;
     /* 64 m margin squared, Q32 units (D-S3-19). */
     const int64_t margin_d2 =
         (int64_t)VRX_TRACK_DETECT_MARGIN * (int64_t)VRX_TRACK_DETECT_MARGIN;
@@ -330,17 +343,15 @@ int vrx_track_detect(const fx32 pos[3], int hint, vrx_track_hit *out)
              i <= hint + VRX_TRACK_DETECT_WINDOW; i++) {
             int idx = i;
             int64_t d2;
-            fx32 lat;
             if (idx < 0) {
                 idx += count;
             } else if (idx >= (int)count) {
                 idx -= count;
             }
-            vrx_track_rank(pos, segs, count, idx, &d2, &lat);
+            d2 = vrx_track_rank(pos, idx);
             if (best < 0 || d2 < best_d2) {
                 best = idx;
                 best_d2 = d2;
-                best_lat = lat;
             }
         }
         if (best_d2 <= margin_d2) {
@@ -352,12 +363,10 @@ int vrx_track_detect(const fx32 pos[3], int hint, vrx_track_hit *out)
     best = -1;
     for (i = 0; i < (int)count; i++) {
         int64_t d2;
-        fx32 lat;
-        vrx_track_rank(pos, segs, count, i, &d2, &lat);
+        d2 = vrx_track_rank(pos, i);
         if (best < 0 || d2 < best_d2) {
             best = i;
             best_d2 = d2;
-            best_lat = lat;
         }
     }
 
@@ -365,6 +374,7 @@ hit:
     {
         const vrx_track_segment *s = &segs[best];
         fx32 half = s->width >> 1; /* exact in fx32 */
+        fx32 best_lat = vrx_track_lateral(pos, best);
         fx32 lat_abs = (best_lat < VRX_ZERO) ? fx32_sub(VRX_ZERO, best_lat)
                                              : best_lat;
         uint16_t surf;
@@ -416,7 +426,7 @@ int vrx_track_barrier(const fx32 pos[3], int hint,
     if (out == NULL || !vrx_track_detect(pos, hint, &hit)) {
         return 0;
     }
-    q = vrx_track_gap(pos, segs, g_track.header.segment_count, hit.segment);
+    q = vrx_track_gap(pos, hit.segment);
     out->segment = hit.segment;
     out->distance = vrx_track_sqrt_q32((int64_t)q.x * q.x +
                                        (int64_t)q.z * q.z);

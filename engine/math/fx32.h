@@ -41,10 +41,18 @@ float fx32_to_float(fx32 x);
 /* Safe arithmetic. All saturate on overflow and set the sticky flag.
  * fx32_div with divisor 0 returns the saturated extreme with the sign of
  * the numerator and sets the sticky flag. */
-fx32 fx32_add(fx32 a, fx32 b);
-fx32 fx32_sub(fx32 a, fx32 b);
-fx32 fx32_mul(fx32 a, fx32 b);
-fx32 fx32_div(fx32 a, fx32 b);
+static inline fx32 fx32_add(fx32 a, fx32 b);
+static inline fx32 fx32_sub(fx32 a, fx32 b);
+static inline fx32 fx32_mul(fx32 a, fx32 b);
+static inline fx32 fx32_div(fx32 a, fx32 b);
+
+/* Reference versions (fx32.c): the definition of the results, flag and trap
+ * included. The inline versions below handle the in-range case and hand
+ * everything else to these (S4-2, D-S4-4/D-S4-13). */
+fx32 fx32_add_ref(fx32 a, fx32 b);
+fx32 fx32_sub_ref(fx32 a, fx32 b);
+fx32 fx32_mul_ref(fx32 a, fx32 b);
+fx32 fx32_div_ref(fx32 a, fx32 b);
 
 /* Saturating clamp helper (also sets the sticky flag on clamping). */
 fx32 fx32_clamp_int64(int64_t v);
@@ -69,5 +77,71 @@ fx32 fx32_from_q64_sum3(int64_t p0, int64_t p1, int64_t p2);
 /* Sticky overflow/flag access. */
 int vrx_fx32_saturated(void);
 void vrx_fx32_clear_flag(void);
+
+/* ---- Inline versions (GCC/clang) -------------------------------------
+ *
+ * Division hook: a platform with a hardware divider names a header in
+ * VRX_FX32_DIV_HEADER that defines vrx_fx32_divide(n, d, rem) with the
+ * contract of the function below. */
+#ifdef VRX_FX32_DIV_HEADER
+#include VRX_FX32_DIV_HEADER
+#else
+/* (n * 65536) / d, truncated toward zero, with the remainder in *rem. Only
+ * called with d != 0 and a quotient that fits int32. */
+static inline int32_t vrx_fx32_divide(int32_t n, int32_t d, int32_t *rem)
+{
+    int64_t wide = (int64_t)n * 65536;
+    int32_t q = (int32_t)(wide / d);
+    *rem = (int32_t)(wide - (int64_t)q * d);
+    return q;
+}
+#endif
+
+static inline fx32 fx32_add(fx32 a, fx32 b)
+{
+    fx32 r;
+    if (__builtin_expect(__builtin_add_overflow(a, b, &r), 0))
+        return fx32_add_ref(a, b);
+    return r;
+}
+
+static inline fx32 fx32_sub(fx32 a, fx32 b)
+{
+    fx32 r;
+    if (__builtin_expect(__builtin_sub_overflow(a, b, &r), 0))
+        return fx32_sub_ref(a, b);
+    return r;
+}
+
+static inline fx32 fx32_mul(fx32 a, fx32 b)
+{
+    int64_t p = (int64_t)a * (int64_t)b;
+    int32_t hi;
+
+    p += 0x8000 + (p >> 63); /* ties away from zero for both signs */
+    hi = (int32_t)(p >> 32);
+    if (__builtin_expect(hi != (int32_t)(int16_t)hi, 0))
+        return fx32_mul_ref(a, b);
+    return (fx32)(((uint32_t)hi << 16) | ((uint32_t)p >> 16));
+}
+
+static inline fx32 fx32_div(fx32 a, fx32 b)
+{
+    uint32_t ua = a < 0 ? 0u - (uint32_t)a : (uint32_t)a;
+    uint32_t ub = b < 0 ? 0u - (uint32_t)b : (uint32_t)b;
+    uint32_t ur;
+    int32_t q, rem;
+
+    /* Zero, INT32_MIN and quotients outside int32 (also covers b == 0). */
+    if (__builtin_expect((ua >> 15) >= ub || ((ua | ub) >> 31) != 0, 0))
+        return fx32_div_ref(a, b);
+    q = vrx_fx32_divide(a, b, &rem);
+    if (__builtin_expect(q == VRX_INT32_MAX_FX || q == -VRX_INT32_MAX_FX, 0))
+        return fx32_div_ref(a, b); /* rounding could leave the range */
+    ur = rem < 0 ? 0u - (uint32_t)rem : (uint32_t)rem;
+    if (ur >= ub - ur) /* 2 * |rem| >= |b|: round half away from zero */
+        q += (a ^ b) < 0 ? -1 : 1;
+    return q;
+}
 
 #endif /* VRX_MATH_FX32_H */

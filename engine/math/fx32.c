@@ -61,7 +61,7 @@ fx32 fx32_clamp_int64(int64_t v)
     return (fx32)v;
 }
 
-fx32 fx32_add(fx32 a, fx32 b)
+fx32 fx32_add_ref(fx32 a, fx32 b)
 {
     int64_t s = (int64_t)a + (int64_t)b;
     if (s > (int64_t)VRX_INT32_MAX_FX || s < (int64_t)VRX_INT32_MIN_FX) {
@@ -71,7 +71,7 @@ fx32 fx32_add(fx32 a, fx32 b)
     return (fx32)s;
 }
 
-fx32 fx32_sub(fx32 a, fx32 b)
+fx32 fx32_sub_ref(fx32 a, fx32 b)
 {
     int64_t s = (int64_t)a - (int64_t)b;
     if (s > (int64_t)VRX_INT32_MAX_FX || s < (int64_t)VRX_INT32_MIN_FX) {
@@ -81,7 +81,7 @@ fx32 fx32_sub(fx32 a, fx32 b)
     return (fx32)s;
 }
 
-fx32 fx32_mul(fx32 a, fx32 b)
+fx32 fx32_mul_ref(fx32 a, fx32 b)
 {
     int64_t p = (int64_t)a * (int64_t)b;
     int64_t r;
@@ -99,7 +99,7 @@ fx32 fx32_mul(fx32 a, fx32 b)
     return (fx32)r;
 }
 
-fx32 fx32_div(fx32 a, fx32 b)
+fx32 fx32_div_ref(fx32 a, fx32 b)
 {
     int64_t n, d, q, rem, den;
 

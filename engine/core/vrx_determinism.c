@@ -49,3 +49,45 @@ uint32_t vrx_state_hash(const vrx_sim_state *s)
     h = mix(h, s->barrier_contact);
     return h;
 }
+
+static uint32_t math_errors(fx32 a, fx32 b)
+{
+    return (uint32_t)(fx32_add(a, b) != fx32_add_ref(a, b)) +
+           (uint32_t)(fx32_sub(a, b) != fx32_sub_ref(a, b)) +
+           (uint32_t)(fx32_mul(a, b) != fx32_mul_ref(a, b)) +
+           (uint32_t)(fx32_div(a, b) != fx32_div_ref(a, b));
+}
+
+uint32_t vrx_determinism_math_errors(uint32_t pairs)
+{
+    static const fx32 edge[] = {
+        0, 1, 2, 3, 0x7FFF, 0x8000, 0x8001, 0xFFFF, VRX_ONE, 0x10001,
+        0x18000, 0x7FFF0000, 0x7FFF8000, 0x7FFFFFFE, VRX_INT32_MAX_FX
+    };
+    const int n = (int)(sizeof edge / sizeof edge[0]);
+    uint32_t errors = 0, r = 2463534242u;
+    int i, j;
+
+    for (i = 0; i < n; i++) {
+        for (j = 0; j < n; j++) {
+            /* -x - 1 covers INT32_MIN and the negative side. */
+            errors += math_errors(edge[i], edge[j]);
+            errors += math_errors(-edge[i], edge[j]);
+            errors += math_errors(edge[i], -edge[j] - 1);
+            errors += math_errors(-edge[i] - 1, -edge[j]);
+        }
+    }
+    while (pairs-- > 0) {
+        fx32 v[2];
+        for (i = 0; i < 2; i++) {
+            r ^= r << 13; /* xorshift32 */
+            r ^= r >> 17;
+            r ^= r << 5;
+            /* Random size as well as value: small numbers matter most. */
+            v[i] = (fx32)r >> (r >> 7 & 31u);
+        }
+        errors += math_errors(v[0], v[1]);
+    }
+    vrx_fx32_clear_flag();
+    return errors;
+}

@@ -33,4 +33,11 @@ void vrx_determinism_input(uint32_t tick, vrx_sim_input *out);
  * struct padding. */
 uint32_t vrx_state_hash(const vrx_sim_state *s);
 
+/* Compare the inline fx32 operations, the platform's divider included, with
+ * the reference versions in fx32.c: every pair of edge values plus `pairs`
+ * pseudo-random pairs (S4-2). Returns the number of differences. Saturates
+ * on purpose, so it leaves the sticky flag cleared; not for
+ * VRX_FP_CHECK_OVERFLOW builds. */
+uint32_t vrx_determinism_math_errors(uint32_t pairs);
+
 #endif /* VRX_CORE_VRX_DETERMINISM_H */

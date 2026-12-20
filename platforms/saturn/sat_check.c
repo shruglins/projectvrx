@@ -12,6 +12,8 @@
 #include "world/track_circuit_v1.h"
 #include "world/vrx_track.h"
 
+#define MATH_PAIRS 20000u
+
 static vrx_sim_state g_sim;
 
 static void show(const char *line)
@@ -31,13 +33,19 @@ bool sat_check_run(void)
 {
     static char line[64];
     vrx_sim_input input;
-    uint32_t tick, sum = 0, min = UINT32_MAX, max = 0;
+    uint32_t tick, sum = 0, min = UINT32_MAX, max = 0, errors;
     bool ok = true;
 
     vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
     vrx_sim_reset(&g_sim);
 
-    show("\n DETERMINISM CHECK\n\n tick  this disc expected\n");
+    show("\n DETERMINISM CHECK\n\n");
+    errors = vrx_determinism_math_errors(MATH_PAIRS);
+    ok = errors == 0;
+    snprintf(line, sizeof line, " math differences: %lu\n\n",
+             (unsigned long)errors);
+    show(line);
+    show(" tick  this disc expected\n");
     present();
 
     for (tick = 1; tick <= VRX_DETERMINISM_TICKS; tick++) {

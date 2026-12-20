@@ -1,6 +1,6 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 01:12
+Last updated: 2026-12-20 01:15
 Last session by: claude (S4 Saturn port, steps 1-8)
 Working tree: clean except ?? patch_context_tool.py.
 Branch: s4-saturn-port (from main 909cb37). Not pushed, not merged: ask the
@@ -19,6 +19,7 @@ Owner directive 2026-12-20: do the first 8 steps of
 docs/tasks/S4_saturn_port.md in order, one commit per step. S4-9 (real
 consoles) is out of scope.
 Done: S4-1 (build, determinism check, runner; D-S4-11/12).
+S4-2 (faster engine, 10.5 -> 2.7 ms per step in Ymir; D-S4-13).
 
 Background: S5 scope is recorded (D-S5-1..12, docs/tasks/S5_racing_features.md),
 not started.
@@ -72,7 +73,7 @@ Last recorded green (2026-12-20 00:06, branch camera-smoothing): build clean, ct
 vrx.exe started and rendered for 6 s (~12 ms per frame, debug build).
 
 ## Next action
-S4-2, faster engine with unchanged hashes (D-S4-4).
+S4-3, game loop from vertical blank with pad input and lap timing.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record

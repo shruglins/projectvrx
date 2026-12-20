@@ -40,6 +40,11 @@ conventions: `docs/coordinate_system.md`.
   values at the exact instruction instead of downstream. Regular release
   builds keep the sticky flag behaviour.
 
+The four operations are inline in `fx32.h`; results that do not fit go to the
+reference versions (`fx32_*_ref` in `fx32.c`), which also own the flag and the
+trap. A platform can supply its own divider (`VRX_FX32_DIV_HEADER`); it must
+match the reference exactly (checked by `vrx_determinism_math_errors`).
+
 ## Intended ranges / error budget
 
 Racing-world quantities (see also `docs/coordinate_system.md`):

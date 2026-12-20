@@ -160,7 +160,7 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
             fx32_add(fx32_add(v->wheel_speed[0], v->wheel_speed[1]),
                      fx32_add(v->wheel_speed[2], v->wheel_speed[3])),
             fx32_from_int(VRX_PHYS_WHEEL_COUNT));
-        int gear = (int)fx32_to_float(v->gear);
+        int gear = (int)(v->gear >> 16); /* whole number, no float */
         fx32 ratio = vrx_drivetrain_ratio(gear);
         fx32 rpm = vrx_drivetrain_kinematic_rpm(v_mean, ratio);
         gear = vrx_drivetrain_shift(gear, rpm);

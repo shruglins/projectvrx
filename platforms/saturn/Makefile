@@ -42,9 +42,10 @@ SH_SRCS := \
 	$(addprefix $(ROOT)/,$(ENGINE_SRCS))
 
 # Track cap: 64 control points = 1024 segments (D-S4-9).
-SH_CFLAGS += -O2 -Werror -Wno-bad-function-cast -I. -I$(ROOT)/engine \
+SH_CFLAGS += -O2 -Werror -I. -I$(ROOT)/engine \
 	-ffunction-sections -fdata-sections \
-	-DVRX_TRACK_MAX_CONTROL_POINTS=64
+	-DVRX_TRACK_MAX_CONTROL_POINTS=64 \
+	-DVRX_FX32_DIV_HEADER='"sat_div.h"'
 
 IP_VERSION           := V0.400
 IP_RELEASE_DATE      := 20261220

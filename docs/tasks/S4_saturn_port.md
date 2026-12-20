@@ -50,7 +50,7 @@ Every slice: PC build and ctest green, disc image boots in Ymir.
       (scripted run, state hashes on screen). The same hashes become a PC
       test, so either side drifting is caught. Builds go to build-saturn/,
       ignored by git. Done when: three hashes match on PC and Saturn.
-- [ ] S4-2 Faster engine, same results (D-S4-4). Segment length and right
+- [x] S4-2 Faster engine, same results (D-S4-4). Segment length and right
       vector computed once at track init; sideways offset only for the winning
       segment; inline fx32 operations; SH-2 hardware divider behind a
       platform hook; no float in the step (gear). Done when: hashes unchanged,
