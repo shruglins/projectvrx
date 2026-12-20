@@ -1,6 +1,6 @@
 # S4 - Saturn port (spec Milestone 4)
 
-STATUS: planned, not started. Decisions: memory/decisions/s4.md (D-S4-1..9).
+STATUS: planned, not started. Decisions: memory/decisions/s4.md (D-S4-1..10).
 
 Goal: one car, one lap of the Prototype 01 circuit, playable on the Saturn at
 a stable 30 FPS with 60 Hz physics, using the same engine code as the PC.
@@ -31,11 +31,11 @@ Ymir 0.4.3 with SH-2 cache emulation on.
 | Item | Plan |
 |---|---|
 | SDK | YAUL, built from source in WSL2 (D-S4-1) |
-| Video | 320x224, NTSC 60 Hz first (D-S4-3, owner to confirm) |
+| Video | 320x224, NTSC 60 Hz first, PAL later (D-S4-10) |
 | Physics | shared engine, 60 Hz, bit-identical to the PC (D-S4-4) |
 | 3D drawing | VDP1 flat-shaded quads, own backend, no small3dlib (D-S4-5) |
 | Sky, ground, HUD | VDP2 (D-S4-6) |
-| Input | standard digital pad first (D-S4-7, owner to confirm) |
+| Input | standard digital pad (D-S4-10) |
 | CPUs | master SH-2 only until the profile says otherwise (D-S4-8) |
 | Out of scope | sound, opponents, menus, textures, CD streaming, 32X |
 
@@ -76,7 +76,8 @@ Every slice: PC build and ctest green, disc image boots in Ymir.
       and 6 car steps to size S5. Slave CPU work only if a measured stage needs
       it. Done when: no frame over 33.3 ms in three laps in Ymir.
 - [ ] S4-9 Real hardware. Same disc on the owner's consoles: hashes, frame
-      times, picture. Needs a way to load our discs. Owner drives and accepts.
+      times, picture. Discs are loaded with the owner's SAROO (D-S4-10); check
+      which image formats it takes. Owner drives and accepts.
 
 ## Frame budget at 30 FPS (33.3 ms, master SH-2) - targets, to be measured
 
@@ -103,15 +104,11 @@ VDP1 draws in parallel and must also finish inside the frame.
 2. PC and Saturn reach the same state hash from the same inputs.
 3. Frame time and memory tables filled with measured values.
 4. The PC game is unchanged: all tests pass and the owner sees no difference.
-5. Runs on a real Saturn (S4-9). If no way to load discs is available, the
-   owner decides whether S4 can close without it.
+5. Runs on a real Saturn, loaded through the SAROO (S4-9).
 
-## Questions for the owner
+## Owner answers (2026-12-20 01:05, D-S4-10)
 
-1. How can we load our own discs on a real Saturn (S4-9)?
-2. NTSC 60 Hz first, PAL later (D-S4-3)?
-3. Which controllers do you have: standard pad, 3D Control Pad, wheel
-   (D-S4-7)?
+SAROO for real hardware, NTSC first, standard pad. No open questions.
 
 ## Risks
 

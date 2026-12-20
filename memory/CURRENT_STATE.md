@@ -1,9 +1,10 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 01:01
+Last updated: 2026-12-20 01:05
 Last session by: claude (S4 Saturn plan, docs only)
 Working tree: clean except ?? patch_context_tool.py.
-Branch: s4-saturn-plan (local, not pushed, not merged; from main b1be12a).
+Branch: main (S4 plan merged from s4-saturn-plan at the owner's request,
+2026-12-20; main pushed to origin).
 Active profile for next session: owner picks - see AGENTS.md.
 
 ## Where we are
@@ -18,10 +19,9 @@ Camera smoothing (D-S3-49/50) is done: the owner drove it and accepted it
 (2026-12-20); merged to main. S5 scope is recorded (D-S5-1..12,
 docs/tasks/S5_racing_features.md) but S5 is not started. Wait for an owner
 directive.
-S4 plan is written on branch s4-saturn-plan (D-S4-1..9,
-docs/tasks/S4_saturn_port.md), not started. Three owner questions are open
-there: loading discs on a real Saturn, NTSC first (D-S4-3), controllers
-(D-S4-7). None blocks S4-1.
+S4 plan is written and merged (D-S4-1..10,
+docs/tasks/S4_saturn_port.md), not started. Owner answers are
+recorded: SAROO for real hardware, NTSC first, standard pad (D-S4-10).
 
 ## Branches and worktrees
 Leftover worktrees in .worktrees/ (ignored through .git/info/exclude):
@@ -71,7 +71,7 @@ Last recorded green (2026-12-20 00:06, branch camera-smoothing): build clean, ct
 vrx.exe started and rendered for 6 s (~12 ms per frame, debug build).
 
 ## Next action
-Ask the owner for the three S4 answers and whether to start S4-1 (ROADMAP.md
+Ask the owner whether to start S4-1, the Saturn build (ROADMAP.md
 lists the milestones).
 
 ## Handoff prompt
