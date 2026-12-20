@@ -89,6 +89,11 @@ OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
+saturn-resolution-352 (by: claude, 2026-12-20 22:50, D-S5-34, NOT merged,
+branched from main f29df1e): the disc at 352x240, CPUs at 28.64 MHz. Figure-8
+start 27.9 -> 27.2 ms avg, test circuit 19.4 -> 18.9; both races same as the
+PC; PC vrx_tests pass. Waits for the owner's look and word on merging; merge
+main (circuit-button) into it first.
 Owner: drive the disc from branch saturn-physics-second-cpu in Ymir (feel
 of the extra picture of input delay) and say whether to merge it to main.
 Merging saturn-circuit-button-fix as well needs a merge of sat_game.c.
