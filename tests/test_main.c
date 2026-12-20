@@ -48,6 +48,9 @@ extern const int vrx_hud_count;
 extern const vrx_test_case vrx_debug_tests[];
 extern const int vrx_debug_count;
 
+extern const vrx_test_case vrx_determinism_tests[];
+extern const int vrx_determinism_count;
+
 int main(void)
 {
     printf("Project VRX test runner\n\n");
@@ -67,6 +70,7 @@ int main(void)
     vrx_run_all(vrx_lap_tests, vrx_lap_count);
     vrx_run_all(vrx_hud_tests, vrx_hud_count);
     vrx_run_all(vrx_debug_tests, vrx_debug_count);
+    vrx_run_all(vrx_determinism_tests, vrx_determinism_count);
 
     return vrx_failures == 0 ? 0 : 1;
 }

@@ -13,6 +13,7 @@ endif()
 add_library(vrx_core
   engine/core/vrx_core.c
   engine/core/vrx_sim.c
+  engine/core/vrx_determinism.c
   engine/math/fx32.c
   engine/math/fx_trig.c
   engine/math/fx_vec3.c
@@ -92,6 +93,7 @@ add_executable(vrx_tests
   tests/test_lap.c
   tests/test_hud.c
   tests/test_debug.c
+  tests/test_determinism.c
   tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)

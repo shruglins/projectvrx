@@ -1,0 +1,3 @@
+# These run inside WSL (Saturn build); CRLF breaks them.
+*.sh text eol=lf
+platforms/saturn/Makefile text eol=lf

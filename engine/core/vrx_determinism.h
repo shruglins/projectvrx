@@ -1,0 +1,36 @@
+#ifndef VRX_CORE_VRX_DETERMINISM_H
+#define VRX_CORE_VRX_DETERMINISM_H
+
+/* Determinism check (S4-1, D-S4-2/D-S4-11): one scripted run whose state
+ * hashes must be the same on every platform. The PC tests and the Saturn
+ * disc both run it against the table below, so either side drifting is
+ * caught.
+ *
+ * Usage: initialise circuit v1, vrx_sim_reset, then for tick t = 0 ..
+ * VRX_DETERMINISM_TICKS - 1 step with vrx_determinism_input(t). After every
+ * VRX_DETERMINISM_INTERVAL ticks compare vrx_state_hash with the next entry.
+ * The caller owns the loop so it can time the steps. No I/O, no float. */
+
+#include <stdint.h>
+
+#include "core/vrx_sim.h"
+
+#define VRX_DETERMINISM_TICKS    1800u
+#define VRX_DETERMINISM_INTERVAL 600u
+#define VRX_DETERMINISM_HASHES \
+    (VRX_DETERMINISM_TICKS / VRX_DETERMINISM_INTERVAL)
+
+/* A change here means the simulation changed: re-pin only together with a
+ * recorded decision to change the physics. */
+extern const uint32_t vrx_determinism_expected[VRX_DETERMINISM_HASHES];
+
+/* Scripted throttle, brake and steering for step number `tick`. */
+void vrx_determinism_input(uint32_t tick, vrx_sim_input *out);
+
+/* FNV-1a style hash, one 32-bit word at a time, over tick, position,
+ * velocity, rotation, angular velocity, wheels, rpm, gear, surface and
+ * barrier contact. Hashes values, not bytes: independent of byte order and
+ * struct padding. */
+uint32_t vrx_state_hash(const vrx_sim_state *s);
+
+#endif /* VRX_CORE_VRX_DETERMINISM_H */

@@ -416,8 +416,7 @@ int vrx_track_barrier(const fx32 pos[3], int hint,
     if (out == NULL || !vrx_track_detect(pos, hint, &hit)) {
         return 0;
     }
-    q = vrx_track_gap(pos, segs, vrx_track_get()->header.segment_count,
-                      hit.segment);
+    q = vrx_track_gap(pos, segs, g_track.header.segment_count, hit.segment);
     out->segment = hit.segment;
     out->distance = vrx_track_sqrt_q32((int64_t)q.x * q.x +
                                        (int64_t)q.z * q.z);

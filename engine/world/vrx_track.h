@@ -63,8 +63,11 @@ typedef struct vrx_track_cp {
 #define VRX_TRACK_SAMPLES_PER_SPAN ((uint16_t)16)
 
 /* Static-storage sizing (D-S3-16): 256 control points -> 4096 segments.
- * A ~30-point circuit needs ~480 segments; the caps leave headroom. */
+ * A ~30-point circuit needs ~480 segments; the caps leave headroom. A
+ * platform with little memory sets a smaller value in its build (D-S4-9). */
+#ifndef VRX_TRACK_MAX_CONTROL_POINTS
 #define VRX_TRACK_MAX_CONTROL_POINTS ((uint16_t)256)
+#endif
 #define VRX_TRACK_MAX_SEGMENTS \
     ((uint16_t)(VRX_TRACK_MAX_CONTROL_POINTS * VRX_TRACK_SAMPLES_PER_SPAN))
 

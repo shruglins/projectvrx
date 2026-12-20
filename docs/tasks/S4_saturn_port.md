@@ -1,6 +1,7 @@
 # S4 - Saturn port (spec Milestone 4)
 
-STATUS: planned, not started. Decisions: memory/decisions/s4.md (D-S4-1..10).
+STATUS: in progress. Build and run: docs/saturn_build.md. Decisions:
+memory/decisions/s4.md.
 
 Goal: one car, one lap of the Prototype 01 circuit, playable on the Saturn at
 a stable 30 FPS with 60 Hz physics, using the same engine code as the PC.
@@ -43,7 +44,7 @@ Ymir 0.4.3 with SH-2 cache emulation on.
 
 Every slice: PC build and ctest green, disc image boots in Ymir.
 
-- [ ] S4-1 Saturn build. platforms/saturn/ with a YAUL makefile that compiles
+- [x] S4-1 Saturn build. platforms/saturn/ with a YAUL makefile that compiles
       the shared engine/ files in place, plus docs/saturn_build.md (tool
       versions, build and run commands). First disc: the determinism check
       (scripted run, state hashes on screen). The same hashes become a PC

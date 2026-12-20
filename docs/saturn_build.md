@@ -1,0 +1,54 @@
+# Saturn build (S4)
+
+The disc compiles the same `engine/` files as the PC game, in place, plus
+`platforms/saturn/`. Output goes to `build-saturn/` (ignored by git).
+
+## Tools (installed on the owner's PC, D-S4-1)
+
+| Tool | Version | Where |
+|---|---|---|
+| WSL2 | Ubuntu 24.04, user `vrx` | distro `Ubuntu-24.04` |
+| SH-2 compiler | GCC 14.2.0 (`sh2eb-elf`) | `/opt/tool-chains/sh2eb-elf` |
+| YAUL | develop `e509124d` | installed next to the compiler; settings in `~/.yaul.env` |
+| Ymir | 0.4.3 | `C:\Users\admin\tools\ymir-0.4.3` |
+
+BIOS files are the owner's and stay outside the repo. Never commit them.
+
+## Commands (from the repo root, Windows)
+
+Build:
+
+```powershell
+wsl -d Ubuntu-24.04 -u vrx -- bash tools/saturn_build.sh
+```
+
+`clean` as an argument rebuilds everything; do that after changing the
+Makefile. Result: `build-saturn/vrx.cue` + `vrx.iso`.
+
+Run the checks without touching the keyboard (the disc reports back to the
+script, which prints the text and can save pictures):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\saturn_run.ps1 -Shot build-saturn\shot.png
+```
+
+Play it:
+
+```powershell
+C:\Users\admin\tools\ymir-0.4.3\ymir-sdl3.exe -p C:\Users\admin\tools\ymir-0.4.3 build-saturn\vrx.cue
+```
+
+## Determinism check
+
+`engine/core/vrx_determinism.c` holds a scripted 1800-tick run and the three
+state hashes it must give. The PC tests (suite 16) and the disc both compare
+against that table, so a change on either side is caught.
+
+## How the runner talks to the disc (D-S4-12)
+
+`tools/saturn_run.ps1` starts Ymir with a private profile in
+`build-saturn/ymir-profile` (SH-2 cache emulation on, sound off). It puts a
+marker and up to 8 command bytes in that profile's backup RAM; the disc
+(`platforms/saturn/sat_host.c`) writes its report next to them. Without the
+marker the disc writes nothing, so the saves on a real console are safe.
+`-NoMarker` tests exactly that.

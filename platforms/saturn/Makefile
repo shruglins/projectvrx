@@ -1,0 +1,59 @@
+# Saturn disc (S4). Compiles the shared engine/ files in place with YAUL.
+# Run through tools/saturn_build.sh (docs/saturn_build.md), not directly.
+
+ifeq ($(strip $(YAUL_INSTALL_ROOT)),)
+  $(error YAUL_INSTALL_ROOT is not set: source ~/.yaul.env first)
+endif
+
+ROOT := ../..
+OUT  := $(ROOT)/build-saturn
+
+SH_PROGRAM    := vrx
+SH_BUILD_DIR  := $(OUT)/obj
+SH_OUTPUT_DIR := $(OUT)
+IMAGE_DIRECTORY        := $(OUT)/cd
+AUDIO_TRACKS_DIRECTORY := $(OUT)/audio-tracks
+
+# After the names above: it bakes them into the linker flags.
+include $(YAUL_INSTALL_ROOT)/share/build.pre.mk
+
+# The same engine sources as vrx_core in CMakeLists.txt.
+ENGINE_SRCS := \
+	engine/core/vrx_core.c \
+	engine/core/vrx_sim.c \
+	engine/core/vrx_determinism.c \
+	engine/math/fx32.c \
+	engine/math/fx_trig.c \
+	engine/math/fx_vec3.c \
+	engine/math/fx_mat3.c \
+	engine/physics/vrx_drivetrain.c \
+	engine/physics/vrx_physics.c \
+	engine/physics/vrx_barrier.c \
+	engine/world/vrx_track.c \
+	engine/world/vrx_track_mesh.c \
+	engine/world/vrx_scenery.c \
+	engine/world/track_circuit_v1.c \
+	engine/world/vrx_lap.c
+
+SH_SRCS := \
+	main.c \
+	sat_check.c \
+	sat_host.c \
+	$(addprefix $(ROOT)/,$(ENGINE_SRCS))
+
+# Track cap: 64 control points = 1024 segments (D-S4-9).
+SH_CFLAGS += -O2 -Werror -Wno-bad-function-cast -I. -I$(ROOT)/engine \
+	-ffunction-sections -fdata-sections \
+	-DVRX_TRACK_MAX_CONTROL_POINTS=64
+
+IP_VERSION           := V0.400
+IP_RELEASE_DATE      := 20261220
+IP_AREAS             := JTUBKAEL
+IP_PERIPHERALS       := J
+IP_TITLE             := Project VRX
+IP_MASTER_STACK_ADDR := 0x06004000
+IP_SLAVE_STACK_ADDR  := 0x06001E00
+IP_1ST_READ_ADDR     := 0x06004000
+IP_1ST_READ_SIZE     := 0
+
+include $(YAUL_INSTALL_ROOT)/share/build.post.iso-cue.mk

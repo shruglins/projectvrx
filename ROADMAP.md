@@ -164,7 +164,7 @@ on this machine + would hide the Saturn CPU pipeline). Lean order
 Exit: complete playable lap on test circuit (Prototype 01, spec section 14).
 Done: code 2026-12-19 (D-S3-33..48), owner drive check 2026-12-20.
 
-### S4 - Saturn port (Milestone 4)                          [ ] planned
+### S4 - Saturn port (Milestone 4)                          [ ] in progress
 Plan written 2026-12-20 (D-S4-1..10, memory/decisions/s4.md; task doc
 docs/tasks/S4_saturn_port.md): nine slices, S4-1 Saturn build to S4-9 real
 hardware. VRX physics already runs bit-identically in the Saturn emulator.

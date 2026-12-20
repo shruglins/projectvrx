@@ -1,10 +1,10 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 01:05
-Last session by: claude (S4 Saturn plan, docs only)
+Last updated: 2026-12-20 01:12
+Last session by: claude (S4 Saturn port, steps 1-8)
 Working tree: clean except ?? patch_context_tool.py.
-Branch: main (S4 plan merged from s4-saturn-plan at the owner's request,
-2026-12-20; main pushed to origin).
+Branch: s4-saturn-port (from main 909cb37). Not pushed, not merged: ask the
+owner first.
 Active profile for next session: owner picks - see AGENTS.md.
 
 ## Where we are
@@ -14,14 +14,14 @@ S3d D-S3-43..48, shared text overlay D-S3-33. Per-criterion evidence is in
 docs/tasks/S3_pc_renderer.md, S3d "acceptance check".
 Checkpoint: memory/checkpoints/2026-12-19_2355_s3bcd_code_complete.md.
 
-## Active task: NO ACTIVE TASK
-Camera smoothing (D-S3-49/50) is done: the owner drove it and accepted it
-(2026-12-20); merged to main. S5 scope is recorded (D-S5-1..12,
-docs/tasks/S5_racing_features.md) but S5 is not started. Wait for an owner
-directive.
-S4 plan is written and merged (D-S4-1..10,
-docs/tasks/S4_saturn_port.md), not started. Owner answers are
-recorded: SAROO for real hardware, NTSC first, standard pad (D-S4-10).
+## Active task: S4 Saturn port, S4-1 to S4-8
+Owner directive 2026-12-20: do the first 8 steps of
+docs/tasks/S4_saturn_port.md in order, one commit per step. S4-9 (real
+consoles) is out of scope.
+Done: S4-1 (build, determinism check, runner; D-S4-11/12).
+
+Background: S5 scope is recorded (D-S5-1..12, docs/tasks/S5_racing_features.md),
+not started.
 
 ## Branches and worktrees
 Leftover worktrees in .worktrees/ (ignored through .git/info/exclude):
@@ -64,6 +64,7 @@ main; they can be removed.
   -target x86_64-linux-gnu -std=c99 -Wall -Wextra -Werror -Iengine
   -Ithird_party/small3dlib <engine/core,math,physics,graphics,world .c +
   tests/*.c> -o build/vrx_tests_linux
+- Saturn: docs/saturn_build.md (build in WSL, then tools\saturn_run.ps1).
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes).
 Re-checked 2026-12-20 01:01 on s4-saturn-plan: build and ctest 1/1.
 Last recorded green (2026-12-20 00:06, branch camera-smoothing): build clean, ctest 1/1
@@ -71,8 +72,7 @@ Last recorded green (2026-12-20 00:06, branch camera-smoothing): build clean, ct
 vrx.exe started and rendered for 6 s (~12 ms per frame, debug build).
 
 ## Next action
-Ask the owner whether to start S4-1, the Saturn build (ROADMAP.md
-lists the milestones).
+S4-2, faster engine with unchanged hashes (D-S4-4).
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
@@ -81,4 +81,4 @@ profile you are.
 1. Read memory/CURRENT_STATE.md, the memory/DECISIONS.md index, then only
    the entries the task cites (S4: memory/decisions/s4.md; S5: s5.md).
 2. Verify reality (git log, git status, build + ctest per this file).
-3. Scope: no active task; wait for an owner directive.
+3. Scope: S4-1..S4-8 in order, one commit per step, on s4-saturn-port.
