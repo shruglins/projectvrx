@@ -8,8 +8,8 @@ Branch: main = prerace-menus (fast-forward fc96df2 -> 28c1f52, owner 2026-12-20
 "looks good, merge to main"), LOCAL ONLY: main not pushed (owner said merge
 only). main is checked out in .worktrees/_menu_base.
 asphalt-road-markings (D-MARK-1..4) merged to local main 2026-12-21 00:17
-(owner: "remove one third of the skidmarks and we're good to go"). Not
-pushed.
+(owner: "remove one third of the skidmarks and we're good to go"). main
+pushed to origin 2026-12-21 00:19 (owner: "push to main"), with the menus.
 Active profile for next session: owner picks - see AGENTS.md.
 
 ## Road marks (D-MARK-1..4), merged to local main
@@ -113,8 +113,8 @@ ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
 NO ACTIVE TASK. Menus (D-MENU-5) and road marks (D-MARK-4) merged to local
-main; pushing main waits
-for the owner's word. Figure-8 marks wait for the owner's pick from the
+main, pushed to origin (owner 2026-12-21).
+Figure-8 marks wait for the owner's pick from the
 proposal. Start nothing without a directive.
 
 ## Handoff prompt
