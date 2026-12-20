@@ -1,6 +1,6 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-20 19:59
+Last updated: 2026-12-20 20:03
 Last session by: claude (figure 8 on the Saturn: search + draw order)
 Working tree: clean except ?? patch_context_tool.py (carry-over 2).
 Branch: saturn-figure8-search-draw-order (from saturn-figure8-measure, which
@@ -82,14 +82,15 @@ draw order" is done (D-S5-29, D-S5-30) and waits for the owner's test and
 the decision on merging. Open: 30 FPS does not hold with six cars on the
 figure 8 (42.7 ms average at the start). Candidates: cheaper drawing of the
 raised road, second CPU, S5-6, the bump system (carry-over 14). Start none
-without an owner directive.
+without an owner directive. Owner (D-S5-31): no more physics speed work for
+now; four cars is an allowed fallback, but do NOT change it yet.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
 of this project's progress, not this conversation. AGENTS.md says which
 profile you are.
 1. Read memory/CURRENT_STATE.md, the memory/DECISIONS.md index, then only
-   memory/decisions/s5.md as the task needs (D-S5-28..30 for the Saturn).
+   memory/decisions/s5.md as the task needs (D-S5-28..31 for the Saturn).
 2. Verify reality (git log, git status, build + ctest per this file) on
    saturn-figure8-search-draw-order.
 3. NO ACTIVE TASK: search and draw order are done and wait for the owner.
