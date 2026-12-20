@@ -5,7 +5,7 @@ Last session by: claude (road marks merged to local main)
 Working tree: clean on prerace-menus (.worktrees/prerace-menus); main checkout
 still has ?? patch_context_tool.py (carry-over 2).
 Branch: main = prerace-menus (fast-forward fc96df2 -> 28c1f52, owner 2026-12-20
-"looks good, merge to main"), LOCAL ONLY: main not pushed (owner said merge
+"looks good, merge to main"), main pushed to origin 2026-12-21 (owner said merge
 only). main is checked out in .worktrees/_menu_base.
 asphalt-road-markings (D-MARK-1..4) merged to local main 2026-12-21 00:17
 (owner: "remove one third of the skidmarks and we're good to go"). main
