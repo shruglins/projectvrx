@@ -56,6 +56,9 @@ Play it:
 C:\Users\admin\tools\ymir-0.4.3\ymir-sdl3.exe -p C:\Users\admin\tools\ymir-0.4.3 build-saturn\vrx.cue
 ```
 
+The disc runs at 352x240 (D-S5-34). The old 320x224 disc:
+`wsl -d Ubuntu-24.04 -u vrx -- env VRX_WIDE=0 bash tools/saturn_build.sh clean`.
+
 Pad: left/right steer, A or C throttle, B brake, START back to the start line,
 X the stage times on or off, Y the next car model (BMW 323Ci, Ford Focus,
 Mazda MX-5; looks only), Z the determinism check, R (right shoulder) the next

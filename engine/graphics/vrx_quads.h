@@ -15,15 +15,26 @@
 #include "graphics/vrx_scene.h"
 #include "math/fx32.h"
 
-/* 90 degrees across, as on the PC: focal length = half the width. */
+/* 90 degrees across, as on the PC: focal length = half the width.
+ * VRX_SCREEN_WIDE (the Saturn disc, D-S5-34): the 352x240 mode. Its pixels
+ * are 15/16 as wide as in the 320 mode (28.64 against 26.87 MHz dot clock),
+ * so rows use a focal length 15/16 of the columns' to keep the shapes of the
+ * 320x224 picture. */
+#ifdef VRX_SCREEN_WIDE
+#define VRX_QUADS_WIDTH    352
+#define VRX_QUADS_HEIGHT   240
+#define VRX_QUADS_FOCAL_Y  165 /* 176 * 15 / 16 */
+#else
 #define VRX_QUADS_WIDTH    320
 #define VRX_QUADS_HEIGHT   224
-#define VRX_QUADS_CENTER_X 160
-#define VRX_QUADS_CENTER_Y 112
-#define VRX_QUADS_FOCAL    160
+#define VRX_QUADS_FOCAL_Y  160
+#endif
+#define VRX_QUADS_CENTER_X (VRX_QUADS_WIDTH / 2)
+#define VRX_QUADS_CENTER_Y (VRX_QUADS_HEIGHT / 2)
+#define VRX_QUADS_FOCAL    (VRX_QUADS_WIDTH / 2)
 #define VRX_QUADS_NEAR     ((fx32)32768) /* 0.5 m */
-/* Corners stay within 4 half-widths of the centre: x -480..800, y -528..752.
- * VDP1 takes -1024..1023. */
+/* Corners stay within 4 focal lengths of the centre: x -480..800,
+ * y -528..752 (wide: x -528..880, y -540..780). VDP1 takes -1024..1023. */
 #define VRX_QUADS_GUARD    (4 * VRX_QUADS_FOCAL)
 
 typedef struct vrx_view {

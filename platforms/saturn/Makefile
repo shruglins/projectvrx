@@ -68,6 +68,12 @@ SH_CFLAGS += -O2 -Werror -I. -I$(ROOT)/engine \
 	-DVRX_TRACK_MAX_CONTROL_POINTS=64 \
 	-DVRX_FX32_DIV_HEADER='"sat_div.h"'
 
+# The 352x240 screen and 28.64 MHz CPUs (D-S5-34); VRX_WIDE=0 for 320x224.
+VRX_WIDE ?= 1
+ifeq ($(VRX_WIDE),1)
+SH_CFLAGS += -DVRX_SCREEN_WIDE
+endif
+
 # Timers inside the engine (vrx_prof.h): tools/saturn_build.sh profile.
 ifeq ($(VRX_PROFILE),1)
 SH_CFLAGS += -DVRX_PROF_HEADER='"sat_prof.h"'

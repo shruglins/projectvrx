@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "graphics/vrx_font.h"
+#include "graphics/vrx_quads.h" /* screen size */
 #include "physics/vrx_drivetrain.h"
 
 /* Bank 0 holds the bitmap: 512x256 pixels, 4 bits each. */
@@ -17,8 +18,10 @@
 /* Palette entries. 0 is transparent. */
 enum { PANEL = 1, LABEL, VALUE, BEST, BAR, BAR_EMPTY, BAR_RED };
 
-/* Panel rows; a margin for the television's overscan. */
-#define TOP     184
+/* Panel rows; a margin for the television's overscan. The panels are laid
+ * out on 320 columns, centred on a wider screen. */
+#define TOP     (VRX_QUADS_HEIGHT - 40)
+#define OFFSET  ((VRX_QUADS_WIDTH - 320) / 2 / 4) /* words */
 #define HEIGHT  31
 #define LEFT    8
 #define LAP_W   168
@@ -73,7 +76,7 @@ static void copy_out(int x, int y, int w, int h)
 
     for (row = y; row < y + h; row++) {
         for (i = first; i <= last; i++) {
-            vram[(TOP + row) * BITMAP_WORDS + i] = g_rows[row][i];
+            vram[(TOP + row) * BITMAP_WORDS + OFFSET + i] = g_rows[row][i];
         }
     }
 }

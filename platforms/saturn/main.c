@@ -60,8 +60,15 @@ int main(void)
 
 void user_init(void)
 {
+    /* 352x240 also sets the CPUs to 28.64 MHz (D-S5-34), before the second
+     * CPU starts. */
+#ifdef VRX_SCREEN_WIDE
+    vdp2_tvmd_display_res_set(VDP2_TVMD_INTERLACE_NONE,
+                              VDP2_TVMD_HORZ_NORMAL_B, VDP2_TVMD_VERT_240);
+#else
     vdp2_tvmd_display_res_set(VDP2_TVMD_INTERLACE_NONE,
                               VDP2_TVMD_HORZ_NORMAL_A, VDP2_TVMD_VERT_224);
+#endif
     sat_video_init();
     vdp2_tvmd_display_set();
 }

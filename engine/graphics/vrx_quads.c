@@ -45,7 +45,7 @@ int vrx_view_horizon(const vrx_view *view)
     }
     row = VRX_QUADS_CENTER_Y +
           (int)(fx32_div(view->sin_pitch, view->cos_pitch) *
-                (int64_t)VRX_QUADS_FOCAL >> 16);
+                (int64_t)VRX_QUADS_FOCAL_Y >> 16);
     return row < 0 ? 0 : row > VRX_QUADS_HEIGHT ? VRX_QUADS_HEIGHT : row;
 }
 
@@ -54,23 +54,33 @@ int vrx_view_horizon(const vrx_view *view)
 static inline void place(vrx_view_vertex *v)
 {
     fx32 z = v->z < VRX_QUADS_NEAR ? VRX_QUADS_NEAR : v->z;
-    /* Pixels per metre at this depth, Q16.16: at most 320. */
+    /* Pixels per metre at this depth, Q16.16: at most 2 * focal. */
     int32_t rem;
     int32_t scale = vrx_fx32_divide(VRX_QUADS_FOCAL << 16, z, &rem);
+#if VRX_QUADS_FOCAL_Y == VRX_QUADS_FOCAL
+    int32_t scale_y = scale;
+#else
+    int32_t scale_y = scale - (scale >> 4); /* 15/16, vrx_quads.h */
+#endif
 
     v->sx = (int16_t)(VRX_QUADS_CENTER_X +
                       (int32_t)(((int64_t)v->x * scale + 0x80000000LL) >> 32));
     v->sy = (int16_t)(VRX_QUADS_CENTER_Y -
-                      (int32_t)(((int64_t)v->y * scale + 0x80000000LL) >> 32));
+                      (int32_t)(((int64_t)v->y * scale_y + 0x80000000LL) >> 32));
 }
 
 void vrx_view_project(vrx_view_vertex *v)
 {
     fx32 x = v->x, y = v->y, z = v->z;
     fx32 guard = z * 4;
-    /* Half the screen height over the focal length, rounded up to a sum of
-     * shifts: 0.7031 for 0.7. */
+    /* Half the screen height over the row focal length, rounded up to a sum
+     * of shifts: 0.7031 for 112 / 160 (wide: 0.7305 for 120 / 165). */
+#ifdef VRX_SCREEN_WIDE
+    fx32 half = (z >> 1) + (z >> 3) + (z >> 4) + (z >> 5) + (z >> 7) +
+                (z >> 8);
+#else
     fx32 half = (z >> 1) + (z >> 3) + (z >> 4) + (z >> 6);
+#endif
     unsigned code = 0;
 
     code |= x < -z ? VRX_CODE_LEFT : 0;
