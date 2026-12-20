@@ -21,6 +21,7 @@ typedef struct vrx_circuit {
     const vrx_track_cp *cps;
     const vrx_track_cp_ext *ext; /* NULL = none */
     uint16_t cp_count;
+    int road_marks; /* 1 = paint lines, skid marks and patches (D-MARK-1) */
 } vrx_circuit;
 
 /* Circuit `id`, NULL outside 0..VRX_CIRCUIT_COUNT-1. */

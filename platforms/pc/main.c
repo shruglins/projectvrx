@@ -46,6 +46,7 @@
 #include "graphics/vrx_debug_view.h"
 #include "graphics/vrx_hud.h"
 #include "graphics/vrx_menu_render.h"
+#include "graphics/vrx_road_marks.h"
 #include "pc_render.h" /* S3a: SDL2 present glue (D-S3-7: _WIN32 only) */
 #endif
 
@@ -523,6 +524,8 @@ static int run_menu(int *car, int *circuit)
 static void load_circuit(int id)
 {
     uint16_t segs = vrx_circuit_load(id);
+
+    vrx_road_marks_init(vrx_circuit_get(id)->road_marks);
 
     printf("track: %s -> %u segments (C = next circuit)\n",
            vrx_circuit_get(id)->name, (unsigned)segs);

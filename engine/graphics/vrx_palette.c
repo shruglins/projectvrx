@@ -39,7 +39,11 @@ const uint8_t vrx_palette[VRX_COLOR_COUNT][3] = {
     { 255, 214,   0 }, /* menu selection */
     { 240, 240, 240 }, /* menu text */
     { 110, 118, 135 }, /* menu text, not available */
-    { 232, 232, 220 }  /* menu circuit line */
+    { 232, 232, 220 }, /* menu circuit line */
+    { 230, 230, 225 }, /* road lines */
+    {  58,  58,  60 }, /* skid marks */
+    { 112, 112, 110 }, /* patch, lighter */
+    {  70,  70,  73 }  /* patch, darker */
 };
 
 vrx_color vrx_surface_color(unsigned surface)

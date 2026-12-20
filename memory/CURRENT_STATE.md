@@ -1,17 +1,25 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-21 00:20
-Last session by: claude (menu car proportions, branch car-body-proportions)
-Branch car-body-proportions (.worktrees/car-body-proportions, from main
-350ce3f): menu cars through a narrower view (D-CAR-7). Waits for the
-owner; not merged, not pushed.
+Last updated: 2026-12-21 00:36
+Last session by: claude (car body shapes, branch car-body-proportions)
+Branch car-body-proportions (.worktrees/car-body-proportions): main merged
+in; the owner's own car shapes (D-CAR-8). D-CAR-7 undone. Not merged.
 Working tree: clean on prerace-menus (.worktrees/prerace-menus); main checkout
 still has ?? patch_context_tool.py (carry-over 2).
 Branch: main = prerace-menus (fast-forward fc96df2 -> 28c1f52, owner 2026-12-20
-"looks good, merge to main"), LOCAL ONLY: main not pushed (owner said merge
+"looks good, merge to main"), main pushed to origin 2026-12-21 (owner said merge
 only). main is checked out in .worktrees/_menu_base.
-Other active thread: asphalt-road-markings (its own worktree).
+asphalt-road-markings (D-MARK-1..4) merged to local main 2026-12-21 00:17
+(owner: "remove one third of the skidmarks and we're good to go"). main
+pushed to origin 2026-12-21 00:19 (owner: "push to main"), with the menus.
 Active profile for next session: owner picks - see AGENTS.md.
+
+## Road marks (D-MARK-1..4), merged to local main
+Owner asked 2026-12-20: Virtua Racing style edge lines, dashed centre
+line, skid marks around curves, patched asphalt; test circuit only.
+engine/graphics/vrx_road_marks.c/.h, circuit flag road_marks. Saturn
+six-car start 18.9 -> 22.0 ms avg; races same as the PC. Figure-8 ideas
+in a Claude Doc (link in decisions/marks.md), waiting for the owner's pick.
 
 ## Pre-race menus (D-MENU-1..5), merged to local main
 Owner asked 2026-12-20: main screen (PROJECT VRX; ARCADE, CAREER, OPTIONS,
@@ -106,10 +114,12 @@ OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
-Owner rejected D-CAR-7 (menu camera); wait for the owner to point at the
-problem in the car model viewer (cars.md D-CAR-7 note), then fix the models.
-Otherwise NO ACTIVE TASK. Menus merged to local main (D-MENU-5); pushing main waits
-for the owner's word. Start nothing without a directive.
+Car shapes from the owner (D-CAR-8) on car-body-proportions: wait for his
+look, then merge on his word.
+On main: NO ACTIVE TASK. Menus (D-MENU-5) and road marks (D-MARK-4) merged to local
+main, pushed to origin (owner 2026-12-21).
+Figure-8 marks wait for the owner's pick from the
+proposal. Start nothing without a directive.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record

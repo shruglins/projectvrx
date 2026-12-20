@@ -10,9 +10,9 @@
 
 static const vrx_circuit g_circuits[VRX_CIRCUIT_COUNT] = {
     { "test circuit", vrx_track_circuit_v1, NULL,
-      VRX_TRACK_CIRCUIT_V1_COUNT },
+      VRX_TRACK_CIRCUIT_V1_COUNT, 1 },
     { "off-road figure 8", vrx_track_offroad_8, vrx_track_offroad_8_ext,
-      VRX_TRACK_OFFROAD_8_COUNT },
+      VRX_TRACK_OFFROAD_8_COUNT, 0 },
 };
 
 const vrx_circuit *vrx_circuit_get(int id)

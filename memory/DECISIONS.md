@@ -25,6 +25,7 @@ ROADMAP.md and docs/physics.md - do not re-litigate them.
 | decisions/cars.md | D-CAR-1..7 | car models and flat shading (owner task beside S5): three models, looks only (1), convex parts split by planes (2), flat shading (3), older tests adapted (4), checks on the PC and Saturn build fix (5), accepted and merged (6), menu cars through a narrower view (7) |
 | decisions/camera.md | D-CAM-1..3 | close, low chase camera like Gran Turismo 1 (owner task): camera values on PC and Saturn (1), exact per-pixel depth on the PC (2), checks (3) |
 | decisions/menus.md | D-MENU-1..5 | pre-race menus (owner task): scope (1), car names Autobahn 3 / Henry F / Bird Roadster (2), shared menu module and both backends (3), checks (4), merged (5) |
+| decisions/marks.md | D-MARK-1..4 | road marks like Virtua Racing on the test circuit (owner task): what and values (1), PC and Saturn drawing (2), Saturn cost (3), a third fewer skid marks and merged (4) |
 
 Reading rule (PROTOCOL.md): read this index, then open only the
 decisions/ file(s) the current task cites. If a code comment cites a D-id

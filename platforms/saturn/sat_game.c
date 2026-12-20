@@ -14,6 +14,7 @@
 #include "graphics/vrx_car_models.h"
 #include "graphics/vrx_hud_values.h"
 #include "graphics/vrx_object_quads.h"
+#include "graphics/vrx_road_marks.h"
 #include "graphics/vrx_road_quads.h"
 #include "sat_check.h"
 #include "sat_host.h"
@@ -304,6 +305,7 @@ static void game_init(int cars, int laps)
     race_begin(cars, laps);
     shown_update();
     vrx_road_quads_init();
+    vrx_road_marks_init(vrx_circuit_get(g_circuit)->road_marks);
     (void)vrx_car_model_get(0); /* builds the models now, not in a picture */
     g_spin = (vrx_car_spin){ 0 };
     vrx_chase_camera_fx_reset(&g_camera);
@@ -457,6 +459,7 @@ static void draw_world(void)
     vrx_view_set(&view, &g_scene);
     sat_video_horizon(vrx_view_horizon(&view));
     vrx_road_quads_add(list, &view, g_shown_sim.track_hint);
+    vrx_road_marks_quads_add(list, &view, g_shown_sim.track_hint);
     stage_end(STAGE_ROAD, &start);
 
     draw_extra_cars(list, &view);
