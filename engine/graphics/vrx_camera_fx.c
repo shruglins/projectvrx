@@ -8,10 +8,10 @@
 #include "math/fx_trig.h"
 #include "math/fx_vec3.h"
 
-#define CAM_DIST          ((fx32)491520)  /* 7.5 m, + 0.05 m per m/s */
-#define CAM_HEIGHT        ((fx32)183501)  /* 2.8 m */
-#define CAM_AHEAD         ((fx32)131072)  /* 2.0 m, + 0.15 m per m/s */
-#define CAM_TARGET_HEIGHT ((fx32)39322)   /* 0.6 m */
+#define CAM_DIST          ((fx32)288358)  /* 4.4 m, + 0.02 m per m/s */
+#define CAM_HEIGHT        ((fx32)95027)   /* 1.45 m */
+#define CAM_AHEAD         ((fx32)393216)  /* 6.0 m, + 0.1 m per m/s */
+#define CAM_TARGET_HEIGHT ((fx32)58982)   /* 0.9 m */
 #define CAM_MAX_TICKS     30u
 
 void vrx_chase_camera_fx_reset(vrx_chase_camera_fx *cam)
@@ -65,8 +65,8 @@ void vrx_chase_camera_fx_update(vrx_chase_camera_fx *cam,
     memcpy(cam->car, v->position, sizeof cam->car);
 
     heading = (fx_turn)((cam->heading + 0x8000u) >> 16);
-    dist = CAM_DIST + cam->speed / 20;
-    ahead = CAM_AHEAD + cam->speed * 3 / 20;
+    dist = CAM_DIST + cam->speed / 50;
+    ahead = CAM_AHEAD + cam->speed / 10;
 
     scene->camera_follow = 0;
     scene->camera_look_at = 1;

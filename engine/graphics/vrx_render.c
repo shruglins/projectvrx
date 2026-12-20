@@ -29,7 +29,13 @@
 #define S3L_RESOLUTION_X VRX_RENDER_WIDTH
 #define S3L_RESOLUTION_Y VRX_RENDER_HEIGHT
 #define S3L_Z_BUFFER 1
-#define S3L_FLAT 1
+/* Exact depth per pixel (D-CAM-2). With S3L_FLAT 1 a whole triangle had
+ * one depth, the mean of its corners: from the close chase camera a big
+ * road triangle under the car then won over the car's lower body, which
+ * looked sunk into the road. Colours stay one per triangle
+ * (vrx_render_pixel); about 1 ms more per frame. */
+#define S3L_FLAT 0
+#define S3L_PERSPECTIVE_CORRECTION 1
 /* Geometric near-plane clipping: required so the large ground quad does
  * not vanish when the camera sits inside its footprint (default strategy
  * 0 strictly discards near-plane-crossing triangles - probe finding). */
@@ -1345,8 +1351,29 @@ void vrx_render_frame(const vrx_render_scene *scene,
             }
         }
 
-        S3L_newFrame();
-        S3L_drawScene(s3l_scene);
+        /* The ground plane first, on its own, then the rest over it with
+         * the depth buffer cleared (D-CAM-2): it is the lowest surface, as
+         * the Saturn's VDP2 ground, and with depth per pixel this huge
+         * clipped quad would streak through the road far ahead. */
+        {
+            int8_t visible[VRX_MODEL_COUNT];
+
+            for (i = 0; i < VRX_MODEL_COUNT; i++) {
+                visible[i] = g_models[i].config.visible;
+                g_models[i].config.visible = i == VRX_MODEL_GROUND &&
+                                             visible[i];
+            }
+            S3L_newFrame();
+            S3L_drawScene(s3l_scene);
+            for (i = 0; i < VRX_MODEL_COUNT; i++) {
+                g_models[i].config.visible =
+                    i != VRX_MODEL_GROUND && visible[i];
+            }
+            S3L_newFrame();
+            S3L_drawScene(s3l_scene);
+            g_models[VRX_MODEL_GROUND].config.visible =
+                visible[VRX_MODEL_GROUND];
+        }
     }
 
     t3 = now_us_or_zero();

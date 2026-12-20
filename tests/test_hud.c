@@ -186,7 +186,7 @@ VRX_TEST(camera_starts_behind_and_holds_between_ticks)
     vrx_chase_camera_reset(&cam);
     vrx_sim_reset(&sim);
     vrx_chase_camera_update(&cam, &sim, &a);
-    VRX_CHECK(a.camera_position[2] < fx32_from_int(-7) &&
+    VRX_CHECK(a.camera_position[2] < fx32_from_int(-4) &&
               a.camera_position[0] > -655 && a.camera_position[0] < 655,
               "directly behind the car");
     VRX_CHECK(a.camera_target[2] > VRX_ONE, "looks ahead of the car");
@@ -372,11 +372,11 @@ VRX_TEST(camera_steady_at_speed)
             max_step = fabsf(g - prev);
         }
         prev = g;
-        if (g < 7.4f || g > 10.0f) {
+        if (g < 4.3f || g > 5.6f) {
             break;
         }
     }
-    VRX_CHECK(i == 600, "distance stays within 7.4..10 m");
+    VRX_CHECK(i == 600, "distance stays within 4.3..5.6 m");
     VRX_CHECK(max_step < 0.03f, "distance never jumps between ticks");
 }
 

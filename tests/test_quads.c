@@ -570,8 +570,7 @@ static int barrier_foot(int x, int y)
  * the colour the PC's depth buffer gives it. The PC raises the road, and
  * its library spoils large ground and road triangles at such angles, so that
  * comparison has neither; the road is checked against the track instead. The
- * few wrong pixels allowed: the library's depth is not perspective correct
- * (body sides hide parts of wheels), and some cars here stick through the
+ * few wrong pixels allowed: some cars here stick through the
  * barrier, which no drawing order can show. */
 VRX_TEST(quads_picture_matches_the_pc_renderer)
 {
@@ -866,8 +865,9 @@ VRX_TEST(cars_quads_within_budget)
 
 /* The quad lists of the first 15 s of the race, six cars close together, as
  * recorded before the drawing was made faster (D-S5-27): the same quads in
- * the same order. Re-pin only with a change that is meant to be seen. */
-#define RACE_QUADS_HASH 0x898784d2u
+ * the same order. Re-pin only with a change that is meant to be seen.
+ * Re-pinned for the close chase camera (D-CAM-1, was 0x898784d2). */
+#define RACE_QUADS_HASH 0x865022ceu
 
 VRX_TEST(quads_race_start_lists)
 {
@@ -929,8 +929,8 @@ VRX_TEST(quads_race_start_lists)
 /* ---- Figure 8 (D-S5-30) ---------------------------------------------- */
 
 
-/* Parts of a car: the PC library's depth is not perspective correct, so on
- * a car close to the camera it mixes them up. */
+/* Parts of a car: where two parts meet, the PC and VDP1 can disagree by a
+ * pixel or two. */
 static int is_car(int c)
 {
     return c == VRX_COLOR_CAR || c == VRX_COLOR_TYRE ||

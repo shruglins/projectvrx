@@ -8,13 +8,15 @@
 #define CAM_PI 3.14159265f
 #define CAM_DT (1.0f / (float)VRX_SIM_HZ)
 
-/* Feel constants. */
-#define CAM_DIST            7.5f  /* m behind the car at rest */
-#define CAM_DIST_PER_SPEED  0.05f /* m per m/s */
-#define CAM_HEIGHT          2.8f  /* m above the car's CoM */
-#define CAM_AHEAD           2.0f  /* m, look-at point ahead of the car */
-#define CAM_AHEAD_PER_SPEED 0.15f /* m per m/s */
-#define CAM_TARGET_HEIGHT   0.6f  /* m above the car's CoM */
+/* Feel constants. Close, low chase view (D-CAM-1): the car fills the
+ * lower middle of the picture, the horizon sits a little above the middle.
+ * Was 7.5 m back, 2.8 m up, looking 2 m ahead at 0.6 m (D-S3-37). */
+#define CAM_DIST            4.4f  /* m behind the car at rest */
+#define CAM_DIST_PER_SPEED  0.02f /* m per m/s */
+#define CAM_HEIGHT          1.45f /* m above the car's CoM */
+#define CAM_AHEAD           6.0f  /* m, look-at point ahead of the car */
+#define CAM_AHEAD_PER_SPEED 0.1f  /* m per m/s */
+#define CAM_TARGET_HEIGHT   0.9f  /* m above the car's CoM */
 #define CAM_HEADING_OMEGA   6.0f  /* rad/s, critically damped */
 #define CAM_HEIGHT_RATE     5.0f  /* 1/s */
 #define CAM_SPEED_RATE      2.0f  /* 1/s */
