@@ -64,3 +64,23 @@ as it is if it needs a lot of changes"). Branch car-models-flat-shading.
 - quads picture matches the PC: cars 12 m off centre (was 13); the longer
   models stuck through the barrier there, which no drawing order shows.
   Worst picture now 85 wrong pixels (was 208).
+
+## D-CAR-5 - Checked on the owner's PC (2026-12-20 17:15) - by: claude
+
+- Saturn build failed in vrx_road_quads.c (-Wbad-function-cast) on S5-8
+  code (14bb6a8), so main has the same fault. Fixed in cars-3 (26874f0).
+- The three models were built on first use, inside the first picture:
+  objects 18.4 ms, whole picture 32.9 ms, close to the 33.3 ms limit. Now
+  built in game_init (sat_game.c).
+- Ymir 0.4.3, one driven lap, one car, avg / max ms:
+
+| | main + build fix | this branch |
+|---|---|---|
+| Objects | 6.7 / 8.7 | 7.2 / 9.2 |
+| Whole picture | 17.7 / 21.9 | 18.2 / 22.4 |
+| Quads max | 246 | 244 |
+
+- Load test, six fully simulated cars: 387 quads max, objects 15.3 / 17.4
+  ms, 372 of 373 pictures late (physics about 99 ms per picture). This is
+  not the game's race, whose opponents use the light model. No baseline
+  of main was taken for it.
