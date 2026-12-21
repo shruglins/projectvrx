@@ -339,7 +339,7 @@ static void race_cars(uint8_t cars[VRX_RACE_MAX_CARS])
 
     cars[0] = (uint8_t)g_car_model;
     for (k = 1; k < VRX_RACE_MAX_CARS; k++) {
-        cars[k] = (uint8_t)((g_car_model + k) % VRX_CAR_MODEL_COUNT);
+        cars[k] = (uint8_t)((g_car_model + k) % VRX_CAR_SALOON_COUNT);
     }
 }
 
@@ -350,7 +350,7 @@ static int g_view = VRX_CAMERA_CHASE;
 #ifdef _WIN32
 static int opponent_model(int i)
 {
-    return (g_car_model + 1 + i) % VRX_CAR_MODEL_COUNT;
+    return (g_car_model + 1 + i) % VRX_CAR_SALOON_COUNT;
 }
 
 /* ---- S3a render hook (Windows only, D-S3-7) --------------------------
@@ -517,11 +517,13 @@ static int circuit_from_args(int argc, char **argv)
     return VRX_CIRCUIT_TEST;
 }
 
-/* Car model from the command line: "bmw", "focus", "mx5" or --car=0..2. */
+/* Car model from the command line: "bmw", "focus", "mx5" or --car=0..2;
+ * "buggy" or --car=3 shows the dune buggy (buggy-4: looks only, on the
+ * saloon physics until the buggy physics lands, so it rides low). */
 static int car_from_args(int argc, char **argv)
 {
     static const char *const names[VRX_CAR_MODEL_COUNT] = { "bmw", "focus",
-                                                            "mx5" };
+                                                            "mx5", "buggy" };
     int i, k;
 
     for (i = 1; i < argc; i++) {
@@ -742,7 +744,7 @@ int main(int argc, char **argv)
         }
         if (keys.car) {
             /* M: the next car model, looks only - the race goes on. */
-            g_car_model = (g_car_model + 1) % VRX_CAR_MODEL_COUNT;
+            g_car_model = (g_car_model + 1) % VRX_CAR_SALOON_COUNT;
             printf("car: %s\n", vrx_car_model_name(g_car_model));
 #ifdef _WIN32
             scene_now.car_model = g_car_model;

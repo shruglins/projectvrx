@@ -720,7 +720,7 @@ VRX_TEST(cars_models_are_convex_and_split)
     const fx32 mm = 66; /* 1 mm */
     int id, i, j, k;
 
-    for (id = 0; id < VRX_CAR_MODEL_COUNT; id++) {
+    for (id = 0; id < VRX_CAR_SALOON_COUNT; id++) {
         const vrx_car_model *m = vrx_car_model_get(id);
         const vrx_car_part *up = &m->part[VRX_CAR_PART_UPPER];
         fx32 deck_front = -100 * VRX_ONE, deck_rear = 100 * VRX_ONE;
@@ -797,7 +797,7 @@ VRX_TEST(cars_models_are_convex_and_split)
         fx_vec3 mount;
 
         vrx_phys_wheel_mount_body(0, &mount);
-        for (id = 0; id < VRX_CAR_MODEL_COUNT; id++) {
+        for (id = 0; id < VRX_CAR_SALOON_COUNT; id++) {
             VRX_CHECK(mount.y - (16384 - 19661) + 19661 <=
                           vrx_car_model_get(id)->fender_y,
                       "wheel top below the fender line");
@@ -822,7 +822,7 @@ VRX_TEST(cars_quads_within_budget)
     static vrx_quad storage[200];
     int id, angle, most = 0, behind = 0;
 
-    for (id = 0; id < VRX_CAR_MODEL_COUNT; id++) {
+    for (id = 0; id < VRX_CAR_SALOON_COUNT; id++) {
         for (angle = 0; angle < 12; angle++) {
             fx_turn a = (fx_turn)(angle * 5461);
             vrx_render_scene scene;
@@ -870,6 +870,279 @@ VRX_TEST(cars_quads_within_budget)
     VRX_CHECK(most <= 34, "any view: at most 34 quads");
 }
 
+
+/* ---- Dune buggy (buggy-4, D-BUG-20/21) ------------------------------ */
+
+/* The buggy at the origin, yaw 0, at its own static ride height. */
+static void buggy_scene(vrx_render_scene *scene, int shade)
+{
+    int w;
+
+    memset(scene, 0, sizeof *scene);
+    scene->car_model = VRX_CAR_BUGGY;
+    scene->flat_shading = shade;
+    scene->car_position[1] = vrx_car_model_get(VRX_CAR_BUGGY)->cg_height;
+    for (w = 0; w < 4; w++) {
+        vrx_car_wheel_geom g;
+
+        vrx_car_model_wheel(VRX_CAR_BUGGY, w, &g);
+        scene->wheel_suspension[w] = g.sus_static;
+    }
+    scene->camera_look_at = 1;
+}
+
+static int buggy_quads(const vrx_render_scene *scene, vrx_quad *storage,
+                       int capacity)
+{
+    vrx_car_spin spin;
+    vrx_quad_list list;
+    vrx_view view;
+
+    memset(&spin, 0, sizeof spin);
+    vrx_view_set(&view, scene);
+    vrx_quad_list_init(&list, storage, (uint16_t)capacity);
+    vrx_car_quads_add(&list, &view, scene, &spin);
+    return list.count;
+}
+
+/* The order of the buggy layout holds only if its parts are convex and the
+ * planes of vrx_car_models.h separate them, the wheels included. */
+VRX_TEST(buggy_model_is_convex_and_split)
+{
+    const fx32 mm = 66; /* 1 mm */
+    const vrx_car_model *m = vrx_car_model_get(VRX_CAR_BUGGY);
+    int i, j, k, w, id;
+
+    VRX_CHECK(strcmp(vrx_car_model_name(VRX_CAR_BUGGY), "Buggy") == 0,
+              "named Buggy");
+    VRX_CHECK(m->layout == VRX_CAR_LAYOUT_BUGGY &&
+                  m->part_count == VRX_CAR_BUGGY_FENDER + 4,
+              "buggy layout, seven parts");
+    for (i = 0; i < m->part_count; i++) {
+        const vrx_car_part *p = &m->part[i];
+
+        for (j = 0; j < p->face_count; j++) {
+            const vrx_car_face *f = &p->face[j];
+            fx32 len = fx_vec3_dot(f->n, f->n);
+
+            VRX_CHECK(len > VRX_ONE - 200 && len < VRX_ONE + 200,
+                      "unit normal");
+            for (k = 0; k < p->vert_count; k++) {
+                VRX_CHECK(fx_vec3_dot(f->n, p->vert[k]) <= f->d + mm,
+                          "part convex, normal outward");
+            }
+        }
+        for (k = 0; k < p->vert_count; k++) {
+            const fx_vec3 *v = &p->vert[k];
+
+            if (i == VRX_CAR_BUGGY_BUMPER) {
+                VRX_CHECK(v->z > m->bumper_z, "bumper ahead of its plane");
+                continue;
+            }
+            VRX_CHECK(v->z < m->bumper_z, "the rest behind the bumper");
+            if (i == VRX_CAR_BUGGY_TUB || i == VRX_CAR_BUGGY_TOP) {
+                VRX_CHECK(abs(v->x) <= m->side_x,
+                          "tub and top within the tub's sides");
+                VRX_CHECK(i == VRX_CAR_BUGGY_TUB ? v->y <= m->belt_y
+                                                 : v->y >= m->belt_y,
+                          "tub below the belt, top above it");
+            } else {
+                int corner = i - VRX_CAR_BUGGY_FENDER;
+
+                VRX_CHECK(abs(v->x) >= m->side_x &&
+                              (v->x > 0) == ((corner & 1) != 0),
+                          "fender outside the tub, on its side");
+                VRX_CHECK(corner < 2 ? v->z > m->axle_z : v->z < m->axle_z,
+                          "fenders split by axle_z");
+                VRX_CHECK(v->y >= p->vert[0].y, "fender bottom at point 0");
+            }
+        }
+    }
+    for (w = 0; w < 4; w++) {
+        const vrx_car_part *fender = &m->part[VRX_CAR_BUGGY_FENDER + w];
+        vrx_car_wheel_geom g;
+        fx32 cy, in_x, out_x, f_in = 100 * VRX_ONE, f_out = 0;
+
+        vrx_car_model_wheel(VRX_CAR_BUGGY, w, &g);
+        cy = g.mount.y - (g.sus_static - g.radius);
+        in_x = abs(g.mount.x) - g.half_width;
+        out_x = abs(g.mount.x) + g.half_width;
+        for (k = 0; k < fender->vert_count; k++) {
+            fx32 x = abs(fender->vert[k].x);
+
+            f_in = x < f_in ? x : f_in;
+            f_out = x > f_out ? x : f_out;
+        }
+        VRX_CHECK((g.mount.x > 0) == ((w & 1) != 0), "wheel on its side");
+        VRX_CHECK(in_x >= m->side_x, "wheel outside the tub's sides");
+        VRX_CHECK(w < 2 ? g.mount.z - g.radius > m->axle_z
+                        : g.mount.z + g.radius < m->axle_z,
+                  "wheels split by axle_z");
+        VRX_CHECK(g.mount.z + g.radius < m->bumper_z,
+                  "wheel behind the bumper");
+        VRX_CHECK(cy + g.radius <= fender->vert[0].y,
+                  "wheel top under its fender at static ride");
+        VRX_CHECK(f_in <= in_x && f_out >= out_x, "fender as wide as the wheel");
+        VRX_CHECK(abs(cy - g.radius + m->cg_height) <= 1000,
+                  "wheel on the ground at static ride (1.5 cm)");
+        VRX_CHECK(g.sus_static >= g.sus_min && g.sus_static <= g.sus_max,
+                  "static length within the travel");
+    }
+    for (i = 0; i < m->decal_count; i++) {
+        const vrx_car_decal *d = &m->decal[i];
+        const vrx_car_face *f = &m->part[d->part].face[d->face];
+
+        for (k = 0; k < 4; k++) {
+            fx32 out = fx_vec3_dot(f->n, d->p[k]) - f->d;
+
+            VRX_CHECK(out > fx32_from_float(0.019f) &&
+                          out < fx32_from_float(0.021f),
+                      "decal 2 cm out of its face");
+        }
+    }
+    /* The saloons keep the physics car's wheels exactly. */
+    for (id = 0; id < VRX_CAR_SALOON_COUNT; id++) {
+        VRX_CHECK(vrx_car_model_get(id)->layout == VRX_CAR_LAYOUT_SALOON &&
+                      vrx_car_model_get(id)->cg_height == VRX_PHYS_CG_HEIGHT,
+                  "saloon layout and ride height");
+        for (w = 0; w < 4; w++) {
+            vrx_car_wheel_geom g;
+            fx_vec3 mount;
+
+            vrx_car_model_wheel(id, w, &g);
+            vrx_phys_wheel_mount_body(w, &mount);
+            VRX_CHECK(g.mount.x == mount.x && g.mount.y == mount.y &&
+                          g.mount.z == mount.z && g.radius == 19660 &&
+                          g.half_width == 6553 &&
+                          g.sus_min == VRX_PHYS_SUS_MIN &&
+                          g.sus_max == VRX_PHYS_SUS_MAX &&
+                          g.sus_static == 16384,
+                      "saloon wheels as the physics car's");
+        }
+    }
+}
+
+/* Quads of one buggy (D-BUG-21): from the game's chase camera (4.4 m
+ * behind, 1.45 m over the CoM, aiming 6 m ahead at 0.9 m), from that
+ * camera swung up to 30 degrees round the car (cornering), and all round
+ * at the saloon test's 7.5 m and 2.8 m and low at 0.3 m (inner wheel caps
+ * under the tub). Six buggies on the Saturn: about 30 or fewer from the
+ * chase view. */
+VRX_TEST(buggy_quads_within_budget)
+{
+    static vrx_quad storage[200];
+    vrx_render_scene scene;
+    fx32 cg = vrx_car_model_get(VRX_CAR_BUGGY)->cg_height;
+    int chase = 0, swung = 0, ring = 0, low = 0, angle, i, n, levels = 0;
+
+    for (angle = -6; angle <= 6; angle++) { /* 5 degree steps */
+        fx_turn a = (fx_turn)(angle * 910);
+
+        buggy_scene(&scene, 1);
+        scene.camera_position[0] = -fx32_mul(fx_sin(a), 288358);
+        scene.camera_position[1] = cg + 95027;
+        scene.camera_position[2] = -fx32_mul(fx_cos(a), 288358);
+        scene.camera_target[0] = fx32_mul(fx_sin(a), 393216);
+        scene.camera_target[1] = cg + 58982;
+        scene.camera_target[2] = fx32_mul(fx_cos(a), 393216);
+        n = buggy_quads(&scene, storage, 200);
+        if (angle == 0) {
+            chase = n;
+            for (i = 0; i < n; i++) {
+                levels |= 1 << VRX_COLOR_LEVEL(storage[i].color);
+            }
+        }
+        swung = n > swung ? n : swung;
+    }
+    for (angle = 0; angle < 24; angle++) { /* 15 degree steps */
+        fx_turn a = (fx_turn)(angle * 2731);
+        int pass;
+
+        for (pass = 0; pass < 2; pass++) {
+            buggy_scene(&scene, 1);
+            scene.camera_target[1] = pass ? fx32_from_float(0.3f) : VRX_HALF;
+            scene.camera_position[0] = -fx_sin(a) * 15 / 2;
+            scene.camera_position[1] =
+                fx32_from_float(pass ? 0.3f : 2.8f);
+            scene.camera_position[2] = -fx_cos(a) * 15 / 2;
+            n = buggy_quads(&scene, storage, 200);
+            if (pass) {
+                low = n > low ? n : low;
+            } else {
+                ring = n > ring ? n : ring;
+            }
+        }
+    }
+    printf("    buggy quads: chase %d, chase swung 30 deg %d, all round %d,"
+           " low %d\n",
+           chase, swung, ring, low);
+    VRX_CHECK((levels & (levels - 1)) != 0, "shading: several levels");
+    VRX_CHECK(chase <= 30, "chase view: about 30 quads or fewer");
+    VRX_CHECK(swung <= 33, "chase view swung: at most the saloons' worst");
+    VRX_CHECK(ring <= 40 && low <= 40, "any view: at most 40 quads");
+}
+
+/* The buggy's wheels stand free (D-BUG-20): drawn whole (the inner ring at
+ * the wheel's own half width, not cut at a body side) and where the
+ * suspension puts them, within the buggy's own travel. Seen from the
+ * right, above: the top corners of both rings of the right wheels. */
+VRX_TEST(buggy_wheels_drawn_whole)
+{
+    static vrx_quad storage[200];
+    vrx_render_scene scene;
+    vrx_view view;
+    fx32 cg = vrx_car_model_get(VRX_CAR_BUGGY)->cg_height;
+    int pass, w, side, i, k, n, found_all = 1;
+
+    for (pass = 0; pass < 3; pass++) {
+        buggy_scene(&scene, 0);
+        if (pass == 1) { /* bump; beyond the stop, clamped */
+            scene.wheel_suspension[1] = 0;
+            scene.wheel_suspension[3] = fx32_from_float(0.30f);
+        } else if (pass == 2) { /* droop; beyond the stop, clamped */
+            scene.wheel_suspension[1] = fx32_from_float(0.70f);
+            scene.wheel_suspension[3] = VRX_ONE;
+        }
+        scene.camera_position[0] = fx32_from_float(7.5f);
+        scene.camera_position[1] = cg + fx32_from_float(2.8f);
+        scene.camera_target[1] = cg;
+        n = buggy_quads(&scene, storage, 200);
+        vrx_view_set(&view, &scene);
+        for (w = 1; w < 4; w += 2) {
+            vrx_car_wheel_geom g;
+            fx32 len = scene.wheel_suspension[w], cy;
+
+            vrx_car_model_wheel(VRX_CAR_BUGGY, w, &g);
+            len = len < g.sus_min ? g.sus_min
+                  : len > g.sus_max ? g.sus_max : len;
+            cy = g.mount.y - (len - g.radius);
+            for (side = -1; side <= 1; side += 2) {
+                vrx_view_vertex v;
+                int found = 0;
+
+                vrx_view_point(&view, g.mount.x + side * g.half_width,
+                               cg + cy + g.radius, g.mount.z, &v);
+                for (i = 0; i < n && !found; i++) {
+                    if (VRX_COLOR_BASE(storage[i].color) != VRX_COLOR_TYRE) {
+                        continue;
+                    }
+                    for (k = 0; k < 4; k++) {
+                        if (abs(storage[i].v[k][0] - v.sx) <= 1 &&
+                            abs(storage[i].v[k][1] - v.sy) <= 1) {
+                            found = 1;
+                        }
+                    }
+                }
+                if (!found) {
+                    printf("    pass %d wheel %d side %d: corner not drawn\n",
+                           pass, w, side);
+                }
+                found_all &= found;
+            }
+        }
+    }
+    VRX_CHECK(found_all, "both rings at full width, at the suspension");
+}
 /* The quad lists of the first 15 s of the race, six cars close together, as
  * recorded before the drawing was made faster (D-S5-27): the same quads in
  * the same order. Re-pin only with a change that is meant to be seen.
@@ -912,7 +1185,7 @@ VRX_TEST(quads_race_start_lists)
         for (i = 0; i < VRX_RACE_MAX_OPPONENTS; i++) {
             vrx_scene_set_body(&opp[i], vrx_race_body(&race, i + 1),
                                race.player.tick);
-            opp[i].car_model = (1 + i) % VRX_CAR_MODEL_COUNT;
+            opp[i].car_model = (1 + i) % VRX_CAR_SALOON_COUNT;
             opp[i].flat_shading = 1;
             vrx_car_spin_update(&spin[i + 1], &opp[i]);
         }
@@ -1356,6 +1629,9 @@ const vrx_test_case vrx_quads_tests[] = {
     { "cars: models are convex and split by planes",
       cars_models_are_convex_and_split },
     { "cars: quads within the budget", cars_quads_within_budget },
+    { "buggy: convex and split by planes", buggy_model_is_convex_and_split },
+    { "buggy: quads within the budget", buggy_quads_within_budget },
+    { "buggy: wheels drawn whole", buggy_wheels_drawn_whole },
     { "quads: top camera matches the float one",
       quads_top_camera_matches_float },
     { "quads: whole-circuit fit matches the float one",

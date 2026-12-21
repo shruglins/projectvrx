@@ -3,9 +3,10 @@
 
 /* Low-poly car models (owner task 2026-12-20), shared by every backend: the
  * Saturn's quads (vrx_object_quads.c) and the PC renderer (vrx_render.c).
- * Visual only: the physics car is the same for every model, so the wheels
+ * Visual only: the three saloons share the physics car, so their wheels
  * stay at the physics mounts (vrx_phys_wheel_mount_body) and every race
- * result is unchanged.
+ * result is unchanged. The buggy (buggy-4) has its own wheels and ride
+ * height (vrx_car_model_wheel, cg_height).
  *
  * Body space as the scene's car: origin at the centre of mass, +X right,
  * +Y up, +Z forward; the ground is VRX_PHYS_CG_HEIGHT (0.45 m) below.
@@ -31,8 +32,34 @@ typedef enum vrx_car_model_id {
     VRX_CAR_BMW_323CI = 0, /* default: a zero-filled scene draws it */
     VRX_CAR_FORD_FOCUS,
     VRX_CAR_MAZDA_MX5,
+    VRX_CAR_BUGGY, /* dune buggy (buggy-4, D-BUG-20); not in the menus yet */
     VRX_CAR_MODEL_COUNT
 } vrx_car_model_id;
+
+/* The saloons, ids 0..2: what the menus, the Saturn's pad Y, the PC's key M
+ * and the opponents' choice cycle through (the buggy is picked elsewhere). */
+#define VRX_CAR_SALOON_COUNT 3
+
+/* How a model's parts are ordered for the Saturn (no depth buffer). */
+enum {
+    VRX_CAR_LAYOUT_SALOON = 0, /* lower, upper, one or two top parts */
+    VRX_CAR_LAYOUT_BUGGY = 1   /* the VRX_CAR_BUGGY_* parts below */
+};
+
+/* Parts of the buggy layout. The tub, the top and the bumper are symmetric;
+ * each fender stands over one wheel, outside the tub's sides. Planes give
+ * the order with no sorting: x = +-side_x (the tub's sides) between the
+ * tub (and the top over it) and the wheels and fenders; y = belt_y between
+ * the tub and the top; z = bumper_z between the bumper and everything
+ * else; z = axle_z between the front and the rear wheels and fenders; the
+ * bottom of each fender (its profile point 0) between it and its wheel. */
+enum {
+    VRX_CAR_BUGGY_TUB = 0,
+    VRX_CAR_BUGGY_TOP = 1,
+    VRX_CAR_BUGGY_BUMPER = 2,
+    VRX_CAR_BUGGY_FENDER = 3 /* + wheel: front left, front right, rear
+                              * left, rear right */
+};
 
 /* What colour a face takes. */
 typedef enum vrx_car_role {
@@ -51,7 +78,7 @@ enum {
     VRX_CAR_PART_LOWER = 0,
     VRX_CAR_PART_UPPER = 1,
     VRX_CAR_PART_TOP = 2, /* first top part: the one with z < top_split_z */
-    VRX_CAR_MAX_PARTS = 4,
+    VRX_CAR_MAX_PARTS = 8,
     VRX_CAR_MAX_PART_VERTS = 16,
     VRX_CAR_MAX_PART_FACES = 16,
     VRX_CAR_MAX_DECALS = 8
@@ -85,12 +112,15 @@ typedef struct vrx_car_decal {
 
 typedef struct vrx_car_model {
     const char *name;
-    uint8_t part_count; /* 3 or 4 */
+    uint8_t layout;     /* VRX_CAR_LAYOUT_* */
+    uint8_t part_count; /* saloon: 3 or 4; buggy: 7 */
     uint8_t decal_count;
     fx32 fender_y;      /* top of the lower body and wheels, bottom of the
                          * upper body */
     fx32 belt_y;        /* top of the upper body, bottom of the top parts */
     fx32 top_split_z;   /* between the two top parts (4 parts only) */
+    fx32 side_x, bumper_z, axle_z; /* buggy planes (see above) */
+    fx32 cg_height;     /* centre of mass above the ground at static ride */
     vrx_car_part part[VRX_CAR_MAX_PARTS];
     vrx_car_decal decal[VRX_CAR_MAX_DECALS]; /* sorted by part and face */
 } vrx_car_model;
@@ -98,8 +128,24 @@ typedef struct vrx_car_model {
 /* The model; an id out of range gives the default. Built on first use. */
 const vrx_car_model *vrx_car_model_get(int id);
 
+/* Where wheel `wheel` (0 front left, 1 front right, 2 rear left, 3 rear
+ * right) of model `id` is drawn: the one place for the renderers' per-model
+ * wheel and suspension numbers. The saloons get the physics car's
+ * (vrx_phys_wheel_mount_body, VRX_PHYS_SUS_MIN/MAX, radius 0.30 m, half
+ * width 0.10 m). The wheel centre is drawn at mount.y - (length - radius),
+ * the scene's suspension length clamped to [sus_min, sus_max]. */
+typedef struct vrx_car_wheel_geom {
+    fx_vec3 mount;      /* body space: where the strut hangs */
+    fx32 radius, half_width;
+    fx32 sus_static;    /* length at static ride height */
+    fx32 sus_min, sus_max;
+} vrx_car_wheel_geom;
+
+void vrx_car_model_wheel(int id, int wheel, vrx_car_wheel_geom *out);
+
 /* Name shown in the game (owner 2026-12-20, D-MENU-2): "Autobahn 3"
- * (BMW 323Ci), "Henry F" (Ford Focus), "Bird Roadster" (Mazda MX-5). */
+ * (BMW 323Ci), "Henry F" (Ford Focus), "Bird Roadster" (Mazda MX-5);
+ * "Buggy" (dune buggy, buggy-4). */
 const char *vrx_car_model_name(int id);
 
 /* Direction toward the light in the world, unit length (from above, behind

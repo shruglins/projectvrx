@@ -29,14 +29,14 @@ void vrx_menu_init(vrx_menu *menu, int car, int circuit)
     memset(menu, 0, sizeof *menu);
     menu->screen = VRX_MENU_MAIN;
     menu->cursor = VRX_MENU_ARCADE;
-    menu->car = car >= 0 && car < VRX_CAR_MODEL_COUNT ? car : 0;
+    menu->car = car >= 0 && car < VRX_CAR_SALOON_COUNT ? car : 0;
     menu->circuit =
         circuit >= 0 && circuit < VRX_CIRCUIT_COUNT ? circuit : 0;
 }
 
 int vrx_menu_slot_car(int slot)
 {
-    return slot >= 0 && slot < VRX_CAR_MODEL_COUNT ? slot : -1;
+    return slot >= 0 && slot < VRX_CAR_SALOON_COUNT ? slot : -1;
 }
 
 int vrx_menu_slot_circuit(int slot)
