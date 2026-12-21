@@ -1,6 +1,11 @@
 # CURRENT_STATE - Project VRX
 
 Last updated: 2026-12-21 00:53
+On branch topdown-circuit-camera (.worktrees/topdown-circuit-camera, from
+local main 039e267, by: claude 2026-12-21 03:32): whole-circuit top-down
+camera, PC only (D-TOP-1). V cycles chase/circuit/map, --camera=... flag.
+PC build + ctest 1/1 green there. NOT merged, NOT pushed: waits for the
+owner to compare it (and the separate follow top-down branch).
 Last session by: claude (car body shapes)
 The owner's car shapes (D-CAR-8) merged to local main (fast-forward
 cb11575 -> a5b8e19); main NOT pushed since (owner asked for the merge only).

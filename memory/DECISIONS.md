@@ -26,6 +26,7 @@ ROADMAP.md and docs/physics.md - do not re-litigate them.
 | decisions/camera.md | D-CAM-1..3 | close, low chase camera like Gran Turismo 1 (owner task): camera values on PC and Saturn (1), exact per-pixel depth on the PC (2), checks (3) |
 | decisions/menus.md | D-MENU-1..5 | pre-race menus (owner task): scope (1), car names Autobahn 3 / Henry F / Bird Roadster (2), shared menu module and both backends (3), checks (4), merged (5) |
 | decisions/marks.md | D-MARK-1..4 | road marks like Virtua Racing on the test circuit (owner task): what and values (1), PC and Saturn drawing (2), Saturn cost (3), a third fewer skid marks and merged (4) |
+| decisions/topdown.md | D-TOP-1 | whole-circuit top-down camera like Super Off Road (owner task, PC experiment, branch topdown-circuit-camera): fit, styles, V key, YOU marker, cull fix (1) |
 
 Reading rule (PROTOCOL.md): read this index, then open only the
 decisions/ file(s) the current task cites. If a code comment cites a D-id
