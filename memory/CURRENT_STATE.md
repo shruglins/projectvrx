@@ -1,7 +1,8 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-21 16:32
-Last session by: claude (merge of offroad-road-marks, docs update)
+Last updated: 2026-12-21 23:51
+Last session by: claude (race songs added on branch add-race-songs, D-MUS-1;
+assets and memory only, no build or ctest run)
 Working tree: clean on main (.worktrees/_menu_base); the main checkout
 still has ?? patch_context_tool.py (carry-over 2).
 Branch: main = origin/main. offroad-road-marks (Sidewinder D-SW-1..9,
@@ -25,7 +26,8 @@ The record of what is done now lives in the docs, not here:
 
 Open (owner decides what is next):
 - S4-9 real Saturn through the SAROO; PAL.
-- S5-6 tuning settings; audio; race modes (D-S5-12); bump system
+- S5-6 tuning settings; audio (two songs wait in assets/music,
+  nothing plays them, D-MUS-1); race modes (D-S5-12); bump system
   (D-S5-25, ask the owner what feels wrong first).
 - Figure 8 six-car start on the Saturn: 5 late pictures of 448 with the
   off-road marks (D-OFFM-3). Keep, thin its marks, or four cars there.
