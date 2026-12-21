@@ -66,6 +66,14 @@ void vrx_race_init(vrx_race *r, int car_count);
  * held. `laps` < 1 gives VRX_RACE_LAPS_DEFAULT. Needs a track. */
 void vrx_race_start(vrx_race *r, int car_count, int player_slot, int laps);
 
+/* vrx_race_init / vrx_race_start with each car's physics numbers
+ * (buggy-1, D-BUG-2): cars[k] is car number k's entry in vrx_car_params
+ * (0 = the player, k = opponent[k-1]); VRX_RACE_MAX_CARS entries; NULL =
+ * all 0 (the plain functions). The race hash does not include them. */
+void vrx_race_init_cars(vrx_race *r, int car_count, const uint8_t *cars);
+void vrx_race_start_cars(vrx_race *r, int car_count, int player_slot,
+                         int laps, const uint8_t *cars);
+
 /* One race tick (order above). During the countdown the player's input is
  * replaced by full brake and the opponents are held. Positions are updated
  * last. */

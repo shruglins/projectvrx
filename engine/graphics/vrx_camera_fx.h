@@ -18,6 +18,8 @@ typedef struct vrx_chase_camera_fx {
     int32_t heading_rate; /* 2^24 = one turn per second */
     fx32 height;          /* m, smoothed car height */
     fx32 speed;           /* m/s, smoothed ground speed */
+    int calm;             /* ticks on the ground since the last air, 0..30
+                           * (buggy-7, D-BUG-7) */
 } vrx_chase_camera_fx;
 
 /* Forget the history; the next update snaps. */

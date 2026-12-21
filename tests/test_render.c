@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "graphics/vrx_car_models.h"
 #include "graphics/vrx_palette.h"
 #include "graphics/vrx_render.h"
 #include "math/fx32.h"
@@ -481,6 +482,49 @@ VRX_TEST(render_wheel_spin_advances)
     VRX_CHECK(memcmp(fb, fb_ref, sizeof fb) == 0, "tick regression resets the spin");
 }
 
+/* The dune buggy (buggy-4, D-BUG-20): its wheels stand free, so from
+ * behind far more tyre shows than on a saloon, and they follow the
+ * buggy's own suspension. */
+VRX_TEST(render_buggy_wheels)
+{
+    vrx_render_scene scene = base_scene();
+    int saloon_tyres, buggy_tyres, buggy_body, w;
+
+    fixed_cam_at_origin(&scene);
+    vrx_render_init(fake_clock);
+    memset(fb, 0, sizeof fb);
+    vrx_render_frame(&scene, fb, NULL);
+    saloon_tyres = count_tires();
+
+    scene.car_model = VRX_CAR_BUGGY;
+    scene.car_position[1] = vrx_car_model_get(VRX_CAR_BUGGY)->cg_height;
+    for (w = 0; w < 4; w++) {
+        vrx_car_wheel_geom g;
+
+        vrx_car_model_wheel(VRX_CAR_BUGGY, w, &g);
+        scene.wheel_suspension[w] = g.sus_static;
+    }
+    memset(fb, 0, sizeof fb);
+    vrx_render_frame(&scene, fb, NULL);
+    buggy_tyres = count_tires();
+    buggy_body = count_car();
+    memcpy(fb_ref, fb, sizeof fb);
+    printf("    tyre pixels from behind: saloon %d, buggy %d; buggy body %d\n",
+           saloon_tyres, buggy_tyres, buggy_body);
+    VRX_CHECK(buggy_body > 500, "buggy body renders red");
+    VRX_CHECK(buggy_tyres > 2 * saloon_tyres + 200,
+              "buggy wheels show from behind");
+
+    for (w = 0; w < 4; w++) {
+        scene.wheel_suspension[w] = fx32_from_float(0.30f);
+    }
+    memset(fb, 0, sizeof fb);
+    vrx_render_frame(&scene, fb, NULL);
+    VRX_CHECK(memcmp(fb, fb_ref, sizeof fb) != 0,
+              "buggy suspension moves its wheels");
+}
+
+
 const vrx_test_case vrx_render_tests[] = {
     { "render_follow_camera_smoke", render_follow_camera_smoke },
     { "render_yaw_sign_right", render_yaw_sign_right },
@@ -492,7 +536,8 @@ const vrx_test_case vrx_render_tests[] = {
     { "render_car_wheels_visible", render_car_wheels_visible },
     { "render_steering_visible", render_steering_visible },
     { "render_suspension_response", render_suspension_response },
-    { "render_wheel_spin_advances", render_wheel_spin_advances }
+    { "render_wheel_spin_advances", render_wheel_spin_advances },
+    { "render_buggy_wheels", render_buggy_wheels }
 };
 
 const int vrx_render_count =

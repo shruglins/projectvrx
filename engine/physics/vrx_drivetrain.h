@@ -56,6 +56,11 @@ fx32 vrx_drivetrain_ratio(int gear);
  * 657M < 2^31). */
 fx32 vrx_drivetrain_kinematic_rpm(fx32 v_mean, fx32 ratio_total);
 
+/* 60 / (2 pi r_w) with r_w = VRX_PHYS_WHEEL_RADIUS (0.30 m):
+ * round(60 / (2 pi * 0.3) * 65536) = 2086076 (31.8309886 rpm per m/s),
+ * the saloon's entry in the per-car table (vrx_car_params.h). */
+#define VRX_DRIVETRAIN_RPM_PER_MPS ((fx32)2086076)
+
 /* Shift decision (D-S2d-4): at most one change per tick - upshift at
  * rpm >= 5500, downshift at rpm <= 2000. Instantaneous, no torque
  * interruption. Every transition lands strictly inside (2000, 5500),
@@ -89,5 +94,19 @@ int vrx_drivetrain_shift(int gear, fx32 rpm);
 void vrx_drivetrain_wheel_requests(fx32 rpm, fx32 throttle, fx32 brake,
                                    fx32 v_fwd, int gear,
                                    fx32 out[VRX_PHYS_WHEEL_COUNT]);
+
+
+/* ---- Per car (buggy-1, D-BUG-2) --------------------------------------
+ * The same functions with car `p`'s numbers (vrx_car_params.h): torque
+ * scale, total ratios, rpm per m/s, brake capability, axle split from its
+ * wheelbase, fx_req from each axle's wheel radius. The plain functions
+ * above are these with the saloon (car 0), bit for bit. */
+fx32 vrx_drivetrain_ratio_car(const vrx_car_params *p, int gear);
+fx32 vrx_drivetrain_kinematic_rpm_car(const vrx_car_params *p, fx32 v_mean,
+                                      fx32 ratio_total);
+void vrx_drivetrain_wheel_requests_car(const vrx_car_params *p, fx32 rpm,
+                                       fx32 throttle, fx32 brake,
+                                       fx32 v_fwd, int gear,
+                                       fx32 out[VRX_PHYS_WHEEL_COUNT]);
 
 #endif /* VRX_PHYSICS_VRX_DRIVETRAIN_H */

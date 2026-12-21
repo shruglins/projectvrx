@@ -298,10 +298,18 @@ static void physics_wait(void)
  * `laps` 0 one car at the origin, the start line of circuit v1. */
 static void race_begin(int cars, int laps)
 {
+    /* physics numbers of each car (buggy-1, D-BUG-2): the player's car,
+     * then the opponents' models in turn, as they are drawn */
+    uint8_t car[VRX_RACE_MAX_CARS];
+
+    /* a car the circuit allows (buggy-5, D-BUG-5: Sidewinder = buggy);
+     * buggies all round on the Sidewinder (buggy-6, D-BUG-6) */
+    g_car_model = vrx_circuit_race_cars(g_circuit, g_car_model,
+                                        VRX_RACE_MAX_CARS, car);
     if (laps == 0) {
-        vrx_race_init(&g_race, 1);
+        vrx_race_init_cars(&g_race, 1, car);
     } else {
-        vrx_race_start(&g_race, cars, cars - 1, laps);
+        vrx_race_start_cars(&g_race, cars, cars - 1, laps, car);
     }
     memset(g_opp_spin, 0, sizeof g_opp_spin);
 }
@@ -539,7 +547,7 @@ static void draw_extra_cars(vrx_quad_list *list, const vrx_view *view)
 
     for (i = g_extra_count - 1; i >= 0; i--) {
         vrx_scene_set_car(&scene, &g_extra[i]);
-        scene.car_model = (g_car_model + 1 + i) % VRX_CAR_MODEL_COUNT;
+        scene.car_model = (g_car_model + 1 + i) % VRX_CAR_SALOON_COUNT;
         scene.flat_shading = 1;
         vrx_car_spin_update(&g_extra_spin[i], &scene);
         vrx_car_quads_add(list, view, &scene, &g_extra_spin[i]);
@@ -590,9 +598,8 @@ static void draw_world(void)
         for (i = 0; i < n; i++) {
             vrx_scene_set_body(&g_opp_scene[i], vrx_race_body(&g_shown, i + 1),
                                g_shown_sim.tick);
-            /* The other models in turn (looks only). */
-            g_opp_scene[i].car_model =
-                (g_car_model + 1 + i) % VRX_CAR_MODEL_COUNT;
+            /* Each drawn as its physics number (buggy-6). */
+            g_opp_scene[i].car_model = vrx_race_body(&g_shown, i + 1)->car;
             g_opp_scene[i].flat_shading = 1;
             vrx_car_spin_update(&g_opp_spin[i], &g_opp_scene[i]);
         }
@@ -654,10 +661,15 @@ static void name_show(const char *name)
     }
 }
 
-/* Y: the next car model. */
+/* Y: the next car the circuit allows (Autobahn 3, Henry F, Bird Roadster,
+ * Buggy; on the Sidewinder only the buggy), and a new race with it: the
+ * cars differ in their physics (buggy-5, D-BUG-5). */
 static void car_next(void)
 {
-    g_car_model = (g_car_model + 1) % VRX_CAR_MODEL_COUNT;
+    g_car_model = vrx_circuit_car_for(
+        g_circuit, (g_car_model + 1) % VRX_CAR_MODEL_COUNT,
+        VRX_CAR_MODEL_COUNT);
+    game_init(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
     name_show(vrx_car_model_name(g_car_model));
 }
 

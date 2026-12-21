@@ -111,7 +111,13 @@ VRX_TEST(determinism_sidewinder_race_start_matches)
     static vrx_race race;
 
     vrx_circuit_load(VRX_CIRCUIT_SIDEWINDER);
-    vrx_race_start(&race, 6, 5, VRX_RACE_LAPS_DEFAULT);
+    {
+        /* six buggies, as race_begin on the disc (buggy-6, D-BUG-6) */
+        uint8_t cars[VRX_RACE_MAX_CARS];
+
+        vrx_circuit_race_cars(VRX_CIRCUIT_SIDEWINDER, 0, 6, cars);
+        vrx_race_start_cars(&race, 6, 5, VRX_RACE_LAPS_DEFAULT, cars);
+    }
     while (race.player.tick < VRX_DETERMINISM_RACE_TICKS) {
         vrx_sim_input in;
 

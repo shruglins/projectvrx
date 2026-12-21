@@ -20,6 +20,12 @@
 #define CAM_HEADING_OMEGA   6.0f  /* rad/s, critically damped */
 #define CAM_HEIGHT_RATE     5.0f  /* 1/s */
 #define CAM_SPEED_RATE      2.0f  /* 1/s */
+/* On jumps (buggy-7, D-BUG-7): while all four wheels are off the ground the
+ * height follows at 2/s, back to 5/s over CAM_CALM_TICKS after landing,
+ * and never more than CAM_AIR_LAG below the car. */
+#define CAM_HEIGHT_AIR_RATE 2.0f  /* 1/s */
+#define CAM_CALM_TICKS      30
+#define CAM_AIR_LAG         1.0f  /* m */
 
 /* Snap instead of smoothing across a reset or teleport. */
 #define CAM_MAX_TICKS       30u
@@ -72,17 +78,36 @@ void vrx_chase_camera_update(vrx_chase_camera *cam, const vrx_sim_state *sim,
         cam->heading_rate = 0.0f;
         cam->height = car_y;
         cam->speed = speed;
+        cam->calm = CAM_CALM_TICKS;
         cam->valid = 1;
     } else {
+        int air = vrx_sim_airborne(v);
+
         /* Semi-implicit Euler at the fixed sim step: stable because
          * omega * dt = 0.1. */
         for (; ticks > 0; ticks--) {
+            float rate = CAM_HEIGHT_RATE;
             float err = wrap_pi(yaw - cam->heading);
+
+            if (air) {
+                cam->calm = 0;
+            } else if (cam->calm < CAM_CALM_TICKS) {
+                cam->calm++;
+            }
+            if (cam->calm < CAM_CALM_TICKS) {
+                rate = CAM_HEIGHT_AIR_RATE +
+                       (CAM_HEIGHT_RATE - CAM_HEIGHT_AIR_RATE) *
+                           (float)cam->calm / (float)CAM_CALM_TICKS;
+            }
             cam->heading_rate +=
                 (CAM_HEADING_OMEGA * CAM_HEADING_OMEGA * err -
                  2.0f * CAM_HEADING_OMEGA * cam->heading_rate) * CAM_DT;
             cam->heading = wrap_pi(cam->heading + cam->heading_rate * CAM_DT);
-            cam->height += (car_y - cam->height) * CAM_HEIGHT_RATE * CAM_DT;
+            cam->height += (car_y - cam->height) * rate * CAM_DT;
+            if (cam->calm < CAM_CALM_TICKS &&
+                cam->height < car_y - CAM_AIR_LAG) {
+                cam->height = car_y - CAM_AIR_LAG;
+            }
             cam->speed += (speed - cam->speed) * CAM_SPEED_RATE * CAM_DT;
         }
     }

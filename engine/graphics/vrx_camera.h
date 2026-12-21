@@ -20,6 +20,9 @@ typedef struct vrx_chase_camera {
     float heading_rate; /* rad/s */
     float height;    /* m, smoothed car height */
     float speed;     /* m/s, smoothed ground speed */
+    int calm;        /* ticks on the ground since the last air, 0..30
+                      * (buggy-7, D-BUG-7: slower height follow in the
+                      * air, back to normal over 0.5 s after landing) */
 } vrx_chase_camera;
 
 /* Forget the history; the next update snaps. */

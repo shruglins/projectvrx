@@ -1,5 +1,9 @@
 #include "test_harness.h"
 #include "core/vrx_sim.h"
+#include "core/vrx_determinism.h"
+#include "physics/vrx_car_params.h"
+#include "physics/vrx_drivetrain.h"
+#include "physics/vrx_physics.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -425,6 +429,173 @@ VRX_TEST(gear_progression_under_throttle)
     VRX_CHECK(!vrx_fx32_saturated(), "gear progression never saturates");
 }
 
+
+/* buggy-1 (D-BUG-2): the per-car table. The three saloons carry exactly
+ * the old constants, a race input picks them, and a car out of range is
+ * car 0; each saloon drives bit for bit like car 0 (state hash after 10 s
+ * of throttle and a turn). */
+static void car_params_saloons_identical(void)
+{
+    int car, i;
+    uint32_t h0 = 0;
+
+    for (car = 0; car < 3; car++) { /* the saloons */
+        const vrx_car_params *p = vrx_car_params_get(car);
+        vrx_sim_state s;
+        vrx_sim_input in;
+
+        VRX_CHECK(p->mass == VRX_SIM_MASS, "saloon mass");
+        VRX_CHECK(p->yaw_inertia == VRX_PHYS_YAW_INERTIA_DEFAULT &&
+                  p->pitch_inertia == VRX_PHYS_PITCH_INERTIA_DEFAULT &&
+                  p->roll_inertia == VRX_PHYS_ROLL_INERTIA_DEFAULT,
+                  "saloon inertias");
+        VRX_CHECK(p->track_half == VRX_PHYS_TRACK_HALF &&
+                  p->wb_front == VRX_PHYS_WB_FRONT &&
+                  p->wb_rear == VRX_PHYS_WB_REAR &&
+                  p->mount_drop == VRX_PHYS_MOUNT_DROP &&
+                  p->cg_height == VRX_PHYS_CG_HEIGHT, "saloon geometry");
+        VRX_CHECK(p->sus_free == VRX_PHYS_SUS_FREE &&
+                  p->sus_min == VRX_PHYS_SUS_MIN &&
+                  p->sus_max == VRX_PHYS_SUS_MAX &&
+                  p->spring_rate == VRX_PHYS_SPRING_RATE &&
+                  p->damping == VRX_PHYS_DAMPING &&
+                  p->damping_rebound == VRX_PHYS_DAMPING &&
+                  p->bumpstop_zone == 0, "saloon suspension");
+        VRX_CHECK(p->corner_stiff == VRX_PHYS_CORNER_STIFF &&
+                  p->slip_stiff == VRX_PHYS_SLIP_STIFF, "saloon tyres");
+        for (i = 0; i < 2; i++) {
+            VRX_CHECK(p->wheel_radius[i] == VRX_PHYS_WHEEL_RADIUS &&
+                      p->wheel_inertia[i] == VRX_PHYS_WHEEL_INERTIA,
+                      "saloon wheels");
+        }
+        VRX_CHECK(p->rpm_per_mps == VRX_DRIVETRAIN_RPM_PER_MPS &&
+                  p->torque_scale == VRX_ONE &&
+                  p->drive_front == VRX_CAR_SPLIT_LEVER &&
+                  p->drag_c == VRX_SIM_DRAG_C &&
+                  p->brake_max == VRX_DRIVETRAIN_BRAKE_MAX,
+                  "saloon drivetrain, drag, brake");
+        for (i = 1; i <= VRX_DRIVETRAIN_GEARS; i++) {
+            VRX_CHECK(vrx_drivetrain_ratio_car(p, i) ==
+                      vrx_drivetrain_ratio(i), "saloon ratios");
+        }
+
+        vrx_sim_reset_car(&s, car);
+        VRX_CHECK(s.vehicle.car == car, "reset keeps the car number");
+        in.throttle = VRX_ONE;
+        in.brake = VRX_ZERO;
+        in.steering = 0;
+        for (i = 0; i < 600; i++) {
+            in.steering = i > 300 ? 1200 : 0;
+            vrx_sim_step(&s, &in);
+        }
+        if (car == 0) {
+            h0 = vrx_state_hash(&s);
+        } else {
+            VRX_CHECK(vrx_state_hash(&s) == h0,
+                      "every saloon drives bit for bit like car 0");
+        }
+    }
+    VRX_CHECK(vrx_car_params_get(-1) == vrx_car_params_get(0) &&
+              vrx_car_params_get(VRX_CAR_PARAMS_COUNT) ==
+                  vrx_car_params_get(0), "out of range is car 0");
+    {
+        vrx_sim_state a, b;
+
+        vrx_sim_reset(&a);
+        vrx_sim_reset_car(&b, 99);
+        VRX_CHECK(memcmp(&a, &b, sizeof a) == 0,
+                  "reset with a car out of range is the plain reset");
+    }
+}
+
+
+/* buggy-2 (D-BUG-3): the buggy on flat ground. Standing 2 s it settles at
+ * its ride height (CoM ~0.50 m, ground clearance of the 0.30 m class) with
+ * no creep; on throttle only the rear wheels pull and it outaccelerates
+ * nothing it should not (5 s: 10..30 m/s); no saturation. */
+static void buggy_rest_and_launch(void)
+{
+    vrx_sim_state s;
+    vrx_sim_input in = { 0, 0, 0 };
+    vrx_sim_telemetry tm;
+    fx32 y0;
+    int i;
+    float v;
+
+    vrx_fx32_clear_flag();
+    vrx_sim_reset_car(&s, VRX_CAR_PARAMS_BUGGY);
+    VRX_CHECK(s.vehicle.car == VRX_CAR_PARAMS_BUGGY, "buggy selected");
+    y0 = s.vehicle.position[1];
+    VRX_CHECK(y0 > fx32_from_float(0.47f) && y0 < fx32_from_float(0.53f),
+              "buggy CoM at ~0.50 m");
+    for (i = 0; i < 120; i++) {
+        vrx_sim_step(&s, &in);
+    }
+    VRX_CHECK(s.vehicle.position[1] - y0 < 655 &&
+              y0 - s.vehicle.position[1] < 655, "settles within 1 cm");
+    VRX_CHECK(s.vehicle.position[2] < 655 && s.vehicle.position[2] > -655,
+              "no creep at rest");
+    in.throttle = VRX_ONE;
+    for (i = 0; i < 300; i++) {
+        vrx_sim_step_telemetry(&s, &in, &tm);
+        if (i == 30) {
+            printf("    buggy launch fx: %.1f %.1f %.1f %.1f N\n",
+                   fx32_to_float(tm.wheel[0].fx), fx32_to_float(tm.wheel[1].fx),
+                   fx32_to_float(tm.wheel[2].fx), fx32_to_float(tm.wheel[3].fx));
+            VRX_CHECK(tm.wheel[0].fx < fx32_from_int(100) &&
+                      tm.wheel[1].fx < fx32_from_int(100) &&
+                      tm.wheel[2].fx > fx32_from_int(1000) &&
+                      tm.wheel[3].fx > fx32_from_int(1000),
+                      "rear drive: only the rear tyres pull");
+        }
+    }
+    v = fx32_to_float(s.vehicle.velocity[2]);
+    VRX_CHECK(v > 10.0f && v < 30.0f, "5 s of throttle: 10..30 m/s");
+    VRX_CHECK(!vrx_fx32_saturated(), "buggy never saturates");
+}
+
+
+/* buggy-3 (D-BUG-4): landing assist. The buggy 3 m up, yawing at 2 rad/s
+ * and rolled 8 degrees: after 0.5 s in the air the yaw rate is nearly gone
+ * and it is level again; its speed is untouched (only the angular
+ * velocity changes). A saloon thrown the same way keeps its yaw rate. */
+static void buggy_landing_assist(void)
+{
+    vrx_sim_state s;
+    vrx_sim_input in = { 0, 0, 0 };
+    int car, i;
+
+    for (car = 0; car <= VRX_CAR_PARAMS_BUGGY; car += VRX_CAR_PARAMS_BUGGY) {
+        fx32 vz0;
+
+        vrx_sim_reset_car(&s, car);
+        s.vehicle.position[1] += fx32_from_int(3);
+        s.vehicle.velocity[2] = fx32_from_int(15);
+        s.vehicle.angular_velocity[1] = fx32_from_int(2);
+        s.vehicle.rotation[2] = 1456; /* 8 degrees */
+        vz0 = s.vehicle.velocity[2];
+        for (i = 0; i < 30; i++) {
+            vrx_sim_step(&s, &in);
+        }
+        if (car == 0) {
+            VRX_CHECK(s.vehicle.angular_velocity[1] > fx32_from_float(1.9f),
+                      "saloon: no assist");
+        } else {
+            VRX_CHECK(s.vehicle.angular_velocity[1] < fx32_from_float(0.2f),
+                      "buggy: yaw rate damped in the air");
+            printf("    buggy after 0.5 s: roll %d pitch %d yaw rate %.3f\n",
+                   (int16_t)s.vehicle.rotation[2],
+                   (int16_t)s.vehicle.rotation[1],
+                   fx32_to_float(s.vehicle.angular_velocity[1]));
+            VRX_CHECK((int16_t)s.vehicle.rotation[2] < 300 &&
+                      (int16_t)s.vehicle.rotation[2] > -300,
+                      "buggy: within 1.6 degrees of level before landing");
+            VRX_CHECK(s.vehicle.velocity[2] <= vz0,
+                      "buggy: the assist adds no speed");
+        }
+    }
+}
+
 const vrx_test_case vrx_vehicle_tests[] = {
     { "accel_monotonic_under_throttle", accel_monotonic_under_throttle },
     { "brake_monotonic_to_stop", brake_monotonic_to_stop },
@@ -437,6 +608,9 @@ const vrx_test_case vrx_vehicle_tests[] = {
     { "brake_hold_at_rest", brake_hold_at_rest },
     { "launch_from_rest", launch_from_rest },
     { "gear_progression_under_throttle", gear_progression_under_throttle },
+    { "car_params_saloons_identical", car_params_saloons_identical },
+    { "buggy_rest_and_launch", buggy_rest_and_launch },
+    { "buggy_landing_assist", buggy_landing_assist },
 };
 
 const int vrx_vehicle_count =

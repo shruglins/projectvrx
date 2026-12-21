@@ -1,5 +1,6 @@
 #include "physics/vrx_physics.h"
 #include "math/fx_trig.h"   /* fx_atan2 (S2c slip angle, D-S2c-3) */
+#include "physics/vrx_car_params.h"
 
 /* Advance one Euler angle by omega*dt radians, returning the delta in
  * 16-bit turn units.
@@ -105,14 +106,20 @@ void vrx_phys_integrate_positions(vrx_vehicle_state *v, fx32 dt)
  * body up axis, clamped to [0, LOAD_MAX] in int64 before the Q16.16
  * conversion so the path never saturates (task: no fx32 saturation). */
 
-void vrx_phys_wheel_mount_body(int wheel, fx_vec3 *out)
+void vrx_phys_wheel_mount_car(const vrx_car_params *p, int wheel,
+                              fx_vec3 *out)
 {
     /* wheel 0 = front-left, 1 = front-right, 2 = rear-left, 3 = rear-right. */
-    fx32 x = (wheel & 1) ? VRX_PHYS_TRACK_HALF : -VRX_PHYS_TRACK_HALF;
-    fx32 z = (wheel < 2) ? VRX_PHYS_WB_FRONT : -VRX_PHYS_WB_REAR;
+    fx32 x = (wheel & 1) ? p->track_half : -p->track_half;
+    fx32 z = (wheel < 2) ? p->wb_front : -p->wb_rear;
     out->x = x;
-    out->y = -VRX_PHYS_MOUNT_DROP;
+    out->y = -p->mount_drop;
     out->z = z;
+}
+
+void vrx_phys_wheel_mount_body(int wheel, fx_vec3 *out)
+{
+    vrx_phys_wheel_mount_car(vrx_car_params_get(0), wheel, out);
 }
 
 fx_vec3 vrx_phys_point_velocity(fx_vec3 v, fx_vec3 omega, fx_vec3 r)
@@ -169,6 +176,7 @@ static vrx_wheel_contact wheel_solve(const vrx_vehicle_state *v, fx_mat3 R,
                                      int wheel, const vrx_phys_ground *g,
                                      fx32 floor)
 {
+    const vrx_car_params *p = vrx_car_params_get(v->car);
     fx32 ground_y = g->height;
     vrx_wheel_contact c;
     fx_vec3 mount_body, mount, down_axis, v_com, omega, v_mount, r_contact;
@@ -178,13 +186,13 @@ static vrx_wheel_contact wheel_solve(const vrx_vehicle_state *v, fx_mat3 R,
     fx32 L_i;
     int down_ok;
 
-    vrx_phys_wheel_mount_body(wheel, &mount_body);
+    vrx_phys_wheel_mount_car(p, wheel, &mount_body);
     mount = fx_mat3_xform(R, mount_body);
     down_axis = fx_mat3_xform(R, body_down);
 
     c.r_contact = mount;            /* default; replaced below */
     c.normal = ground_normal(g);
-    c.length    = VRX_PHYS_SUS_MAX;
+    c.length    = p->sus_max;
     c.load      = VRX_ZERO;
     c.in_contact = 0;
 
@@ -197,23 +205,23 @@ static vrx_wheel_contact wheel_solve(const vrx_vehicle_state *v, fx_mat3 R,
         dy = fx32_sub(ground_y, fx32_add(v->position[1], mount.y));
         L_raw = fx32_div(dy, down_axis.y);
         L_i = L_raw;
-        if (L_i > VRX_PHYS_SUS_MAX) {
+        if (L_i > p->sus_max) {
             /* ground beyond full droop: airborne, wheel hangs at SUS_MAX */
             c.in_contact = 0;
-            c.length = VRX_PHYS_SUS_MAX;
+            c.length = p->sus_max;
         } else if (L_i < floor) {
             /* mount far below the ground (degenerate): no contact. A
              * mount just below it (a hard landing, D-SW-5) is on the bump
              * stop: in contact at SUS_MIN; vrx_sim lifts the car back. */
             c.in_contact = 0;
-            c.length = VRX_PHYS_SUS_MIN;
+            c.length = p->sus_min;
         } else {
             c.in_contact = 1;
-            c.length = (L_i < VRX_PHYS_SUS_MIN) ? VRX_PHYS_SUS_MIN : L_i;
+            c.length = (L_i < p->sus_min) ? p->sus_min : L_i;
         }
     } else {
         c.in_contact = 0;
-        c.length = VRX_PHYS_SUS_MAX;
+        c.length = p->sus_max;
     }
 
     /* Contact point = mount + length * down_axis. */
@@ -229,7 +237,7 @@ static vrx_wheel_contact wheel_solve(const vrx_vehicle_state *v, fx_mat3 R,
         omega.z = v->angular_velocity[2];
         v_mount = vrx_phys_point_velocity(v_com, omega, mount);
 
-        compression = fx32_sub(VRX_PHYS_SUS_FREE, c.length);
+        compression = fx32_sub(p->sus_free, c.length);
         /* damper rate = d(compression)/dt. On a static ground plane the
          * length depends only on the mount height (L = -M_y/axis_y), so the
          * rate is the mount velocity along the axis, normalised by axis_y:
@@ -253,9 +261,25 @@ static vrx_wheel_contact wheel_solve(const vrx_vehicle_state *v, fx_mat3 R,
          * to [0, LOAD_MAX] before the single conversion, so it cannot
          * saturate.  compression may be negative (drooped past free length);
          * the clamp then floors the tyre load at zero. */
-        spring_q = (int64_t)VRX_PHYS_SPRING_RATE * (int64_t)compression;
-        damper_q = (int64_t)VRX_PHYS_DAMPING    * (int64_t)comp_rate;
+        spring_q = (int64_t)p->spring_rate * (int64_t)compression;
+        /* buggy-2 (D-BUG-3): rebound (extending, rate < 0) damps with
+         * its own rate; the saloon has the same rate both ways. */
+        damper_q = (int64_t)(comp_rate < 0 ? p->damping_rebound
+                                           : p->damping) *
+                   (int64_t)comp_rate;
         load_q   = spring_q + damper_q;
+        /* buggy-2 (D-BUG-3): cushioned bump stop, k x^2 / zone over the
+         * last zone metres before sus_min (x <= zone since length >=
+         * sus_min; products < 2^60). Off (zone 0) for the saloon. */
+        if (p->bumpstop_zone > 0) {
+            fx32 x = fx32_sub(fx32_add(p->sus_min, p->bumpstop_zone),
+                              c.length);
+
+            if (x > 0) {
+                load_q += ((int64_t)p->bumpstop_rate * (int64_t)x *
+                           (int64_t)fx32_div(x, p->bumpstop_zone)) >> 16;
+            }
+        }
         load_max_q = (int64_t)VRX_PHYS_LOAD_MAX << 16;
         if (load_q < 0)          load_q = 0;
         else if (load_q > load_max_q) load_q = load_max_q;
@@ -345,15 +369,16 @@ void vrx_phys_suspension_static(const vrx_vehicle_state *v,
      * wb_rear behind the rear axle).  Per-wheel load = axle load / 2;
      * equilibrium compression = load / k; length = SUS_FREE - compression.
      * All divisors are non-zero constants. */
-    fx32 wb   = fx32_add(VRX_PHYS_WB_FRONT, VRX_PHYS_WB_REAR);
+    const vrx_car_params *p = vrx_car_params_get(v->car);
+    fx32 wb   = fx32_add(p->wb_front, p->wb_rear);
     fx32 two_wb = fx32_add(wb, wb);
     fx32 mg   = fx32_mul(v->mass, VRX_PHYS_GRAVITY);
-    fx32 load_f = fx32_mul(mg, fx32_div(VRX_PHYS_WB_REAR, two_wb));
-    fx32 load_r = fx32_mul(mg, fx32_div(VRX_PHYS_WB_FRONT, two_wb));
-    fx32 comp_f = fx32_div(load_f, VRX_PHYS_SPRING_RATE);
-    fx32 comp_r = fx32_div(load_r, VRX_PHYS_SPRING_RATE);
-    fx32 len_f  = fx32_sub(VRX_PHYS_SUS_FREE, comp_f);
-    fx32 len_r  = fx32_sub(VRX_PHYS_SUS_FREE, comp_r);
+    fx32 load_f = fx32_mul(mg, fx32_div(p->wb_rear, two_wb));
+    fx32 load_r = fx32_mul(mg, fx32_div(p->wb_front, two_wb));
+    fx32 comp_f = fx32_div(load_f, p->spring_rate);
+    fx32 comp_r = fx32_div(load_r, p->spring_rate);
+    fx32 len_f  = fx32_sub(p->sus_free, comp_f);
+    fx32 len_r  = fx32_sub(p->sus_free, comp_r);
     loads[0] = loads[1] = load_f;
     loads[2] = loads[3] = load_r;
     lengths[0] = lengths[1] = len_f;
@@ -390,6 +415,7 @@ void vrx_phys_tyre_solve(const vrx_vehicle_state *v, fx32 dt, fx32 mu,
                          vrx_wheel_tire out[VRX_PHYS_WHEEL_COUNT],
                          fx_vec3 *force, fx_vec3 *moment)
 {
+    const vrx_car_params *p = vrx_car_params_get(v->car);
     fx_mat3 R = fx_mat3_from_euler(v->rotation[0], v->rotation[1],
                                    v->rotation[2]);
     fx_vec3 v_com = { v->velocity[0], v->velocity[1], v->velocity[2] };
@@ -399,18 +425,24 @@ void vrx_phys_tyre_solve(const vrx_vehicle_state *v, fx32 dt, fx32 mu,
     fx_vec3 body_lat = { VRX_ONE, VRX_ZERO, VRX_ZERO };
     /* Backwards-Euler wheel dynamics (D-S2c-3): s' = (s + dt*K*Fx_req) /
      * (1 + dt*K*C_x), K = r_w^2 / I_w. Unconditionally stable for the stiff
-     * tyre mode (explicit Euler at 60 Hz would need C_x < ~1200 N/(m/s)). */
-    fx32 K = fx32_div(fx32_mul(VRX_PHYS_WHEEL_RADIUS, VRX_PHYS_WHEEL_RADIUS),
-                      VRX_PHYS_WHEEL_INERTIA);
-    fx32 dtk = fx32_mul(dt, K);
-    fx32 denom = fx32_add(VRX_ONE, fx32_mul(dtk, VRX_PHYS_SLIP_STIFF));
+     * tyre mode (explicit Euler at 60 Hz would need C_x < ~1200 N/(m/s)).
+     * Per axle (buggy-1): [0] front, [1] rear; the saloon's are equal. */
+    fx32 dtk_a[2], denom_a[2];
     int i;
+
+    for (i = 0; i < 2; i++) {
+        fx32 K = fx32_div(fx32_mul(p->wheel_radius[i], p->wheel_radius[i]),
+                          p->wheel_inertia[i]);
+        dtk_a[i] = fx32_mul(dt, K);
+        denom_a[i] = fx32_add(VRX_ONE, fx32_mul(dtk_a[i], p->slip_stiff));
+    }
 
     for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
         fx_mat3 Rw;
         fx_vec3 fwd, lat, vp;
         fx32 v_long, v_lat, a_u, s0, s1, fx_t, fy_t, budget;
         fx_vec3 F, M;
+        fx32 dtk = dtk_a[i >> 1], denom = denom_a[i >> 1];
 
         out[i].fx = VRX_ZERO;
         out[i].fy = VRX_ZERO;
@@ -448,7 +480,7 @@ void vrx_phys_tyre_solve(const vrx_vehicle_state *v, fx32 dt, fx32 mu,
              * a_u carries the sign of the lateral slip, and the force must
              * oppose it. (A positive product here is positive feedback -
              * the tyre amplifies the slide instead of resisting it.) */
-            int64_t fy_q = -((int64_t)VRX_PHYS_CORNER_STIFF * (int64_t)a_u);
+            int64_t fy_q = -((int64_t)p->corner_stiff * (int64_t)a_u);
             if (fy_q > (int64_t)VRX_INT32_MAX_FX) {
                 fy_t = VRX_INT32_MAX_FX;
             } else if (fy_q < -((int64_t)VRX_INT32_MAX_FX + 1)) {
@@ -483,7 +515,7 @@ void vrx_phys_tyre_solve(const vrx_vehicle_state *v, fx32 dt, fx32 mu,
         s1 = fx32_div(fx32_add(s0, fx32_mul(dtk, fx_req[i])), denom);
         out[i].slip_vel = s1;
         out[i].wheel_speed = fx32_add(v_long, s1);
-        fx_t = fx32_from_q32((int64_t)VRX_PHYS_SLIP_STIFF * (int64_t)s1);
+        fx_t = fx32_from_q32((int64_t)p->slip_stiff * (int64_t)s1);
 
         /* Friction circle: squared int64 comparison in Q16.16 (each force
          * is an fx32, so the sum of squares cannot overflow int64); scale

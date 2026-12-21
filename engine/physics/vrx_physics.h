@@ -17,6 +17,13 @@
 #include "math/fx_vec3.h"
 #include "math/fx_mat3.h"
 #include "core/vrx_sim.h"   /* vrx_vehicle_state */
+#include "physics/vrx_car_params.h"
+
+/* buggy-1 (D-BUG-2): the per-car values below (inertias, geometry,
+ * suspension, tyres, wheels) are the SALOON's. The physics reads each
+ * car's own from vrx_car_params_get(v->car); the macros stay as the
+ * saloon's entry in that table and for the tests and tools. Gravity, the
+ * load caps and the bump depth stay global (format limits). */
 
 /* Placeholder inertias (kg m^2, Q16.16), diagonal about the centre of mass.
  * Guaranteed non-zero. Box-model estimates for the ~1200 kg saloon
@@ -115,7 +122,12 @@ void vrx_phys_integrate_positions(vrx_vehicle_state *v, fx32 dt);
  * places the CoM at VRX_PHYS_CG_HEIGHT above it. */
 #define VRX_PHYS_GROUND_Y     ((fx32)0)
 
-/* Body-frame CoM -> mount offset (m) of `wheel` (0..3). */
+/* Body-frame CoM -> mount offset (m) of `wheel` (0..3) of car `p`
+ * (buggy-1, D-BUG-2). */
+void vrx_phys_wheel_mount_car(const vrx_car_params *p, int wheel,
+                              fx_vec3 *out);
+
+/* The same for the saloon (car 0). */
 void vrx_phys_wheel_mount_body(int wheel, fx_vec3 *out);
 
 /* Velocity of a body-fixed point at world offset r from the CoM, given the

@@ -36,4 +36,21 @@ const vrx_circuit *vrx_circuit_get(int id);
  * an unknown id (the loaded circuit is then unchanged). */
 uint16_t vrx_circuit_load(int id);
 
+/* Can car `car` (vrx_car_params number = car model id) race circuit `id`?
+ * buggy-5 (D-BUG-5, owner 2026-12-21): Sidewinder is for the buggy only;
+ * the buggy may race every circuit, the saloons the others. 0 for an
+ * unknown circuit. */
+int vrx_circuit_allows_car(int id, int car);
+
+/* The first car from `car` on (wrapping over the `count` cars) that may
+ * race circuit `id`; `car` itself when it may. */
+int vrx_circuit_car_for(int id, int car, int count);
+
+/* The cars of a race of `count` on circuit `id` (vrx_car_params numbers,
+ * as vrx_race_start_cars takes them): cars[0] the player's, `car` or the
+ * next one allowed (vrx_circuit_car_for over all models); the opponents
+ * the saloons in turn after the player's, or all buggies on the Sidewinder
+ * (buggy-6, D-BUG-6). Returns cars[0]. */
+int vrx_circuit_race_cars(int id, int car, int count, uint8_t *cars);
+
 #endif /* VRX_WORLD_VRX_CIRCUITS_H */

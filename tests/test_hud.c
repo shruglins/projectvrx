@@ -5,6 +5,9 @@
 
 #include "core/vrx_sim.h"
 #include "graphics/vrx_camera.h"
+#include "graphics/vrx_camera_fx.h"
+#include "physics/vrx_car_params.h"
+#include <stdio.h>
 #include "graphics/vrx_hud.h"
 #include "graphics/vrx_overlay.h"
 #include "world/track_circuit_v1.h"
@@ -346,6 +349,73 @@ VRX_TEST(camera_snaps_on_reset_and_teleport)
     VRX_CHECK(fabsf(cam.heading - 1.5707963f) < 0.001f, "teleport snaps");
 }
 
+/* buggy-7 (D-BUG-7): a jump of 1.6 m (a hop of 0.8 s), the same height
+ * curve flown (all wheels at full droop) and driven (wheels down): in the
+ * air the camera rises less, both cameras alike, never 1 m below the car;
+ * after the landing it is back to the normal follow within 0.5 s. */
+static void jump_path(int air, float *peak, float *lag, float *fx_err,
+                      int *calm_after)
+{
+    vrx_chase_camera cam;
+    vrx_chase_camera_fx camfx;
+    vrx_sim_state sim;
+    vrx_render_scene s;
+    fx32 base, droop = vrx_car_params_get(3)->sus_max;
+    int t, w;
+
+    memset(&s, 0, sizeof s);
+    vrx_chase_camera_reset(&cam);
+    vrx_chase_camera_fx_reset(&camfx);
+    vrx_sim_reset_car(&sim, 3);
+    base = sim.vehicle.position[1];
+    *peak = 0.0f;
+    *lag = 0.0f;
+    *fx_err = 0.0f;
+    for (t = 0; t <= 120; t++) {
+        float h = 0.0f, ch;
+
+        sim.tick = (uint32_t)t;
+        if (t >= 10 && t < 58) {
+            float x = (float)(t - 10) / 48.0f; /* 0..1 over 0.8 s */
+
+            h = 6.4f * x * (1.0f - x);          /* peak 1.6 m */
+        }
+        sim.vehicle.position[1] = base + fx32_from_float(h);
+        for (w = 0; w < 4; w++) {
+            sim.vehicle.suspension_length[w] =
+                air && h > 0.0f ? droop : droop - 0x2000;
+        }
+        vrx_chase_camera_update(&cam, &sim, &s);
+        vrx_chase_camera_fx_update(&camfx, &sim, &s);
+        ch = cam.height - fx32_to_float(base);
+        *peak = ch > *peak ? ch : *peak;
+        *lag = h - ch > *lag ? h - ch : *lag;
+        if (fabsf(cam.height - fx32_to_float(camfx.height)) > *fx_err) {
+            *fx_err = fabsf(cam.height - fx32_to_float(camfx.height));
+        }
+        if (t == 58 + 30) {
+            *calm_after = cam.calm == 30 && camfx.calm == 30;
+        }
+    }
+}
+
+VRX_TEST(camera_eases_its_height_on_jumps)
+{
+    float peak_air, lag_air, err_air, peak_road, lag_road, err_road;
+    int calm_air = 0, calm_road = 0;
+
+    jump_path(1, &peak_air, &lag_air, &err_air, &calm_air);
+    jump_path(0, &peak_road, &lag_road, &err_road, &calm_road);
+    printf("    camera rise on a 1.6 m jump: %.2f m in the air, %.2f m on "
+           "wheels; most lag %.2f m; fixed point within %.3f m\n",
+           peak_air, peak_road, lag_air, err_air);
+    VRX_CHECK(peak_air < peak_road - 0.2f, "rises less in the air");
+    VRX_CHECK(lag_air <= 1.0f + 0.001f, "never 1 m below the car");
+    VRX_CHECK(err_air < 0.02f && err_road < 0.02f,
+              "the Saturn's camera the same");
+    VRX_CHECK(calm_air && calm_road, "normal follow 0.5 s after landing");
+}
+
 VRX_TEST(camera_steady_at_speed)
 {
     vrx_chase_camera cam;
@@ -455,6 +525,7 @@ const vrx_test_case vrx_hud_tests[] = {
     { "camera: heading settles without overshoot",
       camera_heading_settles_without_overshoot },
     { "camera: snaps on reset and teleport", camera_snaps_on_reset_and_teleport },
+    { "camera: eases its height on jumps", camera_eases_its_height_on_jumps },
     { "camera: steady at speed", camera_steady_at_speed },
     { "camera: frames the car", camera_frames_the_car },
     { "hud: integer values match the float formulas", hud_values_match_float },

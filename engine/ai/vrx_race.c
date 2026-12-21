@@ -13,6 +13,11 @@
 
 void vrx_race_init(vrx_race *r, int car_count)
 {
+    vrx_race_init_cars(r, car_count, NULL);
+}
+
+void vrx_race_init_cars(vrx_race *r, int car_count, const uint8_t *cars)
+{
     int i;
 
     memset(r, 0, sizeof *r);
@@ -23,9 +28,10 @@ void vrx_race_init(vrx_race *r, int car_count)
     }
     r->car_count = (uint8_t)car_count;
     vrx_line_init(); /* lines of the current track (D-S5-15) */
-    vrx_sim_reset(&r->player);
+    vrx_sim_reset_car(&r->player, cars != NULL ? cars[0] : 0);
     for (i = 0; i < VRX_RACE_MAX_OPPONENTS; i++) {
-        vrx_opponent_reset(&r->opponent[i]);
+        vrx_opponent_reset_car(&r->opponent[i],
+                               cars != NULL ? cars[i + 1] : 0);
     }
     for (i = 0; i < VRX_RACE_MAX_CARS; i++) {
         vrx_lap_init(&r->lap[i]);
@@ -70,12 +76,18 @@ static void grid_slot(int k, fx32 pos[2], fx_turn *yaw)
 
 void vrx_race_start(vrx_race *r, int car_count, int player_slot, int laps)
 {
+    vrx_race_start_cars(r, car_count, player_slot, laps, NULL);
+}
+
+void vrx_race_start_cars(vrx_race *r, int car_count, int player_slot,
+                         int laps, const uint8_t *cars)
+{
     vrx_track_hit hit;
     fx32 pos[2];
     fx_turn yaw;
     int i, slot = 0;
 
-    vrx_race_init(r, car_count);
+    vrx_race_init_cars(r, car_count, cars);
     if (vrx_track_get() == NULL || vrx_line_count() == 0) {
         return;
     }
