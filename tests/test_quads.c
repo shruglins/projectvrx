@@ -958,18 +958,23 @@ static int ground_kind(int c)
  * into the bridge, thin things that share a depth, the road raised a little.
  * In one picture its library wraps a car behind the camera over the bottom
  * rows; a wrong order on the bridge would show in many. */
-VRX_TEST(quads_figure_8_matches_the_pc_renderer)
+#define RACE_QUADS_MAX 1400
+typedef struct race_picture_result {
+    int pictures, spoiled, wrong, samples, dropped, most;
+} race_picture_result;
+
+static void race_pictures(int circuit, race_picture_result *res)
 {
     static int pair[VRX_COLOR_COUNT][VRX_COLOR_COUNT];
     static vrx_race race;
-    static vrx_quad storage[700];
+    static vrx_quad storage[RACE_QUADS_MAX];
     static vrx_render_scene opp[VRX_RACE_MAX_OPPONENTS], scene;
     static vrx_car_spin spin[VRX_RACE_MAX_CARS];
     vrx_chase_camera_fx camera;
     int i, a, b, dropped = 0, pictures = 0, samples = 0, wrong = 0, most = 0;
     int spoiled = 0;
 
-    vrx_circuit_load(VRX_CIRCUIT_OFFROAD_8);
+    vrx_circuit_load(circuit);
     vrx_road_quads_init();
     vrx_render_init(NULL);
     vrx_race_start(&race, 6, 5, 1);
@@ -995,7 +1000,7 @@ VRX_TEST(quads_figure_8_matches_the_pc_renderer)
         }
         scene.draw_ground = scene.draw_track = scene.draw_scenery = 1;
         vrx_view_set(&view, &scene);
-        vrx_quad_list_init(&list, storage, 700);
+        vrx_quad_list_init(&list, storage, RACE_QUADS_MAX);
         vrx_road_quads_add(&list, &view, race.player.track_hint);
         for (i = 0; i < VRX_RACE_MAX_OPPONENTS; i++) {
             vrx_scene_set_body(&opp[i], vrx_race_body(&race, i + 1),
@@ -1051,9 +1056,37 @@ VRX_TEST(quads_figure_8_matches_the_pc_renderer)
     }
     printf("    %d pictures (%d spoiled), up to %d quads; %d of %d pixels "
            "wrong\n", pictures, spoiled, most, wrong, samples);
-    VRX_CHECK(dropped == 0, "lists large enough");
-    VRX_CHECK(spoiled <= 1 && wrong * 500 < samples,
+    res->pictures = pictures;
+    res->spoiled = spoiled;
+    res->wrong = wrong;
+    res->samples = samples;
+    res->dropped = dropped;
+    res->most = most;
+}
+
+VRX_TEST(quads_figure_8_matches_the_pc_renderer)
+{
+    race_picture_result r;
+
+    race_pictures(VRX_CIRCUIT_OFFROAD_8, &r);
+    VRX_CHECK(r.dropped == 0 && r.most <= 700, "lists large enough");
+    VRX_CHECK(r.spoiled <= 1 && r.wrong * 500 < r.samples,
               "same picture as the PC");
+}
+
+/* The same lap on the Sidewinder (D-SW-7). Measured 2026-12-21: 26925 of
+ * 8086835 pixels (0.33 %). What differs: cars and barrier tops beyond a
+ * crest that the Saturn draws over the hill (things are drawn after the
+ * road; only the big hill is a raised stretch), the PC's earth banks
+ * beside the humps, the road pieces of 2 segments (0.9 m) near the car. */
+VRX_TEST(quads_sidewinder_matches_the_pc_renderer)
+{
+    race_picture_result r;
+
+    race_pictures(VRX_CIRCUIT_SIDEWINDER, &r);
+    VRX_CHECK(r.dropped == 0 && r.most <= 600, "lists large enough");
+    VRX_CHECK(r.spoiled <= 1 && r.wrong * 250 < r.samples,
+              "the same picture as the PC but beyond the crests");
 }
 
 /* ---- Camera switch (D-CAMSW-1..3) ------------------------------------ */
@@ -1275,6 +1308,8 @@ VRX_TEST(camera_modes_cycle)
 }
 
 const vrx_test_case vrx_quads_tests[] = {
+    { "quads: Sidewinder matches the PC renderer",
+      quads_sidewinder_matches_the_pc_renderer },
     { "quads: figure 8 matches the PC renderer",
       quads_figure_8_matches_the_pc_renderer },
     { "quads: race start lists as recorded", quads_race_start_lists },

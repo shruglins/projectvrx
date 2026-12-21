@@ -41,7 +41,8 @@ drives the pre-race menus with the pad replaced by a script: screen S 0 main,
 1 car (car C selected), 2 circuit (circuit T selected) stays 20 s for
 pictures (`-ShotAt 14`); S 3 picks car C and circuit T and then runs the
 first 15 s of that race exactly like commands 3 and 4, with their check.
-`-Command 7,C,M` is the same 15 s race on circuit C (0 test, 1 figure 8) with
+`-Command 7,C,M` is the same 15 s race on circuit C (0 test, 1 figure 8,
+2 Sidewinder, checked against the PC too) with
 camera M (0 chase, 1 top-down, 2 top-down turning, 3 whole circuit, 4 map)
 and reports how long the camera's setup took (D-CAMSW-4). With a disc built by
 `tools/saturn_build.sh profile` it also lists the time of each part of the
@@ -77,9 +78,9 @@ with R or Z the determinism check, L alone (when let go) the next camera:
 chase, top-down north up, top-down turning with the car, whole circuit,
 circuit map, then chase again (D-CAMSW-1; on the PC the key V). In Ymir's default bindings, next circuit is
 E or O on the keyboard and the right shoulder button (Saturn Z) or right
-trigger (Saturn R) on a gamepad; L is Q or the left trigger. The disc starts on the test circuit; the other
-one is the off-road figure 8 (below 30 FPS at times with six cars,
-D-S5-30). Ymir's keyboard bindings are under Settings, Input.
+trigger (Saturn R) on a gamepad; L is Q or the left trigger. The disc starts on the test circuit; the others
+are the off-road figure 8 (below 30 FPS at times with six cars,
+D-S5-30) and the Sidewinder arena track (D-SW-1). Ymir's keyboard bindings are under Settings, Input.
 
 ## Determinism check
 

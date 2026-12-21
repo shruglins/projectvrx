@@ -105,6 +105,24 @@ VRX_TEST(determinism_offroad_race_start_matches)
               "same race start on the figure 8 as recorded");
 }
 
+/* The same start on the Sidewinder (Saturn runner command 7,2,0; D-SW-6). */
+VRX_TEST(determinism_sidewinder_race_start_matches)
+{
+    static vrx_race race;
+
+    vrx_circuit_load(VRX_CIRCUIT_SIDEWINDER);
+    vrx_race_start(&race, 6, 5, VRX_RACE_LAPS_DEFAULT);
+    while (race.player.tick < VRX_DETERMINISM_RACE_TICKS) {
+        vrx_sim_input in;
+
+        vrx_determinism_drive(&race.player, &in);
+        vrx_race_step(&race, &in);
+    }
+    printf("    sidewinder race %08x\n", (unsigned)vrx_race_hash(&race));
+    VRX_CHECK(vrx_race_hash(&race) == vrx_determinism_sidewinder_race_hash,
+              "same race start on the Sidewinder as recorded");
+}
+
 /* One lap of the figure 8 alone (runner command 5); the six-car lap is
  * checked in suite 19. */
 VRX_TEST(determinism_offroad_lap_matches)
@@ -163,6 +181,8 @@ const vrx_test_case vrx_determinism_tests[] = {
     { "determinism: figure 8 race start matches",
       determinism_offroad_race_start_matches },
     { "determinism: figure 8 lap matches", determinism_offroad_lap_matches },
+    { "determinism: Sidewinder race start matches",
+      determinism_sidewinder_race_start_matches },
     { "determinism: the hash notices one unit", determinism_hash_is_sensitive },
     { "determinism: inline math is exact", determinism_inline_math_is_exact },
 };

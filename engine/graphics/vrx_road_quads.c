@@ -4,6 +4,7 @@
 
 #include <stddef.h>
 
+#include "math/fx_vec3.h"
 #include "world/vrx_raised.h"
 #include "world/vrx_track.h"
 #include "world/vrx_track_mesh.h"
@@ -17,6 +18,10 @@ static fx32 g_edges[VRX_TRACK_MAX_SEGMENTS * 2 * 3];
 static uint8_t g_colors[VRX_TRACK_MAX_SEGMENTS]; /* vrx_color */
 static int g_count;
 static int g_raised_first, g_raised_count; /* segments */
+/* Segments per road piece near the car: 2 where segments are shorter than
+ * 0.9 m (the Sidewinder, D-SW-7), so pieces are as long as on the older
+ * circuits; 1 there. */
+static int g_unit;
 
 int vrx_road_quads_init(void)
 {
@@ -30,6 +35,18 @@ int vrx_road_quads_init(void)
         return 0;
     }
     g_count = trk->header.segment_count;
+    {
+        int64_t lap = 0;
+
+        for (i = 0; i < g_count; i++) {
+            const fx32 *a = segs[i].center;
+            const fx32 *b = segs[(i + 1) % g_count].center;
+            fx_vec3 d = { fx32_sub(b[0], a[0]), 0, fx32_sub(b[2], a[2]) };
+            lap += fx_vec3_len(d);
+        }
+        /* lap / count < 0.9 m */
+        g_unit = lap * 10 < (int64_t)g_count * 9 * 65536 ? 2 : 1;
+    }
     for (i = 0; i < g_count; i++) {
         const vrx_color color = vrx_surface_color(segs[i].surface_type);
 
@@ -90,6 +107,42 @@ static int is_raised(int segment)
     return (k < 0 ? k + g_count : k) < g_raised_count;
 }
 
+/* A piece of `length` segments from `first`. Longer than a raised block
+ * (g_unit 2) it is cut into raised-block lengths where it meets the raised
+ * stretch, which vrx_object_quads draws itself. */
+static void add_piece(vrx_quad_list *list, const vrx_view *view, int first,
+                      int length, const edge_pair *from, const edge_pair *to)
+{
+    int k, any = 0;
+
+    if (length > VRX_RAISED_SEGMENTS && g_raised_count > 0) {
+        for (k = 0; k < length; k += VRX_RAISED_SEGMENTS) {
+            any |= is_raised(wrap(first + k));
+        }
+    }
+    if (!any) {
+        if (!is_raised(first)) {
+            add_block(list, view, first, length, from, to);
+        }
+        return;
+    }
+    {
+        edge_pair a = *from, b;
+
+        for (k = 0; k < length; k += VRX_RAISED_SEGMENTS, a = b) {
+            if (k + VRX_RAISED_SEGMENTS >= length) {
+                b = *to;
+            } else {
+                edges_at(view, wrap(first + k + VRX_RAISED_SEGMENTS), &b);
+            }
+            if (!is_raised(wrap(first + k))) {
+                add_block(list, view, wrap(first + k), VRX_RAISED_SEGMENTS,
+                          &a, &b);
+            }
+        }
+    }
+}
+
 void vrx_road_quads_block(vrx_quad_list *list, const vrx_view *view,
                           int first,
                           const vrx_view_vertex *const barrier[2][2])
@@ -114,7 +167,7 @@ void vrx_road_quads_add(vrx_quad_list *list, const vrx_view *view,
 {
     /* Blocks start at multiples of 4, so they do not change shape while the
      * car moves; the segment count is a multiple of 16. */
-    int base = near_segment & ~3;
+    int base = near_segment & ~(4 * g_unit - 1);
     int d = g_count / 2; /* distance from base, both ways */
     edge_pair ahead, behind, next;
 
@@ -124,22 +177,20 @@ void vrx_road_quads_add(vrx_quad_list *list, const vrx_view *view,
     edges_at(view, wrap(base + d), &ahead);
     behind = ahead;
     while (d > 0) {
-        int step = d > VRX_ROAD_PAIRS ? 4 : d > VRX_ROAD_SINGLE ? 2 : 1;
+        int step = g_unit * (d > VRX_ROAD_PAIRS * g_unit   ? 4
+                             : d > VRX_ROAD_SINGLE * g_unit ? 2
+                                                            : 1);
         int first;
 
         d -= step;
         first = wrap(base + d);
         edges_at(view, first, &next);
-        if (!is_raised(first)) {
-            add_block(list, view, first, step, &next, &ahead);
-        }
+        add_piece(list, view, first, step, &next, &ahead);
         ahead = next;
 
         edges_at(view, wrap(base - d), &next);
         first = wrap(base - d - step);
-        if (!is_raised(first)) {
-            add_block(list, view, first, step, &behind, &next);
-        }
+        add_piece(list, view, first, step, &behind, &next);
         behind = next;
     }
 }

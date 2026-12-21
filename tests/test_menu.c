@@ -80,9 +80,8 @@ VRX_TEST(menu_car_and_circuit)
     VRX_ASSERT(m.screen == VRX_MENU_CIRCUIT && m.car == 1);
     press(&m, "rrr");
     VRX_CHECK(m.cursor == 2, "three squares, no wrap");
-    /* The third square is the Sidewinder where it is built (D-SW-1). */
-    VRX_ASSERT(vrx_menu_enabled(VRX_MENU_CIRCUIT, 2) ==
-               (VRX_CIRCUIT_COUNT > 2));
+    /* The third square is the Sidewinder (D-SW-1). */
+    VRX_ASSERT(vrx_menu_enabled(VRX_MENU_CIRCUIT, 2));
     press(&m, "b");
     VRX_CHECK(m.screen == VRX_MENU_CAR && m.cursor == 1,
               "back to the car picked");

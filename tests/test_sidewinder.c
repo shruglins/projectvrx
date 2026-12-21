@@ -195,7 +195,12 @@ VRX_TEST(sidewinder_one_lap)
            (unsigned)vrx_race_hash(&g_race_sw), air);
     VRX_CHECK(g_race_sw.phase == VRX_RACE_FINISHED && places == 0x7E,
               "six finishers");
+    VRX_CHECK(air > 60, "the jumps throw the car in the air");
     VRX_CHECK(!vrx_fx32_saturated(), "no saturation");
+    /* Pinned 2026-12-21 on the PC (D-SW-6). */
+    VRX_CHECK(vrx_race_tick(&g_race_sw) == 3903u &&
+                  vrx_race_hash(&g_race_sw) == 0xeb6fa955u,
+              "result as pinned");
 }
 
 const vrx_test_case vrx_sidewinder_tests[] = {

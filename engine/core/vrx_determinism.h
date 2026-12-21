@@ -48,6 +48,7 @@ extern const uint32_t vrx_determinism_laps_hash;
 extern const uint32_t vrx_determinism_race_hash;
 /* The same start on the off-road figure 8 (vrx_circuits.h). */
 extern const uint32_t vrx_determinism_offroad_race_hash;
+extern const uint32_t vrx_determinism_sidewinder_race_hash; /* D-SW-6 */
 
 /* Fourth check: a one-lap race from the grid on the figure 8, the player in
  * the last slot, until VRX_RACE_FINISHED: over the bridge and through the

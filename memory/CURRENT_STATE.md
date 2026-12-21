@@ -1,7 +1,13 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-21 11:43
-Last session by: claude (race panel + 3-2-1 countdown on the Saturn, D-HUD-1)
+Last updated: 2026-12-21 13:30
+Last session by: claude (Sidewinder arena circuit, D-SW-1..7)
+SIDEWINDER (owner task 2026-12-21, D-SW-1..7 in decisions/sidewinder.md):
+branch sidewinder-offroad-circuit (from main c42a8bb, main checkout), NOT
+merged, NOT pushed; waits for the owner's drive and word. Circuit id 2 on
+PC and Saturn (menu square 3; PC argument "sidewinder"). Terrain features
+(vrx_track_feature), mud surface, bump stop on relief circuits. PC build +
+ctest green; Saturn 7,2,0 same as the PC, 0 late (23.6 ms avg), 4 unchanged.
 Race HUD on the Saturn (D-HUD-1): merged to main (fast-forward 3e0ea18 ->
 ac88691) and pushed to origin 2026-12-21 11:42 (owner: "merge to main and
 push to github"); the push also carried the camera switch. Owner rule
@@ -128,6 +134,10 @@ OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
+Sidewinder: the owner drives it (PC: build/vrx.exe sidewinder; Saturn:
+menu, third circuit) and says whether to merge. Tuning ideas if asked:
+feature heights in tools/gen_track_sidewinder.py, then regenerate.
+Before that:
 NO ACTIVE TASK. Race HUD and camera switch are on main and pushed. Open:
 figure-8 top-down view is the tightest on the Saturn (31.7 ms avg);
 figure-8 six-car start worst picture 35.4 ms. Start none without a directive.

@@ -1076,7 +1076,9 @@ void sat_game_run_race(int circuit, unsigned seconds)
     }
     race_check(circuit == VRX_CIRCUIT_OFFROAD_8
                    ? vrx_determinism_offroad_race_hash
-                   : vrx_determinism_race_hash);
+                   : circuit == VRX_CIRCUIT_SIDEWINDER
+                         ? vrx_determinism_sidewinder_race_hash
+                         : vrx_determinism_race_hash);
 }
 
 void sat_game_run_offroad_lap(int cars)

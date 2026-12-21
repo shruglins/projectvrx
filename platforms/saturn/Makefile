@@ -37,6 +37,7 @@ ENGINE_SRCS := \
 	engine/world/vrx_raised.c \
 	engine/world/track_circuit_v1.c \
 	engine/world/track_offroad_8.c \
+	engine/world/track_sidewinder.c \
 	engine/world/vrx_circuits.c \
 	engine/world/vrx_lap.c \
 	engine/ai/vrx_line.c \
@@ -72,7 +73,6 @@ SH_SRCS := \
 SH_CFLAGS += -O2 -Werror -I. -I$(ROOT)/engine \
 	-ffunction-sections -fdata-sections \
 	-DVRX_TRACK_MAX_CONTROL_POINTS=64 \
-	-DVRX_CIRCUIT_NO_SIDEWINDER \
 	-DVRX_FX32_DIV_HEADER='"sat_div.h"'
 
 # The 352x240 screen and 28.64 MHz CPUs (D-S5-34); VRX_WIDE=0 for 320x224.

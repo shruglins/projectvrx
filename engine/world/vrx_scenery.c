@@ -10,6 +10,12 @@
 
 #define TREE_EVERY      7              /* segments between tree candidates */
 #define POST_MIN_STEP   2              /* segments between barrier posts */
+/* At least this far apart along the lap (D-SW-7): circuits with short
+ * segments (the Sidewinder's are 0.46 m) would otherwise get a post every
+ * metre and a tree every 3 m. Longer than every older circuit's spacing,
+ * so their scenery is unchanged. */
+#define POST_SPACING_M  ((fx32)(5 * 65536 / 2)) /* 2.5 m */
+#define TREE_SPACING_M  ((fx32)(19 * 65536 / 2)) /* 9.5 m */
 #define CLEARANCE_SLACK ((fx32)16384)  /* 0.25 m: segment centres are ~2 m
                                         * apart, so a piece placed exactly at
                                         * its margin must not reject itself */
@@ -103,6 +109,24 @@ static void on_ground(vrx_scenery_point *p, uint16_t seg)
     }
 }
 
+/* Segments that span at least `spacing` metres along the lap, on average;
+ * 0 when they are longer than that. */
+static uint16_t segments_per(fx32 spacing, const vrx_track_segment *segs,
+                             uint16_t count)
+{
+    int64_t lap = 0;
+    uint16_t i;
+
+    for (i = 0; i < count; i++) {
+        const vrx_track_segment *a = &segs[i];
+        const vrx_track_segment *b = &segs[(i + 1) % count];
+        fx_vec3 d = { fx32_sub(b->center[0], a->center[0]), 0,
+                      fx32_sub(b->center[2], a->center[2]) };
+        lap += fx_vec3_len(d);
+    }
+    return lap > 0 ? (uint16_t)(((int64_t)spacing * count) / lap) : 0;
+}
+
 /* Integer hash: scatters the trees the same way on every platform. */
 static uint32_t scatter(uint32_t n)
 {
@@ -117,7 +141,7 @@ int vrx_scenery_init(void)
 {
     const vrx_track *trk = vrx_track_get();
     const vrx_track_segment *segs = vrx_track_segments();
-    uint16_t count, step, i;
+    uint16_t count, step, tree_step, i;
     int side;
 
     g_ready = 0;
@@ -134,6 +158,10 @@ int vrx_scenery_init(void)
     if (step < POST_MIN_STEP) {
         step = POST_MIN_STEP;
     }
+    i = segments_per(POST_SPACING_M, segs, count);
+    step = i > step ? i : step;
+    tree_step = segments_per(TREE_SPACING_M, segs, count);
+    tree_step = tree_step > TREE_EVERY ? tree_step : TREE_EVERY;
     g_scenery.post_count = (uint16_t)(count / step);
     for (i = 0; i < g_scenery.post_count; i++) {
         const vrx_track_segment *s = &segs[i * step];
@@ -151,7 +179,7 @@ int vrx_scenery_init(void)
     /* Trees: one candidate every few segments, side / distance / height
      * from the hash. */
     for (i = 0; i < count && g_scenery.tree_count < VRX_SCENERY_MAX_TREES;
-         i = (uint16_t)(i + TREE_EVERY)) {
+         i = (uint16_t)(i + tree_step)) {
         const vrx_track_segment *s = &segs[i];
         uint32_t h = scatter(i);
         /* 0..7 m beyond the minimum, 4..7 m tall (1/256 m steps) */
