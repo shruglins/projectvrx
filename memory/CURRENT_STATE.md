@@ -1,7 +1,7 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-21 18:13
-Last session by: claude (buggy + off-road handling, D-BUG-1..7, 20..21)
+Last updated: 2026-12-21 20:41
+Last session by: claude (buggy + off-road handling, D-BUG-1..8, 20..21)
 BUGGY (owner task 2026-12-21 16:03, decisions/buggy.md): branch
 buggy-offroad (.worktrees/buggy-offroad), on top of offroad-road-marks;
 NOT merged, NOT pushed. Commits buggy-0..7 (task 8 not done, owner: "don't
@@ -11,7 +11,9 @@ bit as before), buggy physics + landing assist, buggy model (soft top),
 fourth car in the menus with circuits greyed per car (Sidewinder = buggy
 only), six buggies on the Sidewinder with their own opponent pace
 (Sidewinder pins re-pinned: 883f424a, lap 4388 ef5f899f), chase cameras
-ease their height on jumps. Each task: PC build, ctest green, PC launch,
+ease their height on jumps; opponent buggies jump (buggy-9, D-BUG-8,
+owner 19:17; Sidewinder re-pinned 5d9597c8, lap 4981 e4a30711, Saturn same
+as the PC, 0 late). Each task: PC build, ctest green, PC launch,
 Saturn disc built; one PC-vs-Saturn check after task 1 (same, 873d4c00).
 Full checklist only when the owner asks. Working tree clean on
 buggy-offroad (main checkout still has ?? patch_context_tool.py).

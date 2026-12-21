@@ -30,7 +30,7 @@ ROADMAP.md and docs/physics.md - do not re-litigate them.
 | decisions/sidewinder.md | D-SW-1..8 | Sidewinder arena circuit from the owner's screenshot (owner task): route and generator (1), terrain features (2), mud (3), Saturn too (4), bump stop on relief (5), pins (6), Saturn picture and speed (7), cars behind hill crests (8) |
 | decisions/offroad_marks.md | D-OFFM-1..3 | road marks on the off-road circuits from the figure-8 proposal (owner task): what is painted and what was adapted for the Sidewinder (1), drawing with the road on relief (2), Saturn cost, figure 8 start 5 late frames (3) |
 | decisions/hud.md | D-HUD-1..2 | race panel (place, lap) and 3-2-1 / GO / FINISHED on the Saturn, shared with the PC (1); merged, no extra tests on merge (2) |
-| decisions/buggy.md | D-BUG-1..7, 20..21 | buggy and off-road handling (owner task): Sidewinder probe and baseline (1), per-car parameter table (2), buggy physics (3), landing assist (4), fourth car in the menus, circuits per car (5), six buggies on the Sidewinder, opponent pace per car (6), chase camera eases its height on jumps (7), buggy model (20), soft top kept on quads (21) |
+| decisions/buggy.md | D-BUG-1..8, 20..21 | buggy and off-road handling (owner task): Sidewinder probe and baseline (1), per-car parameter table (2), buggy physics (3), landing assist (4), fourth car in the menus, circuits per car (5), six buggies on the Sidewinder, opponent pace per car (6), chase camera eases its height on jumps (7), opponent buggies jump on a spring model (8), buggy model (20), soft top kept on quads (21) |
 
 Reading rule (PROTOCOL.md): read this index, then open only the
 decisions/ file(s) the current task cites. If a code comment cites a D-id
