@@ -1,7 +1,11 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-21 00:53
-Last session by: claude (car body shapes)
+Last updated: 2026-12-21 01:11
+Last session by: claude (close top-down camera, branch topdown-follow-camera)
+ON BRANCH topdown-follow-camera (worktree .worktrees/topdown-follow-camera,
+from local main 039e267, not merged, not pushed): D-TOP-1, close top-down
+follow camera like Super Woden GP, PC only, T key. Waits for the owner.
+The whole-circuit camera is a parallel thread (topdown-circuit-camera).
 The owner's car shapes (D-CAR-8) merged to local main (fast-forward
 cb11575 -> a5b8e19); main NOT pushed since (owner asked for the merge only).
 Working tree: clean on prerace-menus (.worktrees/prerace-menus); main checkout
@@ -114,6 +118,8 @@ OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
+topdown-follow-camera (D-TOP-1) waits for the owner to drive it (T on the
+PC) and say keep / tune / drop; no merge without the owner's word. Otherwise
 NO ACTIVE TASK. Car shapes (D-CAR-8) merged to local main, not pushed. Menus (D-MENU-5) and road marks (D-MARK-4) merged to local
 main, pushed to origin (owner 2026-12-21).
 Figure-8 marks wait for the owner's pick from the
