@@ -78,9 +78,18 @@ VRX_TEST(menu_car_and_circuit)
     VRX_ASSERT(m.cursor == 1);
     press(&m, "a");
     VRX_ASSERT(m.screen == VRX_MENU_CIRCUIT && m.car == 1);
+    press(&m, "rr");
+    VRX_CHECK(m.cursor == VRX_CIRCUIT_MAPLE_VALLEY,
+              "a saloon skips the Sidewinder (greyed, D-BUG-5)");
     press(&m, "rrr");
-    VRX_CHECK(m.cursor == 1,
-              "a saloon stops before the Sidewinder (greyed, D-BUG-5)");
+    VRX_CHECK(m.cursor == VRX_CIRCUIT_TRIAL_MOUNTAIN, "the last circuit");
+    press(&m, "u");
+    VRX_CHECK(m.cursor == 1, "up: the row above, same column (D-ASP-3)");
+    press(&m, "l");
+    press(&m, "d");
+    VRX_CHECK(m.cursor == VRX_CIRCUIT_MAPLE_VALLEY, "down: the row below");
+    press(&m, "d");
+    VRX_CHECK(m.cursor == VRX_CIRCUIT_MAPLE_VALLEY, "no third row");
     /* The third square is the Sidewinder (D-SW-1), shown. */
     VRX_ASSERT(vrx_menu_enabled(VRX_MENU_CIRCUIT, 2));
     press(&m, "b");
@@ -90,12 +99,18 @@ VRX_TEST(menu_car_and_circuit)
     VRX_ASSERT(m.screen == VRX_MENU_START && m.car == 1 &&
                m.circuit == VRX_CIRCUIT_OFFROAD_8);
 
-    /* The buggy may race all three circuits. */
+    /* The buggy may race every circuit. */
     vrx_menu_init(&m, 0, 0);
     press(&m, "arrra");
     VRX_ASSERT(m.screen == VRX_MENU_CIRCUIT && m.car == VRX_CAR_BUGGY);
     press(&m, "rr");
     VRX_CHECK(m.cursor == 2, "the buggy reaches the Sidewinder");
+    press(&m, "d");
+    VRX_CHECK(m.cursor == VRX_CIRCUIT_TRIAL_MOUNTAIN,
+              "down from the third column: the nearest square");
+    press(&m, "l");
+    press(&m, "l");
+    VRX_CHECK(m.cursor == 2, "left from the second row: back up");
     VRX_ASSERT(press(&m, "a") == 1);
     VRX_ASSERT(m.circuit == VRX_CIRCUIT_SIDEWINDER);
 
@@ -136,8 +151,8 @@ static void check_layout(int w, int h)
                            d[i].color == VRX_COLOR_MENU_BLACK);
             }
         }
-        VRX_CHECK(frames == (s == 1 ? 4 : 3) && yellow == 1,
-                  "four car or three circuit squares, one yellow");
+        VRX_CHECK(frames == (s == 0 ? 3 : s == 1 ? 4 : 5) && yellow == 1,
+                  "four car or five circuit squares, one yellow");
     }
 }
 
@@ -158,8 +173,10 @@ VRX_TEST(menu_track_lines)
                                     VRX_MENU_MAX_TRACK_POINTS);
         int top = 999, bottom = -1, left = 999, right = -1;
 
-        VRX_ASSERT(n == vrx_circuit_get(c)->cp_count *
-                                VRX_MENU_TRACK_STEPS + 1);
+        int cps = vrx_circuit_get(c)->cp_count;
+
+        VRX_ASSERT(n == cps * (cps > VRX_MENU_TRACK_LONG
+                                   ? 1 : VRX_MENU_TRACK_STEPS) + 1);
         VRX_ASSERT(p[0][0] == p[n - 1][0] && p[0][1] == p[n - 1][1]);
         for (i = 0; i < n; i++) {
             VRX_ASSERT(p[i][0] >= 10 && p[i][0] <= 110 && p[i][1] >= 20 &&

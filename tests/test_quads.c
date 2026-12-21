@@ -1245,6 +1245,8 @@ typedef struct race_picture_result {
 static int is_paint(int c)
 {
     return c == VRX_COLOR_DIRT || c == VRX_COLOR_MUD ||
+           c == VRX_COLOR_ROAD + VRX_SURFACE_DRY_ASPHALT ||
+           c == VRX_COLOR_PATCH_LIGHT || c == VRX_COLOR_PATCH_DARK ||
            c == VRX_COLOR_ROAD + VRX_SURFACE_GRAVEL ||
            c == VRX_COLOR_ROAD + VRX_SURFACE_KERBS ||
            c == VRX_COLOR_RUT || c == VRX_COLOR_MUD_RUT ||
@@ -1253,7 +1255,8 @@ static int is_paint(int c)
            c == VRX_COLOR_SKID;
 }
 
-static void race_pictures(int circuit, race_picture_result *res)
+/* A lap with a picture every `every` ticks. */
+static void race_pictures(int circuit, int every, race_picture_result *res)
 {
     static int pair[VRX_COLOR_COUNT][VRX_COLOR_COUNT];
     static vrx_race race;
@@ -1286,7 +1289,7 @@ static void race_pictures(int circuit, race_picture_result *res)
         vrx_quad_list list;
         vrx_sim_input in;
         vrx_view view;
-        int x, y, bad = 0;
+        int x, y, bad = 0, on_car = 0;
 
         vrx_determinism_drive(&race.player, &in);
         vrx_race_step(&race, &in);
@@ -1296,7 +1299,7 @@ static void race_pictures(int circuit, race_picture_result *res)
         vrx_scene_set_car(&scene, &race.player);
         scene.car_model = race.player.vehicle.car;
         vrx_chase_camera_fx_update(&camera, &race.player, &scene);
-        if (race.player.tick % 30 != 0) {
+        if (race.player.tick % (uint32_t)every != 0) {
             continue;
         }
         scene.draw_ground = scene.draw_track = scene.draw_scenery = 1;
@@ -1337,11 +1340,15 @@ static void race_pictures(int circuit, race_picture_result *res)
                     !(is_barrier(want) && barrier_foot(x, y))) {
                     pair[want][got]++;
                     bad++;
+                    on_car += is_car(want);
                 }
             }
         }
         pictures++;
         if (bad > 2000) {
+            printf("    tick %d segment %d: spoiled, %d wrong, %d of them a "
+                   "car on the PC\n", (int)race.player.tick,
+                   race.player.track_hint, bad, on_car);
             spoiled++; /* see above */
             continue;
         }
@@ -1378,7 +1385,7 @@ VRX_TEST(quads_figure_8_matches_the_pc_renderer)
 {
     race_picture_result r;
 
-    race_pictures(VRX_CIRCUIT_OFFROAD_8, &r);
+    race_pictures(VRX_CIRCUIT_OFFROAD_8, 30, &r);
     VRX_CHECK(r.dropped == 0 && r.most <= 700, "lists large enough");
     VRX_CHECK(r.spoiled <= 1 && r.wrong * 500 < r.samples,
               "same picture as the PC");
@@ -1402,12 +1409,33 @@ VRX_TEST(quads_sidewinder_matches_the_pc_renderer)
 {
     race_picture_result r;
 
-    race_pictures(VRX_CIRCUIT_SIDEWINDER, &r);
+    race_pictures(VRX_CIRCUIT_SIDEWINDER, 30, &r);
     VRX_CHECK(r.dropped == 0 && r.most <= 600, "lists large enough");
     VRX_CHECK(r.spoiled <= 2 && r.wrong * 250 < r.samples,
               "the same picture as the PC but beyond the crests");
     VRX_CHECK(r.paint * 200 < r.samples * 3,
               "the road marks too, but at edges");
+}
+
+/* The same lap on the asphalt circuits with relief (D-ASP-4). Measured
+ * 2026-12-22: up to 793 and 871 quads (the Saturn has room for 1400), under
+ * 0.07 % of pixels wrong, 1.3 and 0.9 % at the edges of marks. Two pictures
+ * on each are spoiled, every wrong pixel in them a car the PC's library
+ * wraps over the picture (see above). */
+VRX_TEST(quads_asphalt_circuits_match_the_pc_renderer)
+{
+    race_picture_result r;
+
+    race_pictures(VRX_CIRCUIT_MAPLE_VALLEY, 90, &r);
+    VRX_CHECK(r.dropped == 0 && r.most <= 950, "lists large enough");
+    VRX_CHECK(r.spoiled <= 2 && r.wrong * 500 < r.samples,
+              "Maple Valley: same picture as the PC");
+    VRX_CHECK(r.paint * 200 < 3 * r.samples, "the road marks too, but at edges");
+    race_pictures(VRX_CIRCUIT_TRIAL_MOUNTAIN, 90, &r);
+    VRX_CHECK(r.dropped == 0 && r.most <= 950, "lists large enough");
+    VRX_CHECK(r.spoiled <= 2 && r.wrong * 500 < r.samples,
+              "Trial Mountain: same picture as the PC");
+    VRX_CHECK(r.paint * 200 < 3 * r.samples, "the road marks too, but at edges");
 }
 
 /* ---- Camera switch (D-CAMSW-1..3) ------------------------------------ */
@@ -1631,6 +1659,8 @@ VRX_TEST(camera_modes_cycle)
 const vrx_test_case vrx_quads_tests[] = {
     { "quads: Sidewinder matches the PC renderer",
       quads_sidewinder_matches_the_pc_renderer },
+    { "quads: asphalt circuits match the PC renderer",
+      quads_asphalt_circuits_match_the_pc_renderer },
     { "quads: figure 8 matches the PC renderer",
       quads_figure_8_matches_the_pc_renderer },
     { "quads: race start lists as recorded", quads_race_start_lists },

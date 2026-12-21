@@ -87,6 +87,28 @@ static int next_enabled(const vrx_menu *menu, int screen, int cursor,
     return cursor;
 }
 
+/* The circuit screen's square in the row above (step -1) or below (+1):
+ * the same column, or the nearest one to its left that can be picked, then
+ * to its right; the cursor itself when that row has none (D-ASP-3). */
+static int other_row(const vrx_menu *menu, int cursor, int step)
+{
+    int row = cursor / VRX_MENU_COLUMNS + step, col, k;
+
+    if (row < 0 || row * VRX_MENU_COLUMNS >= VRX_MENU_SLOTS) {
+        return cursor;
+    }
+    col = cursor % VRX_MENU_COLUMNS;
+    for (k = 0; k < VRX_MENU_COLUMNS; k++) {
+        int c = k <= col ? col - k : k;
+        int i = row * VRX_MENU_COLUMNS + c;
+
+        if (i < VRX_MENU_SLOTS && can_pick(menu, VRX_MENU_CIRCUIT, i)) {
+            return i;
+        }
+    }
+    return cursor;
+}
+
 static void go(vrx_menu *menu, int screen, int cursor)
 {
     menu->screen = screen;
@@ -107,8 +129,11 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
     } else {
         step = in->right ? 1 : in->left ? -1 : 0;
     }
-    if (step != 0) {
-        int to = next_enabled(menu, menu->screen, menu->cursor, step);
+    if (step != 0 ||
+        (menu->screen == VRX_MENU_CIRCUIT && (in->up || in->down))) {
+        int to = step != 0
+                     ? next_enabled(menu, menu->screen, menu->cursor, step)
+                     : other_row(menu, menu->cursor, in->down ? 1 : -1);
 
         if (to != menu->cursor) {
             go(menu, menu->screen, to);
@@ -205,7 +230,8 @@ static void frame(builder *b, int color, int x, int y, int w, int h,
 
 /* Upper case names of the circuits for the squares. */
 static const char *const g_circuit_label[VRX_CIRCUIT_COUNT] = {
-    "TEST CIRCUIT", "OFF-ROAD 8", "SIDEWINDER"
+    "TEST CIRCUIT", "OFF-ROAD 8", "SIDEWINDER", "MAPLE VALLEY",
+    "TRIAL MOUNTAIN"
 };
 
 static void layout_main(const vrx_menu *menu, builder *b, int w, int h,
@@ -237,27 +263,36 @@ static void layout_main(const vrx_menu *menu, builder *b, int w, int h,
          "A / ENTER: SELECT");
 }
 
-/* The car screen (four squares, buggy-5) and the circuit screen (three). */
+/* The car screen (four squares in a row, buggy-5) and the circuit screen
+ * (rows of three, D-ASP-3). */
 static void layout_slots(const vrx_menu *menu, builder *b, int w, int h,
                          int u)
 {
     int gap = w / 24;
     int car_screen = menu->screen == VRX_MENU_CAR;
     int n = car_screen ? VRX_MENU_CAR_SLOTS : VRX_MENU_SLOTS;
-    int side = (w - (n + 1) * gap) / n;
-    int x0, y0 = h * 28 / 100;
-    int thick = side / 32 < 2 ? 2 : side / 32;
-    int i;
+    int columns = car_screen ? n : VRX_MENU_COLUMNS;
+    int side = (w - (columns + 1) * gap) / columns;
+    int top = car_screen ? h * 28 / 100 : h * 19 / 100;
+    int most = car_screen ? h * 2 / 5 : h * 27 / 100;
+    int thick, pitch, i;
 
-    if (side > h * 2 / 5) {
-        side = h * 2 / 5;
+    if (side > most) {
+        side = most;
     }
-    x0 = (w - n * side - (n - 1) * gap) / 2;
+    thick = side / 32 < 2 ? 2 : side / 32;
+    /* The circuits stand further apart: their names are wider than they. */
+    pitch = car_screen ? side + gap : (w - gap) / columns;
     text(b, w / 2, h * 10 / 100, 2 * u, VRX_COLOR_MENU_TEXT,
          car_screen ? "SELECT CAR" : "SELECT CIRCUIT");
     text(b, w / 2, h * 10 / 100 - 10 * u, u, VRX_COLOR_MENU_DIM, "ARCADE");
     for (i = 0; i < n; i++) {
-        int x = x0 + i * (side + gap);
+        int row = i / columns;
+        int in_row = n - row * columns < columns ? n - row * columns
+                                                 : columns;
+        int x = (w - (in_row - 1) * pitch - side) / 2 +
+                (i % columns) * pitch;
+        int y0 = top + row * (side + 18 * u);
         int selected = i == menu->cursor;
         /* buggy-5 (D-BUG-5): a circuit the picked car cannot race */
         int grey = !car_screen && !can_pick(menu, VRX_MENU_CIRCUIT, i);
@@ -341,12 +376,13 @@ int vrx_menu_track_line(int circuit, int x, int y, int w, int h,
     static int32_t pts[VRX_MENU_MAX_TRACK_POINTS][2];
     const vrx_circuit *c = vrx_circuit_get(circuit);
     int64_t min_x, max_x, min_z, max_z, dx, dz, num, den;
-    int n, i, k, count = 0;
+    int n, i, k, step, count = 0;
 
     if (c == NULL || c->cp_count < 3 || max < 2) {
         return 0;
     }
     n = c->cp_count;
+    step = n > VRX_MENU_TRACK_LONG ? VRX_MENU_TRACK_STEPS : 1;
     for (i = 0; i < n && count < VRX_MENU_MAX_TRACK_POINTS - 1; i++) {
         const vrx_track_cp *p0 = &c->cps[(i + n - 1) % n];
         const vrx_track_cp *p1 = &c->cps[i];
@@ -355,7 +391,7 @@ int vrx_menu_track_line(int circuit, int x, int y, int w, int h,
 
         for (k = 0; k < VRX_MENU_TRACK_STEPS &&
                     count < VRX_MENU_MAX_TRACK_POINTS - 1;
-             k++) {
+             k += step) {
             pts[count][0] = (int32_t)catmull(p0->pos[0], p1->pos[0],
                                              p2->pos[0], p3->pos[0], k);
             pts[count][1] = (int32_t)catmull(p0->pos[2], p1->pos[2],

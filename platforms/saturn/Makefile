@@ -39,6 +39,8 @@ ENGINE_SRCS := \
 	engine/world/track_circuit_v1.c \
 	engine/world/track_offroad_8.c \
 	engine/world/track_sidewinder.c \
+	engine/world/track_maple_valley.c \
+	engine/world/track_trial_mountain.c \
 	engine/world/vrx_circuits.c \
 	engine/world/vrx_lap.c \
 	engine/ai/vrx_line.c \

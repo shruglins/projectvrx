@@ -14,7 +14,9 @@ typedef enum vrx_circuit_id {
     VRX_CIRCUIT_TEST = 0,     /* circuit v1, asphalt stadium (D-S3-23) */
     VRX_CIRCUIT_OFFROAD_8 = 1, /* off-road figure 8 (D-S5-23) */
     VRX_CIRCUIT_SIDEWINDER = 2, /* arena dirt track (D-SW-1) */
-    VRX_CIRCUIT_COUNT = 3
+    VRX_CIRCUIT_MAPLE_VALLEY = 3, /* asphalt, with a bridge (D-ASP-1) */
+    VRX_CIRCUIT_TRIAL_MOUNTAIN = 4, /* asphalt, gentle hills (D-ASP-1) */
+    VRX_CIRCUIT_COUNT = 5
 } vrx_circuit_id;
 
 typedef struct vrx_circuit {

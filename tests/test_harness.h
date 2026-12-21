@@ -34,6 +34,10 @@ void vrx_fail(const char *file, int line, const char *expr, const char *msg);
 
 #define VRX_TEST(fn) static void fn(void)
 
+/* Run only the tests whose name contains one of these texts (the test
+ * program's arguments); count 0 = all. */
+void vrx_run_only(char **texts, int count);
+
 void vrx_run_all(const vrx_test_case *tests, int count);
 
 #endif /* VRX_TEST_HARNESS_H */

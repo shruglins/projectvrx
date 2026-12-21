@@ -20,7 +20,11 @@
  * drawn right after the piece of road it starts on (vrx_road_quads calls
  * vrx_road_marks_range), and a nearer hill drawn later covers it. Marks are
  * cut into pieces that stay on the road (within a few cm) over bumps and
- * curves. */
+ * curves.
+ *
+ * Asphalt circuits with relief (Maple Valley, Trial Mountain, D-ASP-2) get
+ * the asphalt set, sized in metres instead of segments, plus the bridge
+ * deck, and are drawn the off-road way. */
 
 #include <stdint.h>
 
@@ -29,7 +33,8 @@
 
 #include "world/vrx_track.h"
 
-#define VRX_ROAD_MARKS_MAX 640 /* test circuit 472, Sidewinder 595 */
+#define VRX_ROAD_MARKS_MAX 800 /* test circuit 472, Sidewinder 595,
+                                * Maple Valley 757, Trial Mountain 697 */
 
 /* Corners are shared where marks meet (line pieces, patches). */
 #define VRX_ROAD_MARKS_MAX_POINTS (VRX_ROAD_MARKS_MAX * 3)
@@ -60,13 +65,12 @@ typedef struct vrx_road_mark {
 /* Kinds of marks (vrx_circuit.road_marks). */
 enum {
     VRX_ROAD_MARKS_NONE = 0,
-    VRX_ROAD_MARKS_ASPHALT = 1, /* flat circuits only */
+    VRX_ROAD_MARKS_ASPHALT = 1,
     VRX_ROAD_MARKS_OFFROAD = 2
 };
 
 /* Build the marks of the current track singleton of the given kind, using
- * the circuit's terrain features (may be NULL); asphalt marks need a flat
- * track. Call after every vrx_circuit_load (the scenery must be placed: a
+ * the circuit's terrain features (may be NULL). Call after every vrx_circuit_load (the scenery must be placed: a
  * bridge is found through vrx_raised). Returns the number of marks. */
 int vrx_road_marks_init_circuit(int kind, const vrx_track_feature *features,
                                 int feature_count);

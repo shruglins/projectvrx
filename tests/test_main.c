@@ -63,11 +63,15 @@ extern const int vrx_ground_count;
 extern const vrx_test_case vrx_menu_tests[];
 extern const int vrx_menu_count;
 
+extern const vrx_test_case vrx_asphalt_tests[];
+extern const int vrx_asphalt_count;
+
 extern const vrx_test_case vrx_sidewinder_tests[];
 extern const int vrx_sidewinder_count;
 
-int main(void)
+int main(int argc, char **argv)
 {
+    vrx_run_only(argv + 1, argc - 1);
     printf("Project VRX test runner\n\n");
 
     vrx_run_all(vrx_harness_selftest_tests, vrx_harness_selftest_count);
@@ -91,6 +95,7 @@ int main(void)
     vrx_run_all(vrx_ground_tests, vrx_ground_count);
     vrx_run_all(vrx_menu_tests, vrx_menu_count);
     vrx_run_all(vrx_sidewinder_tests, vrx_sidewinder_count);
+    vrx_run_all(vrx_asphalt_tests, vrx_asphalt_count);
 
     return vrx_failures == 0 ? 0 : 1;
 }
