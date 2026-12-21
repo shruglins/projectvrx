@@ -1329,7 +1329,7 @@ void vrx_render_frame(const vrx_render_scene *scene,
     render_view view;
     fx32 cam_pos[3];
     float fwd_x, fwd_z;
-    int track_on, i;
+    int track_on, steep, i;
     {
         const fx32 *aim = NULL; /* look-at point, if any */
         float yaw_rad, pitch_rad;
@@ -1369,7 +1369,12 @@ void vrx_render_frame(const vrx_render_scene *scene,
         }
     }
 
-    g_models[VRX_MODEL_GROUND].config.visible = scene->draw_ground ? 1 : 0;
+    /* Looking steeply down (top-down camera, D-TOP-1) the backdrop is
+     * all ground colour, and the huge ground quad would project to
+     * coordinates the library overflows on: it is not drawn then. */
+    steep = view.sin_pitch < -0.7f; /* more than 44 degrees down */
+    g_models[VRX_MODEL_GROUND].config.visible =
+        scene->draw_ground && !steep ? 1 : 0;
 
     /* Track mesh (S3b-3, D-S3-18): rebuilt while requested; the ground
      * drops below the road surface whenever the track is visible so the
@@ -1396,7 +1401,11 @@ void vrx_render_frame(const vrx_render_scene *scene,
          * car radius margin. Cull in floats: visibility is a coarse
          * decision, exact fixed-point precision is not needed. */
         float dot_m = fwd_x * dx_m + fwd_z * dz_m;
-        g_models[VRX_MODEL_CAR].config.visible = (dot_m > -4.0f) ? 1 : 0;
+        /* Looking steeply down (top-down camera, D-TOP-1) the picture
+         * also shows ground behind the camera: no behind test then, the
+         * near plane clips what is really behind. */
+        float margin = steep ? 1.0e9f : 4.0f;
+        g_models[VRX_MODEL_CAR].config.visible = (dot_m > -margin) ? 1 : 0;
         for (i = 0; i < VRX_RENDER_MAX_OPPONENTS; i++) {
             int on = 0;
 
@@ -1405,7 +1414,7 @@ void vrx_render_frame(const vrx_render_scene *scene,
 
                 dx_m = fx32_to_float(o->car_position[0] - cam_pos[0]);
                 dz_m = fx32_to_float(o->car_position[2] - cam_pos[2]);
-                on = fwd_x * dx_m + fwd_z * dz_m > -4.0f;
+                on = fwd_x * dx_m + fwd_z * dz_m > -margin;
             }
             g_models[VRX_MODEL_OPPONENT + i].config.visible = on;
         }
@@ -1451,7 +1460,7 @@ void vrx_render_frame(const vrx_render_scene *scene,
         if (track_on) {
             view_mesh(&view, g_track_verts, g_track_verts,
                       vrx_track_get()->header.segment_count * 2, 0);
-            if (vrx_track_has_relief()) {
+            if (vrx_track_has_relief() || steep) {
                 vrx_render_track_cull();
             }
         }

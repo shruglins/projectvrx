@@ -53,6 +53,7 @@ add_library(vrx_render
   engine/graphics/vrx_car_models.c
   engine/graphics/vrx_camera.c
   engine/graphics/vrx_camera_fx.c
+  engine/graphics/vrx_camera_top.c
   engine/graphics/vrx_hud.c
   engine/graphics/vrx_font.c
   engine/graphics/vrx_hud_values.c

@@ -8,7 +8,8 @@
  *       -Ithird_party/small3dlib tools/camera_preview.c <core and render
  *       sources from CMakeLists.txt> -lm
  * Usage: camera_preview out.ppm [ticks=420] [circuit=0] [steer_milli=0]
- *        [marks=1]; steer "d" = the test driver (vrx_determinism_drive),
+ *        [marks=1] [camera=0]; camera 1 = top-down fixed, 2 = top-down
+ *        turning with the car (D-TOP-1); steer "d" = the test driver (vrx_determinism_drive),
  *        marks 0 = no road marks (D-MARK-1), for before pictures. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,6 +19,7 @@
 #include "core/vrx_determinism.h"
 #include "graphics/vrx_road_marks.h"
 #include "graphics/vrx_camera.h"
+#include "graphics/vrx_camera_top.h"
 #include "graphics/vrx_car_models.h"
 #include "graphics/vrx_hud.h"
 #include "graphics/vrx_render.h"
@@ -35,6 +37,8 @@ int main(int argc, char **argv)
     float steer = argc > 4 ? (float)atoi(argv[4]) / 1000.0f : 0.0f;
     int drive = argc > 4 && argv[4][0] == 'd';
     int marks = argc > 5 ? atoi(argv[5]) : 1;
+    int camera = argc > 6 ? atoi(argv[6]) : 0; /* 1, 2 = top-down (D-TOP-1) */
+    vrx_top_camera top;
     vrx_sim_input in = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
     vrx_chase_camera cam;
     vrx_render_scene s;
@@ -51,6 +55,7 @@ int main(int argc, char **argv)
     vrx_render_init(NULL);
     vrx_race_start(&race, 6, 5, VRX_RACE_LAPS_DEFAULT);
     vrx_chase_camera_reset(&cam);
+    vrx_top_camera_reset(&top);
     in.throttle = VRX_ONE;
     in.steering = fx32_from_float(steer);
     memset(&s, 0, sizeof s);
@@ -60,7 +65,13 @@ int main(int argc, char **argv)
         }
         vrx_race_step(&race, &in);
         vrx_scene_set_car(&s, &race.player);
-        vrx_chase_camera_update(&cam, &race.player, &s);
+        if (camera == 0) {
+            vrx_chase_camera_update(&cam, &race.player, &s);
+        } else {
+            vrx_top_camera_update(&top, &race.player,
+                                  camera == 2 ? VRX_TOP_ROTATE : VRX_TOP_FIXED,
+                                  &s);
+        }
     }
     s.draw_ground = s.draw_track = s.draw_scenery = 1;
     s.car_model = VRX_CAR_BMW_323CI;
