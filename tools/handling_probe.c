@@ -62,6 +62,7 @@
 #include "ai/vrx_race.h"
 #include "core/vrx_determinism.h"
 #include "core/vrx_sim.h"
+#include "physics/vrx_car_params.h"
 #include "math/fx32.h"
 #include "physics/vrx_physics.h"
 #include "world/vrx_circuits.h"
@@ -94,7 +95,7 @@ static fx32 fxabs(fx32 v)
 
 static vrx_race g_race;
 
-static void probe_run(int circuit, int cars, probe_result *out)
+static void probe_run(int circuit, int cars, int car, probe_result *out)
 {
     vrx_race *r = &g_race;
     vrx_sim_telemetry tm;
@@ -114,8 +115,14 @@ static void probe_run(int circuit, int cars, probe_result *out)
     vrx_fx32_clear_flag();
     /* vrx_race_start resets the player (vrx_race_init -> vrx_sim_reset)
      * and puts it on the grid. */
-    vrx_race_start(r, cars, cars - 1, 1);
-    /* buggy-1: select the car here */
+    {
+        /* buggy-1/2: the player's car (opponents: car 0 for now) */
+        uint8_t car_of[VRX_RACE_MAX_CARS] = { 0 };
+
+        car_of[0] = (uint8_t)car;
+        vrx_race_start_cars(r, cars, cars - 1, 1, car_of);
+    }
+
     prev_hint = r->player.track_hint;
     nseg = vrx_track_get()->header.segment_count;
 
@@ -127,6 +134,13 @@ static void probe_run(int circuit, int cars, probe_result *out)
 
         vrx_determinism_drive(&r->player, &in);
         vrx_race_step_telemetry(r, &in, &tm);
+        if (getenv("PROBE_TRACE") && t % 30 == 0) {
+            printf("t=%d y=%.2f yaw=%d pitch=%d roll=%d vy=%.2f seg=%d sat=%d\n", t,
+                   fx32_to_float(v->position[1]), (int)v->rotation[0],
+                   (int16_t)v->rotation[1], (int16_t)v->rotation[2],
+                   fx32_to_float(v->velocity[1]), r->player.track_hint,
+                   vrx_fx32_saturated());
+        }
         running = r->phase == VRX_RACE_RUNNING ||
                   r->phase == VRX_RACE_FINISHED;
         if (lap_start < 0 && r->crossings[0] >= 1) {
@@ -265,11 +279,68 @@ static double f(fx32 v)
     return (double)v / 65536.0;
 }
 
+
+/* buggy-2: drop test on flat ground (circuit v1 is flat). The car starts
+ * `h` metres above its ride height, at rest; for 4 s count the rebounds
+ * (sign changes of the vertical speed beyond 0.05 m/s), the ticks on the
+ * hard travel limit, the peak load sum and when it settles (|vy| < 0.02
+ * m/s from then on). Same numbers on every machine (fx32). */
+static void drop_test(int car, float h)
+{
+    vrx_sim_state s;
+    vrx_sim_input in = { 0, 0, 0 };
+    vrx_sim_telemetry tm;
+    int t, sign = 0, flips = 0, stop = 0, settle = 0;
+    int64_t peak = 0;
+    const fx32 dead = 3277, calm = 1311;
+
+    vrx_circuit_load(VRX_CIRCUIT_TEST);
+    vrx_sim_reset_car(&s, car);
+    s.vehicle.position[1] += fx32_from_float(h);
+    for (t = 0; t < 240; t++) {
+        fx32 vy;
+        int64_t sum = 0;
+        int w;
+
+        vrx_sim_step_telemetry(&s, &in, &tm);
+        vy = s.vehicle.velocity[1];
+        for (w = 0; w < 4; w++) {
+            sum += tm.wheel[w].load;
+            if (tm.wheel[w].in_contact &&
+                tm.wheel[w].suspension_length <=
+                    vrx_car_params_get(car)->sus_min) {
+                stop++;
+            }
+        }
+        if (sum > peak) {
+            peak = sum;
+        }
+        if (vy > dead || vy < -dead) {
+            int sg = vy > 0 ? 1 : -1;
+
+            if (sign != 0 && sg != sign) {
+                flips++;
+            }
+            sign = sg;
+        }
+        if (vy > calm || vy < -calm) {
+            settle = t + 1;
+        }
+    }
+    printf("DROP car=%d h=%.2f rebounds=%d stop_wt=%d peak_load=%.0f "
+           "settle_s=%.2f\n", car, h, flips, stop, (double)peak / 65536.0,
+           settle / 60.0);
+}
+
 int main(int argc, char **argv)
 {
-    int circuit = VRX_CIRCUIT_SIDEWINDER, cars = 1;
+    int circuit = VRX_CIRCUIT_SIDEWINDER, cars = 1, car = 0;
     probe_result p;
 
+    if (argc > 2 && strcmp(argv[1], "drop") == 0) {
+        drop_test(atoi(argv[2]), argc > 3 ? (float)atof(argv[3]) : 0.5f);
+        return 0;
+    }
     if (argc > 1) {
         if (strcmp(argv[1], "figure8") == 0 || strcmp(argv[1], "1") == 0) {
             circuit = VRX_CIRCUIT_OFFROAD_8;
@@ -278,7 +349,7 @@ int main(int argc, char **argv)
             circuit = VRX_CIRCUIT_TEST;
         } else if (strcmp(argv[1], "sidewinder") != 0 &&
                    strcmp(argv[1], "2") != 0) {
-            fprintf(stderr, "usage: %s [sidewinder|figure8|test] [cars]\n",
+            fprintf(stderr, "usage: %s [sidewinder|figure8|test] [cars] [car]\n",
                     argv[0]);
             return 2;
         }
@@ -288,15 +359,18 @@ int main(int argc, char **argv)
         cars = cars < 1 ? 1 : cars > VRX_RACE_MAX_CARS ? VRX_RACE_MAX_CARS
                                                        : cars;
     }
-    probe_run(circuit, cars, &p);
-    printf("PROBE circuit=%s cars=%d done=%d race_t=%ld lap_t=%ld "
+    if (argc > 3) {
+        car = atoi(argv[3]); /* car number (vrx_car_params): 3 = buggy */
+    }
+    probe_run(circuit, cars, car, &p);
+    printf("PROBE car=%d circuit=%s cars=%d done=%d race_t=%ld lap_t=%ld "
            "stop_wt=%ld stop_t=%ld bottom_ev=%ld "
            "air_t=%ld air_s=%.2f air_ph=%ld jumps=%ld air_max=%ld "
            "landings=%ld jlandings=%ld bnc_tot=%ld bnc_max=%ld "
            "jbnc_tot=%ld jbnc_max=%ld yaw_max=%.3f yawl_max=%.3f "
            "dyawl_max=%.3f jyawl_max=%.3f jdyawl_max=%.3f wall_t=%ld "
            "lost_t=%ld lost_seg=%ld sat=%d\n",
-           circuit_name(p.circuit), p.cars, p.done, p.race_t, p.lap_t,
+           car, circuit_name(p.circuit), p.cars, p.done, p.race_t, p.lap_t,
            p.stop_wt, p.stop_t, p.bottom_ev, p.air_t, p.air_t / 60.0,
            p.air_ph, p.jumps, p.air_max, p.landings, p.jump_landings,
            p.bnc_tot, p.bnc_max, p.jbnc_tot, p.jbnc_max, f(p.yaw_max),

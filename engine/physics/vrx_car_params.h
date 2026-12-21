@@ -18,6 +18,7 @@
 #include "math/fx32.h"
 
 #define VRX_CAR_GEARS 5
+#define VRX_CAR_SPLIT_LEVER ((fx32)-1)
 
 typedef struct vrx_car_params {
     /* Body (kg, kg m^2). */
@@ -36,7 +37,14 @@ typedef struct vrx_car_params {
     fx32 sus_min;         /* bump-stop travel limit */
     fx32 sus_max;         /* full-droop travel limit */
     fx32 spring_rate;
-    fx32 damping;
+    fx32 damping;         /* bump: while the strut shortens */
+    fx32 damping_rebound; /* while it extends (buggy-2); = damping for
+                           * the saloon, which then computes as before */
+    /* Cushioned bump stop (buggy-2): an extra load k * x^2 / zone over the
+     * last `zone` metres above sus_min (x = sus_min + zone - length),
+     * progressive, k * zone at the hard stop. zone 0 = off (saloon). */
+    fx32 bumpstop_zone;
+    fx32 bumpstop_rate;
     /* Tyres: cornering stiffness (Q16.16 raw of N per turn unit) and
      * longitudinal slip stiffness (N per m/s). */
     fx32 corner_stiff;
@@ -50,14 +58,19 @@ typedef struct vrx_car_params {
      * ratios (gear * final drive) for gears 1..5. */
     fx32 rpm_per_mps;
     fx32 torque_scale;
+    /* Share of the drive on the front axle; VRX_CAR_SPLIT_LEVER = the
+     * static axle-load split of D-S2d-3 (saloon). The brake keeps the
+     * load split. */
+    fx32 drive_front;
     fx32 ratio_total[VRX_CAR_GEARS];
     /* Drag (N per (m/s)^2) and brake capability (N total). */
     fx32 drag_c;
     fx32 brake_max;
 } vrx_car_params;
 
-/* Cars in the table: the three saloons for now. */
-#define VRX_CAR_PARAMS_COUNT 3
+/* Cars in the table: the three saloons and the buggy (car model ids). */
+#define VRX_CAR_PARAMS_COUNT 4
+#define VRX_CAR_PARAMS_BUGGY 3
 
 /* Numbers of car `car`; out of range gives car 0. Never NULL. */
 const vrx_car_params *vrx_car_params_get(int car);

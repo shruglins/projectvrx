@@ -262,8 +262,24 @@ static vrx_wheel_contact wheel_solve(const vrx_vehicle_state *v, fx_mat3 R,
          * saturate.  compression may be negative (drooped past free length);
          * the clamp then floors the tyre load at zero. */
         spring_q = (int64_t)p->spring_rate * (int64_t)compression;
-        damper_q = (int64_t)p->damping * (int64_t)comp_rate;
+        /* buggy-2 (D-BUG-3): rebound (extending, rate < 0) damps with
+         * its own rate; the saloon has the same rate both ways. */
+        damper_q = (int64_t)(comp_rate < 0 ? p->damping_rebound
+                                           : p->damping) *
+                   (int64_t)comp_rate;
         load_q   = spring_q + damper_q;
+        /* buggy-2 (D-BUG-3): cushioned bump stop, k x^2 / zone over the
+         * last zone metres before sus_min (x <= zone since length >=
+         * sus_min; products < 2^60). Off (zone 0) for the saloon. */
+        if (p->bumpstop_zone > 0) {
+            fx32 x = fx32_sub(fx32_add(p->sus_min, p->bumpstop_zone),
+                              c.length);
+
+            if (x > 0) {
+                load_q += ((int64_t)p->bumpstop_rate * (int64_t)x *
+                           (int64_t)fx32_div(x, p->bumpstop_zone)) >> 16;
+            }
+        }
         load_max_q = (int64_t)VRX_PHYS_LOAD_MAX << 16;
         if (load_q < 0)          load_q = 0;
         else if (load_q > load_max_q) load_q = load_max_q;

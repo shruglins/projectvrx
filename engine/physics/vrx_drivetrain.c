@@ -151,8 +151,14 @@ void vrx_drivetrain_wheel_requests_car(const vrx_car_params *p, fx32 rpm,
      * friction circle at launch (a = mu*g exactly) and doubled the
      * mid-range force; caught 2026-12-14 by the straight-line probe
      * before any band was pinned to it. */
-    fx32 drive_f = fx32_div(fx32_div(fx32_mul(t_wheel, split_f), half), r_wf);
-    fx32 drive_r = fx32_div(fx32_div(fx32_mul(t_wheel, split_r), half), r_wr);
+    /* drive split (buggy-2, D-BUG-3): the load split for the saloon
+     * (VRX_CAR_SPLIT_LEVER), else the car's own front share */
+    fx32 drv_f = p->drive_front == VRX_CAR_SPLIT_LEVER ? split_f
+                                                       : p->drive_front;
+    fx32 drv_r = p->drive_front == VRX_CAR_SPLIT_LEVER
+                     ? split_r : fx32_sub(VRX_ONE, p->drive_front);
+    fx32 drive_f = fx32_div(fx32_div(fx32_mul(t_wheel, drv_f), half), r_wf);
+    fx32 drive_r = fx32_div(fx32_div(fx32_mul(t_wheel, drv_r), half), r_wr);
 
     /* Brake (D-S2d-5): capability * brake input, same split, halved
      * per wheel, signed to oppose v_fwd (speed along the heading,
