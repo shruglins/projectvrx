@@ -9,7 +9,7 @@
 
 #include "graphics/vrx_quads.h"
 
-#define SAT_VIDEO_MAX_QUADS 700
+#define SAT_VIDEO_MAX_QUADS 1400 /* 700 before the whole-circuit view, D-CAMSW-4 */
 
 /* Call from user_init, before the display is switched on. */
 void sat_video_init(void);

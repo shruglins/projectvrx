@@ -43,6 +43,9 @@ typedef struct vrx_view {
     fx32 sin_pitch, cos_pitch;
     int steep; /* looks more than 44 degrees down (the top-down cameras,
                 * D-CAMSW-2): things below and behind the camera show */
+    int far;   /* the whole-circuit view (D-CAMSW-4): cars and trees are
+                * a few pixels, drawn as one quad each. Set by the caller
+                * after vrx_view_set, which clears it. */
 } vrx_view;
 
 /* A corner in view space (+X right, +Y up, +Z into the screen) and on the

@@ -35,6 +35,7 @@ void vrx_view_set(vrx_view *view, const vrx_render_scene *scene)
     view->sin_pitch = fx_sin(pitch);
     view->cos_pitch = fx_cos(pitch);
     view->steep = view->sin_pitch < -45875; /* sin(44.4 deg) */
+    view->far = 0;
 }
 
 int vrx_view_horizon(const vrx_view *view)

@@ -52,6 +52,9 @@ ENGINE_SRCS := \
 	engine/graphics/vrx_car_models.c \
 	engine/graphics/vrx_scene.c \
 	engine/graphics/vrx_camera_fx.c \
+	engine/graphics/vrx_camera_mode.c \
+	engine/graphics/vrx_camera_top_fx.c \
+	engine/graphics/vrx_overview_fx.c \
 	engine/graphics/vrx_menu.c
 
 SH_SRCS := \

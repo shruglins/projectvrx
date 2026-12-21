@@ -11,7 +11,10 @@
 #include "core/vrx_determinism.h"
 #include "core/vrx_prof.h"
 #include "graphics/vrx_camera_fx.h"
+#include "graphics/vrx_camera_mode.h"
+#include "graphics/vrx_camera_top_fx.h"
 #include "graphics/vrx_car_models.h"
+#include "graphics/vrx_overview_fx.h"
 #include "graphics/vrx_hud_values.h"
 #include "graphics/vrx_object_quads.h"
 #include "graphics/vrx_road_marks.h"
@@ -32,6 +35,8 @@
 #define MAX_TICKS        8u         /* per picture, as on the PC; beyond it
                                      * the game slows down */
 #define STEER_LOCK       ((fx32)2048) /* turn units, as on the PC */
+#define TOP_MARKS_BACK   10 /* segments (about 19 m): road marks behind the
+                             * car under the top-down camera */
 
 typedef struct pad_state {
     vrx_sim_input input;
@@ -40,6 +45,7 @@ typedef struct pad_state {
     bool times; /* pressed since the last frame */
     bool car;   /* Y: next car model, pressed since the last frame */
     bool circuit; /* R or Z: next circuit, pressed since the last frame */
+    bool camera;  /* L alone: next camera, released since the last frame */
     vrx_menu_input menu; /* the pre-race menus: D-pad, A/C/START, B */
 } pad_state;
 
@@ -121,6 +127,12 @@ static vrx_render_scene g_opp_scene[VRX_RACE_MAX_OPPONENTS];
 static vrx_car_spin g_opp_spin[VRX_RACE_MAX_OPPONENTS];
 static vrx_render_scene g_scene;
 static vrx_chase_camera_fx g_camera;
+/* The camera list of the PC (D-CAMSW-1), pad L. */
+static int g_camera_mode = VRX_CAMERA_CHASE;
+static vrx_top_camera_fx g_top_camera;
+static vrx_overview_fx g_overview_fit[VRX_OVERVIEW_STYLE_COUNT]; /* of the
+                                  * loaded circuit; valid 0 = not yet */
+static const vrx_overview_fx *g_overview;
 static vrx_car_spin g_spin;
 static frame_stats g_stats;
 static uint32_t g_ticks_due; /* in this picture */
@@ -159,9 +171,9 @@ static void on_blank_out(void *work)
 
 static void pad_read(pad_state *out)
 {
-    static bool was_start, was_x, was_y, was_right;
+    static bool was_start, was_x, was_y, was_right, was_l, l_alone;
     smpc_peripheral_digital_t pad;
-    bool start, x, y, right;
+    bool start, x, y, right, l;
 
     smpc_peripheral_process();
     smpc_peripheral_digital_port(1, &pad);
@@ -189,6 +201,13 @@ static void pad_read(pad_state *out)
     out->reset = start && !was_start;
     out->check = right && !was_right && pad.pressed.button.l;
     out->times = x && !was_x;
+    /* L on its own (D-CAMSW-1): the next camera when it is let go, unless
+     * R or Z was pressed while it was held (the determinism check). */
+    l = pad.pressed.button.l;
+    l_alone = (l && !was_l) || (l_alone && !right);
+    out->camera = !l && was_l && l_alone;
+    l_alone = l_alone && l;
+    was_l = l;
     was_start = start;
     was_x = x;
     was_y = y;
@@ -284,6 +303,81 @@ static void race_begin(int cars, int laps)
     memset(g_opp_spin, 0, sizeof g_opp_spin);
 }
 
+static bool camera_is_overview(void)
+{
+    return g_camera_mode == VRX_CAMERA_CIRCUIT ||
+           g_camera_mode == VRX_CAMERA_MAP;
+}
+
+/* The whole-circuit camera fitted to the loaded circuit (D-CAMSW-3), in the
+ * picture between the name line at the top and the HUD panel. Each style
+ * once per race: it looks at every segment twelve times (0.13 s on the
+ * test circuit, 0.23 s on the figure 8, one late picture). */
+static void camera_prepare(void)
+{
+    static const vrx_overview_band band = {
+        (fx32)(65536 * 95 / 100),
+        (fx32)(65536 * (VRX_QUADS_CENTER_Y - 14) / VRX_QUADS_FOCAL_Y),
+        (fx32)(65536 * (VRX_QUADS_CENTER_Y - (VRX_QUADS_HEIGHT - 44)) /
+               VRX_QUADS_FOCAL_Y)
+    };
+
+    int style = g_camera_mode == VRX_CAMERA_MAP ? VRX_OVERVIEW_STRAIGHT
+                                                : VRX_OVERVIEW_TILTED;
+
+    vrx_chase_camera_fx_reset(&g_camera);
+    vrx_top_camera_fx_reset(&g_top_camera);
+    g_overview = &g_overview_fit[style];
+    if (camera_is_overview() && !g_overview_fit[style].valid) {
+        vrx_overview_fx_fit(&g_overview_fit[style], style, &band);
+    }
+}
+
+/* The camera fields of g_scene for the shown race. */
+static void camera_update(void)
+{
+    switch (g_camera_mode) {
+    case VRX_CAMERA_TOP_NORTH:
+    case VRX_CAMERA_TOP_TURN:
+        vrx_top_camera_fx_update(&g_top_camera, &g_shown_sim,
+                                 g_camera_mode == VRX_CAMERA_TOP_TURN
+                                     ? VRX_TOP_ROTATE
+                                     : VRX_TOP_FIXED,
+                                 &g_scene);
+        break;
+    case VRX_CAMERA_CIRCUIT:
+    case VRX_CAMERA_MAP:
+        vrx_overview_fx_apply(g_overview, &g_scene);
+        break;
+    default:
+        vrx_chase_camera_fx_update(&g_camera, &g_shown_sim, &g_scene);
+        break;
+    }
+}
+
+/* Over the whole-circuit views the cars are a few pixels long: a yellow
+ * arrow points down at the player's (D-CAMSW-3). Drawn last. */
+static void player_marker(vrx_quad_list *list, const vrx_view *view)
+{
+    vrx_view_vertex car, tip, left, right;
+
+    vrx_view_point(view, g_scene.car_position[0],
+                   g_scene.car_position[1] + VRX_ONE,
+                   g_scene.car_position[2], &car);
+    if (car.code != 0) {
+        return; /* off the picture */
+    }
+    tip = car;
+    tip.sy = (int16_t)(car.sy - 4);
+    left = car;
+    left.sx = (int16_t)(car.sx - 5);
+    left.sy = (int16_t)(car.sy - 13);
+    right = left;
+    right.sx = (int16_t)(car.sx + 5);
+    vrx_quad_add(list, &tip, &left, &right, &right,
+                 (uint16_t)VRX_COLOR_MENU_YELLOW);
+}
+
 /* Only with no job running. */
 static void stats_clear(void)
 {
@@ -303,12 +397,13 @@ static void game_init(int cars, int laps)
     physics_wait();
     vrx_circuit_load(g_circuit);
     race_begin(cars, laps);
+    memset(g_overview_fit, 0, sizeof g_overview_fit); /* fit again */
     shown_update();
     vrx_road_quads_init();
     vrx_road_marks_init(vrx_circuit_get(g_circuit)->road_marks);
     (void)vrx_car_model_get(0); /* builds the models now, not in a picture */
     g_spin = (vrx_car_spin){ 0 };
-    vrx_chase_camera_fx_reset(&g_camera);
+    camera_prepare();
     dbgio_puts("\x1b[H\x1b[2J");
     dbgio_flush();
     sat_hud_init();
@@ -455,11 +550,22 @@ static void draw_world(void)
     vrx_scene_set_car(&g_scene, &g_shown_sim);
     g_scene.car_model = g_car_model;
     g_scene.flat_shading = 1;
-    vrx_chase_camera_fx_update(&g_camera, &g_shown_sim, &g_scene);
+    camera_update();
     vrx_view_set(&view, &g_scene);
+    view.far = camera_is_overview();
     sat_video_horizon(vrx_view_horizon(&view));
     vrx_road_quads_add(list, &view, g_shown_sim.track_hint);
-    vrx_road_marks_quads_add(list, &view, g_shown_sim.track_hint);
+    if (g_camera_mode == VRX_CAMERA_CHASE) {
+        vrx_road_marks_quads_add(list, &view, g_shown_sim.track_hint);
+    } else if (!camera_is_overview()) {
+        /* Top-down: the road behind the car shows too, so the window of
+         * marks starts further back (D-CAMSW-2). From the whole-circuit
+         * view they would be under a pixel wide: not drawn. */
+        int n = vrx_track_get()->header.segment_count;
+        int from = g_shown_sim.track_hint - TOP_MARKS_BACK;
+
+        vrx_road_marks_quads_add(list, &view, from < 0 ? from + n : from);
+    }
     stage_end(STAGE_ROAD, &start);
 
     draw_extra_cars(list, &view);
@@ -479,6 +585,9 @@ static void draw_world(void)
     }
     vrx_car_spin_update(&g_spin, &g_scene);
     vrx_object_quads_add(list, &view, &g_scene, &g_spin, g_shown_sim.track_hint);
+    if (camera_is_overview()) {
+        player_marker(list, &view);
+    }
     stage_end(STAGE_OBJECTS, &start);
 
     g_stats.quads = list->count;
@@ -535,6 +644,19 @@ static void car_next(void)
 {
     g_car_model = (g_car_model + 1) % VRX_CAR_MODEL_COUNT;
     name_show(vrx_car_model_name(g_car_model));
+}
+
+/* L: the next camera (D-CAMSW-1). */
+static void camera_next(void)
+{
+    static const char *const shown[VRX_CAMERA_MODE_COUNT] = {
+        "CHASE CAMERA", "TOP DOWN", "TOP DOWN, TURNING", "WHOLE CIRCUIT",
+        "CIRCUIT MAP"
+    };
+
+    g_camera_mode = vrx_camera_mode_next(g_camera_mode);
+    camera_prepare();
+    name_show(shown[g_camera_mode]);
 }
 
 /* R or Z: the next circuit and a new race on it. */
@@ -727,6 +849,9 @@ void sat_game_run(void)
         }
         if (pad.car) {
             car_next(); /* looks only: the race goes on */
+        }
+        if (pad.camera) {
+            camera_next(); /* looks only: the race goes on */
         }
         name_fade();
         physics_start(ticks, &pad.input, STOP_NEVER, 0);
@@ -1010,4 +1135,31 @@ void sat_game_run_menu(int screen, int car, int circuit)
     } else {
         sat_host_printf("RESULT: DONE\n");
     }
+}
+
+void sat_game_run_race_camera(int circuit, int mode, unsigned seconds)
+{
+    uint16_t start;
+    uint32_t fit_us, blanks;
+
+    g_camera_mode = mode >= 0 && mode < VRX_CAMERA_MODE_COUNT
+                        ? mode
+                        : VRX_CAMERA_CHASE;
+    /* The whole-circuit fit alone, timed: it runs on every switch to that
+     * view, inside one picture. */
+    g_circuit = circuit;
+    vrx_circuit_load(circuit);
+    memset(g_overview_fit, 0, sizeof g_overview_fit);
+    vdp_sync_vblank_in_set(on_blank_in, NULL);
+    blanks = g_blanks;
+    start = sat_time_now();
+    camera_prepare();
+    fit_us = sat_time_us(sat_time_since(start));
+    blanks = g_blanks - blanks;
+    /* The timer wraps after 78 ms: past that, count the blanks. */
+    fit_us = blanks >= 4 ? blanks * 16683u : fit_us;
+    sat_host_printf("CAMERA %s, setup %lu us\n",
+                    vrx_camera_mode_name(g_camera_mode),
+                    (unsigned long)fit_us);
+    sat_game_run_race(circuit, seconds);
 }

@@ -1,11 +1,12 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-21 01:11
-Last session by: claude (close top-down camera, branch topdown-follow-camera)
-ON BRANCH topdown-follow-camera (worktree .worktrees/topdown-follow-camera,
-from local main 039e267, not merged, not pushed): D-TOP-1, close top-down
-follow camera like Super Woden GP, PC only, T key. Waits for the owner.
-The whole-circuit camera is a parallel thread (topdown-circuit-camera).
+Last updated: 2026-12-21 10:23
+Last session by: claude (camera switch: both top-down cameras merged, PC + Saturn)
+Camera switch (D-CAMSW-1..4) on branch camera-switch (.worktrees/camera-switch),
+merged to local main by fast-forward (owner asked for the merge); main NOT
+pushed (owner has not said so). PC key V, Saturn pad L (on release) cycle
+chase / top / top-rotate / circuit / map. Branches topdown-follow-camera and
+topdown-circuit-camera are in it.
 The owner's car shapes (D-CAR-8) merged to local main (fast-forward
 cb11575 -> a5b8e19); main NOT pushed since (owner asked for the merge only).
 Working tree: clean on prerace-menus (.worktrees/prerace-menus); main checkout
@@ -107,7 +108,9 @@ main; they can be removed.
 - Saturn: docs/saturn_build.md (build in WSL, then tools\saturn_run.ps1).
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes);
   build/vrx.exe offroad starts on the figure 8, C switches circuit.
-Last recorded green (2026-12-20 23:55, prerace-menus 8ad40d2): PC build +
+Last recorded green (2026-12-21 10:20, camera-switch): PC build + ctest
+1/1 (new camera tests), Saturn build, runner 3, 4 and 7,C,M for all
+cameras on both circuits same as the PC (D-CAMSW-4). Before (2026-12-20 23:55, prerace-menus 8ad40d2): PC build +
 ctest 1/1 (20 suites), Saturn build, runner 3, 4, 6,3,0,0 and 6,3,2,1 same
 as the PC. Before (2026-12-20 20:07, main 0843508): PC build +
 ctest 1/1, Saturn build (normal disc), runner commands 3 and 4 same as the
@@ -118,12 +121,10 @@ OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
-topdown-follow-camera (D-TOP-1) waits for the owner to drive it (T on the
-PC) and say keep / tune / drop; no merge without the owner's word. Otherwise
-NO ACTIVE TASK. Car shapes (D-CAR-8) merged to local main, not pushed. Menus (D-MENU-5) and road marks (D-MARK-4) merged to local
-main, pushed to origin (owner 2026-12-21).
-Figure-8 marks wait for the owner's pick from the
-proposal. Start nothing without a directive.
+NO ACTIVE TASK. Camera switch merged to local main, not pushed: waits for the
+owner to try it (PC V, Saturn L) and to say whether to push. Open: the
+figure 8 top-down view is the tightest on the Saturn (31.7 ms avg, 1 late
+picture in 15 s); cars under the bridge are hidden from above.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
@@ -133,4 +134,5 @@ profile you are.
    the decisions file the task cites (menus.md for the menus).
 2. Verify reality on main (git log, git status; PC build + ctest; Saturn
    build + runner command 6,3,2,1).
-3. NO ACTIVE TASK. No push of main without the owner's word.
+3. NO ACTIVE TASK. No push of main without the owner's word. Cameras:
+   memory/decisions/topdown.md (D-TOP-1..2, D-CAMSW-1..4).

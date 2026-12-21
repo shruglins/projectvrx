@@ -329,6 +329,30 @@ void vrx_car_quads_add(vrx_quad_list *list, const vrx_view *view,
     vrx_car_quads_add_color(list, view, scene, spin, VRX_COLOR_CAR);
 }
 
+/* Far away (view->far, D-CAMSW-4): the roof outline, one quad. */
+static void car_far(vrx_quad_list *list, const vrx_view *view,
+                    const vrx_render_scene *scene, vrx_color color)
+{
+    static const int8_t corner[4][2] = {
+        { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 }
+    };
+    fx32 s = fx_sin(scene->car_yaw), c = fx_cos(scene->car_yaw);
+    vrx_view_vertex v[4];
+    int k;
+
+    for (k = 0; k < 4; k++) {
+        fx32 x = corner[k][0] * CM(90), z = corner[k][1] * CM(220);
+
+        vrx_view_point(view, scene->car_position[0] + fx32_mul(x, c) +
+                                 fx32_mul(z, s),
+                       scene->car_position[1] + CM(60),
+                       scene->car_position[2] - fx32_mul(x, s) +
+                           fx32_mul(z, c),
+                       &v[k]);
+    }
+    vrx_quad_add(list, &v[0], &v[1], &v[2], &v[3], color);
+}
+
 static void car_quads(vrx_quad_list *list, const vrx_view *view,
                       const vrx_render_scene *scene,
                       const vrx_car_spin *spin, vrx_color color)
@@ -369,7 +393,11 @@ void vrx_car_quads_add_color(vrx_quad_list *list, const vrx_view *view,
 {
     int prof = vrx_prof_enter(VRX_PROF_CARS);
 
-    car_quads(list, view, scene, spin, color);
+    if (view->far) {
+        car_far(list, view, scene, color);
+    } else {
+        car_quads(list, view, scene, spin, color);
+    }
     vrx_prof_leave(prof);
 }
 
@@ -679,9 +707,10 @@ static void collect_barrier(const vrx_scenery *scn, const vrx_view *view,
             }
             d = i > near_post ? i - near_post : near_post - i;
             d = d > n / 2 ? n - d : d;
-            pair = d > SINGLE_POSTS && ok[i] && ok[i + 1] && ok[end] &&
-                   group == group2 && !top[i] == !top[i + 1] &&
-                   !top[i] == !top[end];
+            /* Far away (D-CAMSW-4) every pair is one quad. */
+            pair = (d > SINGLE_POSTS || view->far) && ok[i] &&
+                   ok[i + 1] && ok[end] && group == group2 &&
+                   !top[i] == !top[i + 1] && !top[i] == !top[end];
             if ((outside[i] & outside[end]) && pair) {
                 continue; /* collect_panel would drop it */
             }
@@ -745,6 +774,15 @@ static void draw_tree(vrx_quad_list *list, const vrx_view *view,
     vrx_view_vertex v[4], apex, trunk[4];
     int k;
 
+    if (view->far) {
+        /* Far away (D-CAMSW-4): the crown as one square, from above. */
+        for (k = 0; k < 4; k++) {
+            vrx_view_point(view, t->x + corner[k][0] * r, h / 2,
+                           t->z + corner[k][1] * r, &v[k]);
+        }
+        vrx_quad_add(list, &v[0], &v[1], &v[2], &v[3], VRX_COLOR_LEAF);
+        return;
+    }
     vrx_view_point(view, t->x, 0, t->z, &trunk[0]);
     vrx_view_point(view, t->x, h * 2 / 5, t->z, &trunk[3]);
     trunk[1] = trunk[0];

@@ -8,7 +8,8 @@
  *
  * Pad 1: left/right steer, A or C throttle, B brake, START back to the start
  * line, X the stage times, Y the next car, R or Z the next circuit and a new
- * race on it, L held + R or Z the determinism check. */
+ * race on it, L held + R or Z the determinism check, L alone (on release)
+ * the next camera (D-CAMSW-1). */
 
 #include <stdbool.h>
 
@@ -37,5 +38,9 @@ void sat_game_run_offroad_lap(int cars);
  * picks both and runs the first 15 s of that race like sat_game_run_race,
  * with its check against the PC. Reports the menu's picture times. */
 void sat_game_run_menu(int screen, int car, int circuit);
+
+/* sat_game_run_race with camera `mode` (vrx_camera_mode.h) instead of the
+ * chase camera, and the time the camera's setup takes (D-CAMSW-4). */
+void sat_game_run_race_camera(int circuit, int mode, unsigned seconds);
 
 #endif /* VRX_SAT_GAME_H */

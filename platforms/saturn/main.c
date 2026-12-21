@@ -18,7 +18,8 @@ enum {
     COMMAND_RACE = 3,
     COMMAND_OFFROAD_RACE = 4,
     COMMAND_OFFROAD_LAP = 5,
-    COMMAND_MENU = 6
+    COMMAND_MENU = 6,
+    COMMAND_CAMERA_RACE = 7 /* circuit, camera, seconds (D-CAMSW-4) */
 };
 
 int main(void)
@@ -47,6 +48,10 @@ int main(void)
     case COMMAND_MENU:
         sat_game_run_menu(sat_host_command(1), sat_host_command(2),
                           sat_host_command(3));
+        break;
+    case COMMAND_CAMERA_RACE:
+        sat_game_run_race_camera(sat_host_command(1), sat_host_command(2),
+                                 sat_host_command(3));
         break;
     case COMMAND_OFFROAD_LAP:
         sat_game_run_offroad_lap(sat_host_command(1));
