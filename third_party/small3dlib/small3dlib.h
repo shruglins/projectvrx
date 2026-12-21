@@ -1299,17 +1299,22 @@ S3L_Unit S3L_nonZero(S3L_Unit value)
 
 S3L_Unit S3L_interpolate(S3L_Unit v1, S3L_Unit v2, S3L_Unit t, S3L_Unit tMax)
 {
-  return v1 + ((v2 - v1) * t) / tMax;
+  /* VRX: 64-bit product, overflowed on a triangle tens of thousands of
+   * pixels wide (a car right at the camera on the Sidewinder, D-SW-9);
+   * the same result wherever the 32-bit one did not overflow. */
+  return v1 + (S3L_Unit)(((int64_t)(v2 - v1) * t) / tMax);
 }
 
 S3L_Unit S3L_interpolateByUnit(S3L_Unit v1, S3L_Unit v2, S3L_Unit t)
 {
-  return v1 + ((v2 - v1) * t) / S3L_F;
+  /* VRX: 64-bit product (D-SW-9). */
+  return v1 + (S3L_Unit)(((int64_t)(v2 - v1) * t) / S3L_F);
 }
 
 S3L_Unit S3L_interpolateByUnitFrom0(S3L_Unit v2, S3L_Unit t)
 {
-  return (v2 * t) / S3L_F;
+  /* VRX: 64-bit product (D-SW-9). */
+  return (S3L_Unit)(((int64_t)v2 * t) / S3L_F);
 }
 
 S3L_Unit S3L_interpolateFrom0(S3L_Unit v2, S3L_Unit t, S3L_Unit tMax)
@@ -2419,15 +2424,16 @@ void S3L_drawTriangle(
           *barycentric0 = S3L_getFastLerpValue(b0FLS);
           *barycentric1 = S3L_getFastLerpValue(b1FLS);
   #elif S3L_PERSPECTIVE_CORRECTION == 1
-          *barycentric0 =
+          /* VRX: 64-bit products (D-SW-9). */
+          *barycentric0 = (S3L_Unit)
            ( 
-             S3L_interpolateFrom0(rOverZ,i,rowLength)
+             (int64_t)S3L_interpolateFrom0(rOverZ,i,rowLength)
              * p.depth
            ) / (Z_RECIP_NUMERATOR / S3L_F);
 
-          *barycentric1 =
+          *barycentric1 = (S3L_Unit)
            ( 
-             (lOverZ - S3L_interpolateFrom0(lOverZ,i,rowLength))
+             (int64_t)(lOverZ - S3L_interpolateFrom0(lOverZ,i,rowLength))
              * p.depth
            ) / (Z_RECIP_NUMERATOR / S3L_F);
   #elif S3L_PERSPECTIVE_CORRECTION == 2
@@ -2604,8 +2610,9 @@ int8_t S3L_triangleWinding(
   S3L_ScreenCoord x2,
   S3L_ScreenCoord y2)
 {
-  int32_t winding =
-    (y1 - y0) * (x2 - x1) - (x1 - x0) * (y2 - y1);
+  /* VRX: 64-bit, overflowed on a car right at the camera (D-SW-9). */
+  int64_t winding =
+    (int64_t)(y1 - y0) * (x2 - x1) - (int64_t)(x1 - x0) * (y2 - y1);
     // ^ cross product for points with z == 0
 
   return winding > 0 ? 1 : (winding < 0 ? -1 : 0);
