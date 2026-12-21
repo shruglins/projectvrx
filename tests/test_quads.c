@@ -1271,7 +1271,13 @@ static void race_pictures(int circuit, race_picture_result *res)
                                 vrx_circuit_get(circuit)->features,
                                 vrx_circuit_get(circuit)->feature_count);
     vrx_render_init(NULL);
-    vrx_race_start(&race, 6, 5, 1);
+    {
+        /* the cars of the game: buggies on the Sidewinder (buggy-6) */
+        uint8_t cars[VRX_RACE_MAX_CARS];
+
+        vrx_circuit_race_cars(circuit, 0, 6, cars);
+        vrx_race_start_cars(&race, 6, 5, 1, cars);
+    }
     vrx_chase_camera_fx_reset(&camera);
     memset(spin, 0, sizeof spin);
     memset(pair, 0, sizeof pair);
@@ -1288,6 +1294,7 @@ static void race_pictures(int circuit, race_picture_result *res)
             continue;
         }
         vrx_scene_set_car(&scene, &race.player);
+        scene.car_model = race.player.vehicle.car;
         vrx_chase_camera_fx_update(&camera, &race.player, &scene);
         if (race.player.tick % 30 != 0) {
             continue;
@@ -1300,6 +1307,7 @@ static void race_pictures(int circuit, race_picture_result *res)
         for (i = 0; i < VRX_RACE_MAX_OPPONENTS; i++) {
             vrx_scene_set_body(&opp[i], vrx_race_body(&race, i + 1),
                                race.player.tick);
+            opp[i].car_model = vrx_race_body(&race, i + 1)->car;
         }
         vrx_object_quads_set_opponents(opp, spin + 1, VRX_RACE_MAX_OPPONENTS);
         vrx_object_quads_add(&list, &view, &scene, &spin[0],
@@ -1382,6 +1390,10 @@ VRX_TEST(quads_figure_8_matches_the_pc_renderer)
  * differs: thin lines at the road edge (the PC raises its road), the PC's
  * earth banks beside the humps, barriers seen through a crest,
  * the road pieces of 2 segments (0.9 m) near the car. */
+/* buggy-6 (D-BUG-6): six buggies race here now. Their open frames cover
+ * less of the road, so more mark edges show: 105307 of 8740184 pixels of
+ * one mark for another (1.20 %; 87172 = 1.0 % with saloons drawn on the
+ * same lap). Limit 1.5 %. */
 VRX_TEST(quads_sidewinder_matches_the_pc_renderer)
 {
     race_picture_result r;
@@ -1390,7 +1402,8 @@ VRX_TEST(quads_sidewinder_matches_the_pc_renderer)
     VRX_CHECK(r.dropped == 0 && r.most <= 600, "lists large enough");
     VRX_CHECK(r.spoiled <= 1 && r.wrong * 250 < r.samples,
               "the same picture as the PC but beyond the crests");
-    VRX_CHECK(r.paint * 100 < r.samples, "the road marks too, but at edges");
+    VRX_CHECK(r.paint * 200 < r.samples * 3,
+              "the road marks too, but at edges");
 }
 
 /* ---- Camera switch (D-CAMSW-1..3) ------------------------------------ */

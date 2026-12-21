@@ -70,6 +70,13 @@ typedef struct vrx_car_params {
      * wheels are in the air, yaw damping and pitch/roll eased toward the
      * ground below. 0 = off (saloon). */
     fx32 landing_assist;
+    /* Pace of the car as a light-model opponent (buggy-6, D-BUG-6):
+     * acceleration (m/s^2, times the skill), steering grip over the
+     * line's planned a_lat, and a scale of the line's target speed.
+     * Saloon = VRX_OPP_ACCEL, VRX_OPP_GRIP_MARGIN, 1.0 (bit for bit). */
+    fx32 opp_accel;
+    fx32 opp_grip_margin;
+    fx32 opp_speed;
 } vrx_car_params;
 
 /* Cars in the table: the three saloons and the buggy (car model ids). */

@@ -332,15 +332,12 @@ static void pc_keys_poll(pc_keys *keys)
 static int g_car_model = VRX_CAR_BMW_323CI;
 
 /* Physics numbers of each car of the race (buggy-1, D-BUG-2): the
- * player's car, then the opponents' models in turn (opponent_model). */
-static void race_cars(uint8_t cars[VRX_RACE_MAX_CARS])
+ * player's car, then the opponents' (the saloons in turn; buggies on the
+ * Sidewinder, buggy-6). Each car is drawn as its physics number. */
+static void race_cars(int circuit, uint8_t cars[VRX_RACE_MAX_CARS])
 {
-    int k;
-
-    cars[0] = (uint8_t)g_car_model;
-    for (k = 1; k < VRX_RACE_MAX_CARS; k++) {
-        cars[k] = (uint8_t)((g_car_model + k) % VRX_CAR_SALOON_COUNT);
-    }
+    g_car_model = vrx_circuit_race_cars(circuit, g_car_model,
+                                        VRX_RACE_MAX_CARS, cars);
 }
 
 /* Camera (D-CAMSW-1): V cycles the list of vrx_camera_mode.h, the same as
@@ -348,11 +345,6 @@ static void race_cars(uint8_t cars[VRX_RACE_MAX_CARS])
 static int g_view = VRX_CAMERA_CHASE;
 
 #ifdef _WIN32
-static int opponent_model(int i)
-{
-    return (g_car_model + 1 + i) % VRX_CAR_SALOON_COUNT;
-}
-
 /* ---- S3a render hook (Windows only, D-S3-7) --------------------------
  * The portable core (engine/graphics/vrx_render.c) reads the sim state
  * (READ-only; the renderer never writes it) and draws the fixed 640x480
@@ -394,7 +386,7 @@ static void opponents_from_race(const vrx_race *race, int keep_previous)
         }
         vrx_scene_set_body(&g_opp_now[i - 1], vrx_race_body(race, i),
                            vrx_race_tick(race));
-        g_opp_now[i - 1].car_model = opponent_model(i - 1);
+        g_opp_now[i - 1].car_model = vrx_race_body(race, i)->car;
         g_opp_now[i - 1].flat_shading = 1;
         if (!keep_previous) {
             g_opp_prev[i - 1] = g_opp_now[i - 1];
@@ -701,7 +693,7 @@ int main(int argc, char **argv)
     {
         uint8_t cars[VRX_RACE_MAX_CARS];
 
-        race_cars(cars);
+        race_cars(circuit, cars);
         vrx_race_start_cars(race, RACE_CARS, RACE_PLAYER_SLOT,
                             VRX_RACE_LAPS_DEFAULT, cars);
     }
@@ -762,17 +754,13 @@ int main(int argc, char **argv)
 #ifdef _WIN32
             scene_now.car_model = g_car_model;
             scene_prev.car_model = g_car_model;
-            for (i = 0; i + 1 < race->car_count; i++) {
-                g_opp_now[i].car_model = opponent_model(i);
-                g_opp_prev[i].car_model = opponent_model(i);
-            }
 #endif
         }
         if (keys.reset) {
             /* R: back to the grid, a new race. */
             uint8_t cars[VRX_RACE_MAX_CARS];
 
-            race_cars(cars);
+            race_cars(circuit, cars);
             vrx_race_start_cars(race, RACE_CARS, RACE_PLAYER_SLOT,
                                 VRX_RACE_LAPS_DEFAULT, cars);
             last_telemetry_tick = 0;

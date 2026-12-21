@@ -119,9 +119,12 @@ static void probe_run(int circuit, int cars, int car, probe_result *out)
     /* vrx_race_start resets the player (vrx_race_init -> vrx_sim_reset)
      * and puts it on the grid. */
     {
-        /* buggy-1/2: the player's car (opponents: car 0 for now) */
+        /* the game's field (buggies on the Sidewinder, buggy-6), but the
+         * player's car as asked, even where the game would not allow it
+         * (the saloon baseline on the Sidewinder, D-BUG-1) */
         uint8_t car_of[VRX_RACE_MAX_CARS] = { 0 };
 
+        vrx_circuit_race_cars(circuit, car, cars, car_of);
         car_of[0] = (uint8_t)car;
         vrx_race_start_cars(r, cars, cars - 1, 1, car_of);
     }
@@ -400,5 +403,18 @@ int main(int argc, char **argv)
            f(p.yawl_max), f(p.dyawl_max), f(p.jyawl_max), f(p.jdyawl_max),
            p.wall_t, p.lost_t, p.lost_seg, p.spread_max, p.flat4,
            p.saturated);
+    {
+        /* buggy-6: every car's finish, ticks after the go (0 = not) */
+        int k;
+
+        printf("FINISH");
+        for (k = 0; k < g_race.car_count; k++) {
+            printf(" %ld", g_race.finish_place[k] != 0
+                               ? (long)g_race.finish_tick[k] -
+                                     (long)g_race.go_tick
+                               : 0L);
+        }
+        printf("\n");
+    }
     return p.done ? 0 : 1;
 }

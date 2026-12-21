@@ -301,15 +301,11 @@ static void race_begin(int cars, int laps)
     /* physics numbers of each car (buggy-1, D-BUG-2): the player's car,
      * then the opponents' models in turn, as they are drawn */
     uint8_t car[VRX_RACE_MAX_CARS];
-    int k;
 
-    /* a car the circuit allows (buggy-5, D-BUG-5: Sidewinder = buggy) */
-    g_car_model = vrx_circuit_car_for(g_circuit, g_car_model,
-                                      VRX_CAR_MODEL_COUNT);
-    car[0] = (uint8_t)g_car_model;
-    for (k = 1; k < VRX_RACE_MAX_CARS; k++) {
-        car[k] = (uint8_t)((g_car_model + k) % VRX_CAR_SALOON_COUNT);
-    }
+    /* a car the circuit allows (buggy-5, D-BUG-5: Sidewinder = buggy);
+     * buggies all round on the Sidewinder (buggy-6, D-BUG-6) */
+    g_car_model = vrx_circuit_race_cars(g_circuit, g_car_model,
+                                        VRX_RACE_MAX_CARS, car);
     if (laps == 0) {
         vrx_race_init_cars(&g_race, 1, car);
     } else {
@@ -602,9 +598,8 @@ static void draw_world(void)
         for (i = 0; i < n; i++) {
             vrx_scene_set_body(&g_opp_scene[i], vrx_race_body(&g_shown, i + 1),
                                g_shown_sim.tick);
-            /* The other models in turn (looks only). */
-            g_opp_scene[i].car_model =
-                (g_car_model + 1 + i) % VRX_CAR_SALOON_COUNT;
+            /* Each drawn as its physics number (buggy-6). */
+            g_opp_scene[i].car_model = vrx_race_body(&g_shown, i + 1)->car;
             g_opp_scene[i].flat_shading = 1;
             vrx_car_spin_update(&g_opp_spin[i], &g_opp_scene[i]);
         }

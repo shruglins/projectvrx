@@ -37,7 +37,10 @@
           (fx32)172032 }, /* 10.5 7.0 5.25 3.5 2.625 (D-S2d-4) */           \
         VRX_SIM_DRAG_C,                                                     \
         VRX_DRIVETRAIN_BRAKE_MAX,                                           \
-        0                         /* no landing assist */                   \
+        0,                        /* no landing assist */                   \
+        (fx32)229376,             /* opponent: VRX_OPP_ACCEL 3.5 m/s^2 */   \
+        (fx32)85197,              /* VRX_OPP_GRIP_MARGIN 1.3 */             \
+        VRX_ONE                   /* line speed as planned */               \
     }
 
 /* The buggy (buggy-2, D-BUG-3): first guess from the owner's brief, to be
@@ -69,7 +72,10 @@
         { FX(12.6), FX(8.4), FX(6.3), FX(4.2), FX(3.15) },                  \
         FX(2.4),                                /* drag */                  \
         FX(9000),                               /* brake N */               \
-        FX(1.0)                                 /* landing assist */        \
+        FX(1.0),                                /* landing assist */        \
+        FX(4.0),                 /* opponent accel m/s^2 */                 \
+        FX(1.3),                 /* steering grip / a_lat */                \
+        FX(1.0)                  /* line speed scale */                     \
     }
 
 static const vrx_car_params g_cars[VRX_CAR_PARAMS_COUNT] = {

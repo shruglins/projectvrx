@@ -46,4 +46,11 @@ int vrx_circuit_allows_car(int id, int car);
  * race circuit `id`; `car` itself when it may. */
 int vrx_circuit_car_for(int id, int car, int count);
 
+/* The cars of a race of `count` on circuit `id` (vrx_car_params numbers,
+ * as vrx_race_start_cars takes them): cars[0] the player's, `car` or the
+ * next one allowed (vrx_circuit_car_for over all models); the opponents
+ * the saloons in turn after the player's, or all buggies on the Sidewinder
+ * (buggy-6, D-BUG-6). Returns cars[0]. */
+int vrx_circuit_race_cars(int id, int car, int count, uint8_t *cars);
+
 #endif /* VRX_WORLD_VRX_CIRCUITS_H */

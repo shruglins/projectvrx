@@ -10,6 +10,7 @@
 #include "math/fx_trig.h"
 #include "math/fx_vec3.h"
 #include "physics/vrx_barrier.h"
+#include "physics/vrx_car_params.h"
 #include "physics/vrx_physics.h"
 #include "world/vrx_track.h"
 
@@ -311,6 +312,8 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
     fx32 s, co, u, w, grip, look, target[2], want, err_sin, wd, dw, lat;
     fx32 seg_len = vrx_line_segment_length();
     int seg, ahead, err, found, moved, prof;
+    /* Pace of this car (buggy-6, D-BUG-6). */
+    const vrx_car_params *cp = vrx_car_params_get(v->car);
 
     if (o->held || seg_len <= 0) {
         return;
@@ -349,6 +352,9 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
                                                vrx_line_speed(VRX_LINE_RACING,
                                                               seg + 2)),
                                       o->blend)));
+    if (cp->opp_speed != VRX_ONE) {
+        want = fx32_mul(want, cp->opp_speed);
+    }
     {
         /* Off the road: slower. The line already allows for the road's
          * own grip (S5-8). */
@@ -393,7 +399,7 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
     } else {
         /* The line plans corners at a_lat; steering may use 30 % more,
          * which the player's tyres also have (D-S5-15 probe). */
-        fx32 lim = fx32_div(fx32_mul(grip, VRX_OPP_GRIP_MARGIN), u);
+        fx32 lim = fx32_div(fx32_mul(grip, cp->opp_grip_margin), u);
 
         fx_vec3 d = { fx32_sub(target[0], v->position[0]), VRX_ZERO,
                       fx32_sub(target[1], v->position[2]) };
@@ -411,7 +417,7 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
     /* Speed along the heading; sideways speed (from hits) gripped away. */
     if (want > u) {
         u = fx32_add(u, clampf(fx32_sub(want, u), 0,
-                               fx32_mul(fx32_mul(VRX_OPP_ACCEL, o->skill),
+                               fx32_mul(fx32_mul(cp->opp_accel, o->skill),
                                         VRX_SIM_DT)));
         v->throttle = VRX_ONE;
         v->brake = VRX_ZERO;

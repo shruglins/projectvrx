@@ -299,3 +299,36 @@ the parallel physics session.
 - Checks: PC build, ctest green (menu tests: four squares, saloon stops
   before the greyed Sidewinder, buggy reaches it, cursor moved off it),
   PC launch "sidewinder" picks the buggy, Saturn disc built.
+
+## D-BUG-6 - Field of buggies on the Sidewinder (2026-12-21 18:06) - by: claude
+
+- Task buggy-6. Every car on the Sidewinder is a buggy (owner 2026-12-21:
+  "opponents will all be buggies"). One helper picks a race's cars:
+  engine/world/vrx_circuits.c vrx_circuit_race_cars(circuit, car, count,
+  cars): cars[0] the player's car (vrx_circuit_car_for), the opponents the
+  saloons in turn after it, or all buggies where the saloons may not race.
+  PC race_cars, Saturn race_begin, the tests and the handling probe use it.
+  Opponents are drawn as their physics number (vrx_race_body(..)->car), so
+  looks and physics cannot disagree (PC opponent_model removed).
+- Opponent pace per car, new vrx_car_params fields read by
+  vrx_opponent_step: opp_accel (times skill), opp_grip_margin (steering
+  grip over the line's a_lat), opp_speed (scale of the line's target speed;
+  skipped when 1.0). Saloon = VRX_OPP_ACCEL 3.5, VRX_OPP_GRIP_MARGIN 1.3,
+  1.0: bit for bit as before (circuit v1 873d4c00, figure 8 b59f2d76 /
+  ab1c62d3 unchanged). Buggy first guess: 4.0 m/s^2 (800 kg, short gears,
+  but traction-limited on dirt), grip 1.3 (owner: grip fine), speed 1.0.
+- Probe (vrx_handling_probe sidewinder 6 3, new FINISH line = every car's
+  finish, ticks after the go; player = probe driver, slow): opponent accel
+  3.5: 3806 | 2795 3026 3244 3764 3479; 4.0: 4208 | 2750 2977 3280 3141
+  3343; 4.5: 5220 | 2713 2938 3115 3227 3330. The opponents' times move
+  little; the player's time is chaotic (traffic with the noisy driver;
+  3.8 did not finish). Figure 8 saloons for scale: 3741 | 2402..2929.
+- Re-pinned (six buggies): Sidewinder race start 6d7a7acc -> 883f424a
+  (vrx_determinism.c, Saturn runner command 7,2,0 checks it); Sidewinder
+  one lap 3903 eb6fa955 -> 4388 ef5f899f (tests/test_sidewinder.c).
+- Quads Sidewinder test: buggies drawn; mark-for-mark pixels 1.20 % (1.0 %
+  with saloons drawn on the same lap: the open frames show more road) ->
+  limit raised from 1 % to 1.5 %. Most quads 566 (limit 600).
+- Checks: PC build, ctest green (new "field of buggies" test), PC launch
+  sidewinder, Saturn disc built. Determinism on the Saturn not re-run
+  (owner: no full checklist per task).

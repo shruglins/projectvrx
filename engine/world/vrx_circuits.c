@@ -69,3 +69,16 @@ int vrx_circuit_car_for(int id, int car, int count)
     }
     return car;
 }
+
+int vrx_circuit_race_cars(int id, int car, int count, uint8_t *cars)
+{
+    int k, player = vrx_circuit_car_for(id, car, VRX_CAR_PARAMS_COUNT);
+
+    for (k = 0; k < count; k++) {
+        cars[k] = (uint8_t)(k == 0 ? player
+                            : !vrx_circuit_allows_car(id, 0)
+                                ? VRX_CAR_PARAMS_BUGGY
+                                : (player + k) % VRX_CAR_PARAMS_BUGGY);
+    }
+    return player;
+}
