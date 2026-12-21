@@ -1,0 +1,13 @@
+Music: original compositions (Cliff Road Charge, Midnight Headland).
+
+Guitars and bass: tonejs-instruments samples (guitar-electric, bass-electric),
+  collected by nbrosowsky (github.com/nbrosowsky/tonejs-instruments), Creative Commons Attribution 3.0
+  https://creativecommons.org/licenses/by/3.0/  Changes: re-pitched, distorted, mixed.
+  This licence requires a credit line in the game or its documentation.
+Drums, organ, synths, brass, strings: MuseScore_General_Full soundfont (MIT licence).
+
+To re-render: python3 source/render.py <1|2> <output folder>
+  Needs fluidsynth, numpy, scipy, mido, pyloudnorm, and two environment variables:
+  SF2 = path to MuseScore_General_Full.sf2
+  SAMPLES = folder holding guitar-electric/ and bass-electric/, each an unpacked
+            npm package (tonejs-instrument-guitar-electric-wav, tonejs-instrument-bass-electric-wav)
