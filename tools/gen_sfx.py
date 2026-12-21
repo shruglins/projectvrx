@@ -115,18 +115,26 @@ def add(name, x, rate, loop, use, gain_db, base_rpm=None):
 
 # ---------------------------------------------------------------- engines
 
+# The owner wanted lower engines (D-SND-5). The game's rpm is turned into a
+# "sound rpm" before anything else: 800 -> 706, 3600 -> 2303, 6500 -> 3957.
+# Every engine rpm in this file and in the manifest is a sound rpm. The same
+# numbers are in engine/audio/vrx_sound.c.
+def sound_rpm(rpm):
+    return rpm * 146 / 256 + 250
+
+
 # angle = firing angle in degrees of the 720-degree cycle, amp = strength of
 # that cylinder. The saloon is an even four; the buggy is a flat four with
 # unequal, short pipes, which is what makes it burble and rasp.
 CARS = {
     "saloon": dict(angle=[0, 180, 360, 540], amp=[1.0, .90, 1.04, .94],
-                   jitter=.05, reso=[(95, 1.6, 1.0), (210, 2.2, .9), (480, 2.5, .55),
-                                     (1050, 3, .28), (2300, 3, .10)],
-                   pipe=.0052, refl=-.35, hiss=.12, drive=1.3, top=4800, bark=2200),
+                   jitter=.05, reso=[(70, 1.6, 1.0), (155, 2.2, .9), (350, 2.5, .55),
+                                     (780, 3, .26), (1700, 3, .09)],
+                   pipe=.0070, refl=-.35, hiss=.12, drive=1.3, top=3600, bark=1600),
     "buggy": dict(angle=[0, 207, 360, 566], amp=[1.0, .62, .92, .70],
-                  jitter=.13, reso=[(120, 1.8, .9), (270, 2.5, 1.0), (620, 3, .85),
-                                    (1400, 3, .55), (2900, 3, .28)],
-                  pipe=.0031, refl=-.5, hiss=.24, drive=2.0, top=7500, bark=3200),
+                  jitter=.13, reso=[(85, 1.8, 1.0), (195, 2.5, 1.0), (440, 3, .8),
+                                    (1000, 3, .48), (2100, 3, .24)],
+                  pipe=.0043, refl=-.5, hiss=.24, drive=2.0, top=5500, bark=2300),
 }
 
 
@@ -183,7 +191,7 @@ def engine_shift(name, car, use, gain_db):
     dur = .32
     n = int(dur * SR)
     t = np.arange(n) / SR
-    rpm = np.interp(t, [0, .10, .15, .32], [5500, 4300, 3950, 3700])
+    rpm = np.interp(t, [0, .10, .15, .32], [sound_rpm(v) for v in (5500, 4300, 3950, 3700)])
     load = np.interp(t, [0, .025, .11, .135, .20, .32], [.8, .12, .10, 1.25, .9, .7])
     crank = np.cumsum(rpm / 120) / SR
     pos, amp = firings(car, int(crank[-1]) + 1, rng)
@@ -199,14 +207,14 @@ def engine_shift(name, car, use, gain_db):
 def engines():
     for car, label in (("saloon", "Saloon"), ("buggy", "Buggy")):
         p = "eng_" + car
-        engine_loop(p + "_idle", car, 900, 5, 11025, .35, label + " engine, idle", -9)
-        engine_loop(p + "_low", car, 2000, 7, 11025, .7, label + " engine, low revs", -6)
-        engine_loop(p + "_mid", car, 3600, 11, 22050, .9, label + " engine, middle revs", -5)
-        engine_loop(p + "_high", car, 5600, 17, 22050, 1, label + " engine, high revs", -4)
-        engine_loop(p + "_limit", car, 6500, 15, 22050, 1,
-                    label + " engine bouncing off the rev limiter", -4, cut=(5, .58))
+        engine_loop(p + "_idle", car, 760, 4, 11025, .35, label + " engine, idle", -9)
+        engine_loop(p + "_low", car, 1450, 5, 11025, .7, label + " engine, low revs", -6)
+        engine_loop(p + "_mid", car, 2400, 8, 22050, .9, label + " engine, middle revs", -5)
+        engine_loop(p + "_high", car, 3500, 11, 22050, 1, label + " engine, high revs", -4)
+        engine_loop(p + "_limit", car, 3957, 9, 22050, 1,
+                    label + " engine bouncing off the rev limiter", -4, cut=(3, .58))
         engine_shift(p + "_shift", car, label + " gear-shift blip", -6)
-        engine_loop("opp_" + car, car, 3800, 9, 11025, .6,
+        engine_loop("opp_" + car, car, 2400, 6, 11025, .6,
                     "Opponent %s engine, one loop for all revs, Doppler pitch" % car, -8)
 
 
@@ -458,6 +466,55 @@ def scsp_pitch(rate):
     return (octave & 15) << 11 | fns
 
 
+BANK_NOTE = "/* Written by tools/gen_sfx.py; do not edit. */\n"
+
+
+def write_bank(rows):
+    """The C side: sample numbers, the table, and the list of data files."""
+    d = os.path.join(ROOT, "engine", "audio")
+    os.makedirs(d, exist_ok=True)
+    offset, table, files = 0, "", ""
+    for r in rows:
+        k = r["saturn_rpm_k"] or 0
+        table += "    { %6du, %5du, %5du, %5du, %5du, %3du }, /* %s */\n" % (
+            offset, r["saturn_lsa"], r["saturn_lea"], r["saturn_rate_hz"] * 65536 // SR,
+            k, round(-r["mix_gain_db"] * 8 / 3), r["name"])
+        files += '    ".incbin \\"" VRX_SOUND_DIR "/%s.pcm\\"\\n" \\\n' % r["name"]
+        offset += r["saturn_bytes"]
+    with open(os.path.join(d, "vrx_sound_bank.h"), "w", newline="\n") as f:
+        f.write("#ifndef VRX_AUDIO_VRX_SOUND_BANK_H\n#define VRX_AUDIO_VRX_SOUND_BANK_H\n\n" + BANK_NOTE)
+        f.write("""
+/* The Saturn samples (signed 8-bit mono), one after the other. Both
+ * platforms play these (D-SND-6). */
+
+#include <stdint.h>
+
+typedef enum vrx_sfx {
+""")
+        f.write("".join("    VRX_SFX_%s,\n" % r["name"].upper() for r in rows))
+        f.write("""    VRX_SFX_COUNT
+} vrx_sfx;
+
+typedef struct vrx_sound_sample {
+    uint32_t offset;   /* bytes into the bank, a multiple of 4 */
+    uint16_t lsa, lea; /* loop start and end (samples; end not played). A
+                        * one-shot loops on its silent last samples */
+    uint32_t inc;      /* natural speed, 0x10000 = 44100 Hz */
+    uint32_t rpm_k;    /* engines: speed = (sound rpm * rpm_k) >> 12 */
+    uint8_t atten;     /* mix level, SCSP steps of 0.375 dB */
+} vrx_sound_sample;
+
+""")
+        f.write("#define VRX_SOUND_BANK_BYTES %du\n\n" % offset)
+        f.write("extern const vrx_sound_sample vrx_sound_samples[VRX_SFX_COUNT];\n")
+        f.write("extern const int8_t vrx_sound_bank[]; /* vrx_sound_data.c */\n\n#endif\n")
+    with open(os.path.join(d, "vrx_sound_bank.c"), "w", newline="\n") as f:
+        f.write(BANK_NOTE + '\n#include "audio/vrx_sound_bank.h"\n\n')
+        f.write("const vrx_sound_sample vrx_sound_samples[VRX_SFX_COUNT] = {\n" + table + "};\n")
+    with open(os.path.join(d, "vrx_sound_files.h"), "w", newline="\n") as f:
+        f.write(BANK_NOTE + "#define VRX_SOUND_FILES \\\n" + files.rstrip(" \\\n") + "\n")
+
+
 def build():
     for d in ("pc", "saturn"):
         os.makedirs(os.path.join(OUT, d), exist_ok=True)
@@ -481,7 +538,8 @@ def build():
             name=s["name"], use=s["use"], type="loop" if s["loop"] else "one-shot",
             length_ms=round(1000 * len(q) / s["rate"], 1),
             saturn_rate_hz=s["rate"], saturn_bits=8, saturn_samples=len(q),
-            saturn_lsa=0, saturn_lea=len(q), saturn_pitch_reg="0x%04X" % scsp_pitch(s["rate"]),
+            saturn_lsa=0 if s["loop"] else len(q) - 1,
+            saturn_lea=len(q) if s["loop"] else len(q) + 3, saturn_pitch_reg="0x%04X" % scsp_pitch(s["rate"]),
             saturn_bytes=len(raw),
             base_rpm=round(s["base_rpm"], 2) if s["base_rpm"] else "",
             saturn_rpm_k=round(s["rate"] / SR / s["base_rpm"] * 2 ** 28) if s["base_rpm"] else "",
@@ -493,6 +551,7 @@ def build():
         w = csv.DictWriter(f, rows[0].keys(), lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
+    write_bank(rows)
     total = sum(r["saturn_bytes"] for r in rows)
     print("%d sounds, Saturn total %d bytes (%.1f KB) of 524288" % (len(rows), total, total / 1024))
 
@@ -523,8 +582,8 @@ def scsp_play(name, rate, gain):
     return (a + (b - a) * (pos - np.floor(pos))) * g
 
 
-# Crossfade corners (rpm), the same numbers as in assets/sounds/README.md
-XFADE = [(1100, 1600), (2500, 3100), (4300, 5000)]
+# Crossfade corners, the same numbers as in engine/audio/vrx_sound.c
+XFADE = [(950, 1250), (1700, 2050), (2700, 3100)]   # sound rpm
 
 
 def engine_weights(rpm):
@@ -545,6 +604,7 @@ def info(name):
 
 
 def engine_mix(car, rpm, vol):
+    rpm = sound_rpm(rpm)
     out = 0
     for part, w in zip(("idle", "low", "mid", "high"), engine_weights(rpm)):
         s = info("eng_%s_%s" % (car, part))
@@ -592,7 +652,7 @@ def pass_by(car, v_rel, k_doppler=1 / 128):
     d = np.sqrt(z * z + 9)
     closing = -np.gradient(d, t)
     s = info("opp_" + car)
-    rate = s["rate"] * 4600 / s["base_rpm"] * (1 + closing * k_doppler)
+    rate = s["rate"] * sound_rpm(4600) / s["base_rpm"] * (1 + closing * k_doppler)
     gain = db(s["gain_db"]) * 1.6 * np.minimum(1, 4 / d)
     pan = .5 + .5 * 3 / d * .8
     x = scsp_play(s["name"], rate, gain)

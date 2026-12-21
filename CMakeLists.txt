@@ -73,12 +73,26 @@ target_compile_options(vrx_render PRIVATE -Wall -Wextra -Werror)
 # road-mesh builder (engine/world) - read-only, engine-internal coupling.
 target_link_libraries(vrx_render PUBLIC vrx_core)
 
+# Sound logic, the Saturn samples and a mixer (D-SND-6). SDL-free.
+file(GLOB VRX_SOUND_FILES ${CMAKE_SOURCE_DIR}/assets/sounds/saturn/*.pcm)
+add_library(vrx_sound
+  engine/audio/vrx_sound.c
+  engine/audio/vrx_sound_bank.c
+  engine/audio/vrx_sound_data.c
+  engine/audio/vrx_sound_mix.c
+)
+target_compile_options(vrx_sound PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(vrx_sound PUBLIC vrx_render vrx_core)
+set_source_files_properties(engine/audio/vrx_sound_data.c PROPERTIES
+  COMPILE_DEFINITIONS VRX_SOUND_DIR="${CMAKE_SOURCE_DIR}/assets/sounds/saturn"
+  OBJECT_DEPENDS "${VRX_SOUND_FILES}")
+
 # Minimal PC executable (S2e-a scope + S3a render hook).
 add_executable(vrx
   platforms/pc/main.c
 )
 target_compile_options(vrx PRIVATE -Wall -Wextra -Werror)
-target_link_libraries(vrx PRIVATE vrx_core vrx_render)
+target_link_libraries(vrx PRIVATE vrx_sound vrx_render vrx_core)
 
 if(WIN32)
   # SDL2 present glue (D-S3-2, D-S3-7): window + scaled blit of the
@@ -95,7 +109,7 @@ if(WIN32)
   set(SDL_SHARED ON CACHE BOOL "" FORCE)
   set(SDL_STATIC OFF CACHE BOOL "" FORCE)
   FetchContent_MakeAvailable(sdl2)
-  target_sources(vrx PRIVATE platforms/pc/pc_render.c)
+  target_sources(vrx PRIVATE platforms/pc/pc_render.c platforms/pc/pc_sound.c)
   target_link_libraries(vrx PRIVATE SDL2::SDL2)
 endif()
 
@@ -124,10 +138,11 @@ add_executable(vrx_tests
   tests/test_ground.c
   tests/test_menu.c
   tests/test_sidewinder.c
+  tests/test_sound.c
   tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)
-target_link_libraries(vrx_tests PRIVATE vrx_core vrx_render)
+target_link_libraries(vrx_tests PRIVATE vrx_sound vrx_render vrx_core)
 
 enable_testing()
 add_test(NAME vrx_tests COMMAND vrx_tests)

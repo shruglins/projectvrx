@@ -40,7 +40,7 @@ def main():
                 fail("PC format")
             pc = np.frombuffer(w.readframes(w.getnframes()), "<i2") / 32768
         raw = np.fromfile(os.path.join(D, "saturn", name + ".pcm"), np.int8)
-        n, rate = int(r["saturn_lea"]), int(r["saturn_rate_hz"])
+        n, rate = int(r["saturn_samples"]), int(r["saturn_rate_hz"])
         ss, guard = raw[:n] / 128, raw[n:n + 4]
         total += len(raw)
 

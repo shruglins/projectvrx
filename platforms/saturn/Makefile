@@ -56,7 +56,10 @@ ENGINE_SRCS := \
 	engine/graphics/vrx_camera_mode.c \
 	engine/graphics/vrx_camera_top_fx.c \
 	engine/graphics/vrx_overview_fx.c \
-	engine/graphics/vrx_menu.c
+	engine/graphics/vrx_menu.c \
+	engine/audio/vrx_sound.c \
+	engine/audio/vrx_sound_bank.c \
+	engine/audio/vrx_sound_data.c
 
 SH_SRCS := \
 	main.c \
@@ -66,6 +69,7 @@ SH_SRCS := \
 	sat_hud.c \
 	sat_menu.c \
 	sat_slave.c \
+	sat_sound.c \
 	sat_video.c \
 	$(addprefix $(ROOT)/,$(ENGINE_SRCS))
 
@@ -73,7 +77,8 @@ SH_SRCS := \
 SH_CFLAGS += -O2 -Werror -I. -I$(ROOT)/engine \
 	-ffunction-sections -fdata-sections \
 	-DVRX_TRACK_MAX_CONTROL_POINTS=64 \
-	-DVRX_FX32_DIV_HEADER='"sat_div.h"'
+	-DVRX_FX32_DIV_HEADER='"sat_div.h"' \
+	-DVRX_SOUND_DIR='"$(ROOT)/assets/sounds/saturn"'
 
 # The 352x240 screen and 28.64 MHz CPUs (D-S5-34); VRX_WIDE=0 for 320x224.
 VRX_WIDE ?= 1

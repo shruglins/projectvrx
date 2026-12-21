@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "ai/vrx_race.h"
+#include "audio/vrx_sound.h"
 #include "core/vrx_determinism.h"
 #include "core/vrx_prof.h"
 #include "graphics/vrx_camera_fx.h"
@@ -24,6 +25,7 @@
 #include "sat_hud.h"
 #include "sat_menu.h"
 #include "sat_slave.h"
+#include "sat_sound.h"
 #include "sat_time.h"
 #include "sat_video.h"
 #include "world/vrx_circuits.h"
@@ -53,6 +55,7 @@ typedef struct pad_state {
  * does the second CPU, which runs the physics (D-S5-33). */
 typedef enum stage {
     STAGE_INPUT,   /* pad, or the test driver */
+    STAGE_SOUND,   /* what is heard, and the SCSP */
     STAGE_PHYSICS, /* waiting for the second CPU; in the driven-laps check
                     * all ticks of the picture, on this CPU */
     STAGE_ROAD,    /* camera, view and road quads */
@@ -66,7 +69,7 @@ typedef enum stage {
 } stage;
 
 static const char *const g_stage_name[STAGE_COUNT] = {
-    "input", "physics", "road", "objects", "commands", "HUD", "all", "VDP1",
+    "input", "sound", "physics", "road", "objects", "commands", "HUD", "all", "VDP1",
     "CPU 2"
 };
 
@@ -115,6 +118,7 @@ static uint32_t g_last_blank;
  * picture late, and the physics of the next picture runs beside it. */
 static vrx_race g_race;
 static vrx_race g_shown;
+static vrx_sound g_sound;
 #define g_sim (g_race.player)  /* car 0 */
 #define g_lap (g_race.lap[0])
 #define g_shown_sim (g_shown.player)
@@ -262,6 +266,29 @@ static void draw_hud(void)
 static void shown_update(void)
 {
     memcpy(&g_shown, &g_race, sizeof g_shown);
+}
+
+/* The shown race to the SCSP. Before the drawing, so that no transfer to the
+ * VDPs is in the way (D-SND-8). */
+static void sound_race(void)
+{
+    uint16_t start = sat_time_now();
+    uint8_t model[VRX_RACE_MAX_CARS];
+    int i;
+
+    for (i = 0; i < VRX_RACE_MAX_CARS; i++) {
+        /* As drawn: the opponents take the other models in turn. */
+        model[i] = (uint8_t)((g_car_model + i) % VRX_CAR_MODEL_COUNT);
+    }
+    vrx_sound_race(&g_sound, &g_shown, model);
+    sat_sound_update(&g_sound);
+    stage_end(STAGE_SOUND, &start);
+}
+
+static void sound_off(void)
+{
+    vrx_sound_silence(&g_sound);
+    sat_sound_update(&g_sound);
 }
 
 /* Wait for the second CPU's job, if one runs; then g_race is this CPU's to
@@ -693,6 +720,7 @@ static void name_fade(void)
 /* Sky and ground alone, for pages of text. */
 static void clear_picture(void)
 {
+    sound_off();
     sat_hud_show(false);
     sat_video_begin();
     sat_video_draw();
@@ -757,6 +785,7 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times)
     pad_state pad;
 
     physics_wait();
+    vrx_sound_init(&g_sound);
     vrx_menu_init(&menu, g_car_model, g_circuit);
     (void)vrx_car_model_get(0); /* builds the models now, not in a picture */
     sat_hud_show(false);
@@ -793,8 +822,15 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times)
                 break;
             }
         }
-        if (vrx_menu_update(&menu, &pad.menu)) {
-            break;
+        {
+            int screen = menu.screen, cursor = menu.cursor;
+            int picked = vrx_menu_update(&menu, &pad.menu);
+
+            vrx_sound_menu(&g_sound, &menu, screen, cursor, &pad.menu);
+            sat_sound_update(&g_sound);
+            if (picked) {
+                break;
+            }
         }
         /* The selected car turns at the same pace at any picture rate. */
         menu.frames += due > 1 ? due - 1 : 0;
@@ -836,6 +872,7 @@ void sat_game_run(void)
          * second CPU runs the ticks of this one. */
         physics_wait();
         shown_update();
+        sound_race();
         if (pad.check) {
             clear_picture();
             sat_check_run();
@@ -1021,6 +1058,26 @@ static void report_parts(void)
 #endif
 }
 
+/* Is the SCSP playing? Its own view of the engine and opponent slots at the
+ * end of the race, twice, 100 ms apart. */
+static void sound_monitor(void)
+{
+    uint32_t until = g_blanks + 6;
+    int i;
+
+    sat_host_printf("SCSP slots 0-6 (position, envelope):");
+    for (i = 0; i <= VRX_VOICE_OPPONENT + 1; i++) {
+        sat_host_printf(" %04x", sat_sound_monitor(i));
+    }
+    while (g_blanks < until) {
+    }
+    sat_host_printf("\n                          later:");
+    for (i = 0; i <= VRX_VOICE_OPPONENT + 1; i++) {
+        sat_host_printf(" %04x", sat_sound_monitor(i));
+    }
+    sat_host_printf("\n");
+}
+
 /* Drive the race from game_init to tick `end`, or to the finish with
  * `end` 0, and report the stage times from the release on. The ticks run
  * on the second CPU, one picture ahead of the drawing (D-S5-33). */
@@ -1035,6 +1092,7 @@ static void race_measure(uint32_t end)
 
         physics_wait();
         shown_update();
+        sound_race();
         if (!released && g_race.phase != VRX_RACE_COUNTDOWN) {
             /* Measure from the release: the grid stands still before. */
             released = true;
@@ -1054,8 +1112,12 @@ static void race_measure(uint32_t end)
         draw_hud();
         frame_end();
     } while (g_job_out);
+    sound_monitor();
     clear_picture();
     report_stages(g_sim.tick - start, blanks, g_race.car_count);
+    sat_host_printf("sound: %lu starts, %lu bad words in sound RAM\n",
+                    (unsigned long)sat_sound_starts(),
+                    (unsigned long)sat_sound_errors());
     report_parts();
 }
 

@@ -37,3 +37,42 @@ saturn-sound-effects from main 6ca3d20. Not merged. Files only: no game code.
   loop seams, 8-bit against PC, engine pitch against base_rpm).
 - Not checked: how they sound. The agent cannot listen; the owner judges.
 - No PC build, ctest or Saturn disc was run: no game code changed.
+
+Owner, 2026-12-22 00:09, after listening: "both engine sounds should be
+lower-pitched, and also the opponents. other effects are ok as placeholder,
+but we will revisit them later. Implement them, specially interested in
+Saturn, run minimal tests since you can't listen".
+
+## D-SND-5 - Lower engines (2026-12-22 00:18) - by: claude
+
+- The game's rpm becomes a "sound rpm" first: rpm * 146 / 256 + 250 (800 ->
+  706, 3600 -> 2303, 6500 -> 3957). That is 2 semitones lower at idle, 8 at
+  3600 rpm and 9 at the limiter. The pipe resonances are about 27 % lower.
+- The line is in gen_sfx.py and vrx_sound.c. base_rpm in the manifest is a
+  sound rpm. Loops now at 760, 1450, 2400, 3500; opponents at 2400.
+
+## D-SND-6 - Shared logic, thin backends (2026-12-22 00:18) - by: claude
+
+- engine/audio/vrx_sound.c reads the race once per picture and writes 14
+  voices (sample, level, pan, speed). It never writes the race: the race
+  hash is the same with sound (test suite 22).
+- The samples are linked into both programs (.incbin). The PC plays the
+  Saturn samples too, through vrx_sound_mix.c with the SCSP's pitch steps,
+  so the PC is a preview of the disc. The 16-bit PC WAVs are not used yet.
+- Hits are found by a jump in ground speed, not the contact flags, which
+  would miss ticks between two pictures.
+
+## D-SND-7 - Which car sounds like what (2026-12-22 00:18) - by: claude
+
+- There is no buggy model. Autobahn 3 and Henry F have the saloon engine,
+  the Bird Roadster the buggy engine, as player and as opponents.
+- Opponents have no simulated engine: the player's gearbox at their speed.
+
+## D-SND-8 - Saturn: the SH-2 writes the SCSP (2026-12-22 00:18) - by: claude
+
+- platforms/saturn/sat_sound.c: SNDOFF keeps the 68000 stopped, the first
+  SH-2 copies the samples to sound RAM at boot and writes the slot
+  registers, 14 of 32 slots. So the missing 68000 compiler does not matter.
+- One-shots loop on their silent last samples instead of ending, so no
+  slot stops by itself and a later key-on cannot start it again.
+- Called before the drawing, when no transfer to the VDPs runs.
