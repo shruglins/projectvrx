@@ -21,7 +21,8 @@ const fx32 vrx_surface_friction[VRX_SURFACE_COUNT] = {
     29491, /* grass        0.45 */
     36045, /* gravel       0.55 */
     55706, /* kerbs        0.85 */
-    45875  /* dirt         0.70 (S5-8, D-S5-23) */
+    45875, /* dirt         0.70 (S5-8, D-S5-23) */
+    32768  /* mud          0.50 (Sidewinder, D-SW-3) */
 };
 
 /* Static singleton storage (D-S3-16). */
@@ -255,6 +256,58 @@ static fx32 cp_roughness(const vrx_track_cp_ext *ext, uint16_t i)
 uint16_t vrx_track_init_ext(const vrx_track_cp *cps,
                             const vrx_track_cp_ext *ext, uint16_t cp_count)
 {
+    return vrx_track_init_features(cps, ext, cp_count, NULL, 0);
+}
+
+/* Height that feature `f` adds at x = j / length (D-SW-2). */
+static fx32 feature_height(const vrx_track_feature *f, uint16_t j)
+{
+    fx32 x = (fx32)(((uint32_t)j << 16) / f->length); /* 0..1 */
+    fx_turn u;
+
+    switch (f->kind) {
+    case VRX_FEATURE_JUMP:
+        if (x < 49152) { /* 0.75 */
+            return fx32_div(fx32_mul(f->height, x), 49152);
+        }
+        return fx32_div(fx32_mul(f->height, fx32_sub(VRX_ONE, x)), 16384);
+    case VRX_FEATURE_WHOOPS:
+        u = (fx_turn)(((uint32_t)x * f->count) & 0xFFFFu);
+        break;
+    default: /* MOUND */
+        u = (fx_turn)((uint32_t)x & 0xFFFFu);
+        break;
+    }
+    return fx32_mul(f->height, fx32_sub(VRX_ONE, fx_cos(u))) >> 1;
+}
+
+/* Tangent of segment i from its neighbours' centres: the horizontal
+ * direction of the spline kept, the grade of the raised centres added. */
+static void feature_tangent(uint16_t i, uint16_t count)
+{
+    vrx_track_segment *s = &g_segments[i];
+    const vrx_track_segment *a = &g_segments[(i + count - 1) % count];
+    const vrx_track_segment *b = &g_segments[(i + 1) % count];
+    fx_vec3 h = { s->tangent[0], VRX_ZERO, s->tangent[2] };
+    fx_vec3 d = { fx32_sub(b->center[0], a->center[0]), VRX_ZERO,
+                  fx32_sub(b->center[2], a->center[2]) };
+    fx32 run = fx_vec3_len(d);
+
+    vrx_track_normalize_safe(&h);
+    h.y = run > 0 ? fx32_div(fx32_sub(b->center[1], a->center[1]), run)
+                  : VRX_ZERO;
+    vrx_track_normalize_safe(&h);
+    s->tangent[0] = h.x;
+    s->tangent[1] = h.y;
+    s->tangent[2] = h.z;
+}
+
+uint16_t vrx_track_init_features(const vrx_track_cp *cps,
+                                 const vrx_track_cp_ext *ext,
+                                 uint16_t cp_count,
+                                 const vrx_track_feature *features,
+                                 uint16_t feature_count)
+{
     uint16_t i, k;
     uint16_t seg = 0;
 
@@ -263,6 +316,18 @@ uint16_t vrx_track_init_ext(const vrx_track_cp *cps,
     }
     if (cp_count < 3 || cp_count > VRX_TRACK_MAX_CONTROL_POINTS) {
         return 0;
+    }
+    if (features == NULL) {
+        feature_count = 0;
+    }
+    for (i = 0; i < feature_count; i++) {
+        const vrx_track_feature *f = &features[i];
+        uint32_t n = (uint32_t)cp_count * VRX_TRACK_SAMPLES_PER_SPAN;
+        if (f->start >= n || f->length < 2 || f->length > n ||
+            f->height <= 0 || f->height > (fx32)(8 * 65536) ||
+            f->kind >= VRX_FEATURE_KIND_COUNT || f->count == 0) {
+            return 0;
+        }
     }
 
     /* Field validation (format section 2 + D-S3-16). */
@@ -366,6 +431,22 @@ uint16_t vrx_track_init_ext(const vrx_track_cp *cps,
             s->surface_type = surf;
             s->barrier = vrx_track_lerp_fx32(m0b, m1b, t);
             seg++;
+        }
+    }
+
+    /* Terrain features (D-SW-2): heights first, then the tangents of
+     * every segment whose neighbours moved. */
+    for (i = 0; i < feature_count; i++) {
+        const vrx_track_feature *f = &features[i];
+        for (k = 1; k < f->length; k++) {
+            vrx_track_segment *s = &g_segments[(f->start + k) % seg];
+            s->center[1] = fx32_add(s->center[1], feature_height(f, k));
+        }
+    }
+    for (i = 0; i < feature_count; i++) {
+        const vrx_track_feature *f = &features[i];
+        for (k = 0; k <= f->length; k++) {
+            feature_tangent((uint16_t)((f->start + k) % seg), seg);
         }
     }
 

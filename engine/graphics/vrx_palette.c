@@ -43,13 +43,17 @@ const uint8_t vrx_palette[VRX_COLOR_COUNT][3] = {
     { 230, 230, 225 }, /* road lines */
     {  58,  58,  60 }, /* skid marks */
     { 112, 112, 110 }, /* patch, lighter */
-    {  70,  70,  73 }  /* patch, darker */
+    {  70,  70,  73 }, /* patch, darker */
+    {  85,  62,  42 }  /* mud road */
 };
 
 vrx_color vrx_surface_color(unsigned surface)
 {
     if (surface == 5u) {
         return VRX_COLOR_DIRT;
+    }
+    if (surface == 6u) {
+        return VRX_COLOR_MUD;
     }
     return surface < 5u ? (vrx_color)(VRX_COLOR_ROAD + (int)surface)
                         : VRX_COLOR_ROAD;

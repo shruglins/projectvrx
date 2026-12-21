@@ -13,7 +13,14 @@
 typedef enum vrx_circuit_id {
     VRX_CIRCUIT_TEST = 0,     /* circuit v1, asphalt stadium (D-S3-23) */
     VRX_CIRCUIT_OFFROAD_8 = 1, /* off-road figure 8 (D-S5-23) */
+#ifndef VRX_CIRCUIT_NO_SIDEWINDER
+    VRX_CIRCUIT_SIDEWINDER = 2, /* arena dirt track (D-SW-1) */
+    VRX_CIRCUIT_COUNT = 3
+#else
+    /* The Saturn build leaves the Sidewinder out until its picture is
+     * done there (D-SW-4). */
     VRX_CIRCUIT_COUNT = 2
+#endif
 } vrx_circuit_id;
 
 typedef struct vrx_circuit {
@@ -22,6 +29,8 @@ typedef struct vrx_circuit {
     const vrx_track_cp_ext *ext; /* NULL = none */
     uint16_t cp_count;
     int road_marks; /* 1 = paint lines, skid marks and patches (D-MARK-1) */
+    const vrx_track_feature *features; /* terrain (D-SW-2), NULL = none */
+    uint16_t feature_count;
 } vrx_circuit;
 
 /* Circuit `id`, NULL outside 0..VRX_CIRCUIT_COUNT-1. */

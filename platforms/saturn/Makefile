@@ -72,6 +72,7 @@ SH_SRCS := \
 SH_CFLAGS += -O2 -Werror -I. -I$(ROOT)/engine \
 	-ffunction-sections -fdata-sections \
 	-DVRX_TRACK_MAX_CONTROL_POINTS=64 \
+	-DVRX_CIRCUIT_NO_SIDEWINDER \
 	-DVRX_FX32_DIV_HEADER='"sat_div.h"'
 
 # The 352x240 screen and 28.64 MHz CPUs (D-S5-34); VRX_WIDE=0 for 320x224.

@@ -45,11 +45,12 @@ typedef enum vrx_color {
     VRX_COLOR_SKID,       /* skid marks */
     VRX_COLOR_PATCH_LIGHT, /* patched asphalt, lighter */
     VRX_COLOR_PATCH_DARK,  /* patched asphalt, darker */
+    VRX_COLOR_MUD,         /* mud road (Sidewinder, D-SW-3) */
     VRX_COLOR_COUNT
 } vrx_color;
 
 /* Road colour of a vrx_surface (S5-8): VRX_COLOR_ROAD + surface for the
- * first five, VRX_COLOR_DIRT for dirt. */
+ * first five, VRX_COLOR_DIRT for dirt, VRX_COLOR_MUD for mud. */
 vrx_color vrx_surface_color(unsigned surface);
 
 extern const uint8_t vrx_palette[VRX_COLOR_COUNT][3]; /* R, G, B */

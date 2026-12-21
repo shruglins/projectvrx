@@ -317,7 +317,8 @@ static const uint8_t track_pal[VRX_SURFACE_COUNT][3] = {
     { 70, 120,  55 }, /* grass */
     {140, 115,  70 }, /* gravel */
     {190,  70,  60 }, /* kerbs */
-    {150, 110,  75 }  /* dirt (S5-8, VRX_COLOR_DIRT) */
+    {150, 110,  75 }, /* dirt (S5-8, VRX_COLOR_DIRT) */
+    { 85,  62,  42 }  /* mud (Sidewinder, VRX_COLOR_MUD) */
 };
 
 static int count_track(void)

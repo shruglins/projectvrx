@@ -6,13 +6,21 @@
 
 #include "world/track_circuit_v1.h"
 #include "world/track_offroad_8.h"
+#ifndef VRX_CIRCUIT_NO_SIDEWINDER
+#include "world/track_sidewinder.h"
+#endif
 #include "world/vrx_scenery.h"
 
 static const vrx_circuit g_circuits[VRX_CIRCUIT_COUNT] = {
     { "test circuit", vrx_track_circuit_v1, NULL,
-      VRX_TRACK_CIRCUIT_V1_COUNT, 1 },
+      VRX_TRACK_CIRCUIT_V1_COUNT, 1, NULL, 0 },
     { "off-road figure 8", vrx_track_offroad_8, vrx_track_offroad_8_ext,
-      VRX_TRACK_OFFROAD_8_COUNT, 0 },
+      VRX_TRACK_OFFROAD_8_COUNT, 0, NULL, 0 },
+#ifndef VRX_CIRCUIT_NO_SIDEWINDER
+    { "sidewinder", vrx_track_sidewinder, vrx_track_sidewinder_ext,
+      VRX_TRACK_SIDEWINDER_COUNT, 0, vrx_track_sidewinder_features,
+      VRX_TRACK_SIDEWINDER_FEATURES },
+#endif
 };
 
 const vrx_circuit *vrx_circuit_get(int id)
@@ -31,7 +39,8 @@ uint16_t vrx_circuit_load(int id)
     if (c == NULL) {
         return 0;
     }
-    n = vrx_track_init_ext(c->cps, c->ext, c->cp_count);
+    n = vrx_track_init_features(c->cps, c->ext, c->cp_count, c->features,
+                                c->feature_count);
     if (n != 0) {
         vrx_scenery_init();
     }

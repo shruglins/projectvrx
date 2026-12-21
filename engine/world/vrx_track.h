@@ -32,7 +32,8 @@ typedef enum vrx_surface {
     VRX_SURFACE_GRAVEL      = 3,
     VRX_SURFACE_KERBS       = 4,
     VRX_SURFACE_DIRT        = 5, /* S5-8: packed dirt road (D-S5-23) */
-    VRX_SURFACE_COUNT       = 6
+    VRX_SURFACE_MUD         = 6, /* Sidewinder mud patch (D-SW-3) */
+    VRX_SURFACE_COUNT       = 7
 } vrx_surface;
 
 /* Effective grip multipliers (Q16.16), docs/track_format.md section 6.
@@ -140,6 +141,43 @@ typedef struct vrx_track_cp_ext {
  * vrx_track_init). Rejects a negative roughness or barrier as well. */
 uint16_t vrx_track_init_ext(const vrx_track_cp *cps,
                             const vrx_track_cp_ext *ext, uint16_t cp_count);
+
+/* Terrain features (Sidewinder circuit, D-SW-2): shapes added to the
+ * height of the generated segments, finer than the control points allow.
+ * A feature covers `length` segments from segment `start` (wrapping past
+ * the last one); x runs 0..1 over them and the centre of each segment is
+ * raised by
+ *   MOUND:  height * (1 - cos 2 pi x) / 2            a smooth hump
+ *   JUMP:   height * x / 0.75 up to x = 0.75, then
+ *           height * (1 - x) / 0.25                   a kicker: a ramp
+ *                                                     with a sharp lip
+ *   WHOOPS: height * (1 - cos 2 pi count x) / 2       `count` humps
+ * The road, the ground beside it, the tangents and everything that reads
+ * the segments follow, so the physics and the picture agree. */
+typedef enum vrx_track_feature_kind {
+    VRX_FEATURE_MOUND = 0,
+    VRX_FEATURE_JUMP = 1,
+    VRX_FEATURE_WHOOPS = 2,
+    VRX_FEATURE_KIND_COUNT = 3
+} vrx_track_feature_kind;
+
+typedef struct vrx_track_feature {
+    uint16_t start;  /* first segment */
+    uint16_t length; /* segments, >= 2 */
+    fx32 height;     /* m, peak, > 0 */
+    uint8_t kind;    /* vrx_track_feature_kind */
+    uint8_t count;   /* humps (WHOOPS), >= 1 */
+} vrx_track_feature;
+
+/* vrx_track_init_ext plus terrain features (features NULL or
+ * feature_count 0 = vrx_track_init_ext). Also rejects a feature that
+ * starts past the last segment, is shorter than 2 or longer than the lap,
+ * has a height <= 0 or above 8 m, an unknown kind or a count of 0. */
+uint16_t vrx_track_init_features(const vrx_track_cp *cps,
+                                 const vrx_track_cp_ext *ext,
+                                 uint16_t cp_count,
+                                 const vrx_track_feature *features,
+                                 uint16_t feature_count);
 
 /* Generated track (header + checkpoints); NULL until a successful
  * vrx_track_init. */

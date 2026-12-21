@@ -3,7 +3,8 @@
  *
  * Replaces the S1c scripted demo: the car is driven from the keyboard
  * (W/Up throttle, S/Down brake, A/D or Left/Right steer, R reset, C next
- * circuit (S5-8; or start with the argument "offroad"), M next car model
+ * circuit (S5-8; or start with the argument "offroad" or "sidewinder"),
+ * M next car model
  * (2026-12-20; or start with "bmw", "focus" or "mx5"), V next camera
  * (chase, top-down north up, top-down turning, whole circuit, whole circuit
  * map; or --camera=chase, top, top-rotate, circuit or map, D-CAMSW-1),
@@ -485,7 +486,8 @@ static void telemetry(const vrx_sim_state *sim)
 static vrx_race g_race;
 
 /* Circuit from the command line (S5-8): "offroad" or "1" picks the
- * off-road figure 8, anything else the test circuit. */
+ * off-road figure 8, "sidewinder" or "2" the arena track (D-SW-1),
+ * anything else the test circuit. */
 static int circuit_from_args(int argc, char **argv)
 {
     int i;
@@ -494,6 +496,10 @@ static int circuit_from_args(int argc, char **argv)
         if (strcmp(argv[i], "offroad") == 0 || strcmp(argv[i], "1") == 0 ||
             strcmp(argv[i], "--circuit=1") == 0) {
             return VRX_CIRCUIT_OFFROAD_8;
+        }
+        if (strcmp(argv[i], "sidewinder") == 0 || strcmp(argv[i], "2") == 0 ||
+            strcmp(argv[i], "--circuit=2") == 0) {
+            return VRX_CIRCUIT_SIDEWINDER;
         }
     }
     return VRX_CIRCUIT_TEST;

@@ -94,6 +94,12 @@ void vrx_phys_integrate_positions(vrx_vehicle_state *v, fx32 dt);
 #define VRX_PHYS_SUS_FREE     ((fx32)22938)     /* free length 0.35 m (zero force) */
 #define VRX_PHYS_SUS_MIN      ((fx32)6554)      /* bump-stop travel limit 0.10 m */
 #define VRX_PHYS_SUS_MAX      ((fx32)26214)     /* full-droop travel limit 0.40 m */
+/* Ground with relief (D-SW-5): a mount down to 1 m below the ground is
+ * still on the bump stop (deeper is no contact), and the four loads
+ * together are capped at 20000 N so the force and moment sums (lever arms
+ * up to 1.35 m) stay inside Q16.16. */
+#define VRX_PHYS_BUMP_DEPTH_MIN ((fx32)(-65536))      /* -1 m */
+#define VRX_PHYS_LOAD_TOTAL_MAX ((fx32)(20000 * 65536)) /* N */
 #define VRX_PHYS_SPRING_RATE  ((fx32)1966080000) /* 30000 N/m: Q16.16 tops out at
                                                   * 32767.99, so the spring rate
                                                   * is capped by the format. */

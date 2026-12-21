@@ -163,9 +163,11 @@ static fx_vec3 ground_normal(const vrx_phys_ground *g)
     return n;
 }
 
-vrx_wheel_contact vrx_phys_wheel_solve_ground(const vrx_vehicle_state *v,
-                                              fx_mat3 R, int wheel,
-                                              const vrx_phys_ground *g)
+/* floor: the lowest raw length still in contact (0 = the mount must be
+ * above the ground; D-SW-5 passes VRX_PHYS_BUMP_DEPTH_MIN). */
+static vrx_wheel_contact wheel_solve(const vrx_vehicle_state *v, fx_mat3 R,
+                                     int wheel, const vrx_phys_ground *g,
+                                     fx32 floor)
 {
     fx32 ground_y = g->height;
     vrx_wheel_contact c;
@@ -199,8 +201,10 @@ vrx_wheel_contact vrx_phys_wheel_solve_ground(const vrx_vehicle_state *v,
             /* ground beyond full droop: airborne, wheel hangs at SUS_MAX */
             c.in_contact = 0;
             c.length = VRX_PHYS_SUS_MAX;
-        } else if (L_i < VRX_ZERO) {
-            /* mount below the ground plane (degenerate): no contact */
+        } else if (L_i < floor) {
+            /* mount far below the ground (degenerate): no contact. A
+             * mount just below it (a hard landing, D-SW-5) is on the bump
+             * stop: in contact at SUS_MIN; vrx_sim lifts the car back. */
             c.in_contact = 0;
             c.length = VRX_PHYS_SUS_MIN;
         } else {
@@ -260,14 +264,33 @@ vrx_wheel_contact vrx_phys_wheel_solve_ground(const vrx_vehicle_state *v,
     return c;
 }
 
+vrx_wheel_contact vrx_phys_wheel_solve_ground(const vrx_vehicle_state *v,
+                                              fx_mat3 R, int wheel,
+                                              const vrx_phys_ground *g)
+{
+    return wheel_solve(v, R, wheel, g, VRX_ZERO);
+}
+
 void vrx_phys_suspension_solve_ground(const vrx_vehicle_state *v,
                                       fx_mat3 R,
                                       const vrx_phys_ground g[VRX_PHYS_WHEEL_COUNT],
                                       vrx_wheel_contact out[VRX_PHYS_WHEEL_COUNT])
 {
     int i;
+    int64_t sum = 0;
+
     for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
-        out[i] = vrx_phys_wheel_solve_ground(v, R, i, &g[i]);
+        out[i] = wheel_solve(v, R, i, &g[i], VRX_PHYS_BUMP_DEPTH_MIN);
+        sum += out[i].load;
+    }
+    /* D-SW-5: on a hard landing the four loads together would pass the
+     * Q16.16 range of the force and moment sums; scale them down to the
+     * cap together (same balance). The bump stop does the rest. */
+    if (sum > (int64_t)VRX_PHYS_LOAD_TOTAL_MAX) {
+        for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
+            out[i].load = (fx32)(((int64_t)out[i].load *
+                                  VRX_PHYS_LOAD_TOTAL_MAX) / sum);
+        }
     }
 }
 

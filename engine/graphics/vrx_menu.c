@@ -192,7 +192,10 @@ static void frame(builder *b, int color, int x, int y, int w, int h,
 
 /* Upper case names of the circuits for the squares. */
 static const char *const g_circuit_label[VRX_CIRCUIT_COUNT] = {
-    "TEST CIRCUIT", "OFF-ROAD 8"
+    "TEST CIRCUIT", "OFF-ROAD 8",
+#ifndef VRX_CIRCUIT_NO_SIDEWINDER
+    "SIDEWINDER"
+#endif
 };
 
 static void layout_main(const vrx_menu *menu, builder *b, int w, int h,

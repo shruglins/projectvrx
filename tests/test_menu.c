@@ -79,9 +79,10 @@ VRX_TEST(menu_car_and_circuit)
     press(&m, "a");
     VRX_ASSERT(m.screen == VRX_MENU_CIRCUIT && m.car == 1);
     press(&m, "rrr");
-    VRX_CHECK(m.cursor == VRX_CIRCUIT_COUNT - 1,
-              "the empty third square cannot be selected");
-    VRX_ASSERT(!vrx_menu_enabled(VRX_MENU_CIRCUIT, 2));
+    VRX_CHECK(m.cursor == 2, "three squares, no wrap");
+    /* The third square is the Sidewinder where it is built (D-SW-1). */
+    VRX_ASSERT(vrx_menu_enabled(VRX_MENU_CIRCUIT, 2) ==
+               (VRX_CIRCUIT_COUNT > 2));
     press(&m, "b");
     VRX_CHECK(m.screen == VRX_MENU_CAR && m.cursor == 1,
               "back to the car picked");
@@ -135,7 +136,7 @@ VRX_TEST(menu_track_lines)
     for (c = 0; c < VRX_CIRCUIT_COUNT; c++) {
         int n = vrx_menu_track_line(c, 10, 20, 100, 80, p,
                                     VRX_MENU_MAX_TRACK_POINTS);
-        int top = 999, bottom = -1;
+        int top = 999, bottom = -1, left = 999, right = -1;
 
         VRX_ASSERT(n == vrx_circuit_get(c)->cp_count *
                                 VRX_MENU_TRACK_STEPS + 1);
@@ -145,9 +146,12 @@ VRX_TEST(menu_track_lines)
                        p[i][1] <= 100);
             top = p[i][1] < top ? p[i][1] : top;
             bottom = p[i][1] > bottom ? p[i][1] : bottom;
+            left = p[i][0] < left ? p[i][0] : left;
+            right = p[i][0] > right ? p[i][0] : right;
         }
-        VRX_CHECK(top == 20 && bottom == 100,
-                  "the long way fills the box (both circuits are tall)");
+        VRX_CHECK((top == 20 && bottom == 100) ||
+                      (left == 10 && right == 110),
+                  "the long way fills the box");
     }
     VRX_ASSERT(vrx_menu_track_line(VRX_CIRCUIT_COUNT, 0, 0, 10, 10, p, 4) ==
                0);

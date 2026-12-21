@@ -78,6 +78,53 @@ void vrx_sim_set_external_force(vrx_sim_state *s, fx_vec3 force_world,
     s->ext_offset_body = offset_body;
 }
 
+/* Bump stop (D-SW-5): after the positions are integrated, lift the car
+ * so that no wheel mount is closer to the ground than SUS_MIN along the
+ * strut, and take out the speed into the ground at that wheel. The ground
+ * is the one the suspension solved against, moved by the slope for the
+ * car's travel (dx, dz) this tick: no second search. */
+static void bump_stop(vrx_vehicle_state *v,
+                      const vrx_phys_ground g[VRX_PHYS_WHEEL_COUNT],
+                      fx32 dx, fx32 dz)
+{
+    static const fx_vec3 body_down = { VRX_ZERO, -VRX_ONE, VRX_ZERO };
+    fx_mat3 R = fx_mat3_from_euler(v->rotation[0], v->rotation[1],
+                                   v->rotation[2]);
+    fx_vec3 down = fx_mat3_xform(R, body_down);
+    fx32 lift = VRX_ZERO, rate = VRX_ZERO;
+    int i, deepest = -1;
+
+    if (down.y > -6554) { /* strut not pointing down: no stop */
+        return;
+    }
+    for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
+        fx_vec3 mb, mw;
+        fx32 gy, need;
+
+        vrx_phys_wheel_mount_body(i, &mb);
+        mw = fx_mat3_xform(R, mb);
+        gy = fx32_add(g[i].height,
+                      fx32_add(fx32_mul(g[i].slope[0], dx),
+                               fx32_mul(g[i].slope[1], dz)));
+        /* mount.y must be at least gy - SUS_MIN * down.y */
+        need = fx32_sub(fx32_sub(gy, fx32_mul(VRX_PHYS_SUS_MIN, down.y)),
+                        fx32_add(v->position[1], mw.y));
+        if (need > lift) {
+            lift = need;
+            deepest = i;
+        }
+    }
+    if (deepest < 0) {
+        return;
+    }
+    v->position[1] = fx32_add(v->position[1], lift);
+    rate = fx32_add(fx32_mul(g[deepest].slope[0], v->velocity[0]),
+                    fx32_mul(g[deepest].slope[1], v->velocity[2]));
+    if (v->velocity[1] < rate) {
+        v->velocity[1] = rate;
+    }
+}
+
 void vrx_sim_step(vrx_sim_state *s, const vrx_sim_input *input)
 {
     vrx_sim_step_telemetry(s, input, NULL);
@@ -105,6 +152,9 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
     fx_vec3 force = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
     fx_vec3 moment = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
     vrx_track_hit track_hit;
+    vrx_phys_ground ground[VRX_PHYS_WHEEL_COUNT];
+    fx32 old_x = v->position[0], old_z = v->position[2];
+    int on_stop = 0;
     int i;
 
     /* S3b-4 (D-S3-19/20, D-S3-14 wiring point): per-surface mu. Detect
@@ -146,7 +196,6 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
          * segment so a road above or below is never picked. A flat
          * circuit skips this: its ground is the plane y = 0, and the
          * general path would give the same numbers at more cost. */
-        vrx_phys_ground ground[VRX_PHYS_WHEEL_COUNT];
         fx_mat3 R = fx_mat3_from_euler(v->rotation[0], v->rotation[1],
                                        v->rotation[2]);
         for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
@@ -165,6 +214,12 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
             ground[i].slope[1] = tg.slope[1];
         }
         vrx_phys_suspension_solve_ground(v, R, ground, contacts);
+        for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
+            if (contacts[i].in_contact &&
+                contacts[i].length == VRX_PHYS_SUS_MIN) {
+                on_stop = 1;
+            }
+        }
     } else {
         vrx_phys_suspension_solve(v, VRX_PHYS_GROUND_Y, contacts);
     }
@@ -277,6 +332,14 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
     }
 
     vrx_phys_integrate_positions(v, VRX_SIM_DT);
+
+    /* Bump stop (D-SW-5): a wheel that reached it this tick holds the car
+     * up - no mount ends closer to the ground than SUS_MIN, and the car
+     * stops sinking into it. Ground with relief only. */
+    if (on_stop) {
+        bump_stop(v, ground, fx32_sub(v->position[0], old_x),
+                  fx32_sub(v->position[2], old_z));
+    }
 
     /* Track boundary (S3b-5, D-S3-35): resolved last, on the new position,
      * so a step never ends with the car through the barrier. No track or
