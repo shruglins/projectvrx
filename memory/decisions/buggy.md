@@ -275,3 +275,27 @@ the parallel physics session.
 - Not measured: Saturn frame times with six buggies (the Sidewinder race).
   The static model data grew with VRX_CAR_MAX_PARTS 8 (estimated, not
   measured: about 12 KB more bss; the disc's bss is now 539264 bytes).
+
+## D-BUG-5 - Fourth car in the menus, circuits per car (2026-12-21 17:51) - by: claude
+
+- Task buggy-5. Car screen: four squares in the existing order, Autobahn
+  3, Henry F, Bird Roadster, Buggy (VRX_MENU_CAR_SLOTS 4; the circuit
+  screen keeps three). Shared layout (vrx_menu.c), so PC and Saturn match.
+  The menu car views stand each car at its own ride height
+  (vrx_sim_reset_car).
+- Rule (owner 2026-12-21): Sidewinder is for the buggy only; the buggy may
+  race every circuit. engine/world/vrx_circuits.c vrx_circuit_allows_car /
+  vrx_circuit_car_for. On the circuit screen a circuit the picked car
+  cannot race is drawn dim (track line and name) and cannot be selected
+  (the cursor skips it); a saloon opening the screen on the Sidewinder
+  lands on the first circuit it can race.
+- PC: argument "buggy" (or --car=3, from buggy-4); "sidewinder" with a
+  saloon starts with the buggy; C to the Sidewinder switches to the buggy;
+  key M cycles the cars the circuit allows. Saturn: pad Y the same cycle;
+  R/Z to the Sidewinder and every race start apply the rule (race_begin).
+- Changed on purpose: M / Y used to change looks only, the race going on;
+  the cars now differ in their physics (car choice is a race input,
+  D-BUG-2), so M / Y start a new race with the new car.
+- Checks: PC build, ctest green (menu tests: four squares, saloon stops
+  before the greyed Sidewinder, buggy reaches it, cursor moved off it),
+  PC launch "sidewinder" picks the buggy, Saturn disc built.

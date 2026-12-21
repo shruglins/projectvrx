@@ -71,16 +71,17 @@ VRX_TEST(menu_car_and_circuit)
     vrx_menu m;
 
     vrx_menu_init(&m, 0, 0);
-    VRX_ASSERT(press(&m, "arrr") == 0);
-    VRX_CHECK(m.screen == VRX_MENU_CAR && m.cursor == 2,
-              "three cars, no wrap");
-    press(&m, "l");
+    VRX_ASSERT(press(&m, "arrrr") == 0);
+    VRX_CHECK(m.screen == VRX_MENU_CAR && m.cursor == 3,
+              "four cars (buggy-5), no wrap");
+    press(&m, "ll");
     VRX_ASSERT(m.cursor == 1);
     press(&m, "a");
     VRX_ASSERT(m.screen == VRX_MENU_CIRCUIT && m.car == 1);
     press(&m, "rrr");
-    VRX_CHECK(m.cursor == 2, "three squares, no wrap");
-    /* The third square is the Sidewinder (D-SW-1). */
+    VRX_CHECK(m.cursor == 1,
+              "a saloon stops before the Sidewinder (greyed, D-BUG-5)");
+    /* The third square is the Sidewinder (D-SW-1), shown. */
     VRX_ASSERT(vrx_menu_enabled(VRX_MENU_CIRCUIT, 2));
     press(&m, "b");
     VRX_CHECK(m.screen == VRX_MENU_CAR && m.cursor == 1,
@@ -88,6 +89,25 @@ VRX_TEST(menu_car_and_circuit)
     VRX_ASSERT(press(&m, "ara") == 1);
     VRX_ASSERT(m.screen == VRX_MENU_START && m.car == 1 &&
                m.circuit == VRX_CIRCUIT_OFFROAD_8);
+
+    /* The buggy may race all three circuits. */
+    vrx_menu_init(&m, 0, 0);
+    press(&m, "arrra");
+    VRX_ASSERT(m.screen == VRX_MENU_CIRCUIT && m.car == VRX_CAR_BUGGY);
+    press(&m, "rr");
+    VRX_CHECK(m.cursor == 2, "the buggy reaches the Sidewinder");
+    VRX_ASSERT(press(&m, "a") == 1);
+    VRX_ASSERT(m.circuit == VRX_CIRCUIT_SIDEWINDER);
+
+    /* A saloon opening the circuit screen on the Sidewinder lands on a
+     * circuit it can race. */
+    vrx_menu_init(&m, 0, VRX_CIRCUIT_SIDEWINDER);
+    press(&m, "aa");
+    VRX_CHECK(m.screen == VRX_MENU_CIRCUIT && m.cursor == 0,
+              "cursor moved off the greyed Sidewinder");
+    press(&m, "a");
+    VRX_CHECK(m.screen == VRX_MENU_START &&
+              m.circuit == VRX_CIRCUIT_TEST, "picked the test circuit");
 }
 
 /* Every item inside the screen, squares black or yellow as the owner asked. */
@@ -116,7 +136,8 @@ static void check_layout(int w, int h)
                            d[i].color == VRX_COLOR_MENU_BLACK);
             }
         }
-        VRX_CHECK(frames == 3 && yellow == 1, "three squares, one yellow");
+        VRX_CHECK(frames == (s == 1 ? 4 : 3) && yellow == 1,
+                  "four car or three circuit squares, one yellow");
     }
 }
 
@@ -194,7 +215,7 @@ VRX_TEST(menu_pc_picture)
                       "a car fills part of its square");
         }
     }
-    VRX_ASSERT(cars == 3);
+    VRX_ASSERT(cars == VRX_CAR_MODEL_COUNT);
     VRX_CHECK(count_color(VRX_COLOR_MENU_YELLOW, 0, 0, VRX_RENDER_WIDTH,
                           VRX_RENDER_HEIGHT) > 500,
               "the selected square is yellow");

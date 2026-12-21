@@ -694,6 +694,9 @@ int main(int argc, char **argv)
     g_perf_start_us = pc_now_us();
 #endif
     load_circuit(circuit);
+    /* buggy-5 (D-BUG-5): a car the circuit allows (Sidewinder: buggy) */
+    g_car_model = vrx_circuit_car_for(circuit, g_car_model,
+                                      VRX_CAR_MODEL_COUNT);
     printf("car: %s (M = next car)\n", vrx_car_model_name(g_car_model));
     {
         uint8_t cars[VRX_RACE_MAX_CARS];
@@ -715,7 +718,7 @@ int main(int argc, char **argv)
         int64_t tick_time = (pc_now_us() - start_us) * 3;
         int64_t due = tick_time / 50000;
         int64_t want = due - (int64_t)sim_p->tick;
-        int i;
+        int i, car_changed = 0;
 
         pc_keys_poll(&keys);
         quit = keys.quit;
@@ -727,6 +730,9 @@ int main(int argc, char **argv)
             /* C: the next circuit, a new race on it (S5-8). */
             circuit = (circuit + 1) % VRX_CIRCUIT_COUNT;
             load_circuit(circuit);
+            g_car_model = vrx_circuit_car_for(circuit, g_car_model,
+                                              VRX_CAR_MODEL_COUNT);
+            car_changed = 1;
             keys.reset = 1;
         }
         if (keys.view) {
@@ -743,8 +749,15 @@ int main(int argc, char **argv)
 #endif
         }
         if (keys.car) {
-            /* M: the next car model, looks only - the race goes on. */
-            g_car_model = (g_car_model + 1) % VRX_CAR_SALOON_COUNT;
+            /* M: the next car the circuit allows, a new race with it
+             * (buggy-5, D-BUG-5: the cars differ in their physics now). */
+            g_car_model = vrx_circuit_car_for(
+                circuit, (g_car_model + 1) % VRX_CAR_MODEL_COUNT,
+                VRX_CAR_MODEL_COUNT);
+            car_changed = 1;
+            keys.reset = 1;
+        }
+        if (car_changed) {
             printf("car: %s\n", vrx_car_model_name(g_car_model));
 #ifdef _WIN32
             scene_now.car_model = g_car_model;

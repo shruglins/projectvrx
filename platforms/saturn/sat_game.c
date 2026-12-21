@@ -303,6 +303,9 @@ static void race_begin(int cars, int laps)
     uint8_t car[VRX_RACE_MAX_CARS];
     int k;
 
+    /* a car the circuit allows (buggy-5, D-BUG-5: Sidewinder = buggy) */
+    g_car_model = vrx_circuit_car_for(g_circuit, g_car_model,
+                                      VRX_CAR_MODEL_COUNT);
     car[0] = (uint8_t)g_car_model;
     for (k = 1; k < VRX_RACE_MAX_CARS; k++) {
         car[k] = (uint8_t)((g_car_model + k) % VRX_CAR_SALOON_COUNT);
@@ -663,10 +666,15 @@ static void name_show(const char *name)
     }
 }
 
-/* Y: the next car model. */
+/* Y: the next car the circuit allows (Autobahn 3, Henry F, Bird Roadster,
+ * Buggy; on the Sidewinder only the buggy), and a new race with it: the
+ * cars differ in their physics (buggy-5, D-BUG-5). */
 static void car_next(void)
 {
-    g_car_model = (g_car_model + 1) % VRX_CAR_SALOON_COUNT;
+    g_car_model = vrx_circuit_car_for(
+        g_circuit, (g_car_model + 1) % VRX_CAR_MODEL_COUNT,
+        VRX_CAR_MODEL_COUNT);
+    game_init(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
     name_show(vrx_car_model_name(g_car_model));
 }
 

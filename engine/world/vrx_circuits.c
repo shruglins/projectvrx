@@ -2,6 +2,8 @@
 
 #include "world/vrx_circuits.h"
 
+#include "physics/vrx_car_params.h"
+
 #include <stddef.h>
 
 #include "world/track_circuit_v1.h"
@@ -41,4 +43,29 @@ uint16_t vrx_circuit_load(int id)
         vrx_scenery_init();
     }
     return n;
+}
+
+int vrx_circuit_allows_car(int id, int car)
+{
+    if (id < 0 || id >= VRX_CIRCUIT_COUNT) {
+        return 0;
+    }
+    if (id == VRX_CIRCUIT_SIDEWINDER) {
+        return car == VRX_CAR_PARAMS_BUGGY;
+    }
+    return 1;
+}
+
+int vrx_circuit_car_for(int id, int car, int count)
+{
+    int k;
+
+    for (k = 0; k < count; k++) {
+        int c = (car + k) % count;
+
+        if (vrx_circuit_allows_car(id, c)) {
+            return c;
+        }
+    }
+    return car;
 }
