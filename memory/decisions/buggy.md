@@ -152,3 +152,37 @@ Entries are D-BUG-n.
 - Checks: PC build, ctest green (new test buggy_rest_and_launch: ride
   height, no creep, rear drive only, 5 s launch 10..30 m/s, no
   saturation; saloon pins unchanged), Saturn disc built (shared physics).
+
+## D-BUG-4 - Landing assist (2026-12-21 17:41) - by: claude
+
+- Task buggy-3. vrx_car_params.landing_assist, one strength 0..1, 0 = off
+  (the saloons: their step never enters it, pins unchanged). Buggy: 1.0.
+- Only while all four wheels are off the ground (after the velocity
+  integration, before the positions): yaw rate loses strength x 10 % per
+  tick; pitch and roll rates move strength x 10 % per tick toward the rate
+  that closes the attitude error in 1/6 s (gain 6 /s). Target attitude: the
+  ground under the four mounts (front minus rear over the wheelbase, left
+  minus right over the track; already searched for the suspension, no new
+  search) on circuits with relief, level elsewhere. Only angular velocity
+  changes: no speed, no steering. fx32, deterministic (engine/core/vrx_sim.c
+  landing_assist()). Sign conventions checked: + pitch = nose up, + roll =
+  left side up.
+- CORRECTION to D-BUG-3: the probe counted the bump stop at the saloon's
+  0.10 m for every car; it now uses each car's own sus_min (0.24 m for the
+  buggy). Corrected buggy numbers without the assist: Sidewinder solo 6
+  stop wheel-ticks / 3 events (D-BUG-3 said 0 / 0), 6 cars 11 / 7 (said
+  0 / 0). Still far below the saloon's 40 / 18 and 80 / 36.
+- Probe now also reports, per jump landing, the ticks from the first wheel
+  down to all four (spread_max) and the landings with <= 3 ticks (flat4).
+- Strength sweep, buggy (Sidewinder, field sizes 1 / 6 / 3 / 4 cars):
+  | assist | max yaw-rate change at jump landing (rad/s) | spread_max (ticks) |
+  |---|---|---|
+  | 0 | 0.93 / 1.00 / 2.57 / 2.34 | 10 / 30 / 22 / 18 |
+  | 0.6 | 0.74 / 2.02 / 1.13 / 1.25 | 13 / 7 / 19 / 16 |
+  | 1.0 | 0.93 / 1.02 / 1.15 / 0.63 | 5 / 4 / 16 / 15 |
+  1.0 kept. With it: solo lap 4240 ticks, 6 cars 3721 (current car 3723),
+  flat landings 4 of 8, no saturation.
+- Test buggy_landing_assist: 3 m up, 2 rad/s yaw, 8 degrees roll; after
+  0.5 s the yaw rate is < 0.2 rad/s and the roll within 1.6 degrees, no
+  speed added; a saloon keeps its yaw rate.
+- Checks: PC build, ctest green, Saturn disc built.

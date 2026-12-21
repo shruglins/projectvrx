@@ -66,6 +66,10 @@ typedef struct vrx_car_params {
     /* Drag (N per (m/s)^2) and brake capability (N total). */
     fx32 drag_c;
     fx32 brake_max;
+    /* Landing assist strength 0..1 (buggy-3, D-BUG-4): while all four
+     * wheels are in the air, yaw damping and pitch/roll eased toward the
+     * ground below. 0 = off (saloon). */
+    fx32 landing_assist;
 } vrx_car_params;
 
 /* Cars in the table: the three saloons and the buggy (car model ids). */

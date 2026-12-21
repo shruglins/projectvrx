@@ -137,6 +137,63 @@ static void bump_stop(vrx_vehicle_state *v,
     }
 }
 
+/* Landing assist (buggy-3, D-BUG-4): only while all four wheels are off
+ * the ground, damp the yaw rate and ease pitch and roll toward the ground
+ * under the car, so it lands on four wheels. strength 0..1 (0 = off): per
+ * tick the yaw rate loses strength * 10 %, and the pitch and roll rates
+ * move strength * 10 % of the way to the rate that closes the attitude
+ * error in 1/6 s. Only angular velocity changes: never speed or steering.
+ * g: the ground under the four mounts on a circuit with relief (NULL =
+ * level ground). fx32, deterministic. */
+#define VRX_ASSIST_BLEND ((fx32)6554)        /* 0.1 per tick at strength 1 */
+#define VRX_ASSIST_GAIN  ((fx32)(6 * 65536)) /* 1/s */
+
+static fx32 turn_err_rad(fx_turn want, fx_turn have)
+{
+    int32_t e = (int16_t)(uint16_t)(want - have); /* turn units, wrapped */
+
+    return (fx32)(((int64_t)e * VRX_2PI) >> 16);
+}
+
+static void landing_assist(vrx_vehicle_state *v, const vrx_car_params *cp,
+                           const vrx_phys_ground *g)
+{
+    fx32 b = fx32_mul(cp->landing_assist, VRX_ASSIST_BLEND);
+    fx32 c = fx_cos(v->rotation[0]), sn = fx_sin(v->rotation[0]);
+    fx32 wx = v->angular_velocity[0], wz = v->angular_velocity[2];
+    fx32 w_pitch = fx32_sub(fx32_mul(c, wx), fx32_mul(sn, wz));
+    fx32 w_roll = fx32_add(fx32_mul(sn, wx), fx32_mul(c, wz));
+    fx_turn pitch_t = 0, roll_t = 0;
+    fx32 want_p, want_r;
+
+    if (g != NULL) {
+        /* ground slope under the car: front minus rear over the
+         * wheelbase (nose up is + pitch), left minus right over the
+         * track (left up is + roll); small angles, tan ~ angle */
+        fx32 hf = fx32_add(g[0].height, g[1].height) >> 1;
+        fx32 hr = fx32_add(g[2].height, g[3].height) >> 1;
+        fx32 hl = fx32_add(g[0].height, g[2].height) >> 1;
+        fx32 hrt = fx32_add(g[1].height, g[3].height) >> 1;
+        fx32 tp = fx32_div(fx32_sub(hf, hr),
+                           fx32_add(cp->wb_front, cp->wb_rear));
+        fx32 tr = fx32_div(fx32_sub(hl, hrt),
+                           fx32_add(cp->track_half, cp->track_half));
+
+        pitch_t = (fx_turn)(int)fx32_div(tp, VRX_2PI);
+        roll_t = (fx_turn)(int)fx32_div(tr, VRX_2PI);
+    }
+    want_p = fx32_mul(turn_err_rad(pitch_t, v->rotation[1]), VRX_ASSIST_GAIN);
+    want_r = fx32_mul(turn_err_rad(roll_t, v->rotation[2]), VRX_ASSIST_GAIN);
+    w_pitch = fx32_add(w_pitch, fx32_mul(fx32_sub(want_p, w_pitch), b));
+    w_roll = fx32_add(w_roll, fx32_mul(fx32_sub(want_r, w_roll), b));
+    v->angular_velocity[0] = fx32_add(fx32_mul(c, w_pitch),
+                                      fx32_mul(sn, w_roll));
+    v->angular_velocity[2] = fx32_sub(fx32_mul(c, w_roll),
+                                      fx32_mul(sn, w_pitch));
+    v->angular_velocity[1] = fx32_sub(v->angular_velocity[1],
+                                      fx32_mul(v->angular_velocity[1], b));
+}
+
 void vrx_sim_step(vrx_sim_state *s, const vrx_sim_input *input)
 {
     vrx_sim_step_telemetry(s, input, NULL);
@@ -322,6 +379,13 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
     /* Rigid-body integration (S2a): velocities first, then positions and
      * rotations. Semi-implicit Euler; see docs/physics.md for the order. */
     vrx_phys_integrate_velocities(v, force, moment, VRX_SIM_DT);
+
+    /* Landing assist (buggy-3, D-BUG-4): off (0) for the saloons. */
+    if (cp->landing_assist > 0 && !contacts[0].in_contact &&
+        !contacts[1].in_contact && !contacts[2].in_contact &&
+        !contacts[3].in_contact) {
+        landing_assist(v, cp, vrx_track_has_relief() ? ground : NULL);
+    }
 
     /* Static brake hold (D-S2d-5/D-S2d-6; replaces the S1c no-reverse
      * clamp): with the brake applied and the car at (near-)standstill

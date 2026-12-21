@@ -85,6 +85,9 @@ typedef struct probe_result {
     long bnc_tot, bnc_max, jbnc_tot, jbnc_max;
     fx32 yaw_max, yawl_max, dyawl_max, jyawl_max, jdyawl_max;
     long lost_t, lost_seg, wall_t;
+    /* buggy-3: jump landings, ticks from the first wheel down to all
+     * four (capped at 30): the most, and how many took <= 3 ticks */
+    long spread_max, flat4;
     int saturated;
 } probe_result;
 
@@ -100,7 +103,7 @@ static void probe_run(int circuit, int cars, int car, probe_result *out)
     vrx_race *r = &g_race;
     vrx_sim_telemetry tm;
     int t = 0, i, prev_air = 0, prev_stop = 0, air_run = 0;
-    int lap_start = -1;
+    int lap_start = -1, spread = -1, spread_jump = 0;
     /* Current landing window (-1 = none). */
     int land_age = -1, land_jump = 0, last_sign = 0;
     long land_bnc = 0;
@@ -152,7 +155,8 @@ static void probe_run(int circuit, int cars, int car, probe_result *out)
             sum = fx32_add(sum, wt->suspension_length);
             if (wt->in_contact) {
                 contact++;
-                if (wt->suspension_length <= VRX_PHYS_SUS_MIN) {
+                if (wt->suspension_length <=
+                    vrx_car_params_get(car)->sus_min) {
                     stop++;
                 }
             }
@@ -210,10 +214,29 @@ static void probe_run(int circuit, int cars, int car, probe_result *out)
             out->landings++;
             out->jump_landings += jump;
             land_age = 0;
+            spread = 0;
+            spread_jump = jump;
             land_jump = jump;
             land_bnc = 0;
             last_sign = 0;
             air_run = 0;
+        }
+
+        /* Landing spread (buggy-3). */
+        if (spread >= 0 && !air) {
+            if (contact == 4 || spread >= 30) {
+                if (spread_jump) {
+                    out->flat4 += spread <= 3;
+                    if (spread > out->spread_max) {
+                        out->spread_max = spread;
+                    }
+                }
+                spread = -1;
+            } else {
+                spread++;
+            }
+        } else if (air) {
+            spread = -1;
         }
 
         /* Landing window: bounce and yaw. */
@@ -369,12 +392,13 @@ int main(int argc, char **argv)
            "landings=%ld jlandings=%ld bnc_tot=%ld bnc_max=%ld "
            "jbnc_tot=%ld jbnc_max=%ld yaw_max=%.3f yawl_max=%.3f "
            "dyawl_max=%.3f jyawl_max=%.3f jdyawl_max=%.3f wall_t=%ld "
-           "lost_t=%ld lost_seg=%ld sat=%d\n",
+           "lost_t=%ld lost_seg=%ld spread_max=%ld flat4=%ld sat=%d\n",
            car, circuit_name(p.circuit), p.cars, p.done, p.race_t, p.lap_t,
            p.stop_wt, p.stop_t, p.bottom_ev, p.air_t, p.air_t / 60.0,
            p.air_ph, p.jumps, p.air_max, p.landings, p.jump_landings,
            p.bnc_tot, p.bnc_max, p.jbnc_tot, p.jbnc_max, f(p.yaw_max),
            f(p.yawl_max), f(p.dyawl_max), f(p.jyawl_max), f(p.jdyawl_max),
-           p.wall_t, p.lost_t, p.lost_seg, p.saturated);
+           p.wall_t, p.lost_t, p.lost_seg, p.spread_max, p.flat4,
+           p.saturated);
     return p.done ? 0 : 1;
 }

@@ -554,6 +554,48 @@ static void buggy_rest_and_launch(void)
     VRX_CHECK(!vrx_fx32_saturated(), "buggy never saturates");
 }
 
+
+/* buggy-3 (D-BUG-4): landing assist. The buggy 3 m up, yawing at 2 rad/s
+ * and rolled 8 degrees: after 0.5 s in the air the yaw rate is nearly gone
+ * and it is level again; its speed is untouched (only the angular
+ * velocity changes). A saloon thrown the same way keeps its yaw rate. */
+static void buggy_landing_assist(void)
+{
+    vrx_sim_state s;
+    vrx_sim_input in = { 0, 0, 0 };
+    int car, i;
+
+    for (car = 0; car <= VRX_CAR_PARAMS_BUGGY; car += VRX_CAR_PARAMS_BUGGY) {
+        fx32 vz0;
+
+        vrx_sim_reset_car(&s, car);
+        s.vehicle.position[1] += fx32_from_int(3);
+        s.vehicle.velocity[2] = fx32_from_int(15);
+        s.vehicle.angular_velocity[1] = fx32_from_int(2);
+        s.vehicle.rotation[2] = 1456; /* 8 degrees */
+        vz0 = s.vehicle.velocity[2];
+        for (i = 0; i < 30; i++) {
+            vrx_sim_step(&s, &in);
+        }
+        if (car == 0) {
+            VRX_CHECK(s.vehicle.angular_velocity[1] > fx32_from_float(1.9f),
+                      "saloon: no assist");
+        } else {
+            VRX_CHECK(s.vehicle.angular_velocity[1] < fx32_from_float(0.2f),
+                      "buggy: yaw rate damped in the air");
+            printf("    buggy after 0.5 s: roll %d pitch %d yaw rate %.3f\n",
+                   (int16_t)s.vehicle.rotation[2],
+                   (int16_t)s.vehicle.rotation[1],
+                   fx32_to_float(s.vehicle.angular_velocity[1]));
+            VRX_CHECK((int16_t)s.vehicle.rotation[2] < 300 &&
+                      (int16_t)s.vehicle.rotation[2] > -300,
+                      "buggy: within 1.6 degrees of level before landing");
+            VRX_CHECK(s.vehicle.velocity[2] <= vz0,
+                      "buggy: the assist adds no speed");
+        }
+    }
+}
+
 const vrx_test_case vrx_vehicle_tests[] = {
     { "accel_monotonic_under_throttle", accel_monotonic_under_throttle },
     { "brake_monotonic_to_stop", brake_monotonic_to_stop },
@@ -568,6 +610,7 @@ const vrx_test_case vrx_vehicle_tests[] = {
     { "gear_progression_under_throttle", gear_progression_under_throttle },
     { "car_params_saloons_identical", car_params_saloons_identical },
     { "buggy_rest_and_launch", buggy_rest_and_launch },
+    { "buggy_landing_assist", buggy_landing_assist },
 };
 
 const int vrx_vehicle_count =
