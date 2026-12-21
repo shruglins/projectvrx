@@ -279,6 +279,17 @@ static void sound_race(void)
     stage_end(STAGE_SOUND, &start);
 }
 
+/* Once, before the first use: the runner commands skip the menus. */
+static void sound_ready(void)
+{
+    static bool ready;
+
+    if (!ready) {
+        vrx_sound_init(&g_sound);
+        ready = true;
+    }
+}
+
 static void sound_off(void)
 {
     vrx_sound_silence(&g_sound);
@@ -427,6 +438,7 @@ static void stats_clear(void)
 static void game_init(int cars, int laps)
 {
     physics_wait();
+    sound_ready();
     vrx_circuit_load(g_circuit);
     race_begin(cars, laps);
     memset(g_overview_fit, 0, sizeof g_overview_fit); /* fit again */
@@ -791,7 +803,7 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times)
     pad_state pad;
 
     physics_wait();
-    vrx_sound_init(&g_sound);
+    sound_ready();
     vrx_menu_init(&menu, g_car_model, g_circuit);
     (void)vrx_car_model_get(0); /* builds the models now, not in a picture */
     sat_hud_show(false);
@@ -1123,7 +1135,14 @@ static void race_measure(uint32_t end)
     report_stages(g_sim.tick - start, blanks, g_race.car_count);
     sat_host_printf("sound: %lu starts, %lu bad words in sound RAM\n",
                     (unsigned long)sat_sound_starts(),
-                    (unsigned long)sat_sound_errors());
+                    (unsigned long)sat_sound_loaded()->errors);
+    sat_host_printf("sound: %lu of %lu bytes from the disc in %lu ms, "
+                    "tries %d, checksum %08lx\n",
+                    (unsigned long)sat_sound_loaded()->bytes,
+                    (unsigned long)VRX_SOUND_BANK_BYTES,
+                    (unsigned long)sat_sound_loaded()->ms,
+                    sat_sound_loaded()->tries,
+                    (unsigned long)sat_sound_checksum());
     report_parts();
 }
 

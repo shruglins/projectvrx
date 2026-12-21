@@ -8,16 +8,28 @@
 
 #include "audio/vrx_sound.h"
 
-/* 68000 off, all slots quiet, samples copied to sound RAM (once, at boot).
- * Checks a few of them by reading back: see sat_sound_errors. */
+/* What loading the samples did, for the runner. */
+typedef struct sat_sound_load {
+    uint32_t bytes;  /* of VRX_SOUND_BANK_BYTES; fewer: the game is silent */
+    uint32_t errors; /* sound RAM words that did not read back as written */
+    uint32_t ms;     /* all tries */
+    int tries;
+} sat_sound_load;
+
+/* 68000 off, all slots quiet, samples from the disc's SOUND.BIN to sound RAM
+ * (once, at boot, D-SND-9). If that fails the volume stays 0 and the game
+ * runs silent. Needs sat_time_init. */
 void sat_sound_init(void);
 
 /* Voices to slots; only what changed is written. Once per picture, on the
  * first CPU, with no VDP transfer running. */
 void sat_sound_update(const vrx_sound *sound);
 
-/* Sound RAM words that did not read back as written (0 = good). */
-uint32_t sat_sound_errors(void);
+const sat_sound_load *sat_sound_loaded(void);
+
+/* Over the samples as they are in sound RAM now: rotate left by one, add the
+ * next 16-bit word. Slow (reads all of it). */
+uint32_t sat_sound_checksum(void);
 
 /* For the runner: the sample position of a slot, in 4096-sample steps, and
  * its envelope level, as the SCSP reports them (it is playing when the

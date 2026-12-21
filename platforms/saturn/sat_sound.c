@@ -4,6 +4,7 @@
 
 #include <yaul.h>
 
+#include "sat_cd.h"
 #include "sat_time.h"
 
 /* Cache-through addresses. 16-bit accesses only: the SCSP is behind a
@@ -32,11 +33,50 @@ static struct {
     bool playing;
     uint16_t key, tl, pitch, out;
 } g_slot[VRX_VOICE_COUNT];
-static uint32_t g_errors, g_starts;
+static uint32_t g_starts;
+static sat_sound_load g_load;
+
+#define LOAD_TRIES 3
+#define LOAD_MS    15000u /* for all tries: then the game runs silent */
+
+/* The sample file of the disc to sound RAM, one sector at a time. */
+static bool load_bank(void)
+{
+    static uint16_t sector[SAT_CD_SECTOR_WORDS];
+    uint32_t lba, bytes, words, i;
+
+    g_load.bytes = 0;
+    g_load.errors = 0;
+    if (!sat_cd_init() || !sat_cd_find("SOUND.BIN", sector, &lba, &bytes) ||
+        bytes != VRX_SOUND_BANK_BYTES ||
+        !sat_cd_start(lba, (bytes + SAT_CD_SECTOR_BYTES - 1) /
+                               SAT_CD_SECTOR_BYTES)) {
+        return false;
+    }
+    while (g_load.bytes < bytes) {
+        volatile uint16_t *to = SOUND_RAM + g_load.bytes / 2;
+
+        if (!sat_cd_next(sector)) {
+            return false;
+        }
+        words = (bytes - g_load.bytes) / 2;
+        if (words > SAT_CD_SECTOR_WORDS) {
+            words = SAT_CD_SECTOR_WORDS;
+        }
+        for (i = 0; i < words; i++) {
+            to[i] = sector[i];
+        }
+        for (i = 0; i < words; i++) {
+            g_load.errors += to[i] != sector[i];
+        }
+        g_load.bytes += words * 2;
+    }
+    return true;
+}
 
 void sat_sound_init(void)
 {
-    const uint16_t *data = (const uint16_t *)(const void *)vrx_sound_bank;
+    bool loaded = false;
     uint32_t i;
     int k;
 
@@ -50,19 +90,20 @@ void sat_sound_init(void)
     }
     SLOT(0)[R_KEY] = KEY_EXECUTE; /* everything the BIOS played: off */
 
-    for (i = 0; i < VRX_SOUND_BANK_BYTES / 2; i++) {
-        SOUND_RAM[i] = data[i];
+    sat_cd_begin(LOAD_MS);
+    for (g_load.tries = 0; g_load.tries < LOAD_TRIES && !loaded;
+         g_load.tries++) {
+        loaded = load_bank();
     }
-    g_errors = 0;
-    for (i = 0; i < VRX_SOUND_BANK_BYTES / 2; i += 61) {
-        g_errors += SOUND_RAM[i] != data[i];
-    }
+    g_load.ms = sat_cd_ms();
     for (i = 0; i < VRX_VOICE_COUNT; i++) {
         g_slot[i].playing = false;
         g_slot[i].key = 0;
     }
     g_starts = 0;
-    SCSP_COMMON[0] = 0x020F; /* full master volume */
+    if (loaded) {
+        SCSP_COMMON[0] = 0x020F; /* full master volume */
+    }
 }
 
 static uint16_t tl_of(const vrx_voice *v)
@@ -149,9 +190,20 @@ void sat_sound_update(const vrx_sound *sound)
     }
 }
 
-uint32_t sat_sound_errors(void)
+const sat_sound_load *sat_sound_loaded(void)
 {
-    return g_errors;
+    return &g_load;
+}
+
+uint32_t sat_sound_checksum(void)
+{
+    uint32_t sum = 0;
+    uint32_t i;
+
+    for (i = 0; i < VRX_SOUND_BANK_BYTES / 2; i++) {
+        sum = (sum << 1 | sum >> 31) + SOUND_RAM[i];
+    }
+    return sum;
 }
 
 uint32_t sat_sound_starts(void)

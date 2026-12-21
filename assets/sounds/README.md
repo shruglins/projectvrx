@@ -31,7 +31,8 @@ use the 8 bits.
 | **Everything** | **311,088 (303.8 KB)** |
 | **Left over** | **213,200 (208.2 KB)** |
 
-The game loads everything at boot. Music played as CD audio tracks needs no
+The game loads everything at boot, from the file SOUND.BIN on the disc
+(D-SND-9), straight into sound RAM; main memory holds none of it. Music played as CD audio tracks needs no
 sound RAM. If more room is needed, the finish jingle is the first to halve
 (37 KB; 11025 Hz makes it 19 KB).
 
@@ -43,9 +44,10 @@ sound RAM. If more room is needed, the finish jingle is the first to halve
 | `engine/audio/vrx_sound_bank.*`, `vrx_sound_files.h` | written by `gen_sfx.py` from the same data as the manifest |
 | `engine/audio/vrx_sound_mix.c` | software mixer, used by the PC |
 | `platforms/pc/pc_sound.c` | SDL output |
-| `platforms/saturn/sat_sound.c` | SCSP slots, written by the first SH-2 |
+| `platforms/saturn/sat_sound.c` | loads the samples at boot; SCSP slots, written by the first SH-2 |
+| `platforms/saturn/sat_cd.c` | reads files from the disc |
 
 Engine values in the manifest are in "sound rpm": game rpm * 146 / 256 + 250
 (D-SND-5). Speed of a loop: `(sound_rpm * saturn_rpm_k) >> 12`, 0x10000 =
 44100 Hz. After changing a sound, run `gen_sfx.py`, then rebuild both games
-(Saturn: `tools/saturn_build.sh clean`).
+(the Saturn build makes SOUND.BIN again by itself).

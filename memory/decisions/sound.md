@@ -56,7 +56,9 @@ Saturn, run minimal tests since you can't listen".
 - engine/audio/vrx_sound.c reads the race once per picture and writes 14
   voices (sample, level, pan, speed). It never writes the race: the race
   hash is the same with sound (test suite 22).
-- The samples are linked into both programs (.incbin). The PC plays the
+- The samples are linked into the PC program (.incbin); the Saturn reads
+  them from a file on the disc (corrected 2026-12-22 00:37, D-SND-9: linked
+  in, the program was 82 KB over the 1 MB of work RAM). The PC plays the
   Saturn samples too, through vrx_sound_mix.c with the SCSP's pitch steps,
   so the PC is a preview of the disc. The 16-bit PC WAVs are not used yet.
 - Hits are found by a jump in ground speed, not the contact flags, which
@@ -72,8 +74,30 @@ Saturn, run minimal tests since you can't listen".
 ## D-SND-8 - Saturn: the SH-2 writes the SCSP (2026-12-22 00:18) - by: claude
 
 - platforms/saturn/sat_sound.c: SNDOFF keeps the 68000 stopped, the first
-  SH-2 copies the samples to sound RAM at boot and writes the slot
-  registers, 14 of 32 slots. So the missing 68000 compiler does not matter.
+  SH-2 loads the samples from the disc to sound RAM at boot (corrected
+  2026-12-22 00:37, D-SND-9) and writes the slot registers, 14 of 32 slots.
+  So the missing 68000 compiler does not matter.
 - One-shots loop on their silent last samples instead of ending, so no
   slot stops by itself and a later key-on cannot start it again.
 - Called before the drawing, when no transfer to the VDPs runs.
+
+## D-SND-9 - Saturn samples from the disc (2026-12-22 00:37) - by: claude
+
+- Why: linked in, the program needed 1,114,272 of 1,032,192 bytes (82,080
+  over). The samples are only needed once, at boot.
+- platforms/saturn/Makefile builds SOUND.BIN from vrx_sound_data.c (same list
+  as the PC) and fails if its size is not VRX_SOUND_BANK_BYTES.
+- platforms/saturn/sat_cd.c reads it through one 2 KB buffer. Not YAUL's
+  cdfs / cd_block_sector_read: they wait for the drive without a limit or
+  stop on an assert. Here every wait ends; 3 tries, 15 s in all, then the
+  volume stays 0 and the game runs silent.
+- Fixed on the way: the runner commands skip the menus, where the sound state
+  was set up, so vrx_sound_scsp_pitch(0) looped for ever (sound_ready).
+- Measured (Ymir, muted): text 266,468, data 156, bss 542,432, 223,136 bytes
+  free. 311,088 bytes loaded in 1117 ms, 1 try, 0 bad words, checksum of
+  sound RAM after the race = SOUND.BIN (0ced5265). Runner command 3: same as
+  the PC, 0 late, sound 167 us a picture (170 at most), picture 22.7 ms avg,
+  27.7 worst. Slots 0-6 envelope at full; slots 2 and 3 past sample 4096.
+- A disc without SOUND.BIN: gives up in 218 ms, race same as the PC.
+- Not checked: how it sounds; a real Saturn (drive spin-up and seek times);
+  the menus and the other circuits with sound.
