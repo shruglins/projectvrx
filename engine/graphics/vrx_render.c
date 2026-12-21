@@ -1395,7 +1395,11 @@ void vrx_render_frame(const vrx_render_scene *scene,
         /* Forward is a unit vector in the XZ plane; conservative 4 m
          * car radius margin. Cull in floats: visibility is a coarse
          * decision, exact fixed-point precision is not needed. */
-        float dot_m = fwd_x * dx_m + fwd_z * dz_m;
+        /* Pitch counts (D-TOP-1): under a camera looking down, a car
+         * behind it horizontally can still be in the picture. */
+        float dy_m = fx32_to_float(scene->car_position[1] - cam_pos[1]);
+        float dot_m = view.cos_pitch * (fwd_x * dx_m + fwd_z * dz_m) +
+                      view.sin_pitch * dy_m;
         g_models[VRX_MODEL_CAR].config.visible = (dot_m > -4.0f) ? 1 : 0;
         for (i = 0; i < VRX_RENDER_MAX_OPPONENTS; i++) {
             int on = 0;
@@ -1405,7 +1409,9 @@ void vrx_render_frame(const vrx_render_scene *scene,
 
                 dx_m = fx32_to_float(o->car_position[0] - cam_pos[0]);
                 dz_m = fx32_to_float(o->car_position[2] - cam_pos[2]);
-                on = fwd_x * dx_m + fwd_z * dz_m > -4.0f;
+                dy_m = fx32_to_float(o->car_position[1] - cam_pos[1]);
+                on = view.cos_pitch * (fwd_x * dx_m + fwd_z * dz_m) +
+                     view.sin_pitch * dy_m > -4.0f;
             }
             g_models[VRX_MODEL_OPPONENT + i].config.visible = on;
         }

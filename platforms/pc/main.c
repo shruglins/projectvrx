@@ -4,7 +4,9 @@
  * Replaces the S1c scripted demo: the car is driven from the keyboard
  * (W/Up throttle, S/Down brake, A/D or Left/Right steer, R reset, C next
  * circuit (S5-8; or start with the argument "offroad"), M next car model
- * (2026-12-20; or start with "bmw", "focus" or "mx5"),
+ * (2026-12-20; or start with "bmw", "focus" or "mx5"), V next camera view
+ * (chase, whole circuit tilted, whole circuit map; or --camera=chase,
+ * circuit or map, D-TOP-1),
  * Esc/Q quit) while the simulation runs in real time against the wall
  * clock. With a window the pre-race menus come first (D-MENU-1..3): arrows
  * or WASD move, Enter or Space select, Backspace back; they pick the car and
@@ -44,6 +46,7 @@
 #ifdef _WIN32
 #include "graphics/vrx_camera.h"
 #include "graphics/vrx_debug_view.h"
+#include "graphics/vrx_overview_camera.h"
 #include "graphics/vrx_hud.h"
 #include "graphics/vrx_menu_render.h"
 #include "graphics/vrx_road_marks.h"
@@ -73,6 +76,7 @@ typedef struct pc_keys {
                       * Windows only - the terminal driver draws nothing) */
     int circuit;     /* edge since last poll: next circuit (C, S5-8) */
     int car;         /* edge since last poll: next car model (M) */
+    int view;        /* edge since last poll: next camera view (V) */
     vrx_menu_input menu; /* edges for the pre-race menus (D-MENU-3) */
 } pc_keys;
 
@@ -113,6 +117,8 @@ static void pc_kb_done(void) { }
 static void pc_keys_poll(pc_keys *keys)
 {
     static int prev_reset, prev_quit, prev_debug, prev_circuit, prev_car;
+    static int prev_view;
+    int view_key = pc_key_down('V');
     int up = pc_key_down(VK_UP) || pc_key_down('W');
     int down = pc_key_down(VK_DOWN) || pc_key_down('S');
     int left = pc_key_down(VK_LEFT) || pc_key_down('A');
@@ -142,6 +148,8 @@ static void pc_keys_poll(pc_keys *keys)
     prev_circuit = circuit_key;
     keys->car = car_key && !prev_car;
     prev_car = car_key;
+    keys->view = view_key && !prev_view;
+    prev_view = view_key;
     {
         /* Menu edges: arrows or WASD move, Enter or Space confirm,
          * Backspace back. */
@@ -208,6 +216,7 @@ enum { K_UP, K_DOWN, K_LEFT, K_RIGHT, K_N };
 static int64_t g_last_event_ms[K_N];
 static int g_esc;               /* 1 = ESC seen, 2 = ESC '[' seen */
 static int g_pending_reset, g_pending_quit, g_pending_circuit, g_pending_car;
+static int g_pending_view;
 static struct termios g_tio_saved;
 static int g_raw;
 
@@ -285,6 +294,7 @@ static void pc_keys_poll(pc_keys *keys)
             case 'r': g_pending_reset = 1; break;
             case 'c': g_pending_circuit = 1; break;
             case 'm': g_pending_car = 1; break;
+            case 'v': g_pending_view = 1; break;
             case 'q': g_pending_quit = 1; break;
             default: break;
             }
@@ -305,6 +315,8 @@ static void pc_keys_poll(pc_keys *keys)
     keys->debug = 0;
     keys->circuit = g_pending_circuit;
     keys->car = g_pending_car;
+    keys->view = g_pending_view;
+    g_pending_view = 0;
     memset(&keys->menu, 0, sizeof keys->menu); /* no menu here */
     g_pending_reset = 0;
     g_pending_quit = 0;
@@ -315,6 +327,14 @@ static void pc_keys_poll(pc_keys *keys)
 
 /* The player's car model (looks only); opponents take the others in turn. */
 static int g_car_model = VRX_CAR_BMW_323CI;
+
+/* Camera view (D-TOP-1, PC experiment): V cycles chase -> whole circuit
+ * (tilted) -> whole circuit (straight down, a map) -> chase. Start in one
+ * with --camera=chase, --camera=circuit or --camera=map. */
+enum { PC_VIEW_CHASE, PC_VIEW_CIRCUIT, PC_VIEW_MAP, PC_VIEW_COUNT };
+static int g_view = PC_VIEW_CHASE;
+static const char *const g_view_names[PC_VIEW_COUNT] = { "chase", "circuit",
+                                                         "map" };
 
 #ifdef _WIN32
 static int opponent_model(int i)
@@ -330,6 +350,17 @@ static int opponent_model(int i)
  */
 
 static vrx_chase_camera g_camera;
+static vrx_overview_camera g_overview; /* D-TOP-1 */
+
+/* Fit the whole-circuit camera to the loaded track for the current view. */
+static void overview_refit(void)
+{
+    if (g_view != PC_VIEW_CHASE) {
+        vrx_overview_camera_fit(&g_overview, g_view == PC_VIEW_MAP
+                                                 ? VRX_OVERVIEW_STRAIGHT
+                                                 : VRX_OVERVIEW_TILTED);
+    }
+}
 
 /* Opponents of the last two ticks and the blend drawn (S5-5). */
 static vrx_render_scene g_opp_prev[VRX_RACE_MAX_OPPONENTS];
@@ -366,6 +397,11 @@ static void scene_from_sim(vrx_render_scene *scene, const vrx_sim_state *sim)
     scene->camera_yaw = 0;
     scene->camera_pitch = 0;
     vrx_chase_camera_update(&g_camera, sim, scene);
+    if (g_view != PC_VIEW_CHASE && g_overview.valid) {
+        /* V: the fixed whole-circuit view instead (D-TOP-1). The chase
+         * camera above keeps its history for switching back. */
+        vrx_overview_camera_apply(&g_overview, scene);
+    }
 }
 
 static uint8_t g_render_fb[VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT *
@@ -470,6 +506,23 @@ static int car_from_args(int argc, char **argv)
     return VRX_CAR_BMW_323CI;
 }
 
+/* Camera view from the command line (D-TOP-1): --camera=chase, circuit
+ * or map. */
+static int view_from_args(int argc, char **argv)
+{
+    int i, k;
+
+    for (i = 1; i < argc; i++) {
+        for (k = 0; k < PC_VIEW_COUNT; k++) {
+            if (strncmp(argv[i], "--camera=", 9) == 0 &&
+                strcmp(argv[i] + 9, g_view_names[k]) == 0) {
+                return k;
+            }
+        }
+    }
+    return PC_VIEW_CHASE;
+}
+
 /* "--no-menu" goes straight to the race (the circuit and car arguments
  * still apply). */
 static int menu_from_args(int argc, char **argv)
@@ -526,6 +579,9 @@ static void load_circuit(int id)
     uint16_t segs = vrx_circuit_load(id);
 
     vrx_road_marks_init(vrx_circuit_get(id)->road_marks);
+#ifdef _WIN32
+    overview_refit(); /* the whole-circuit view fits each circuit */
+#endif
 
     printf("track: %s -> %u segments (C = next circuit)\n",
            vrx_circuit_get(id)->name, (unsigned)segs);
@@ -558,11 +614,11 @@ int main(int argc, char **argv)
            vrx_core_name(), vrx_core_version());
 #ifdef _WIN32
     printf("drive: W/Up=throttle  S/Down=brake  A/D or Left/Right=steer"
-           "  R=reset  C=next circuit  M=next car  F1=debug view"
+           "  R=reset  C=next circuit  M=next car  V=camera  F1=debug view"
            "  Esc/Q=quit\n");
 #else
     printf("drive: W/Up=throttle  S/Down=brake  A/D or Left/Right=steer"
-           "  R=reset  C=next circuit  M=next car  Q=quit\n");
+           "  R=reset  C=next circuit  M=next car  V=camera  Q=quit\n");
 #endif
 
     pc_kb_init();
@@ -574,6 +630,7 @@ int main(int argc, char **argv)
     /* S5-8: the circuit table loads the track and places the scenery
      * (S3d, drawn on Windows). */
     g_car_model = car_from_args(argc, argv);
+    g_view = view_from_args(argc, argv);
 #ifdef _WIN32
     /* S3a: render window + portable core. If the window cannot be
      * created (no display/driver), keep driving headless - the sim
@@ -629,6 +686,18 @@ int main(int argc, char **argv)
             circuit = (circuit + 1) % VRX_CIRCUIT_COUNT;
             load_circuit(circuit);
             keys.reset = 1;
+        }
+        if (keys.view) {
+            /* V: the next camera view (D-TOP-1); looks only. */
+            g_view = (g_view + 1) % PC_VIEW_COUNT;
+            printf("camera: %s (V = next view)\n", g_view_names[g_view]);
+#ifdef _WIN32
+            overview_refit();
+            /* Both snapshots, so the blended frame does not swing
+             * between the two cameras. */
+            scene_from_sim(&scene_now, sim_p);
+            scene_from_sim(&scene_prev, sim_p);
+#endif
         }
         if (keys.car) {
             /* M: the next car model, looks only - the race goes on. */
@@ -716,6 +785,10 @@ int main(int argc, char **argv)
             vrx_render_frame(&scene, g_render_fb, &g_render_timings);
             vrx_hud_draw(g_render_fb, sim_p, lap_p);
             vrx_hud_draw_race(g_render_fb, race);
+            if (g_view != PC_VIEW_CHASE) {
+                vrx_overview_marker_draw(g_render_fb, &g_overview,
+                                         scene.car_position);
+            }
             if (debug_view) {
                 vrx_debug_view_draw(g_render_fb, sim_p, &wheel_telemetry,
                                     &g_perf, &render_memory);
