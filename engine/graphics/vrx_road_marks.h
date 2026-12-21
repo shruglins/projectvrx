@@ -10,15 +10,26 @@
  * Draw order: patches (layer 0), then lines (1), then skid marks (2). On a
  * flat circuit no two pieces of road cover each other on the screen, so the
  * Saturn draws every mark after the whole road and before the objects; the
- * PC lifts each layer a little above the road (vrx_render.c). Circuits with
- * relief get no marks (see vrx_road_marks_init). */
+ * PC lifts each layer a little above the road (vrx_render.c).
+ *
+ * Off-road circuits (D-OFFM-1) get their own set: tyre ruts along a racing
+ * line, slide marks where curves start and end, kerbs inside banked curves,
+ * packed light dirt on the tops of whoops, mounds and jump lips, landing
+ * scuffs after jumps, loose stones on gravel, and a concrete deck with edge
+ * lines and joints on a bridge. They have relief, so on the Saturn a mark is
+ * drawn right after the piece of road it starts on (vrx_road_quads calls
+ * vrx_road_marks_range), and a nearer hill drawn later covers it. Marks are
+ * cut into pieces that stay on the road (within a few cm) over bumps and
+ * curves. */
 
 #include <stdint.h>
 
 #include "graphics/vrx_quads.h"
 #include "math/fx32.h"
 
-#define VRX_ROAD_MARKS_MAX 576 /* the test circuit has 520 */
+#include "world/vrx_track.h"
+
+#define VRX_ROAD_MARKS_MAX 640 /* test circuit 472, Sidewinder 595 */
 
 /* Corners are shared where marks meet (line pieces, patches). */
 #define VRX_ROAD_MARKS_MAX_POINTS (VRX_ROAD_MARKS_MAX * 3)
@@ -46,10 +57,22 @@ typedef struct vrx_road_mark {
     uint8_t reach;    /* Saturn: drawn up to this many segments ahead */
 } vrx_road_mark;
 
-/* Build the marks of the current track singleton when `enabled` (the
- * circuit's road_marks flag) and the track is flat; otherwise clear them.
- * Call after every vrx_circuit_load. Returns the number of marks. */
-int vrx_road_marks_init(int enabled);
+/* Kinds of marks (vrx_circuit.road_marks). */
+enum {
+    VRX_ROAD_MARKS_NONE = 0,
+    VRX_ROAD_MARKS_ASPHALT = 1, /* flat circuits only */
+    VRX_ROAD_MARKS_OFFROAD = 2
+};
+
+/* Build the marks of the current track singleton of the given kind, using
+ * the circuit's terrain features (may be NULL); asphalt marks need a flat
+ * track. Call after every vrx_circuit_load (the scenery must be placed: a
+ * bridge is found through vrx_raised). Returns the number of marks. */
+int vrx_road_marks_init_circuit(int kind, const vrx_track_feature *features,
+                                int feature_count);
+
+/* The same without features (0 = none, 1 = asphalt, 2 = off-road). */
+int vrx_road_marks_init(int kind);
 
 /* The marks built by the last vrx_road_marks_init, in draw order. */
 int vrx_road_marks_count(void);
@@ -62,9 +85,21 @@ const fx32 *vrx_road_marks_point(int index);
  * car on the Saturn. The PC, which draws every mark, skips these. */
 int vrx_road_marks_far_only(int index);
 
-/* Append the marks near the car (Saturn). Call right after
- * vrx_road_quads_add. */
+/* Append the marks near the car (Saturn, asphalt marks). Call right after
+ * vrx_road_quads_add. Does nothing for off-road marks. */
 void vrx_road_marks_quads_add(vrx_quad_list *list, const vrx_view *view,
                               int near_segment);
+
+/* Off-road marks on the Saturn, drawn with the road. Call
+ * vrx_road_marks_begin before vrx_road_quads_add with the segment the
+ * window of marks starts from (-1: none this picture); the road then calls
+ * vrx_road_marks_range for each piece ahead of the car, far to near, and
+ * vrx_road_marks_tail once at the end for the marks that start behind it. */
+void vrx_road_marks_begin(int window_segment);
+int vrx_road_marks_with_road(void);
+void vrx_road_marks_range(vrx_quad_list *list, const vrx_view *view,
+                          int first, int length);
+void vrx_road_marks_tail(vrx_quad_list *list, const vrx_view *view,
+                         int base);
 
 #endif /* VRX_GRAPHICS_VRX_ROAD_MARKS_H */

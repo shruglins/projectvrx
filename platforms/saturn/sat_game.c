@@ -403,7 +403,9 @@ static void game_init(int cars, int laps)
     memset(g_overview_fit, 0, sizeof g_overview_fit); /* fit again */
     shown_update();
     vrx_road_quads_init();
-    vrx_road_marks_init(vrx_circuit_get(g_circuit)->road_marks);
+    vrx_road_marks_init_circuit(vrx_circuit_get(g_circuit)->road_marks,
+                                vrx_circuit_get(g_circuit)->features,
+                                vrx_circuit_get(g_circuit)->feature_count);
     (void)vrx_car_model_get(0); /* builds the models now, not in a picture */
     g_spin = (vrx_car_spin){ 0 };
     camera_prepare();
@@ -557,6 +559,16 @@ static void draw_world(void)
     vrx_view_set(&view, &g_scene);
     view.far = camera_is_overview();
     sat_video_horizon(vrx_view_horizon(&view));
+    {
+        /* Off-road marks go with the road (D-OFFM-1). */
+        int n = vrx_track_get()->header.segment_count;
+        int from = g_shown_sim.track_hint - TOP_MARKS_BACK;
+
+        vrx_road_marks_begin(g_camera_mode == VRX_CAMERA_CHASE
+                                 ? g_shown_sim.track_hint
+                             : camera_is_overview() ? -1
+                             : from < 0 ? from + n : from);
+    }
     vrx_road_quads_add(list, &view, g_shown_sim.track_hint);
     if (g_camera_mode == VRX_CAMERA_CHASE) {
         vrx_road_marks_quads_add(list, &view, g_shown_sim.track_hint);

@@ -6,6 +6,8 @@
 #include <stddef.h>
 
 #include "graphics/vrx_palette.h"
+#include "math/fx_trig.h"
+#include "world/vrx_raised.h"
 #include "world/vrx_track.h"
 
 #define FXM(m) ((fx32)((m) * 65536))
@@ -44,6 +46,15 @@ static uint16_t g_view_stamp[VRX_ROAD_MARKS_MAX_POINTS];
 static uint16_t g_stamp;
 static int g_segments;
 static uint32_t g_seed;
+/* Off-road marks (D-OFFM-1): drawn with the road, window in segments. */
+static int g_offroad;
+static int g_window = -1;  /* segment the window starts from, -1 none */
+static int g_behind = VRX_ROAD_MARKS_BEHIND;
+static int g_reach_max;    /* segments */
+static int g_span_max;     /* segments */
+static fx32 g_seg_len;     /* m, mean */
+static uint16_t g_order[VRX_ROAD_MARKS_MAX];
+static uint16_t g_seg_first[VRX_TRACK_MAX_SEGMENTS + 1];
 
 /* Same numbers on every platform. */
 static uint32_t rnd(void)
@@ -82,8 +93,16 @@ static void road_point(fx32 along, fx32 across, fx32 out[3])
     fx32 tz = a->tangent[2] + fx32_mul(b->tangent[2] - a->tangent[2], f);
     int k;
 
+    fx_turn bank = (fx_turn)(a->banking +
+                             fx32_mul(b->banking - a->banking, f));
+
     for (k = 0; k < 3; k++) {
         out[k] = a->center[k] + fx32_mul(b->center[k] - a->center[k], f);
+    }
+    if (bank != 0) {
+        /* + banking raises the left edge (vrx_track_mesh). */
+        out[1] -= fx32_mul(fx_sin(bank), across);
+        across = fx32_mul(fx_cos(bank), across);
     }
     /* Right of a heading (tx, tz) is (tz, -tx): +X right, +Z forward. */
     out[0] += fx32_mul(tz, across);
@@ -375,24 +394,72 @@ static void sort_and_bucket(void)
     }
 }
 
-int vrx_road_marks_init(int enabled)
+static void offroad_marks(const vrx_track_feature *features,
+                          int feature_count);
+
+int vrx_road_marks_init_circuit(int kind, const vrx_track_feature *features,
+                                int feature_count)
 {
     const vrx_track *trk = vrx_track_get();
+    int i;
 
     g_count = 0;
     g_point_count = 0;
     g_segments = 0;
-    if (!enabled || trk == NULL || vrx_track_segments() == NULL ||
-        trk->header.segment_count < 16 || vrx_track_has_relief()) {
+    g_offroad = 0;
+    g_window = -1;
+    g_behind = VRX_ROAD_MARKS_BEHIND;
+    if (trk == NULL || vrx_track_segments() == NULL ||
+        trk->header.segment_count < 16 ||
+        (kind != VRX_ROAD_MARKS_ASPHALT && kind != VRX_ROAD_MARKS_OFFROAD) ||
+        (kind == VRX_ROAD_MARKS_ASPHALT && vrx_track_has_relief())) {
         return 0;
     }
     g_segments = trk->header.segment_count;
-    g_seed = 0x56525831u; /* "VRX1" */
-    add_patches();
-    add_lines();
-    add_skids();
+    if (kind == VRX_ROAD_MARKS_ASPHALT) {
+        g_seed = 0x56525831u; /* "VRX1" */
+        add_patches();
+        add_lines();
+        add_skids();
+        sort_and_bucket();
+        return g_count;
+    }
+    g_offroad = 1;
+    g_seed = 0x56525832u; /* "VRX2" */
+    offroad_marks(features, feature_count);
     sort_and_bucket();
+    /* By segment, each segment's marks in layer order (the marks are in
+     * layer order, each layer by segment: a stable count sort). */
+    for (i = 0; i <= g_segments; i++) {
+        g_seg_first[i] = 0;
+    }
+    g_reach_max = g_span_max = 0;
+    for (i = 0; i < g_count; i++) {
+        g_seg_first[g_marks[i].segment + 1]++;
+        g_reach_max = g_marks[i].reach > g_reach_max ? g_marks[i].reach
+                                                     : g_reach_max;
+        g_span_max = g_marks[i].span > g_span_max ? g_marks[i].span
+                                                  : g_span_max;
+    }
+    for (i = 0; i < g_segments; i++) {
+        g_seg_first[i + 1] += g_seg_first[i];
+    }
+    {
+        static uint16_t fill[VRX_TRACK_MAX_SEGMENTS];
+
+        for (i = 0; i < g_segments; i++) {
+            fill[i] = g_seg_first[i];
+        }
+        for (i = 0; i < g_count; i++) {
+            g_order[fill[g_marks[i].segment]++] = (uint16_t)i;
+        }
+    }
     return g_count;
+}
+
+int vrx_road_marks_init(int kind)
+{
+    return vrx_road_marks_init_circuit(kind, NULL, 0);
 }
 
 int vrx_road_marks_count(void)
@@ -428,7 +495,8 @@ void vrx_road_marks_quads_add(vrx_quad_list *list, const vrx_view *view,
     int buckets = (VRX_ROAD_MARKS_BEHIND + VRX_ROAD_MARKS_AHEAD) / BUCKET + 3;
     int i, layer, n;
 
-    if (g_count == 0 || near_segment < 0 || near_segment >= g_segments) {
+    if (g_count == 0 || g_offroad || near_segment < 0 ||
+        near_segment >= g_segments) {
         return;
     }
     if (++g_stamp == 0) { /* wrapped: forget every corner */
@@ -455,7 +523,7 @@ void vrx_road_marks_quads_add(vrx_quad_list *list, const vrx_view *view,
 static void add_one(vrx_quad_list *list, const vrx_view *view,
                     int near_segment, const vrx_road_mark *m)
 {
-    int d = (int)m->segment - near_segment + VRX_ROAD_MARKS_BEHIND;
+    int d = (int)m->segment - near_segment + g_behind;
     const vrx_view_vertex *v[4];
     fx32 dx, dz, ahead, side;
     int k;
@@ -463,7 +531,7 @@ static void add_one(vrx_quad_list *list, const vrx_view *view,
     d += d < 0 ? g_segments : d >= g_segments ? -g_segments : 0;
     /* Starts too far ahead, unless it starts behind and reaches the
      * window. */
-    if (d + m->span < g_segments && d > VRX_ROAD_MARKS_BEHIND + m->reach) {
+    if (d + m->span < g_segments && d > g_behind + m->reach) {
         return;
     }
     if (m->lod != LOD_BOTH &&
@@ -499,4 +567,436 @@ static void add_one(vrx_quad_list *list, const vrx_view *view,
         v[k] = &g_view[p];
     }
     vrx_quad_add(list, v[0], v[1], v[2], v[3], m->color);
+}
+
+/* ---- Off-road marks (D-OFFM-1) --------------------------------------- */
+
+#define OFF_RUT_WIDTH   FXM(0.28)
+#define OFF_RUT_TRACK   FXM(1.60) /* between the two ruts of a pair */
+#define OFF_PIECE       FXM(4.0)  /* longest piece of a mark, m */
+#define OFF_FLAT_Y      FXM(0.03) /* a piece stays this close to the road */
+#define OFF_RUT_XZ      FXM(0.10) /* ... and this close to its path */
+#define OFF_SLIDE_XZ    FXM(0.25)
+#define OFF_LINE_M      FXM(12)   /* ruts lean in over this, either way */
+#define OFF_LEAN_FULL   FXM(1.2)  /* rad of turn in it: fully inside */
+#define OFF_SLIDE_LEAD  FXM(10)   /* m before and after a curve's ends */
+#define OFF_START_CLEAR FXM(6)    /* no ruts this near the start line */
+/* Saturn: drawn up to this far ahead (m). Each corner costs ~15 us. */
+#define OFF_REACH_RUT    FXM(20)
+#define OFF_REACH_SLIDE  FXM(22)
+#define OFF_REACH_KERB   FXM(20)
+#define OFF_REACH_BUMP   FXM(35)
+#define OFF_REACH_STONE  FXM(12)
+#define OFF_REACH_BRIDGE FXM(25)
+
+/* Segments in `m` metres, at least 1. */
+static int segs_for(fx32 m)
+{
+    int n = (int)((fx32_div(m, g_seg_len) + 0x8000) >> 16);
+
+    return n < 1 ? 1 : n;
+}
+
+static uint8_t reach_for(fx32 m)
+{
+    int n = segs_for(m);
+
+    return (uint8_t)(n > 250 ? 250 : n);
+}
+
+/* 1 when the road between a0 and a1 (segments, Q16.16) at across x0 .. x1
+ * stays within OFF_FLAT_Y and `xz` of the straight piece. */
+static int chord_ok(fx32 a0, fx32 a1, fx32 x0, fx32 x1, fx32 xz)
+{
+    fx32 p0[3], p1[3], q[3];
+    fx32 span = a1 - a0;
+    int s, k;
+
+    road_point(a0, x0, p0);
+    road_point(a1, x1, p1);
+    for (s = (int)(a0 >> 16) + 1; ((fx32)s << 16) < a1; s++) {
+        fx32 f = fx32_div(((fx32)s << 16) - a0, span);
+        fx32 d[3];
+
+        road_point((fx32)s << 16, x0 + fx32_mul(x1 - x0, f), q);
+        for (k = 0; k < 3; k++) {
+            d[k] = fx_abs(q[k] - (p0[k] + fx32_mul(p1[k] - p0[k], f)));
+        }
+        if (d[1] > OFF_FLAT_Y || d[0] > xz || d[2] > xz) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int is_mud(fx32 along)
+{
+    return vrx_track_segments()[wrap((int)(along >> 16))].surface_type ==
+           VRX_SURFACE_MUD;
+}
+
+/* e, or less so a piece from a does not cross the end of a block of the
+ * raised stretch (vrx_raised): a block is drawn with its cars, and a mark
+ * reaching from a nearer block would cover them. */
+static fx32 block_cut(fx32 a, fx32 e)
+{
+    const vrx_raised *r = vrx_raised_get();
+    int k, n, cut;
+
+    if (r == NULL || r->count == 0) {
+        return e;
+    }
+    n = r->count * VRX_RAISED_SEGMENTS;
+    k = wrap((int)(a >> 16) - r->first_segment);
+    if (k < n) {
+        cut = (k / VRX_RAISED_SEGMENTS + 1) * VRX_RAISED_SEGMENTS; /* end */
+    } else {
+        cut = g_segments; /* where the stretch starts again */
+    }
+    /* In segments from a's segment, then back to Q16.16 along. */
+    {
+        fx32 limit = ((fx32)((int)(a >> 16) + (cut - k)) << 16);
+
+        return e < limit ? e : limit;
+    }
+}
+
+/* A mark from a0 to a1 (segments, Q16.16) at across x0 .. x1, cut into
+ * pieces that stay on the road. Ruts turn darker in mud. */
+static void add_path(fx32 a0, fx32 a1, fx32 x0, fx32 x1, fx32 w,
+                     vrx_color color, int layer, uint8_t reach, fx32 xz)
+{
+    fx32 longest = (fx32)segs_for(OFF_PIECE) << 16;
+    fx32 a = a0, xa = x0;
+
+    while (a < a1 && g_count < VRX_ROAD_MARKS_MAX) {
+        fx32 e = block_cut(a, a + longest < a1 ? a + longest : a1);
+        fx32 xe = x0 + fx32_mul(x1 - x0, fx32_div(e - a0, a1 - a0));
+        int before = g_count;
+
+        while (e - a > VRX_ONE / 2 && !chord_ok(a, e, xa, xe, xz)) {
+            e = a + (e - a) / 2;
+            xe = x0 + fx32_mul(x1 - x0, fx32_div(e - a0, a1 - a0));
+        }
+        add_strip(a, e, xa, xe, w,
+                  color == VRX_COLOR_RUT && is_mud(a) ? VRX_COLOR_MUD_RUT
+                                                      : color,
+                  layer, LOD_BOTH);
+        if (g_count > before) {
+            g_marks[g_count - 1].reach = reach;
+        }
+        a = e;
+        xa = xe;
+    }
+}
+
+/* A band across the whole road from a0 to a1. */
+static void add_band(fx32 a0, fx32 a1, vrx_color color, int layer,
+                     uint8_t reach)
+{
+    fx32 hw = half_width((int)(a0 >> 16)) - FXM(0.05);
+
+    add_path(a0, a1, 0, 0, 2 * hw, color, layer, reach, OFF_RUT_XZ);
+}
+
+/* Segment s lies on the bridge deck (vrx_raised, over another road). */
+static int on_deck(int s)
+{
+    const vrx_raised *r = vrx_raised_get();
+    int k;
+
+    if (r == NULL || r->open_first > r->open_last) {
+        return 0;
+    }
+    k = wrap(s - r->first_segment) / VRX_RAISED_SEGMENTS;
+    return k >= r->open_first && k <= r->open_last;
+}
+
+/* Two ruts along a line that leans into the curves, with breaks. */
+static void add_ruts(void)
+{
+    static fx32 lean[VRX_TRACK_MAX_SEGMENTS];
+    int w = segs_for(OFF_LINE_M), piece = segs_for(OFF_PIECE);
+    int clear = segs_for(OFF_START_CLEAR);
+    uint8_t reach = reach_for(OFF_REACH_RUT);
+    fx32 sum = 0, wob = 0;
+    int s, k;
+
+    for (k = -w; k <= w; k++) {
+        sum += turn_at(k);
+    }
+    for (s = 0; s < g_segments; s++) {
+        fx32 hw = half_width(s) - OFF_RUT_TRACK / 2 - FXM(0.9);
+        fx32 x = fx32_mul(fx32_div(sum, OFF_LEAN_FULL), hw);
+
+        lean[s] = x > hw ? hw : x < -hw ? -hw : x;
+        sum += turn_at(s + w + 1) - turn_at(s - w);
+    }
+    for (s = 0; s < g_segments; s += piece) {
+        int e = s + piece < g_segments ? s + piece : g_segments;
+        fx32 x0 = lean[s] + wob, x1, next = rnd_fx(FXM(-0.3), FXM(0.3));
+        int skip = rnd_int(0, 4) == 0 && !is_mud((fx32)s << 16);
+
+        x1 = lean[wrap(e)] + next;
+        wob = next;
+        /* Gravel keeps no ruts: it has its loose stones. */
+        if (skip || near_start(s, clear) || near_start(e, clear) ||
+            on_deck(s) || on_deck(e - 1) ||
+            vrx_track_segments()[s].surface_type == VRX_SURFACE_GRAVEL) {
+            continue;
+        }
+        add_path((fx32)s << 16, (fx32)e << 16, x0 - OFF_RUT_TRACK / 2,
+                 x1 - OFF_RUT_TRACK / 2, OFF_RUT_WIDTH, VRX_COLOR_RUT, 1,
+                 reach, OFF_RUT_XZ);
+        add_path((fx32)s << 16, (fx32)e << 16, x0 + OFF_RUT_TRACK / 2,
+                 x1 + OFF_RUT_TRACK / 2, OFF_RUT_WIDTH, VRX_COLOR_RUT, 1,
+                 reach, OFF_RUT_XZ);
+    }
+}
+
+/* One pair of slide marks from segment s, drifting sideways. */
+static void add_slide(int s)
+{
+    fx32 hw = half_width(s) - OFF_RUT_TRACK / 2 - FXM(0.8);
+    fx32 x0 = rnd_fx(-hw, hw);
+    fx32 x1 = x0 + rnd_fx(FXM(-2.5), FXM(2.5));
+    fx32 a0 = ((fx32)s << 16) + rnd_fx(0, VRX_ONE - 1);
+    fx32 a1 = a0 + ((fx32)segs_for(rnd_fx(FXM(4), FXM(9))) << 16);
+    uint8_t reach = reach_for(OFF_REACH_SLIDE);
+
+    x1 = x1 > hw ? hw : x1 < -hw ? -hw : x1;
+    add_path(a0, a1, x0 - OFF_RUT_TRACK / 2, x1 - OFF_RUT_TRACK / 2,
+             OFF_RUT_WIDTH, VRX_COLOR_RUT, 2, reach, OFF_SLIDE_XZ);
+    add_path(a0, a1, x0 + OFF_RUT_TRACK / 2, x1 + OFF_RUT_TRACK / 2,
+             OFF_RUT_WIDTH, VRX_COLOR_RUT, 2, reach, OFF_SLIDE_XZ);
+}
+
+/* Slide marks where each curve starts and where it ends; kerbs on the
+ * inside of banked curves, red and white blocks of about 3 m. */
+static void add_curves(void)
+{
+    int lead = segs_for(OFF_SLIDE_LEAD), block = segs_for(FXM(3));
+    int start = 0, n = 0, made = 0;
+
+    while (start < g_segments && is_curve(start)) {
+        start++;
+    }
+    if (start == g_segments) {
+        return;
+    }
+    while (n < g_segments) {
+        int first, last, s;
+        fx32 turn = 0;
+
+        if (!is_curve(start + n)) {
+            n++;
+            continue;
+        }
+        first = start + n;
+        while (n < g_segments && is_curve(start + n)) {
+            turn += turn_at(start + n);
+            n++;
+        }
+        last = start + n - 1;
+        if (last - first < 4) {
+            continue; /* a kink */
+        }
+        add_slide(first - lead + rnd_int(0, lead));
+        add_slide(last - rnd_int(0, lead));
+        if (vrx_track_segments()[wrap((first + last) / 2)].banking == 0) {
+            continue;
+        }
+        for (s = first; s + block <= last + 1; s += block) {
+            fx32 x = half_width(s) - FXM(0.45);
+
+            add_path((fx32)s << 16, (fx32)(s + block) << 16,
+                     turn > 0 ? x : -x, turn > 0 ? x : -x, FXM(0.70),
+                     made++ & 1 ? VRX_COLOR_ROAD_LINE
+                                : (vrx_color)(VRX_COLOR_ROAD +
+                                              VRX_SURFACE_KERBS),
+                     1, reach_for(OFF_REACH_KERB), OFF_RUT_XZ);
+        }
+    }
+}
+
+/* Packed light dirt on the tops of whoops and big mounds and on jump lips,
+ * dark scuffs where cars land after a jump. */
+static void add_features(const vrx_track_feature *f, int count)
+{
+    uint8_t reach = reach_for(OFF_REACH_BUMP);
+    int i, j;
+
+    for (i = 0; i < count; i++, f++) {
+        fx32 a = (fx32)f->start << 16, len = (fx32)f->length << 16;
+
+        switch (f->kind) {
+        case VRX_FEATURE_WHOOPS:
+            for (j = 0; j < f->count; j++) {
+                fx32 hump = len / f->count;
+                fx32 c = a + hump * j + hump / 2;
+
+                add_band(c - hump / 6, c + hump / 6, VRX_COLOR_DIRT_LIGHT, 0,
+                         reach);
+            }
+            break;
+        case VRX_FEATURE_MOUND:
+            if (f->height >= FXM(0.5)) {
+                add_band(a + len / 2 - len / 12, a + len / 2 + len / 12,
+                         VRX_COLOR_DIRT_LIGHT, 0, reach);
+            }
+            break;
+        case VRX_FEATURE_JUMP: {
+            fx32 lip = a + fx32_mul(len, FXM(0.75));
+            fx32 land = a + len + ((fx32)segs_for(FXM(1.5)) << 16);
+            fx32 hw = half_width(f->start) - FXM(1.6);
+
+            add_band(lip - fx32_mul(len, FXM(0.12)), lip,
+                     VRX_COLOR_DIRT_LIGHT, 0, reach);
+            for (j = 0; j < 3; j++) {
+                fx32 x = rnd_fx(-hw, hw);
+                fx32 a0 = land + rnd_fx(0, (fx32)segs_for(FXM(3)) << 16);
+
+                add_path(a0, a0 + ((fx32)segs_for(rnd_fx(FXM(1.5), FXM(3)))
+                                   << 16),
+                         x, x + rnd_fx(FXM(-0.4), FXM(0.4)), FXM(0.45),
+                         VRX_COLOR_RUT, 2, reach, OFF_RUT_XZ);
+            }
+            break;
+        }
+        default:
+            break;
+        }
+    }
+}
+
+/* Loose stones on gravel: small lighter patches every 5 to 12 m. */
+static void add_stones(void)
+{
+    uint8_t reach = reach_for(OFF_REACH_STONE);
+    int s = rnd_int(0, 4);
+
+    while (s < g_segments) {
+        if (vrx_track_segments()[s].surface_type == VRX_SURFACE_GRAVEL &&
+            !near_start(s, segs_for(FXM(3)))) {
+            fx32 hw = half_width(s) - FXM(1.5);
+            fx32 x = rnd_fx(-hw, hw);
+            fx32 a0 = (fx32)s << 16;
+
+            add_path(a0, a0 + ((fx32)segs_for(rnd_fx(FXM(1.5), FXM(4)))
+                               << 16),
+                     x, x + rnd_fx(FXM(-0.5), FXM(0.5)),
+                     rnd_fx(FXM(1.0), FXM(2.5)), VRX_COLOR_GRAVEL_LIGHT, 0,
+                     reach, OFF_RUT_XZ);
+        }
+        s += segs_for(rnd_fx(FXM(5), FXM(12)));
+    }
+}
+
+/* Bridge: concrete deck, white edge lines, dark joints at each block end. */
+static void add_bridge(void)
+{
+    const vrx_raised *r = vrx_raised_get();
+    uint8_t reach = reach_for(OFF_REACH_BRIDGE);
+    fx32 joint = fx32_div(FXM(0.25), g_seg_len);
+    int k;
+
+    if (r == NULL || r->open_first > r->open_last) {
+        return;
+    }
+    for (k = r->open_first; k <= r->open_last; k++) {
+        int s = wrap(r->first_segment + k * VRX_RAISED_SEGMENTS);
+        fx32 a0 = (fx32)s << 16;
+        fx32 a1 = a0 + ((fx32)VRX_RAISED_SEGMENTS << 16);
+        fx32 x = half_width(s) - FXM(0.35);
+
+        add_path(a0, a1, 0, 0, 2 * half_width(s) - FXM(0.1),
+                 VRX_COLOR_CONCRETE, 0, reach, OFF_RUT_XZ);
+        add_path(a0, a1, -x, -x, FXM(0.30), VRX_COLOR_ROAD_LINE, 1, reach,
+                 OFF_RUT_XZ);
+        add_path(a0, a1, x, x, FXM(0.30), VRX_COLOR_ROAD_LINE, 1, reach,
+                 OFF_RUT_XZ);
+        add_band(a1 - joint, a1, VRX_COLOR_SKID, 2, reach);
+    }
+}
+
+static void offroad_marks(const vrx_track_feature *features,
+                          int feature_count)
+{
+    const vrx_track_segment *segs = vrx_track_segments();
+    int64_t lap = 0;
+    int i;
+
+    for (i = 0; i < g_segments; i++) {
+        const fx32 *a = segs[i].center, *b = segs[wrap(i + 1)].center;
+        fx32 dx = fx_abs(b[0] - a[0]), dz = fx_abs(b[2] - a[2]);
+
+        /* Larger side plus a third of the smaller: within 6 %. */
+        lap += dx > dz ? dx + dz / 3 : dz + dx / 3;
+    }
+    g_seg_len = (fx32)(lap / g_segments);
+    g_behind = segs_for(FXM(4));
+    add_bridge();
+    add_stones();
+    add_features(features, feature_count);
+    add_ruts();
+    add_curves();
+}
+
+/* ---- Off-road marks on the Saturn, with the road ---------------------- */
+
+void vrx_road_marks_begin(int window_segment)
+{
+    int i;
+
+    g_window = g_offroad && window_segment >= 0 &&
+                       window_segment < g_segments
+                   ? window_segment
+                   : -1;
+    if (g_window >= 0 && ++g_stamp == 0) {
+        for (i = 0; i < g_point_count; i++) {
+            g_view_stamp[i] = 0;
+        }
+        g_stamp = 1;
+    }
+}
+
+int vrx_road_marks_with_road(void)
+{
+    return g_offroad && g_count > 0;
+}
+
+void vrx_road_marks_range(vrx_quad_list *list, const vrx_view *view,
+                          int first, int length)
+{
+    int d, k, i;
+
+    if (g_window < 0 || length <= 0) {
+        return;
+    }
+    d = wrap(first - g_window + g_behind);
+    if (d > g_behind + g_reach_max && d + length < g_segments) {
+        return; /* all of it beyond the window */
+    }
+    for (k = 0; k < length; k++) {
+        int s = wrap(first + k);
+
+        for (i = g_seg_first[s]; i < g_seg_first[s + 1]; i++) {
+            add_one(list, view, g_window, &g_marks[g_order[i]]);
+        }
+    }
+}
+
+void vrx_road_marks_tail(vrx_quad_list *list, const vrx_view *view,
+                         int base)
+{
+    int from, length;
+
+    if (g_window < 0) {
+        return;
+    }
+    from = wrap(g_window - g_behind - g_span_max);
+    length = wrap(base - from);
+    if (length < g_segments / 2) {
+        vrx_road_marks_range(list, view, from, length);
+    }
 }

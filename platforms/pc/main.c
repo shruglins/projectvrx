@@ -597,7 +597,9 @@ static void load_circuit(int id)
 {
     uint16_t segs = vrx_circuit_load(id);
 
-    vrx_road_marks_init(vrx_circuit_get(id)->road_marks);
+    vrx_road_marks_init_circuit(vrx_circuit_get(id)->road_marks,
+                                vrx_circuit_get(id)->features,
+                                vrx_circuit_get(id)->feature_count);
 #ifdef _WIN32
     overview_refit(); /* the whole-circuit view fits each circuit */
 #endif

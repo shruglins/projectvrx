@@ -28,6 +28,7 @@ ROADMAP.md and docs/physics.md - do not re-litigate them.
 | decisions/menus.md | D-MENU-1..5 | pre-race menus (owner task): scope (1), car names Autobahn 3 / Henry F / Bird Roadster (2), shared menu module and both backends (3), checks (4), merged (5) |
 | decisions/marks.md | D-MARK-1..4 | road marks like Virtua Racing on the test circuit (owner task): what and values (1), PC and Saturn drawing (2), Saturn cost (3), a third fewer skid marks and merged (4) |
 | decisions/sidewinder.md | D-SW-1..8 | Sidewinder arena circuit from the owner's screenshot (owner task): route and generator (1), terrain features (2), mud (3), Saturn too (4), bump stop on relief (5), pins (6), Saturn picture and speed (7), cars behind hill crests (8) |
+| decisions/offroad_marks.md | D-OFFM-1..3 | road marks on the off-road circuits from the figure-8 proposal (owner task): what is painted and what was adapted for the Sidewinder (1), drawing with the road on relief (2), Saturn cost, figure 8 start 5 late frames (3) |
 | decisions/hud.md | D-HUD-1..2 | race panel (place, lap) and 3-2-1 / GO / FINISHED on the Saturn, shared with the PC (1); merged, no extra tests on merge (2) |
 
 Reading rule (PROTOCOL.md): read this index, then open only the

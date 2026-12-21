@@ -20,6 +20,7 @@
 #include "graphics/vrx_object_quads.h"
 #include "graphics/vrx_quads.h"
 #include "graphics/vrx_render.h"
+#include "graphics/vrx_road_marks.h"
 #include "graphics/vrx_road_quads.h"
 #include "math/fx_trig.h"
 #include "physics/vrx_physics.h"
@@ -961,7 +962,23 @@ static int ground_kind(int c)
 #define RACE_QUADS_MAX 1400
 typedef struct race_picture_result {
     int pictures, spoiled, wrong, samples, dropped, most;
+    int paint; /* one road colour for another (marks), not in wrong */
 } race_picture_result;
+
+/* Road and the marks on it (D-OFFM-1). Where the two pictures only
+ * disagree about these, it is the edge of a mark: the PC lifts the road and
+ * each layer of marks a little (seen low, that moves an edge a few rows),
+ * and the Saturn draws marks only up to some 40 m ahead. */
+static int is_paint(int c)
+{
+    return c == VRX_COLOR_DIRT || c == VRX_COLOR_MUD ||
+           c == VRX_COLOR_ROAD + VRX_SURFACE_GRAVEL ||
+           c == VRX_COLOR_ROAD + VRX_SURFACE_KERBS ||
+           c == VRX_COLOR_RUT || c == VRX_COLOR_MUD_RUT ||
+           c == VRX_COLOR_DIRT_LIGHT || c == VRX_COLOR_GRAVEL_LIGHT ||
+           c == VRX_COLOR_CONCRETE || c == VRX_COLOR_ROAD_LINE ||
+           c == VRX_COLOR_SKID;
+}
 
 static void race_pictures(int circuit, race_picture_result *res)
 {
@@ -972,10 +989,14 @@ static void race_pictures(int circuit, race_picture_result *res)
     static vrx_car_spin spin[VRX_RACE_MAX_CARS];
     vrx_chase_camera_fx camera;
     int i, a, b, dropped = 0, pictures = 0, samples = 0, wrong = 0, most = 0;
-    int spoiled = 0;
+    int spoiled = 0, edges = 0;
 
     vrx_circuit_load(circuit);
     vrx_road_quads_init();
+    /* Off-road marks too (D-OFFM-1): drawn with the road here. */
+    vrx_road_marks_init_circuit(vrx_circuit_get(circuit)->road_marks,
+                                vrx_circuit_get(circuit)->features,
+                                vrx_circuit_get(circuit)->feature_count);
     vrx_render_init(NULL);
     vrx_race_start(&race, 6, 5, 1);
     vrx_chase_camera_fx_reset(&camera);
@@ -1001,6 +1022,7 @@ static void race_pictures(int circuit, race_picture_result *res)
         scene.draw_ground = scene.draw_track = scene.draw_scenery = 1;
         vrx_view_set(&view, &scene);
         vrx_quad_list_init(&list, storage, RACE_QUADS_MAX);
+        vrx_road_marks_begin(race.player.track_hint);
         vrx_road_quads_add(&list, &view, race.player.track_hint);
         for (i = 0; i < VRX_RACE_MAX_OPPONENTS; i++) {
             vrx_scene_set_body(&opp[i], vrx_race_body(&race, i + 1),
@@ -1025,6 +1047,10 @@ static void race_pictures(int circuit, race_picture_result *res)
                     continue;
                 }
                 samples++;
+                if (want != got && is_paint(want) && is_paint(got)) {
+                    edges++;
+                    continue;
+                }
                 if (want != got && !(ground_kind(want) && ground_kind(got)) &&
                     !(is_car(want) && is_car(got)) &&
                     !(is_barrier(want) && barrier_foot(x, y))) {
@@ -1055,13 +1081,16 @@ static void race_pictures(int circuit, race_picture_result *res)
         }
     }
     printf("    %d pictures (%d spoiled), up to %d quads; %d of %d pixels "
-           "wrong\n", pictures, spoiled, most, wrong, samples);
+           "wrong; %d road marks, %d pixels of one for another\n", pictures,
+           spoiled, most, wrong, samples, vrx_road_marks_count(), edges);
     res->pictures = pictures;
     res->spoiled = spoiled;
     res->wrong = wrong;
     res->samples = samples;
     res->dropped = dropped;
     res->most = most;
+    res->paint = edges;
+    vrx_road_marks_init(VRX_ROAD_MARKS_NONE); /* not for the next tests */
 }
 
 VRX_TEST(quads_figure_8_matches_the_pc_renderer)
@@ -1072,6 +1101,7 @@ VRX_TEST(quads_figure_8_matches_the_pc_renderer)
     VRX_CHECK(r.dropped == 0 && r.most <= 700, "lists large enough");
     VRX_CHECK(r.spoiled <= 1 && r.wrong * 500 < r.samples,
               "same picture as the PC");
+    VRX_CHECK(r.paint * 100 < r.samples, "the road marks too, but at edges");
 }
 
 /* The same lap on the Sidewinder (D-SW-7, D-SW-8). Measured 2026-12-21:
@@ -1087,6 +1117,7 @@ VRX_TEST(quads_sidewinder_matches_the_pc_renderer)
     VRX_CHECK(r.dropped == 0 && r.most <= 600, "lists large enough");
     VRX_CHECK(r.spoiled <= 1 && r.wrong * 250 < r.samples,
               "the same picture as the PC but beyond the crests");
+    VRX_CHECK(r.paint * 100 < r.samples, "the road marks too, but at edges");
 }
 
 /* ---- Camera switch (D-CAMSW-1..3) ------------------------------------ */

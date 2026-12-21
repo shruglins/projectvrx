@@ -4,6 +4,7 @@
 
 #include <stddef.h>
 
+#include "graphics/vrx_road_marks.h"
 #include "math/fx_vec3.h"
 #include "world/vrx_raised.h"
 #include "world/vrx_track.h"
@@ -22,6 +23,9 @@ static int g_raised_first, g_raised_count; /* segments */
  * 0.9 m (the Sidewinder, D-SW-7), so pieces are as long as on the older
  * circuits; 1 there. */
 static int g_unit;
+/* Off-road marks go right after the road piece they start on (D-OFFM-1):
+ * set while pieces ahead of the car are drawn. */
+static int g_marks_here;
 
 int vrx_road_quads_init(void)
 {
@@ -94,10 +98,13 @@ static void add_block(vrx_quad_list *list, const vrx_view *view, int first,
             vrx_quad_add(list, &a.left, &a.right, &b.right, &b.left,
                          (vrx_color)g_colors[first + i]);
         }
-        return;
+    } else {
+        vrx_quad_add(list, &from->left, &from->right, &to->right, &to->left,
+                     (vrx_color)color);
     }
-    vrx_quad_add(list, &from->left, &from->right, &to->right, &to->left,
-                 (vrx_color)color);
+    if (g_marks_here) {
+        vrx_road_marks_range(list, view, first, length);
+    }
 }
 
 static int is_raised(int segment)
@@ -154,12 +161,17 @@ void vrx_road_quads_block(vrx_quad_list *list, const vrx_view *view,
     }
     edges_at(view, first, &from);
     edges_at(view, wrap(first + VRX_RAISED_SEGMENTS), &to);
+    /* Marks only on a deck seen from above: from below it is a ceiling,
+     * drawn after the cars under it. */
+    g_marks_here = view->pos[1] >
+                   g_edges[first * 6 + 1] / 2 + g_edges[first * 6 + 4] / 2;
     /* The mesh's first vertex is on the right (D-S5-20). */
     vrx_quad_add(list, &from.right, barrier[0][0], barrier[0][1], &to.right,
                  VRX_COLOR_ROAD + VRX_SURFACE_GRASS);
     vrx_quad_add(list, &from.left, barrier[1][0], barrier[1][1], &to.left,
                  VRX_COLOR_ROAD + VRX_SURFACE_GRASS);
     add_block(list, view, first, VRX_RAISED_SEGMENTS, &from, &to);
+    g_marks_here = 0;
 }
 
 void vrx_road_quads_add(vrx_quad_list *list, const vrx_view *view,
@@ -185,7 +197,9 @@ void vrx_road_quads_add(vrx_quad_list *list, const vrx_view *view,
         d -= step;
         first = wrap(base + d);
         edges_at(view, first, &next);
+        g_marks_here = 1;
         add_piece(list, view, first, step, &next, &ahead);
+        g_marks_here = 0;
         ahead = next;
 
         edges_at(view, wrap(base - d), &next);
@@ -193,4 +207,7 @@ void vrx_road_quads_add(vrx_quad_list *list, const vrx_view *view,
         add_piece(list, view, first, step, &behind, &next);
         behind = next;
     }
+    /* Behind the car the road comes nearer as the segments go up: marks
+     * that start there go after all of it. */
+    vrx_road_marks_tail(list, view, base);
 }

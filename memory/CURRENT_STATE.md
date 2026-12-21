@@ -1,7 +1,13 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-21 13:52
-Last session by: claude (Sidewinder arena circuit, D-SW-1..8)
+Last updated: 2026-12-21 14:42
+Last session by: claude (off-road road marks, D-OFFM-1..3)
+OFF-ROAD MARKS (owner task 2026-12-21 14:04, D-OFFM-1..3 in
+decisions/offroad_marks.md): branch offroad-road-marks, on top of
+sidewinder-offroad-circuit; NOT merged, NOT pushed. Ruts, slide marks,
+kerbs, bump tops, jump lips and landings, gravel stones, bridge deck.
+PC ctest green; Saturn same races as the PC; Sidewinder 0 late, figure 8
+start 5 late (was at the limit already): owner's call.
 SIDEWINDER (owner task 2026-12-21, D-SW-1..8 in decisions/sidewinder.md):
 branch sidewinder-offroad-circuit (from main c42a8bb, main checkout), NOT
 merged, NOT pushed; waits for the owner's drive and word. Circuit id 2 on

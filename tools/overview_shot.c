@@ -90,7 +90,9 @@ int main(int argc, char **argv)
     tick = (uint32_t)atoi(argv[2]);
     vrx_render_init(NULL);
     vrx_circuit_load(circuit);
-    vrx_road_marks_init(vrx_circuit_get(circuit)->road_marks);
+    vrx_road_marks_init_circuit(vrx_circuit_get(circuit)->road_marks,
+                                vrx_circuit_get(circuit)->features,
+                                vrx_circuit_get(circuit)->feature_count);
     vrx_race_start(&g_race, 6, 5, VRX_RACE_LAPS_DEFAULT);
     vrx_chase_camera_reset(&chase);
     while (g_race.player.tick < tick) {

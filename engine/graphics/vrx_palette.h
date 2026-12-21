@@ -46,6 +46,11 @@ typedef enum vrx_color {
     VRX_COLOR_PATCH_LIGHT, /* patched asphalt, lighter */
     VRX_COLOR_PATCH_DARK,  /* patched asphalt, darker */
     VRX_COLOR_MUD,         /* mud road (Sidewinder, D-SW-3) */
+    /* Off-road marks (vrx_road_marks.h, D-OFFM-1). */
+    VRX_COLOR_RUT,          /* tyre ruts and slide marks in dirt */
+    VRX_COLOR_MUD_RUT,      /* the same in mud */
+    VRX_COLOR_DIRT_LIGHT,   /* dry, packed tops of bumps and jump lips */
+    VRX_COLOR_GRAVEL_LIGHT, /* loose stones on gravel */
     VRX_COLOR_COUNT
 } vrx_color;
 

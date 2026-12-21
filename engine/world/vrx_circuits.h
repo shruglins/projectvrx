@@ -22,7 +22,9 @@ typedef struct vrx_circuit {
     const vrx_track_cp *cps;
     const vrx_track_cp_ext *ext; /* NULL = none */
     uint16_t cp_count;
-    int road_marks; /* 1 = paint lines, skid marks and patches (D-MARK-1) */
+    int road_marks; /* VRX_ROAD_MARKS_*: 1 = asphalt lines, skid marks and
+                     * patches (D-MARK-1), 2 = off-road ruts, bumps, kerbs
+                     * and bridge (D-OFFM-1) */
     const vrx_track_feature *features; /* terrain (D-SW-2), NULL = none */
     uint16_t feature_count;
 } vrx_circuit;

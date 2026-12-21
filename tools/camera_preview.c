@@ -51,7 +51,9 @@ int main(int argc, char **argv)
         return 1;
     }
     vrx_circuit_load(circuit);
-    vrx_road_marks_init(marks && vrx_circuit_get(circuit)->road_marks);
+    vrx_road_marks_init_circuit(marks ? vrx_circuit_get(circuit)->road_marks : 0,
+                                vrx_circuit_get(circuit)->features,
+                                vrx_circuit_get(circuit)->feature_count);
     vrx_render_init(NULL);
     vrx_race_start(&race, 6, 5, VRX_RACE_LAPS_DEFAULT);
     vrx_chase_camera_reset(&cam);
