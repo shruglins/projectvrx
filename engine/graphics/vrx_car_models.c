@@ -12,6 +12,8 @@
 
 #include "graphics/vrx_car_models.h"
 
+#include "physics/vrx_physics.h"
+
 #include <stddef.h>
 
 #define CM(x) ((fx32)((x) * 65536 / 100))
@@ -27,6 +29,8 @@ typedef struct part_def {
                                     * highest point */
     uint8_t edge_role[MAX_PROFILE]; /* face from point i to point i + 1 */
     uint8_t side_role;
+    int16_t x;          /* centre across (0: the car's centre line) */
+    uint8_t inner_role; /* x != 0: the side facing the centre line */
 } part_def;
 
 typedef struct decal_def {
@@ -41,6 +45,9 @@ typedef struct model_def {
     int16_t fender_y, belt_y, top_split_z;
     part_def part[VRX_CAR_MAX_PARTS];
     decal_def decal[VRX_CAR_MAX_DECALS];
+    /* Buggy layout only (saloons leave them 0): planes, CoM height. */
+    uint8_t layout;
+    int16_t side_x, bumper_z, axle_z, cg_height;
 } model_def;
 
 enum { B = VRX_CAR_ROLE_BODY, G = VRX_CAR_ROLE_GLASS, T = VRX_CAR_ROLE_TRIM,
@@ -53,43 +60,81 @@ static const model_def g_defs[VRX_CAR_MODEL_COUNT] = {
     /* BMW 323Ci: long bonnet, fast windscreen, short boot. */
     { "Autobahn 3", 3, 5, 17, 41, 0,
       { { 4, { 193, 193, -238, -238 }, { -32, 17, 17, -32 }, 80, 80,
-             { B, N, B, T }, B },
+             { B, N, B, T }, B, 0, 0 },
         { 6, { 193, 193, 75, -200, -238, -238 },
              { 17, 29, 41, 41, 33, 17 }, 80, 80,
-             { B, B, B, B, B, T }, B },
+             { B, B, B, B, B, T }, B, 0, 0 },
         { 4, { 75, -5, -95, -162 }, { 41, 92, 92, 41 }, 80, 62,
-             { G, B, G, N }, G } },
+             { G, B, G, N }, G, 0, 0 } },
       { { 1, 0, HL, 20, 180, 8, 60 }, { 1, 0, T, 20, 160, 88, 112 },
         { 1, 0, HL, 20, 180, 140, 192 }, { 1, 4, TL, 30, 120, 6, 60 },
-        { 1, 4, TL, 30, 120, 140, 194 } } },
+        { 1, 4, TL, 30, 120, 140, 194 } },
+      0, 0, 0, 0, 0 },
     /* Ford Focus Mk1: short sloping bonnet, tall cabin, steep hatch, tall
      * rear lights up the pillars. */
     { "Henry F", 3, 5, 17, 47, 0,
       { { 4, { 205, 205, -197, -197 }, { -31, 17, 17, -31 }, 80, 80,
-             { B, N, B, T }, B },
+             { B, N, B, T }, B, 0, 0 },
         { 6, { 207, 207, 105, -195, -202, -202 },
              { 17, 25, 47, 47, 42, 17 }, 80, 80,
-             { B, B, B, B, B, T }, B },
+             { B, B, B, B, B, T }, B, 0, 0 },
         { 4, { 105, 10, -160, -195 }, { 47, 98, 96, 47 }, 80, 63,
-             { G, B, G, N }, G } },
+             { G, B, G, N }, G, 0, 0 } },
       { { 1, 1, HL, 0, 50, 6, 60 }, { 1, 1, HL, 0, 50, 140, 194 },
         { 1, 0, T, 10, 190, 76, 124 }, { 2, 2, TL, 50, 190, 4, 28 },
-        { 2, 2, TL, 50, 190, 172, 196 } } },
+        { 2, 2, TL, 50, 190, 172, 196 } },
+      0, 0, 0, 0, 0 },
     /* Mazda Eunos Roadster NA: low, open, windshield and roll bar on the
      * deck, cockpit between them. */
     { "Bird Roadster", 4, 4, 17, 35, -20,
       { { 4, { 198, 198, -216, -216 }, { -33, 17, 17, -33 }, 80, 80,
-             { B, N, B, T }, B },
+             { B, N, B, T }, B, 0, 0 },
         { 6, { 200, 200, 55, -185, -224, -224 },
              { 17, 22, 35, 35, 28, 17 }, 80, 80,
-             { B, B, B, B, B, T }, B },
+             { B, B, B, B, B, T }, B, 0, 0 },
         { 4, { -50, -50, -62, -62 }, { 35, 60, 60, 35 }, 55, 55,
-             { T, T, T, N }, T },
+             { T, T, T, N }, T, 0, 0 },
         { 4, { 55, 13, 9, 51 }, { 35, 74, 74, 35 }, 66, 58,
-             { G, T, G, N }, T } },
+             { G, T, G, N }, T, 0, 0 } },
       { { 1, 2, T, 2, 120, 24, 176 }, { 1, 4, TL, 40, 140, 10, 56 },
-        { 1, 4, TL, 40, 140, 144, 190 }, { 1, 0, T, 40, 200, 60, 140 } } }
+        { 1, 4, TL, 40, 140, 144, 190 }, { 1, 0, T, 40, 200, 60, 140 } },
+      0, 0, 0, 0, 0 },
+    /* Dune buggy (buggy-4, D-BUG-20), Meyers Manx style: a low tub with a
+     * dark open cockpit, a fender over each exposed wheel, a soft top, a
+     * light (chrome) front bumper bar. Ground at y = -50. Parts:
+     * VRX_CAR_BUGGY_*. The soft top won over an open windscreen by the
+     * owner's rule (fewer quads, soft top on a tie; D-BUG-21); the open
+     * windscreen was { 4, { 50, 30, 26, 46 }, { 38, 82, 82, 38 }, 52, 50,
+     * { G, T, G, N }, T, 0, 0 }. */
+    { "Buggy", 7, 4, 0, 38, 0,
+      { { 6, { 172, 175, 50, -125, -155, -155 },
+             { -20, 12, 38, 38, 15, -20 }, 55, 55,
+             { B, B, T, B, T, T }, B, 0, 0 },
+        { 4, { 50, 28, -78, -100 }, { 38, 88, 90, 38 }, 52, 46,
+             { G, T, T, N }, G, 0, 0 },
+        { 3, { 186, 182, 178 }, { -12, -3, -12 }, 72, 72,
+             { HL, N, T }, N, 0, 0 },
+        { 3, { 152, 110, 68 }, { 13, 25, 13 }, 16, 16,
+             { B, B, T }, B, -71, N },
+        { 3, { 152, 110, 68 }, { 13, 25, 13 }, 16, 16,
+             { B, B, T }, B, 71, N },
+        { 3, { -42, -90, -138 }, { 27, 38, 27 }, 17, 17,
+             { B, B, T }, B, -72, N },
+        { 3, { -42, -90, -138 }, { 27, 38, 27 }, 17, 17,
+             { B, B, T }, B, 72, N } },
+      { { 0, 3, TL, 30, 150, 8, 40 }, { 0, 3, TL, 30, 150, 160, 192 },
+        { 3, 0, HL, 30, 170, 40, 160 }, { 4, 0, HL, 30, 170, 40, 160 } },
+      VRX_CAR_LAYOUT_BUGGY, 55, 177, 10, 50 }
 };
+
+/* Wheels and suspension of the buggy (D-BUG-20), cm: front, rear. Must
+ * match the buggy physics (another session's per-car table; route
+ * vrx_car_model_wheel there after the merge). */
+static const struct {
+    int16_t x, mount_y, z[2], radius[2], half_width[2], sus_static[2];
+    int16_t sus_min, sus_max;
+} g_buggy_wheels = { 72, 0, { 110, -90 }, { 30, 36 }, { 12, 15 },
+                     { 51, 49 }, 24, 78 };
 
 /* ---- Building -------------------------------------------------------- */
 
@@ -180,6 +225,13 @@ static void build_part(const part_def *d, vrx_car_part *p)
 {
     int n = d->count, i, y_lo = d->y[0], y_hi = d->y[0];
     fx_vec3 centre = { 0, 0, 0 };
+    fx32 cx = CM(d->x);
+    /* Roles of the left and the right side: the inner one differs on a
+     * part off the centre line (a buggy's fender). */
+    int left_role = d->x > 0 ? d->inner_role : d->side_role;
+    int right_role = d->x < 0 ? d->inner_role : d->side_role;
+
+    centre.x = cx;
 
     for (i = 1; i < n; i++) {
         y_lo = d->y[i] < y_lo ? d->y[i] : y_lo;
@@ -192,8 +244,8 @@ static void build_part(const part_def *d, vrx_car_part *p)
         fx32 hw = half_width(d, y_lo, y_hi, d->y[i]);
         fx_vec3 *l = &p->vert[2 * i], *r = &p->vert[2 * i + 1];
 
-        l->x = -hw;
-        r->x = hw;
+        l->x = cx - hw;
+        r->x = cx + hw;
         l->y = r->y = CM(d->y[i]);
         l->z = r->z = CM(d->z[i]);
         centre.y += l->y / n;
@@ -208,8 +260,8 @@ static void build_part(const part_def *d, vrx_car_part *p)
     for (i = 1; i + 1 < n; i += 2) {
         int c = i + 2 < n ? i + 2 : i + 1;
 
-        add_face(p, 0, 2 * i, 2 * (i + 1), 2 * c, d->side_role);
-        add_face(p, 1, 2 * i + 1, 2 * (i + 1) + 1, 2 * c + 1, d->side_role);
+        add_face(p, 0, 2 * i, 2 * (i + 1), 2 * c, left_role);
+        add_face(p, 1, 2 * i + 1, 2 * (i + 1) + 1, 2 * c + 1, right_role);
     }
     for (i = 0; i < p->face_count; i++) {
         face_normal(p, &p->face[i], &centre);
@@ -263,6 +315,12 @@ static void build_all(void)
         m->fender_y = CM(d->fender_y);
         m->belt_y = CM(d->belt_y);
         m->top_split_z = CM(d->top_split_z);
+        m->layout = d->layout;
+        m->side_x = CM(d->side_x);
+        m->bumper_z = CM(d->bumper_z);
+        m->axle_z = CM(d->axle_z);
+        m->cg_height = d->cg_height != 0 ? CM(d->cg_height)
+                                         : VRX_PHYS_CG_HEIGHT;
         for (i = 0; i < d->part_count; i++) {
             build_part(&d->part[i], &m->part[i]);
         }
@@ -304,6 +362,31 @@ const vrx_car_model *vrx_car_model_get(int id)
 const char *vrx_car_model_name(int id)
 {
     return vrx_car_model_get(id)->name;
+}
+
+void vrx_car_model_wheel(int id, int wheel, vrx_car_wheel_geom *out)
+{
+    if (id == VRX_CAR_BUGGY) {
+        int rear = wheel >= 2;
+
+        out->mount.x = (wheel & 1) ? CM(g_buggy_wheels.x)
+                                   : -CM(g_buggy_wheels.x);
+        out->mount.y = CM(g_buggy_wheels.mount_y);
+        out->mount.z = CM(g_buggy_wheels.z[rear]);
+        out->radius = CM(g_buggy_wheels.radius[rear]);
+        out->half_width = CM(g_buggy_wheels.half_width[rear]);
+        out->sus_static = CM(g_buggy_wheels.sus_static[rear]);
+        out->sus_min = CM(g_buggy_wheels.sus_min);
+        out->sus_max = CM(g_buggy_wheels.sus_max);
+        return;
+    }
+    /* The saloons: the physics car (any other id draws the default). */
+    vrx_phys_wheel_mount_body(wheel, &out->mount);
+    out->radius = CM(30);
+    out->half_width = CM(10);
+    out->sus_static = VRX_PHYS_CG_HEIGHT - VRX_PHYS_MOUNT_DROP;
+    out->sus_min = VRX_PHYS_SUS_MIN;
+    out->sus_max = VRX_PHYS_SUS_MAX;
 }
 
 /* ---- Light ----------------------------------------------------------- */

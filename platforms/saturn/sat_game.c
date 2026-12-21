@@ -539,7 +539,7 @@ static void draw_extra_cars(vrx_quad_list *list, const vrx_view *view)
 
     for (i = g_extra_count - 1; i >= 0; i--) {
         vrx_scene_set_car(&scene, &g_extra[i]);
-        scene.car_model = (g_car_model + 1 + i) % VRX_CAR_MODEL_COUNT;
+        scene.car_model = (g_car_model + 1 + i) % VRX_CAR_SALOON_COUNT;
         scene.flat_shading = 1;
         vrx_car_spin_update(&g_extra_spin[i], &scene);
         vrx_car_quads_add(list, view, &scene, &g_extra_spin[i]);
@@ -592,7 +592,7 @@ static void draw_world(void)
                                g_shown_sim.tick);
             /* The other models in turn (looks only). */
             g_opp_scene[i].car_model =
-                (g_car_model + 1 + i) % VRX_CAR_MODEL_COUNT;
+                (g_car_model + 1 + i) % VRX_CAR_SALOON_COUNT;
             g_opp_scene[i].flat_shading = 1;
             vrx_car_spin_update(&g_opp_spin[i], &g_opp_scene[i]);
         }
@@ -657,7 +657,7 @@ static void name_show(const char *name)
 /* Y: the next car model. */
 static void car_next(void)
 {
-    g_car_model = (g_car_model + 1) % VRX_CAR_MODEL_COUNT;
+    g_car_model = (g_car_model + 1) % VRX_CAR_SALOON_COUNT;
     name_show(vrx_car_model_name(g_car_model));
 }
 

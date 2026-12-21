@@ -99,8 +99,8 @@
 #define VRX_CAR_VERT_COUNT (VRX_CAR_BODY_VERTS + 4 * 12)
 #define VRX_CAR_TRI_COUNT  (VRX_CAR_BODY_TRIS + 4 * 20)
 #define VRX_CAR_TRI_WHEEL    20 /* triangles per wheel (hex prism) */
-#define VRX_CAR_WHEEL_R_M   0.30f  /* tyre radius (visual) */
-#define VRX_CAR_WHEEL_HW_M  0.10f  /* tyre half width along the axle */
+/* Tyre radius and half width: vrx_car_model_wheel (whole cm, so a saloon's
+ * are exactly 0.30f and 0.10f as before). */
 #define VRX_CAR_DRAWN (1 + VRX_RENDER_MAX_OPPONENTS) /* player + opponents */
 
 typedef struct car_mesh {
@@ -417,12 +417,20 @@ static void vrx_car_load(int id, S3L_Model3D *model, S3L_Unit *view)
     model->triangleCount = (S3L_Index)(m->body_tris + 4 * VRX_CAR_TRI_WHEEL);
 }
 
+/* Metres of a wheel size from vrx_car_model_wheel, rounded to whole cm so
+ * a saloon's tyre stays exactly 0.30f by 0.10f (D-BUG-20). */
+static float wheel_size_m(fx32 v)
+{
+    return (float)(int)(((int64_t)v * 100 + 32768) >> 16) / 100.0f;
+}
+
 /* One wheel, in body space (D-S3-27/28). The wheel centre sits at
  * mount + (L - R)*down so the tyre bottom lands on the contact point
- * (at the static L ~ 0.25 m the tyre bottom is exactly on the ground
- * plane); the centre height tracking L is how the suspension travel
- * reads visually (no strut mesh - it would be hidden inside the wheel,
- * D-S3-28). Front wheels (0,1) steer about the body up axis through the
+ * (at the static L the tyre bottom is on the ground plane); the centre
+ * height tracking L is how the suspension travel reads visually (no
+ * strut mesh - it would be hidden inside the wheel, D-S3-28). Mount,
+ * size and travel per model: vrx_car_model_wheel. Front wheels (0,1)
+ * steer about the body up axis through the
  * mount: +steer (right) sends the wheel nose toward +X - the same
  * mapping as fx_mat3_rot_y(+a), which the tyre solve uses (verified
  * analytically 2026-12-19, D-S3-28). Phase is the spin angle about the
@@ -431,23 +439,25 @@ static void vrx_car_wheel_build(const vrx_render_scene *scene, int w,
                                 float phase)
 {
     const float two_pi = 6.2831853f;
-    fx_vec3 mount;
-    float mx, my, mz, L, cy, steer_rad, cs, sn;
+    vrx_car_wheel_geom g;
+    float mx, my, mz, L, cy, steer_rad, cs, sn, R, hw;
     int k, s;
 
-    vrx_phys_wheel_mount_body(w, &mount);
-    mx = fx32_to_float(mount.x);
-    my = fx32_to_float(mount.y);
-    mz = fx32_to_float(mount.z);
+    vrx_car_model_wheel(scene->car_model, w, &g);
+    mx = fx32_to_float(g.mount.x);
+    my = fx32_to_float(g.mount.y);
+    mz = fx32_to_float(g.mount.z);
+    R = wheel_size_m(g.radius);
+    hw = wheel_size_m(g.half_width);
 
-    /* Suspension length, defensively clamped (zero-filled scenes ->
-     * full bump; never a crash). */
+    /* Suspension length, defensively clamped to the model's travel
+     * (zero-filled scenes -> full bump; never a crash). */
     L = fx32_to_float(scene->wheel_suspension[w]);
-    if (L < fx32_to_float(VRX_PHYS_SUS_MIN)) {
-        L = fx32_to_float(VRX_PHYS_SUS_MIN);
+    if (L < fx32_to_float(g.sus_min)) {
+        L = fx32_to_float(g.sus_min);
     }
-    if (L > fx32_to_float(VRX_PHYS_SUS_MAX)) {
-        L = fx32_to_float(VRX_PHYS_SUS_MAX);
+    if (L > fx32_to_float(g.sus_max)) {
+        L = fx32_to_float(g.sus_max);
     }
 
     /* Steering: front wheels only. */
@@ -462,13 +472,13 @@ static void vrx_car_wheel_build(const vrx_render_scene *scene, int w,
 
     /* Wheel: hexagonal prism (12 verts / 20 tris), axle along the
      * steered body X axis, ring A at -half width, ring B at +half. */
-    cy = my - (L - VRX_CAR_WHEEL_R_M);
+    cy = my - (L - R);
     for (k = 0; k < 6; k++) {
         float a = phase + (float)k * (two_pi / 6.0f);
-        float wy = VRX_CAR_WHEEL_R_M * cosf(a);
-        float wz = VRX_CAR_WHEEL_R_M * sinf(a);
+        float wy = R * cosf(a);
+        float wz = R * sinf(a);
         for (s = 0; s < 2; s++) {
-            float lx = s ? VRX_CAR_WHEEL_HW_M : -VRX_CAR_WHEEL_HW_M;
+            float lx = s ? hw : -hw;
             S3L_Unit *p =
                 &g_car_verts[(g_wheel_base + w * 12 + s * 6 + k) * 3];
             p[0] = car_u(mx + lx * cs + wz * sn);
@@ -500,9 +510,12 @@ static void vrx_car_spin_build(const vrx_render_scene *scene, float spin[4],
     }
 
     for (w = 0; w < 4; w++) {
-        float ph = spin[w] +
-                   (fx32_to_float(scene->wheel_speed[w]) /
-                    VRX_CAR_WHEEL_R_M) * dt;
+        vrx_car_wheel_geom g;
+        float ph;
+
+        vrx_car_model_wheel(scene->car_model, w, &g);
+        ph = spin[w] + (fx32_to_float(scene->wheel_speed[w]) /
+                        wheel_size_m(g.radius)) * dt;
         ph = fmodf(ph, two_pi);
         if (ph < 0.0f) {
             ph += two_pi;
