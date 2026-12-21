@@ -1,7 +1,20 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-21 14:42
-Last session by: claude (off-road road marks, D-OFFM-1..3)
+Last updated: 2026-12-21 18:13
+Last session by: claude (buggy + off-road handling, D-BUG-1..7, 20..21)
+BUGGY (owner task 2026-12-21 16:03, decisions/buggy.md): branch
+buggy-offroad (.worktrees/buggy-offroad), on top of offroad-road-marks;
+NOT merged, NOT pushed. Commits buggy-0..7 (task 8 not done, owner: "don't
+do 8 for now"); side branches buggy-sidewinder-baseline, buggy-car-params,
+buggy-model are merged into it. Per-car parameter table (saloons bit for
+bit as before), buggy physics + landing assist, buggy model (soft top),
+fourth car in the menus with circuits greyed per car (Sidewinder = buggy
+only), six buggies on the Sidewinder with their own opponent pace
+(Sidewinder pins re-pinned: 883f424a, lap 4388 ef5f899f), chase cameras
+ease their height on jumps. Each task: PC build, ctest green, PC launch,
+Saturn disc built; one PC-vs-Saturn check after task 1 (same, 873d4c00).
+Full checklist only when the owner asks. Working tree clean on
+buggy-offroad (main checkout still has ?? patch_context_tool.py).
 OFF-ROAD MARKS (owner task 2026-12-21 14:04, D-OFFM-1..3 in
 decisions/offroad_marks.md): branch offroad-road-marks, on top of
 sidewinder-offroad-circuit; NOT merged, NOT pushed. Ruts, slide marks,
@@ -141,6 +154,11 @@ OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
+Buggy: the owner drives it (PC: build/vrx.exe sidewinder, or "buggy" on
+the other circuits; Saturn: menu, fourth car) and says what to tune
+(table in engine/physics/vrx_car_params.c, docs/physics.md) or whether to
+run the full checklist / merge. Task 8 waits for the owner.
+Before that:
 Sidewinder: the owner drives it (PC: build/vrx.exe sidewinder; Saturn:
 menu, third circuit) and says whether to merge. Tuning ideas if asked:
 feature heights in tools/gen_track_sidewinder.py, then regenerate.
@@ -157,6 +175,8 @@ profile you are.
    the decisions file the task cites (menus.md for the menus).
 2. Verify reality on main (git log, git status; PC build + ctest; Saturn
    build + runner command 6,3,2,1).
-3. NO ACTIVE TASK. No merge or push of main without the owner's word;
+3. NO ACTIVE TASK. Buggy work (decisions/buggy.md) is on branch
+   buggy-offroad, waiting for the owner's drive. No merge or push of main
+   without the owner's word;
    no extra tests when merging (D-HUD-2). Cameras:
    memory/decisions/topdown.md (D-TOP-1..2, D-CAMSW-1..4).
