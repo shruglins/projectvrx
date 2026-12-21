@@ -1,0 +1,33 @@
+# Decisions - race panel and start countdown on the Saturn (owner task 2026-12-21)
+
+Owner, 2026-12-21: "in the pc version there is the position and laps in
+the HUD top left, also the 3-2-1 UI before starting the race which do not
+exist in Saturn. add them in Saturn". Branch saturn-race-hud, worktree
+.worktrees/saturn-race-hud, from local main 3e0ea18. Not merged, not pushed.
+
+## D-HUD-1 - Race panel and countdown on the Saturn (2026-12-21 11:39) - by: claude
+
+- One source for both platforms: vrx_hud_race_get (vrx_hud_values.c/.h)
+  gives place/cars, lap/laps (lap kept in 1..laps), and the middle text
+  "3" "2" "1", "GO" (first second of racing), "FINISHED Pn". The PC's
+  vrx_hud_draw_race now draws from it (same picture as before; ctest green).
+- Saturn (sat_hud.c): two more bands of the NBG0 4-bit bitmap, besides the
+  bottom panels. Top left, rows 9..36: panel 136 wide, POS and LAP labels,
+  values at scale 2 (the PC's layout at half size). Middle: scale 6 (3 for
+  FINISHED) in the PC's yellow (light blue finished) with a dark shadow,
+  transparent around the letters, centred on the screen. At 2/5 of the
+  height it sat on the yellow start gantry with the chase camera and could
+  not be read, so it is centred, just under the gantry.
+- The race panel is hidden while the stage times (pad X) are on, since they
+  are text in the same corner, and in races without a grid (driven-laps
+  and determinism checks). The middle text stays.
+- Cost: only changed characters are drawn; rect/glyph now fill a word (4
+  pixels) at a time and a glyph is drawn as runs of lit pixels. That made
+  the whole HUD cheaper than before (avg 1.18 -> 0.89 ms) and the picture
+  where GO appears costs about the old HUD worst (3.0 ms).
+- Measured (runner, normal 352x240 disc; main 3e0ea18 in brackets):
+  command 3 avg 21.8 (22.1) ms, worst 26.8 (25.8), 0 late, race same as
+  the PC; command 4 avg 27.0 (27.3), worst 35.4 (34.1; over 33.3 on main
+  already, D-S5-31), 0 late, same as the PC; command 1 and command 2 (HUD
+  hash f69cfa82) same as the PC. PC: build + ctest 1/1 green.
+- Disc for the owner: C:\Users\admin\tools\saturn-builds\race-hud\vrx.cue.

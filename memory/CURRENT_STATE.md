@@ -1,7 +1,11 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-21 10:23
-Last session by: claude (camera switch: both top-down cameras merged, PC + Saturn)
+Last updated: 2026-12-21 11:41
+Last session by: claude (race panel + 3-2-1 countdown on the Saturn, D-HUD-1)
+Race HUD on the Saturn (D-HUD-1) on branch saturn-race-hud
+(.worktrees/saturn-race-hud, from local main 3e0ea18), NOT merged, NOT
+pushed: waits for the owner to try the disc
+C:\Users\admin\tools\saturn-builds\race-hud\vrx.cue and give the word.
 Camera switch (D-CAMSW-1..4) on branch camera-switch (.worktrees/camera-switch),
 merged to local main by fast-forward (owner asked for the merge); main NOT
 pushed (owner has not said so). PC key V, Saturn pad L (on release) cycle
@@ -93,7 +97,8 @@ main; they can be removed.
 10. Fresh build dir from Git Bash: -DCMAKE_RANLIB:INTERNAL=: (D-S4).
 11. OWNER, not blocking: one game with two modes, or two games (D-S5-12).
 12. S5 builds and passes on Windows; not verified on the Saturn. Field pace is a first guess
-   (D-S5-19, 22). Saturn HUD shows no race position. Saturn boots on
+   (D-S5-19, 22). Saturn race panel + countdown: branch saturn-race-hud
+   (D-HUD-1). Saturn boots on
    circuit v1; R or Z switches to the figure 8 (D-S5-28, 32). Physics on
    the second CPU (D-S5-33) adds one picture of input delay.
 13. Linux container gcc 13 needs -Wno-type-limits (tests/test_render.c:107)
@@ -108,7 +113,9 @@ main; they can be removed.
 - Saturn: docs/saturn_build.md (build in WSL, then tools\saturn_run.ps1).
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes);
   build/vrx.exe offroad starts on the figure 8, C switches circuit.
-Last recorded green (2026-12-21 10:20, camera-switch): PC build + ctest
+Last recorded green (2026-12-21 11:39, saturn-race-hud 16e2298): PC build +
+ctest 1/1, Saturn build, runner 1, 2, 3, 4 same as the PC (D-HUD-1).
+Before (2026-12-21 10:20, camera-switch): PC build + ctest
 1/1 (new camera tests), Saturn build, runner 3, 4 and 7,C,M for all
 cameras on both circuits same as the PC (D-CAMSW-4). Before (2026-12-20 23:55, prerace-menus 8ad40d2): PC build +
 ctest 1/1 (20 suites), Saturn build, runner 3, 4, 6,3,0,0 and 6,3,2,1 same
@@ -121,10 +128,11 @@ OK, ctest 1/1 passed; circuit v1 race hash af11e9c7; figure-8 race hash
 ab1c62d3 at tick 3921. Same hashes as the Linux container.
 
 ## Next action
-NO ACTIVE TASK. Camera switch merged to local main, not pushed: waits for the
-owner to try it (PC V, Saturn L) and to say whether to push. Open: the
-figure 8 top-down view is the tightest on the Saturn (31.7 ms avg, 1 late
-picture in 15 s); cars under the bridge are hidden from above.
+saturn-race-hud (D-HUD-1) waits for the owner: try the disc in Ymir, then
+say whether to merge it to main (fast-forward from 3e0ea18 if main has not
+moved) and whether to push. Camera switch on local main, not pushed, also
+waits for the owner. Open: figure-8 top-down view is the tightest on the
+Saturn (31.7 ms avg); figure-8 six-car start worst picture 35.4 ms.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
@@ -134,5 +142,6 @@ profile you are.
    the decisions file the task cites (menus.md for the menus).
 2. Verify reality on main (git log, git status; PC build + ctest; Saturn
    build + runner command 6,3,2,1).
-3. NO ACTIVE TASK. No push of main without the owner's word. Cameras:
+3. Race HUD branch saturn-race-hud waits for the owner (decisions/hud.md).
+   No merge or push of main without the owner's word. Cameras:
    memory/decisions/topdown.md (D-TOP-1..2, D-CAMSW-1..4).
