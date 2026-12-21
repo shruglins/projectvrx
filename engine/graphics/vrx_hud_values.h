@@ -32,6 +32,26 @@ int vrx_hud_format_time(uint32_t ticks, char *buf, int cap);
  * line is crossed. */
 int vrx_hud_format_current(const vrx_hud_values *values, char *buf, int cap);
 
+/* The race panel (S5-5, D-S5-18; Saturn D-HUD-1): what every platform
+ * shows top left and in the middle. */
+struct vrx_race;
+typedef enum vrx_hud_banner {
+    VRX_HUD_BANNER_NONE = 0,
+    VRX_HUD_BANNER_COUNT,   /* the countdown, "3" "2" "1" */
+    VRX_HUD_BANNER_GO,      /* the first second of racing */
+    VRX_HUD_BANNER_FINISHED /* "FINISHED P2" */
+} vrx_hud_banner;
+
+typedef struct vrx_hud_race {
+    int shown;            /* 0: a race without a grid (VRX_RACE_FREE) */
+    int place, cars;      /* "POS place/cars" */
+    int lap, laps;        /* "LAP lap/laps", lap kept within 1..laps */
+    int banner;           /* vrx_hud_banner */
+    char banner_text[16]; /* "3", "GO", "FINISHED P2" or "" */
+} vrx_hud_race;
+
+void vrx_hud_race_get(vrx_hud_race *out, const struct vrx_race *race);
+
 /* Adds everything the HUD shows to an FNV-1a hash (start with
  * VRX_HUD_HASH_START), to compare platforms. */
 #define VRX_HUD_HASH_START 0x811C9DC5u

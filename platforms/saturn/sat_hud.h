@@ -2,7 +2,9 @@
 #define SAT_HUD_H
 
 /* Driver HUD on the VDP2 (S4-7): a 16-colour bitmap on NBG0, in front of the
- * VDP1 picture. Same numbers as the PC HUD (vrx_hud_values), same font. */
+ * VDP1 picture. Same numbers as the PC HUD (vrx_hud_values), same font. The
+ * race panel and the countdown (D-HUD-1) come from vrx_hud_race_get, like
+ * the PC's. */
 
 #include <stdbool.h>
 
@@ -14,7 +16,11 @@ void sat_hud_init(void);
 /* Show or hide the layer, from the next vdp2_sync on. */
 void sat_hud_show(bool on);
 
-/* Write what changed since the last call. */
-void sat_hud_update(const vrx_hud_values *hud);
+/* Write what changed since the last call. The race panel (place and lap,
+ * top left) shows when `panel` is set and the race has a grid; the
+ * countdown, GO and FINISHED show in the middle whenever the race has
+ * them. */
+void sat_hud_update(const vrx_hud_values *hud, const vrx_hud_race *race,
+                    bool panel);
 
 #endif /* SAT_HUD_H */

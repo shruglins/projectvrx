@@ -84,43 +84,30 @@ static void draw_drive_panel(uint8_t *fb, const vrx_hud_values *hud)
 
 void vrx_hud_draw_race(uint8_t *fb, const struct vrx_race *race)
 {
+    vrx_hud_race hr;
     char text[24];
-    int place, lap, cd, w;
 
-    if (race == NULL || race->phase == VRX_RACE_FREE) {
+    vrx_hud_race_get(&hr, race);
+    if (!hr.shown) {
         return;
     }
-    place = race->position[0];
-    lap = race->crossings[0] < 1 ? 1
-          : race->crossings[0] > race->laps ? race->laps
-                                            : race->crossings[0];
     vrx_overlay_rect(fb, HUD_MARGIN, HUD_MARGIN, 232,
                      VRX_HUD_RACE_BOTTOM - HUD_MARGIN, g_panel);
     vrx_overlay_text(fb, HUD_MARGIN + 8, HUD_MARGIN + 6, 1, g_label, "POS");
-    snprintf(text, sizeof text, "%d/%d", place, race->car_count);
+    snprintf(text, sizeof text, "%d/%d", hr.place, hr.cars);
     vrx_overlay_text(fb, HUD_MARGIN + 8, HUD_MARGIN + 18, 4, g_value, text);
     vrx_overlay_text(fb, HUD_MARGIN + 136, HUD_MARGIN + 6, 1, g_label,
                      "LAP");
-    snprintf(text, sizeof text, "%d/%d", lap, race->laps);
+    snprintf(text, sizeof text, "%d/%d", hr.lap, hr.laps);
     vrx_overlay_text(fb, HUD_MARGIN + 136, HUD_MARGIN + 18, 4, g_value, text);
 
-    cd = vrx_race_countdown(race);
-    text[0] = '\0';
-    if (cd > 0) {
-        snprintf(text, sizeof text, "%d", cd);
-    } else if (race->phase == VRX_RACE_RUNNING &&
-               vrx_race_tick(race) - race->go_tick < VRX_SIM_HZ) {
-        snprintf(text, sizeof text, "GO");
-    } else if (race->phase == VRX_RACE_FINISHED) {
-        snprintf(text, sizeof text, "FINISHED P%d", race->finish_place[0]);
-    }
-    if (text[0] != '\0') {
-        int scale = race->phase == VRX_RACE_FINISHED ? 5 : 10;
+    if (hr.banner != VRX_HUD_BANNER_NONE) {
+        int finished = hr.banner == VRX_HUD_BANNER_FINISHED;
+        int scale = finished ? 5 : 10;
+        int w = vrx_overlay_text_width(hr.banner_text, scale);
 
-        w = vrx_overlay_text_width(text, scale);
         vrx_overlay_text(fb, (VRX_RENDER_WIDTH - w) / 2, 160, scale,
-                         race->phase == VRX_RACE_FINISHED ? g_best : g_bar,
-                         text);
+                         finished ? g_best : g_bar, hr.banner_text);
     }
 }
 

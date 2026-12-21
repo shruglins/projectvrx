@@ -1,4 +1,4 @@
-/* Driver HUD on the VDP2 (S4-7). See sat_hud.h. */
+/* Driver HUD on the VDP2 (S4-7, race panel D-HUD-1). See sat_hud.h. */
 
 #include "sat_hud.h"
 
@@ -16,12 +16,15 @@
 #define BITMAP_WORDS 128 /* 16-bit words per row */
 
 /* Palette entries. 0 is transparent. */
-enum { PANEL = 1, LABEL, VALUE, BEST, BAR, BAR_EMPTY, BAR_RED };
+enum { CLEAR = 0, PANEL, LABEL, VALUE, BEST, BAR, BAR_EMPTY, BAR_RED };
 
-/* Panel rows; a margin for the television's overscan. The panels are laid
- * out on 320 columns, centred on a wider screen. */
-#define TOP     (VRX_QUADS_HEIGHT - 40)
+/* Everything is laid out on 320 columns, centred on a wider screen, with a
+ * margin for the television's overscan. All y are screen rows. */
 #define OFFSET  ((VRX_QUADS_WIDTH - 320) / 2 / 4) /* words */
+#define COLUMNS (320 / 4)                         /* words */
+
+/* Bottom band: the driver panels (lap times; speed, gear, rpm). */
+#define TOP     (VRX_QUADS_HEIGHT - 40)
 #define HEIGHT  31
 #define LEFT    8
 #define LAP_W   168
@@ -29,42 +32,97 @@ enum { PANEL = 1, LABEL, VALUE, BEST, BAR, BAR_EMPTY, BAR_RED };
 #define DRIVE_W 132
 #define BAR_X   (DRIVE_X + 4)
 #define BAR_W   (DRIVE_W - 8)
+#define BAR_Y   (TOP + 22)
 
-/* A copy of the HUD's rows in RAM, four pixels per word, so the VRAM is
+/* Top band: the race panel, place and lap, as on the PC (vrx_hud.c) at
+ * half its size. */
+#define RACE_Y  9
+#define RACE_H  28
+#define RACE_W  136
+#define LAP_X   (LEFT + 68)
+
+/* Middle band: the countdown, GO and FINISHED with a dark shadow,
+ * transparent around the letters. The PC puts them at 160 of 480 rows,
+ * scale 10 (5 finished). Here a little larger than half and centred, so
+ * with the chase camera they sit under the yellow start gantry, not on it
+ * (D-HUD-1). */
+#define MID_H   44 /* scale 6 and its shadow */
+#define MID_Y   (VRX_QUADS_HEIGHT / 2 - MID_H / 2)
+
+/* A copy of each band's rows in RAM, four pixels per word, so the VRAM is
  * only written, in 16-bit words. */
-static uint16_t g_rows[HEIGHT][320 / 4];
+static uint16_t g_bottom[HEIGHT][COLUMNS];
+static uint16_t g_top[RACE_H][COLUMNS];
+static uint16_t g_mid[MID_H][COLUMNS];
+
+static uint16_t *row_words(int y)
+{
+    if (y >= TOP) {
+        return g_bottom[y - TOP];
+    }
+    if (y >= MID_Y) {
+        return g_mid[y - MID_Y];
+    }
+    return g_top[y - RACE_Y];
+}
 
 typedef struct field {
-    int16_t x, y; /* y from TOP */
+    int16_t x, y;
     uint8_t scale, color, cells;
     char shown[10];
 } field;
 
-enum { LAP, NOW, LAST_TIME, BEST_TIME, SPEED, GEAR, RPM, FIELD_COUNT };
+enum {
+    LAP, NOW, LAST_TIME, BEST_TIME, SPEED, GEAR, RPM, POS_V, LAPS_V,
+    FIELD_COUNT
+};
 
 static const field g_layout[FIELD_COUNT] = {
-    [LAP] = { LEFT + 4 + 24, 4, 1, LABEL, 3, "" },
-    [NOW] = { LEFT + 4, 14, 2, VALUE, 7, "" },
-    [LAST_TIME] = { LEFT + 120, 4, 1, VALUE, 7, "" },
-    [BEST_TIME] = { LEFT + 120, 18, 1, BEST, 7, "" },
-    [SPEED] = { DRIVE_X + 4, 4, 2, VALUE, 3, "" },
-    [GEAR] = { DRIVE_X + 93, 4, 2, VALUE, 1, "" },
-    [RPM] = { DRIVE_X + 106, 4, 1, VALUE, 4, "" },
+    [LAP] = { LEFT + 4 + 24, TOP + 4, 1, LABEL, 3, "" },
+    [NOW] = { LEFT + 4, TOP + 14, 2, VALUE, 7, "" },
+    [LAST_TIME] = { LEFT + 120, TOP + 4, 1, VALUE, 7, "" },
+    [BEST_TIME] = { LEFT + 120, TOP + 18, 1, BEST, 7, "" },
+    [SPEED] = { DRIVE_X + 4, TOP + 4, 2, VALUE, 3, "" },
+    [GEAR] = { DRIVE_X + 93, TOP + 4, 2, VALUE, 1, "" },
+    [RPM] = { DRIVE_X + 106, TOP + 4, 1, VALUE, 4, "" },
+    [POS_V] = { LEFT + 4, RACE_Y + 12, 2, VALUE, 5, "" },
+    [LAPS_V] = { LAP_X, RACE_Y + 12, 2, VALUE, 5, "" },
 };
 static field g_field[FIELD_COUNT];
 static int g_fill, g_fill_color;
+static bool g_race_on;
+static char g_banner[16];
+static int g_banner_x, g_banner_w; /* columns the middle text covers */
+
+/* Columns x0..x1-1 of one row, a word (four pixels) at a time; pixel 0 of
+ * a word is its top four bits. */
+static void span(uint16_t *words, int x0, int x1, int color)
+{
+    uint16_t four = (uint16_t)(color * 0x1111);
+
+    while (x0 < x1) {
+        int a = x0 & 3;
+        int b = a + (x1 - x0) < 4 ? a + (x1 - x0) : 4;
+        uint16_t *p = &words[x0 >> 2];
+
+        if (a == 0 && b == 4) {
+            *p = four;
+        } else {
+            uint16_t mask = (uint16_t)((0xFFFFu >> (a * 4)) &
+                                       ~(0xFFFFu >> (b * 4)));
+
+            *p = (uint16_t)((*p & ~mask) | (four & mask));
+        }
+        x0 += b - a;
+    }
+}
 
 static void rect(int x, int y, int w, int h, int color)
 {
-    int px, py;
+    int py;
 
     for (py = y; py < y + h; py++) {
-        for (px = x; px < x + w; px++) {
-            int shift = 12 - (px & 3) * 4;
-            uint16_t *p = &g_rows[py][px >> 2];
-
-            *p = (uint16_t)((*p & ~(15 << shift)) | color << shift);
-        }
+        span(row_words(py), x, x + w, color);
     }
 }
 
@@ -75,22 +133,35 @@ static void copy_out(int x, int y, int w, int h)
     int i, row;
 
     for (row = y; row < y + h; row++) {
+        const uint16_t *words = row_words(row);
+
         for (i = first; i <= last; i++) {
-            vram[(TOP + row) * BITMAP_WORDS + OFFSET + i] = g_rows[row][i];
+            vram[row * BITMAP_WORDS + OFFSET + i] = words[i];
         }
     }
 }
 
-static void glyph(int x, int y, int scale, int color, char c)
+/* One character; `back` fills its cell first, -1 leaves it as it is. */
+static void glyph(int x, int y, int scale, int color, int back, char c)
 {
     const uint8_t *columns = vrx_font_glyph(c);
     int col, row;
 
-    rect(x, y, VRX_FONT_CELL_W * scale, 7 * scale, PANEL);
-    for (col = 0; col < 5; col++) {
-        for (row = 0; row < 7; row++) {
-            if (columns[col] & (1u << row)) {
-                rect(x + col * scale, y + row * scale, scale, scale, color);
+    if (back >= 0) {
+        rect(x, y, VRX_FONT_CELL_W * scale, 7 * scale, back);
+    }
+    /* Each run of lit font pixels in a row is one rectangle. */
+    for (row = 0; row < 7; row++) {
+        for (col = 0; col < 5; col++) {
+            int end = col;
+
+            while (end < 5 && (columns[end] & (1u << row))) {
+                end++;
+            }
+            if (end > col) {
+                rect(x + col * scale, y + row * scale, (end - col) * scale,
+                     scale, color);
+                col = end;
             }
         }
     }
@@ -99,7 +170,7 @@ static void glyph(int x, int y, int scale, int color, char c)
 static void label(int x, int y, const char *text)
 {
     for (; *text != '\0'; text++, x += VRX_FONT_CELL_W) {
-        glyph(x, y, 1, LABEL, *text);
+        glyph(x, y, 1, LABEL, PANEL, *text);
     }
 }
 
@@ -112,7 +183,7 @@ static void set_field(int index, const char *text)
     for (i = 0; i < f->cells && text[i] != '\0'; i++, x += width) {
         if (f->shown[i] != text[i]) {
             f->shown[i] = text[i];
-            glyph(x, f->y, f->scale, f->color, text[i]);
+            glyph(x, f->y, f->scale, f->color, PANEL, text[i]);
             copy_out(x, f->y, width, 7 * f->scale);
         }
     }
@@ -127,14 +198,72 @@ static void set_bar(int fill, int color)
         from = 0;
     }
     if (from < to) {
-        rect(BAR_X + from, 22, to - from, 5, BAR_EMPTY);
+        rect(BAR_X + from, BAR_Y, to - from, 5, BAR_EMPTY);
         if (fill > from) {
-            rect(BAR_X + from, 22, fill - from, 5, color);
+            rect(BAR_X + from, BAR_Y, fill - from, 5, color);
         }
-        copy_out(BAR_X + from, 22, to - from, 5);
+        copy_out(BAR_X + from, BAR_Y, to - from, 5);
     }
     g_fill = fill;
     g_fill_color = color;
+}
+
+/* The race panel's background and labels, or nothing. */
+static void race_panel(bool on)
+{
+    rect(LEFT, RACE_Y, RACE_W, RACE_H, CLEAR);
+    if (on) {
+        rect(LEFT, RACE_Y, RACE_W, RACE_H, PANEL);
+        label(LEFT + 4, RACE_Y + 3, "POS");
+        label(LAP_X, RACE_Y + 3, "LAP");
+    }
+    memset(g_field[POS_V].shown, 0, sizeof g_field[POS_V].shown);
+    memset(g_field[LAPS_V].shown, 0, sizeof g_field[LAPS_V].shown);
+    copy_out(LEFT, RACE_Y, RACE_W, RACE_H);
+    g_race_on = on;
+}
+
+/* The middle text, centred; only when it changes. */
+static void set_banner(const vrx_hud_race *race)
+{
+    const char *text = race->shown ? race->banner_text : "";
+    int finished = race->banner == VRX_HUD_BANNER_FINISHED;
+    int scale = finished ? 3 : 6;
+    int shadow = scale / 2;
+    int len = (int)strlen(text);
+    int x = (320 - (len * VRX_FONT_CELL_W - 1) * scale) / 2;
+    int y = MID_Y + (MID_H - 7 * scale) / 2;
+    int w = len * VRX_FONT_CELL_W * scale + shadow;
+    int from, to;
+
+    if (strcmp(text, g_banner) == 0) {
+        return;
+    }
+    snprintf(g_banner, sizeof g_banner, "%s", text);
+    /* Clear the old text, draw the new one, send what either covers. */
+    if (g_banner_w == 0) {
+        from = x;
+        to = x + w;
+    } else if (w == 0) {
+        from = g_banner_x;
+        to = g_banner_x + g_banner_w;
+    } else {
+        from = x < g_banner_x ? x : g_banner_x;
+        to = x + w > g_banner_x + g_banner_w ? x + w
+                                             : g_banner_x + g_banner_w;
+    }
+    if (g_banner_w > 0) {
+        rect(g_banner_x, MID_Y, g_banner_w, MID_H, CLEAR);
+    }
+    g_banner_x = x;
+    g_banner_w = w;
+    for (; *text != '\0'; text++, x += VRX_FONT_CELL_W * scale) {
+        glyph(x + shadow, y + shadow, scale, PANEL, -1, *text);
+        glyph(x, y, scale, finished ? BEST : BAR, -1, *text);
+    }
+    if (to > from) {
+        copy_out(from, MID_Y, to - from, MID_H);
+    }
 }
 
 void sat_hud_init(void)
@@ -171,19 +300,24 @@ void sat_hud_init(void)
     vdp2_scrn_scroll_y_set(VDP2_SCRN_NBG0, FIX16(0.0f));
 
     memcpy(g_field, g_layout, sizeof g_field);
-    memset(g_rows, 0, sizeof g_rows);
-    rect(LEFT, 0, LAP_W, HEIGHT, PANEL);
-    label(LEFT + 4, 4, "LAP");
-    label(LEFT + 92, 4, "LAST");
-    label(LEFT + 92, 18, "BEST");
-    rect(DRIVE_X, 0, DRIVE_W, HEIGHT, PANEL);
-    label(DRIVE_X + 41, 11, "KM/H");
-    label(DRIVE_X + 68, 11, "GEAR");
-    label(DRIVE_X + 112, 13, "RPM");
-    rect(BAR_X, 22, BAR_W, 5, BAR_EMPTY);
+    memset(g_bottom, 0, sizeof g_bottom);
+    memset(g_top, 0, sizeof g_top);
+    memset(g_mid, 0, sizeof g_mid);
+    g_race_on = false;
+    g_banner[0] = '\0';
+    g_banner_x = g_banner_w = 0;
+    rect(LEFT, TOP, LAP_W, HEIGHT, PANEL);
+    label(LEFT + 4, TOP + 4, "LAP");
+    label(LEFT + 92, TOP + 4, "LAST");
+    label(LEFT + 92, TOP + 18, "BEST");
+    rect(DRIVE_X, TOP, DRIVE_W, HEIGHT, PANEL);
+    label(DRIVE_X + 41, TOP + 11, "KM/H");
+    label(DRIVE_X + 68, TOP + 11, "GEAR");
+    label(DRIVE_X + 112, TOP + 13, "RPM");
+    rect(BAR_X, BAR_Y, BAR_W, 5, BAR_EMPTY);
     g_fill = 0;
     g_fill_color = BAR;
-    copy_out(0, 0, 320, HEIGHT);
+    copy_out(0, TOP, 320, HEIGHT);
 }
 
 void sat_hud_show(bool on)
@@ -194,8 +328,11 @@ void sat_hud_show(bool on)
                              : layers & ~VDP2_SCRN_DISPTP_NBG0);
 }
 
-void sat_hud_update(const vrx_hud_values *hud)
+void sat_hud_update(const vrx_hud_values *hud, const vrx_hud_race *race,
+                    bool panel)
 {
+    bool on = panel && race->shown != 0;
+
     char text[16];
     int redline = VRX_DRIVETRAIN_REDLINE_RPM >> 16;
     int fill = hud->rpm <= 0 ? 0 : hud->rpm * BAR_W / redline;
@@ -215,4 +352,19 @@ void sat_hud_update(const vrx_hud_values *hud)
     snprintf(text, sizeof text, "%4d", hud->rpm);
     set_field(RPM, text);
     set_bar(fill > BAR_W ? BAR_W : fill, hud->upshift ? BAR_RED : BAR);
+
+    if (on != g_race_on) {
+        race_panel(on);
+    }
+    if (g_race_on) {
+        char value[8];
+
+        snprintf(value, sizeof value, "%d/%d", race->place, race->cars);
+        snprintf(text, sizeof text, "%-5s", value);
+        set_field(POS_V, text);
+        snprintf(value, sizeof value, "%d/%d", race->lap, race->laps);
+        snprintf(text, sizeof text, "%-5s", value);
+        set_field(LAPS_V, text);
+    }
+    set_banner(race);
 }

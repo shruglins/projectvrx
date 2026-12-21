@@ -2,8 +2,11 @@
 
 #include "graphics/vrx_hud_values.h"
 
+#include <stddef.h>
 #include <stdio.h>
+#include <string.h>
 
+#include "ai/vrx_race.h"
 #include "math/fx_vec3.h"
 #include "physics/vrx_drivetrain.h"
 
@@ -47,6 +50,36 @@ int vrx_hud_format_current(const vrx_hud_values *values, char *buf, int cap)
 {
     return values->lap_running ? format(values->current_ticks, buf, cap)
                                : vrx_hud_format_time(0, buf, cap);
+}
+
+void vrx_hud_race_get(vrx_hud_race *out, const struct vrx_race *race)
+{
+    int cd;
+
+    memset(out, 0, sizeof *out);
+    if (race == NULL || race->phase == VRX_RACE_FREE) {
+        return;
+    }
+    out->shown = 1;
+    out->place = race->position[0];
+    out->cars = race->car_count;
+    out->laps = race->laps;
+    out->lap = race->crossings[0] < 1 ? 1
+               : race->crossings[0] > race->laps ? race->laps
+                                                 : race->crossings[0];
+    cd = vrx_race_countdown(race);
+    if (cd > 0) {
+        out->banner = VRX_HUD_BANNER_COUNT;
+        snprintf(out->banner_text, sizeof out->banner_text, "%d", cd);
+    } else if (race->phase == VRX_RACE_RUNNING &&
+               vrx_race_tick(race) - race->go_tick < VRX_SIM_HZ) {
+        out->banner = VRX_HUD_BANNER_GO;
+        snprintf(out->banner_text, sizeof out->banner_text, "GO");
+    } else if (race->phase == VRX_RACE_FINISHED) {
+        out->banner = VRX_HUD_BANNER_FINISHED;
+        snprintf(out->banner_text, sizeof out->banner_text, "FINISHED P%d",
+                 race->finish_place[0]);
+    }
 }
 
 /* Measured 2026-12-20 on the PC (D-S4-18). */

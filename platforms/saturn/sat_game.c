@@ -249,9 +249,12 @@ static void draw_hud(void)
 {
     uint16_t start = sat_time_now();
     vrx_hud_values hud;
+    vrx_hud_race race;
 
     vrx_hud_values_get(&hud, &g_shown_sim, &g_shown_lap);
-    sat_hud_update(&hud);
+    vrx_hud_race_get(&race, &g_shown);
+    /* The stage times (X) are text in the same corner. */
+    sat_hud_update(&hud, &race, !g_show_times);
     stage_end(STAGE_HUD, &start);
 }
 
