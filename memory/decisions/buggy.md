@@ -351,3 +351,52 @@ the parallel physics session.
   follow 0.5 s after landing.
 - Numbers are a first guess for the owner's drives (2/s, 0.5 s, 1 m).
 - Checks: PC build, ctest green, PC launch sidewinder, Saturn disc built.
+
+## D-BUG-8 - Opponent buggies jump (2026-12-21 20:40) - by: claude
+
+- Owner 2026-12-21 19:17: his buggy feels great, but on the Sidewinder the
+  other cars do not jump as his does (the light opponent model, D-S5-14 /
+  D-S5-22, kept them glued to the ground). Commit "buggy-9: opponents
+  jump" (task 8 of the earlier list is still not done).
+- Light model kept (no full physics on the Saturn, D-S4-19). New in
+  vrx_opponent.c opponent_flight, for cars with the new vrx_car_params
+  field opp_air (buggy 1, saloons 0) on circuits with relief: the body
+  rides on one spring and damper over the ground under its centre, with
+  the car's own numbers for the four wheels (4 k / m = 90 1/s^2, bump 9,
+  rebound 22.5 1/s; worked out once at reset). The spring pushes only
+  while compressed (body below ride height + static sag 0.109 m), so the
+  body can never be pulled down faster than gravity: it leaves the ground
+  off jump lips and sharp crests, flies, lands with a dip and a bounce,
+  and stops at the bump stop (sus_min). Wheels unloaded (o->air): no
+  steering (the turn decays 1/8 a tick), no drive or brake, no sideways
+  grip; pitch and roll ease (1/8 a tick) toward the ground below.
+  velocity[1] now carries the body's vertical speed (0 for saloons).
+- A first try that flew as a point mass whenever the ground fell away
+  faster than 1.5 g hopped over every small hump (~22 s of air per lap per
+  car); the spring model filters them as the player's suspension does.
+- Saloons and flat circuits unchanged bit for bit: circuit v1 af11e9c7 /
+  873d4c00, figure 8 ab1c62d3 / b59f2d76 (saloon opponents there).
+- Probe (vrx_handling_probe sidewinder 6 3, player = probe driver): air
+  counted as the player's (wheels at full droop): opponents 2036 ticks in
+  all, 33.9 s for five cars = 6.8 s each, 23 flights each (of all 116:
+  11 under 0.1 s, 35 of 0.1-0.25 s, 55 of 0.25-0.5 s, 14 longer; longest
+  0.75 s); the player 1.15 s in 5 flights. The opponents go ~1.5 times
+  the probe driver's speed (finish 2766..3485 vs the player's 4801), so
+  they fly further off the same crests. Pace about the same: 2766 3020
+  3304 3123 3485 (before 2750 2977 3280 3141 3343).
+- Test lap (tests/test_sidewinder.c): body 0.9 m or more above the
+  ground: player 141 ticks, opponents 1506 ticks (five cars, ~301 each);
+  new check opponents > 300 ticks.
+- Re-pinned: Sidewinder race start 883f424a -> 5d9597c8; one lap 4388
+  ef5f899f -> 4981 e4a30711. Quads Sidewinder test: two spoiled pictures
+  allowed (was one): the test driver's lap now ends twice against the
+  barrier (ticks 3000, 4650), camera at the wall, PC and Saturn differ
+  there as in the one before; I looked at both pictures.
+- Crest hiding (D-SW-8) takes the car's real height (body position +
+  roof), so a flying car is hidden or shown by its real height.
+- Saturn (Ymir, runner 7,2,0, 15 s six-car start): race 5d9597c8 = PC,
+  0 late of 451 pictures; physics step avg 7911 max 11280 us (before
+  7016 / 9977 on the same build without flight), CPU 2 avg 15864 max
+  22541 us (14079 / 18961), all avg 27765 max 33918 us (27957 / 33891).
+- Checks: PC build, ctest green, PC launch sidewinder, Saturn disc built
+  and the one Ymir run above.

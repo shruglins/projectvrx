@@ -97,6 +97,9 @@ static fx32 fxabs(fx32 v)
 }
 
 static vrx_race g_race;
+/* buggy-9: opponents in the air (ticks, flights, longest flight) */
+static long g_opp_air_t, g_opp_air_ph, g_opp_air_max;
+static long g_opp_hist[4]; /* flights of <6, 6-14, 15-29, 30+ ticks */
 
 static void probe_run(int circuit, int cars, int car, probe_result *out)
 {
@@ -140,6 +143,38 @@ static void probe_run(int circuit, int cars, int car, probe_result *out)
 
         vrx_determinism_drive(&r->player, &in);
         vrx_race_step_telemetry(r, &in, &tm);
+        {
+            static int run[VRX_RACE_MAX_OPPONENTS];
+            int k;
+
+            for (k = 0; k + 1 < r->car_count; k++) {
+                const vrx_opponent *op = &r->opponent[k];
+                vrx_track_ground gr;
+                /* wheels at full droop, as the player's air count */
+                int hang = vrx_track_ground_at(op->body.position,
+                                               op->track_hint, &gr) &&
+                           op->body.position[1] - op->ride_y - gr.height >
+                               vrx_car_params_get(op->body.car)->sus_max -
+                                   vrx_car_params_get(op->body.car)->sus_free +
+                                   fx32_div(VRX_PHYS_GRAVITY,
+                                            4 * fx32_div(vrx_car_params_get(op->body.car)->spring_rate,
+                                                         vrx_car_params_get(op->body.car)->mass));
+
+                if (hang) {
+                    g_opp_air_t++;
+                    g_opp_air_ph += run[k] == 0;
+                    run[k]++;
+                    g_opp_air_max = run[k] > g_opp_air_max ? run[k]
+                                                          : g_opp_air_max;
+                } else {
+                    if (run[k] > 0) {
+                        g_opp_hist[run[k] < 6 ? 0 : run[k] < 15 ? 1
+                                   : run[k] < 30 ? 2 : 3]++;
+                    }
+                    run[k] = 0;
+                }
+            }
+        }
         if (getenv("PROBE_TRACE") && t % 30 == 0) {
             printf("t=%d y=%.2f yaw=%d pitch=%d roll=%d vy=%.2f seg=%d sat=%d\n", t,
                    fx32_to_float(v->position[1]), (int)v->rotation[0],
@@ -416,5 +451,10 @@ int main(int argc, char **argv)
         }
         printf("\n");
     }
+    printf("OPP_FLIGHTS <6:%ld 6-14:%ld 15-29:%ld 30+:%ld\n", g_opp_hist[0],
+           g_opp_hist[1], g_opp_hist[2], g_opp_hist[3]);
+    printf("OPP_AIR ticks=%ld s=%.2f flights=%ld longest=%ld (all %d opponents)\n",
+           g_opp_air_t, g_opp_air_t / 60.0, g_opp_air_ph, g_opp_air_max,
+           g_race.car_count - 1);
     return p.done ? 0 : 1;
 }

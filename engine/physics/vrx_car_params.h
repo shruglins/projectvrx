@@ -77,6 +77,9 @@ typedef struct vrx_car_params {
     fx32 opp_accel;
     fx32 opp_grip_margin;
     fx32 opp_speed;
+    /* 1 = as an opponent it leaves the ground off jump lips and crests
+     * and flies (buggy-9, D-BUG-8); 0 = glued to the ground (saloon). */
+    fx32 opp_air;
 } vrx_car_params;
 
 /* Cars in the table: the three saloons and the buggy (car model ids). */

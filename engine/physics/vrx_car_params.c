@@ -40,7 +40,8 @@
         0,                        /* no landing assist */                   \
         (fx32)229376,             /* opponent: VRX_OPP_ACCEL 3.5 m/s^2 */   \
         (fx32)85197,              /* VRX_OPP_GRIP_MARGIN 1.3 */             \
-        VRX_ONE                   /* line speed as planned */               \
+        VRX_ONE,                  /* line speed as planned */               \
+        0                         /* opponent glued to the ground */        \
     }
 
 /* The buggy (buggy-2, D-BUG-3): first guess from the owner's brief, to be
@@ -75,7 +76,8 @@
         FX(1.0),                                /* landing assist */        \
         FX(4.0),                 /* opponent accel m/s^2 */                 \
         FX(1.3),                 /* steering grip / a_lat */                \
-        FX(1.0)                  /* line speed scale */                     \
+        FX(1.0),                 /* line speed scale */                     \
+        VRX_ONE                  /* opponent flies off jumps */             \
     }
 
 static const vrx_car_params g_cars[VRX_CAR_PARAMS_COUNT] = {

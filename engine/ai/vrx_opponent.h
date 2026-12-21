@@ -65,6 +65,16 @@ typedef struct vrx_opponent {
     uint16_t stuck_ticks;    /* ticks without forward progress */
     fx32 ride_y;             /* CoM height above the ground (reset value) */
     fx_turn ride_pitch;      /* pitch on level ground (reset value) */
+    /* Jumps (buggy-9, D-BUG-8), cars with vrx_car_params opp_air only:
+     * 1 while the wheels hang (the spring does not push); the body's
+     * vertical speed (m/s); the ride height over the ground under the
+     * car last tick (m). */
+    uint16_t air;
+    fx32 vy;
+    fx32 path_y;
+    /* Its spring and dampers per kg (4 k / m, 4 c / m) and static sag,
+     * worked out once at reset (vrx_car_params). */
+    fx32 spring_k, sag, damp_bump, damp_rebound;
 } vrx_opponent;
 
 /* Where a car is on the track, for the others to see (D-S5-16): nearest

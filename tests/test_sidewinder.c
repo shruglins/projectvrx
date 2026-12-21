@@ -171,7 +171,7 @@ static vrx_race g_race_sw;
 
 VRX_TEST(sidewinder_one_lap)
 {
-    int t = 0, places = 0, i, air = 0;
+    int t = 0, places = 0, i, air = 0, opp_air = 0, opp_high = 0;
 
     vrx_circuit_load(VRX_CIRCUIT_SIDEWINDER);
     vrx_fx32_clear_flag();
@@ -193,6 +193,16 @@ VRX_TEST(sidewinder_one_lap)
             fx32_sub(p->vehicle.position[1], g.height) > FXM(0.9)) {
             air++;
         }
+        for (i = 0; i < 5; i++) {
+            /* the opponents fly too (buggy-9, D-BUG-8) */
+            const vrx_opponent *o = &g_race_sw.opponent[i];
+
+            opp_air += o->air;
+            if (vrx_track_ground_at(o->body.position, o->track_hint, &g) &&
+                fx32_sub(o->body.position[1], g.height) > FXM(0.9)) {
+                opp_high++;
+            }
+        }
     }
     for (i = 0; i < 6; i++) {
         places |= 1 << g_race_sw.finish_place[i];
@@ -203,12 +213,17 @@ VRX_TEST(sidewinder_one_lap)
            (unsigned)vrx_race_hash(&g_race_sw), air);
     VRX_CHECK(g_race_sw.phase == VRX_RACE_FINISHED && places == 0x7E,
               "six finishers");
+    printf("    opponents: %d ticks with the wheels unloaded, %d with the "
+           "body 0.9 m or more above the ground (five cars)\n",
+           opp_air, opp_high);
     VRX_CHECK(air > 60, "the jumps throw the car in the air");
+    VRX_CHECK(opp_high > 5 * 60, "and the opponents");
     VRX_CHECK(!vrx_fx32_saturated(), "no saturation");
     /* Pinned 2026-12-21 on the PC (D-SW-6); six buggies since buggy-6
-     * (D-BUG-6; 3903, eb6fa955 with six saloons). */
-    VRX_CHECK(vrx_race_tick(&g_race_sw) == 4388u &&
-                  vrx_race_hash(&g_race_sw) == 0xef5f899fu,
+     * (D-BUG-6; 3903, eb6fa955 with six saloons), flying since buggy-9
+     * (D-BUG-8; 4388, ef5f899f glued to the ground). */
+    VRX_CHECK(vrx_race_tick(&g_race_sw) == 4981u &&
+                  vrx_race_hash(&g_race_sw) == 0xe4a30711u,
               "result as pinned");
 }
 
