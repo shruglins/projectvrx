@@ -24,6 +24,16 @@ void vrx_sim_reset(vrx_sim_state *s)
     vrx_sim_reset_car(s, 0);
 }
 
+int vrx_sim_airborne(const vrx_vehicle_state *v)
+{
+    fx32 droop = vrx_car_params_get(v->car)->sus_max;
+
+    return v->suspension_length[0] == droop &&
+           v->suspension_length[1] == droop &&
+           v->suspension_length[2] == droop &&
+           v->suspension_length[3] == droop;
+}
+
 void vrx_sim_reset_car(vrx_sim_state *s, int car)
 {
     const vrx_car_params *p = vrx_car_params_get(car);

@@ -138,6 +138,10 @@ void vrx_sim_reset(vrx_sim_state *s);
  * vrx_sim_reset_car(s, 0). */
 void vrx_sim_reset_car(vrx_sim_state *s, int car);
 
+/* 1 when all four wheels hang at full droop: the car is in the air
+ * (buggy-7, D-BUG-7; the chase cameras ease their height then). */
+int vrx_sim_airborne(const vrx_vehicle_state *v);
+
 /* Set the S2a external test force (world frame, N) and its application
  * offset relative to the CoM (body frame, m). Pass zeros to remove it.
  * vrx_sim_step transforms the offset to world and folds force + offset

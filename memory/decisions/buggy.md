@@ -332,3 +332,22 @@ the parallel physics session.
 - Checks: PC build, ctest green (new "field of buggies" test), PC launch
   sidewinder, Saturn disc built. Determinism on the Saturn not re-run
   (owner: no full checklist per task).
+
+## D-BUG-7 - Chase camera eases its height on jumps (2026-12-21 18:11) - by: claude
+
+- Task buggy-7. Both chase cameras (PC float engine/graphics/vrx_camera.c,
+  Saturn fixed point vrx_camera_fx.c) follow the car's height at 2/s while
+  all four wheels hang at full droop (new vrx_sim_airborne: every
+  suspension_length == the car's sus_max), then back to the normal 5/s
+  linearly over 30 ticks (0.5 s) after the landing (new `calm` counter in
+  both camera structs; a snap sets it to 30). Meanwhile the camera is never
+  more than 1 m below the car (so it cannot end up looking up at it).
+  Fully calm the old code runs unchanged (the fixed-point /12), so saloons
+  on the ground get the same camera bit for bit (quads race-start hash and
+  picture tests unchanged).
+- Test (suite 14, "camera: eases its height on jumps"): scripted 1.6 m hop
+  of 0.8 s, flown vs on wheels: camera rise 0.95 m vs 1.35 m, most lag 1.00
+  m (the clamp), fixed point equal to the float camera (< 1 mm), normal
+  follow 0.5 s after landing.
+- Numbers are a first guess for the owner's drives (2/s, 0.5 s, 1 m).
+- Checks: PC build, ctest green, PC launch sidewinder, Saturn disc built.
