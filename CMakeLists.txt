@@ -18,6 +18,7 @@ add_library(vrx_core
   engine/math/fx_trig.c
   engine/math/fx_vec3.c
   engine/math/fx_mat3.c
+  engine/physics/vrx_car_params.c
   engine/physics/vrx_drivetrain.c
   engine/physics/vrx_physics.c
   engine/physics/vrx_barrier.c
@@ -143,6 +144,12 @@ add_executable(vrx_tests
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(vrx_tests PRIVATE vrx_sound vrx_render vrx_core)
+
+# Handling probe (buggy-0, D-BUG-1): one lap with the test driver,
+# landing / bounce / bump-stop numbers. SDL-free, not a ctest.
+add_executable(vrx_handling_probe tools/handling_probe.c)
+target_compile_options(vrx_handling_probe PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(vrx_handling_probe PRIVATE vrx_core vrx_render)
 
 enable_testing()
 add_test(NAME vrx_tests COMMAND vrx_tests)

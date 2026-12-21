@@ -7,6 +7,7 @@
 #include "math/fx_trig.h"
 #include "math/fx_vec3.h"
 #include "physics/vrx_barrier.h"
+#include "physics/vrx_car_params.h"
 #include "physics/vrx_drivetrain.h"
 #include "physics/vrx_physics.h"
 #include "world/vrx_track.h"
@@ -20,22 +21,42 @@ static fx32 clamp01(fx32 x)
 
 void vrx_sim_reset(vrx_sim_state *s)
 {
+    vrx_sim_reset_car(s, 0);
+}
+
+int vrx_sim_airborne(const vrx_vehicle_state *v)
+{
+    fx32 droop = vrx_car_params_get(v->car)->sus_max;
+
+    return v->suspension_length[0] == droop &&
+           v->suspension_length[1] == droop &&
+           v->suspension_length[2] == droop &&
+           v->suspension_length[3] == droop;
+}
+
+void vrx_sim_reset_car(vrx_sim_state *s, int car)
+{
+    const vrx_car_params *p = vrx_car_params_get(car);
     fx32 lengths[VRX_PHYS_WHEEL_COUNT];
     fx32 loads[VRX_PHYS_WHEEL_COUNT];
     fx32 dlen, tan_p, pitch_f, c, sn, h;
     int i;
 
     memset(s, 0, sizeof *s);
-    s->vehicle.mass = VRX_SIM_MASS;
+    if (car < 0 || car >= VRX_CAR_PARAMS_COUNT) {
+        car = 0;
+    }
+    s->vehicle.car = car;
+    s->vehicle.mass = p->mass;
     /* S2d (D-S2d-4): the gearbox starts in 1st; engine rpm and the
      * wheel speeds come up from zero on the first step (kinematic
      * rpm, idle floor). */
     s->vehicle.gear = fx32_from_int(1);
     /* Diagonal placeholder inertias, guaranteed non-zero (docs/physics.md);
      * also clears any external test force stored in the state. */
-    s->vehicle.yaw_inertia = VRX_PHYS_YAW_INERTIA_DEFAULT;
-    s->vehicle.pitch_inertia = VRX_PHYS_PITCH_INERTIA_DEFAULT;
-    s->vehicle.roll_inertia = VRX_PHYS_ROLL_INERTIA_DEFAULT;
+    s->vehicle.yaw_inertia = p->yaw_inertia;
+    s->vehicle.pitch_inertia = p->pitch_inertia;
+    s->vehicle.roll_inertia = p->roll_inertia;
 
     /* Static lever-rule equilibrium (D-S2b-4/D-S2b-6): place the car at the
      * attitude where the suspension loads balance gravity and the pitch
@@ -57,12 +78,12 @@ void vrx_sim_reset(vrx_sim_state *s)
      * left a ~53 N rearward residual the clamp had to absorb). */
     vrx_phys_suspension_static(&s->vehicle, lengths, loads);
     dlen = fx32_sub(lengths[0], lengths[2]);          /* L_f - L_r */
-    tan_p = fx32_div(dlen, fx32_add(VRX_PHYS_WB_FRONT, VRX_PHYS_WB_REAR));
+    tan_p = fx32_div(dlen, fx32_add(p->wb_front, p->wb_rear));
     pitch_f = fx32_div(tan_p, VRX_2PI);               /* rad -> turn units */
     c = fx_cos((fx_turn)pitch_f);
     sn = fx_sin((fx_turn)pitch_f);
-    h = fx32_sub(fx32_mul(c, fx32_add(lengths[0], VRX_PHYS_MOUNT_DROP)),
-                 fx32_mul(VRX_PHYS_WB_FRONT, sn));
+    h = fx32_sub(fx32_mul(c, fx32_add(lengths[0], p->mount_drop)),
+                 fx32_mul(p->wb_front, sn));
     s->vehicle.position[1] = h;
     s->vehicle.rotation[1] = (fx_turn)(int)pitch_f;
     for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
@@ -88,6 +109,7 @@ static void bump_stop(vrx_vehicle_state *v,
                       fx32 dx, fx32 dz)
 {
     static const fx_vec3 body_down = { VRX_ZERO, -VRX_ONE, VRX_ZERO };
+    const vrx_car_params *p = vrx_car_params_get(v->car);
     fx_mat3 R = fx_mat3_from_euler(v->rotation[0], v->rotation[1],
                                    v->rotation[2]);
     fx_vec3 down = fx_mat3_xform(R, body_down);
@@ -101,13 +123,13 @@ static void bump_stop(vrx_vehicle_state *v,
         fx_vec3 mb, mw;
         fx32 gy, need;
 
-        vrx_phys_wheel_mount_body(i, &mb);
+        vrx_phys_wheel_mount_car(p, i, &mb);
         mw = fx_mat3_xform(R, mb);
         gy = fx32_add(g[i].height,
                       fx32_add(fx32_mul(g[i].slope[0], dx),
                                fx32_mul(g[i].slope[1], dz)));
         /* mount.y must be at least gy - SUS_MIN * down.y */
-        need = fx32_sub(fx32_sub(gy, fx32_mul(VRX_PHYS_SUS_MIN, down.y)),
+        need = fx32_sub(fx32_sub(gy, fx32_mul(p->sus_min, down.y)),
                         fx32_add(v->position[1], mw.y));
         if (need > lift) {
             lift = need;
@@ -125,6 +147,63 @@ static void bump_stop(vrx_vehicle_state *v,
     }
 }
 
+/* Landing assist (buggy-3, D-BUG-4): only while all four wheels are off
+ * the ground, damp the yaw rate and ease pitch and roll toward the ground
+ * under the car, so it lands on four wheels. strength 0..1 (0 = off): per
+ * tick the yaw rate loses strength * 10 %, and the pitch and roll rates
+ * move strength * 10 % of the way to the rate that closes the attitude
+ * error in 1/6 s. Only angular velocity changes: never speed or steering.
+ * g: the ground under the four mounts on a circuit with relief (NULL =
+ * level ground). fx32, deterministic. */
+#define VRX_ASSIST_BLEND ((fx32)6554)        /* 0.1 per tick at strength 1 */
+#define VRX_ASSIST_GAIN  ((fx32)(6 * 65536)) /* 1/s */
+
+static fx32 turn_err_rad(fx_turn want, fx_turn have)
+{
+    int32_t e = (int16_t)(uint16_t)(want - have); /* turn units, wrapped */
+
+    return (fx32)(((int64_t)e * VRX_2PI) >> 16);
+}
+
+static void landing_assist(vrx_vehicle_state *v, const vrx_car_params *cp,
+                           const vrx_phys_ground *g)
+{
+    fx32 b = fx32_mul(cp->landing_assist, VRX_ASSIST_BLEND);
+    fx32 c = fx_cos(v->rotation[0]), sn = fx_sin(v->rotation[0]);
+    fx32 wx = v->angular_velocity[0], wz = v->angular_velocity[2];
+    fx32 w_pitch = fx32_sub(fx32_mul(c, wx), fx32_mul(sn, wz));
+    fx32 w_roll = fx32_add(fx32_mul(sn, wx), fx32_mul(c, wz));
+    fx_turn pitch_t = 0, roll_t = 0;
+    fx32 want_p, want_r;
+
+    if (g != NULL) {
+        /* ground slope under the car: front minus rear over the
+         * wheelbase (nose up is + pitch), left minus right over the
+         * track (left up is + roll); small angles, tan ~ angle */
+        fx32 hf = fx32_add(g[0].height, g[1].height) >> 1;
+        fx32 hr = fx32_add(g[2].height, g[3].height) >> 1;
+        fx32 hl = fx32_add(g[0].height, g[2].height) >> 1;
+        fx32 hrt = fx32_add(g[1].height, g[3].height) >> 1;
+        fx32 tp = fx32_div(fx32_sub(hf, hr),
+                           fx32_add(cp->wb_front, cp->wb_rear));
+        fx32 tr = fx32_div(fx32_sub(hl, hrt),
+                           fx32_add(cp->track_half, cp->track_half));
+
+        pitch_t = (fx_turn)(int)fx32_div(tp, VRX_2PI);
+        roll_t = (fx_turn)(int)fx32_div(tr, VRX_2PI);
+    }
+    want_p = fx32_mul(turn_err_rad(pitch_t, v->rotation[1]), VRX_ASSIST_GAIN);
+    want_r = fx32_mul(turn_err_rad(roll_t, v->rotation[2]), VRX_ASSIST_GAIN);
+    w_pitch = fx32_add(w_pitch, fx32_mul(fx32_sub(want_p, w_pitch), b));
+    w_roll = fx32_add(w_roll, fx32_mul(fx32_sub(want_r, w_roll), b));
+    v->angular_velocity[0] = fx32_add(fx32_mul(c, w_pitch),
+                                      fx32_mul(sn, w_roll));
+    v->angular_velocity[2] = fx32_sub(fx32_mul(c, w_roll),
+                                      fx32_mul(sn, w_pitch));
+    v->angular_velocity[1] = fx32_sub(v->angular_velocity[1],
+                                      fx32_mul(v->angular_velocity[1], b));
+}
+
 void vrx_sim_step(vrx_sim_state *s, const vrx_sim_input *input)
 {
     vrx_sim_step_telemetry(s, input, NULL);
@@ -134,6 +213,7 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
                             vrx_sim_telemetry *out)
 {
     vrx_vehicle_state *v = &s->vehicle;
+    const vrx_car_params *cp = vrx_car_params_get(v->car);
     vrx_wheel_contact contacts[VRX_PHYS_WHEEL_COUNT];
     vrx_wheel_tire tyres[VRX_PHYS_WHEEL_COUNT];
     fx32 steer[VRX_PHYS_WHEEL_COUNT];
@@ -203,7 +283,7 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
             fx32 p[3];
             vrx_track_ground tg;
 
-            vrx_phys_wheel_mount_body(i, &mb);
+            vrx_phys_wheel_mount_car(cp, i, &mb);
             mw = fx_mat3_xform(R, mb);
             p[0] = fx32_add(v->position[0], mw.x);
             p[1] = fx32_add(v->position[1], mw.y);
@@ -216,7 +296,7 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
         vrx_phys_suspension_solve_ground(v, R, ground, contacts);
         for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
             if (contacts[i].in_contact &&
-                contacts[i].length == VRX_PHYS_SUS_MIN) {
+                contacts[i].length == cp->sus_min) {
                 on_stop = 1;
             }
         }
@@ -244,15 +324,16 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
                      fx32_add(v->wheel_speed[2], v->wheel_speed[3])),
             fx32_from_int(VRX_PHYS_WHEEL_COUNT));
         int gear = (int)(v->gear >> 16); /* whole number, no float */
-        fx32 ratio = vrx_drivetrain_ratio(gear);
-        fx32 rpm = vrx_drivetrain_kinematic_rpm(v_mean, ratio);
+        fx32 ratio = vrx_drivetrain_ratio_car(cp, gear);
+        fx32 rpm = vrx_drivetrain_kinematic_rpm_car(cp, v_mean, ratio);
         gear = vrx_drivetrain_shift(gear, rpm);
         v->gear = fx32_from_int(gear);
-        ratio = vrx_drivetrain_ratio(gear);
-        rpm = vrx_drivetrain_kinematic_rpm(v_mean, ratio);
+        ratio = vrx_drivetrain_ratio_car(cp, gear);
+        rpm = vrx_drivetrain_kinematic_rpm_car(cp, v_mean, ratio);
         v->engine_rpm = rpm;
-        vrx_drivetrain_wheel_requests(rpm, throttle, brake, v_fwd, gear,
-                                     fx_req);
+        vrx_drivetrain_wheel_requests_car(cp, rpm, throttle, brake, v_fwd,
+                                          gear,
+                                          fx_req);
         steer[0] = steer[1] = input->steering;
         steer[2] = steer[3] = VRX_ZERO;
     }
@@ -260,9 +341,9 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
     /* Quadratic drag (S1c; D-S2d-6: drag must oppose motion): the vector
      * force -= c*|v|*v over the ground plane, so it is the same at every
      * heading (D-S3-32). Identical to the old vz*|vz| form when vx = 0. */
-    force.x = fx32_sub(force.x, fx32_mul(VRX_SIM_DRAG_C,
+    force.x = fx32_sub(force.x, fx32_mul(cp->drag_c,
                        fx32_mul(v->velocity[0], ground_speed)));
-    force.z = fx32_sub(force.z, fx32_mul(VRX_SIM_DRAG_C,
+    force.z = fx32_sub(force.z, fx32_mul(cp->drag_c,
                        fx32_mul(v->velocity[2], ground_speed)));
 
     /* Tyres (S2c, spec 8.2): per-wheel slip-angle / slip-velocity forces at
@@ -285,7 +366,7 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
             w->fy = tyres[i].fy;
             w->suspension_length = contacts[i].length;
             w->suspension_travel =
-                fx32_sub(VRX_PHYS_SUS_FREE, contacts[i].length);
+                fx32_sub(cp->sus_free, contacts[i].length);
             w->in_contact = contacts[i].in_contact;
         }
     }
@@ -308,6 +389,13 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
     /* Rigid-body integration (S2a): velocities first, then positions and
      * rotations. Semi-implicit Euler; see docs/physics.md for the order. */
     vrx_phys_integrate_velocities(v, force, moment, VRX_SIM_DT);
+
+    /* Landing assist (buggy-3, D-BUG-4): off (0) for the saloons. */
+    if (cp->landing_assist > 0 && !contacts[0].in_contact &&
+        !contacts[1].in_contact && !contacts[2].in_contact &&
+        !contacts[3].in_contact) {
+        landing_assist(v, cp, vrx_track_has_relief() ? ground : NULL);
+    }
 
     /* Static brake hold (D-S2d-5/D-S2d-6; replaces the S1c no-reverse
      * clamp): with the brake applied and the car at (near-)standstill

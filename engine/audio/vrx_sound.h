@@ -58,9 +58,8 @@ typedef struct vrx_sound {
 
 void vrx_sound_init(vrx_sound *s);
 
-/* The race as it is now. car_model[i] = vrx_car_model_id of car i. */
-void vrx_sound_race(vrx_sound *s, const vrx_race *race,
-                    const uint8_t car_model[VRX_RACE_MAX_CARS]);
+/* The race as it is now. */
+void vrx_sound_race(vrx_sound *s, const vrx_race *race);
 
 /* After vrx_menu_update: screen and cursor before it, and its input. */
 void vrx_sound_menu(vrx_sound *s, const vrx_menu *menu, int screen_before,

@@ -105,7 +105,7 @@ int main(int argc, char **argv)
         memset(&g_opp[i - 1], 0, sizeof g_opp[i - 1]);
         vrx_scene_set_body(&g_opp[i - 1], vrx_race_body(&g_race, i),
                            vrx_race_tick(&g_race));
-        g_opp[i - 1].car_model = (1 + i) % VRX_CAR_MODEL_COUNT;
+        g_opp[i - 1].car_model = (1 + i) % VRX_CAR_SALOON_COUNT;
         g_opp[i - 1].flat_shading = 1;
     }
     vrx_render_set_opponents(g_opp, g_race.car_count - 1);

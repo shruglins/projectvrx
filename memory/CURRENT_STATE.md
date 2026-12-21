@@ -1,10 +1,26 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-22 00:04
-Last session by: claude (sound effects, branch saturn-sound-effects)
+Last updated: 2026-12-22 00:19
+Last session by: claude (sounds in the game, branch saturn-sound-effects)
+SOUND (owner task 2026-12-21/22, D-SND-1..8 in decisions/sound.md): branch
+saturn-sound-effects, on top of local main ab8d39c; NOT merged, NOT pushed.
+Lower engines; sounds play on the PC (SDL) and the Saturn (SCSP written by
+the SH-2). The owner calls the effects other than the engines placeholders.
+BUGGY (D-BUG-1..8, 20..21 in decisions/buggy.md): branch buggy-offroad
+merged into local main 2026-12-21 21:55 by a merge commit (main had the
+docs commit 6ca3d20 beside it; owner: "commit and merge to main"); main
+NOT pushed (owner said merge only). No tests on the merge (D-HUD-2).
+Per-car parameter table (saloons bit for bit as before), buggy physics,
+landing assist, buggy model (soft top), fourth car in the menus with
+circuits greyed per car (Sidewinder = buggy only), six buggies on the
+Sidewinder with their own pace, chase cameras ease their height on jumps,
+opponent buggies jump on a spring model (D-BUG-8). Sidewinder pins:
+race start 5d9597c8, lap 4981 e4a30711. Task 8 of the buggy list not
+done (owner: "don't do 8 for now"). Last green: buggy-offroad 116ebe2,
+PC build + ctest, Saturn 7,2,0 same as the PC, 0 late.
 Working tree: clean on main (.worktrees/_menu_base); the main checkout
 still has ?? patch_context_tool.py (carry-over 2).
-Branch: main = origin/main. offroad-road-marks (Sidewinder D-SW-1..9,
+Branch: main was origin/main before the buggy merge. offroad-road-marks (Sidewinder D-SW-1..9,
 off-road marks D-OFFM-1..3) merged by fast-forward c42a8bb -> 6598c1f and
 pushed 2026-12-21 16:31 (owner: "merge the offroad-road-marks and push it
 to github"). Then docs brought up to date (branch docs-s4-s5-status,
@@ -12,8 +28,6 @@ merged and pushed). A git stash holds the dropped car-hiding change
 (D-SW-9); leave it.
 Active profile for next session: owner picks - see AGENTS.md.
 NO ACTIVE TASK.
-Branch saturn-sound-effects (NOT merged): 35 effects in assets/sounds, not
-used by the game yet; the owner still has to listen (D-SND-1..4).
 
 ## Where we are
 The record of what is done now lives in the docs, not here:
@@ -27,7 +41,7 @@ The record of what is done now lives in the docs, not here:
 
 Open (owner decides what is next):
 - S4-9 real Saturn through the SAROO; PAL.
-- S5-6 tuning settings; playing the sounds in the game; race modes (D-S5-12); bump system
+- S5-6 tuning settings; CD music; better placeholder sounds; race modes (D-S5-12); bump system
   (D-S5-25, ask the owner what feels wrong first).
 - Figure 8 six-car start on the Saturn: 5 late pictures of 448 with the
   off-road marks (D-OFFM-3). Keep, thin its marks, or four cars there.

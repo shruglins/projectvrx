@@ -13,6 +13,13 @@
 #define CAM_AHEAD         ((fx32)393216)  /* 6.0 m, + 0.1 m per m/s */
 #define CAM_TARGET_HEIGHT ((fx32)58982)   /* 0.9 m */
 #define CAM_MAX_TICKS     30u
+/* Jumps (buggy-7, D-BUG-7), as vrx_camera.c: height follow 2/s in the air
+ * (per tick, Q16: 2/60), back to 5/s (the /12 below) over CAM_CALM_TICKS,
+ * never more than 1 m below the car meanwhile. */
+#define CAM_AIR_RATE      ((fx32)2185)    /* 2 / 60 */
+#define CAM_GROUND_RATE   ((fx32)5461)    /* 5 / 60 */
+#define CAM_CALM_TICKS    30
+#define CAM_AIR_LAG       VRX_ONE         /* 1 m */
 
 void vrx_chase_camera_fx_reset(vrx_chase_camera_fx *cam)
 {
@@ -48,8 +55,11 @@ void vrx_chase_camera_fx_update(vrx_chase_camera_fx *cam,
         cam->heading_rate = 0;
         cam->height = v->position[1];
         cam->speed = speed;
+        cam->calm = CAM_CALM_TICKS;
         cam->valid = 1;
     } else {
+        int air = vrx_sim_airborne(v);
+
         for (; ticks > 0; ticks--) {
             /* Heading error, 2^24 = one turn, the short way round. */
             int32_t err =
@@ -57,7 +67,23 @@ void vrx_chase_camera_fx_update(vrx_chase_camera_fx *cam,
             /* rate += (6^2 err - 2 * 6 rate) / 60; heading += rate / 60 */
             cam->heading_rate += (3 * err - cam->heading_rate) / 5;
             cam->heading += (uint32_t)(cam->heading_rate * 32 / 15) * 2u;
-            cam->height += (v->position[1] - cam->height) / 12; /* 5 / 60 */
+            if (air) {
+                cam->calm = 0;
+            } else if (cam->calm < CAM_CALM_TICKS) {
+                cam->calm++;
+            }
+            if (cam->calm >= CAM_CALM_TICKS) {
+                cam->height += (v->position[1] - cam->height) / 12; /* 5/60 */
+            } else {
+                fx32 rate = CAM_AIR_RATE + (CAM_GROUND_RATE - CAM_AIR_RATE) *
+                                               cam->calm / CAM_CALM_TICKS;
+                fx32 low = v->position[1] - CAM_AIR_LAG;
+
+                cam->height += fx32_mul(v->position[1] - cam->height, rate);
+                if (cam->height < low) {
+                    cam->height = low;
+                }
+            }
             cam->speed += (speed - cam->speed) / 30;            /* 2 / 60 */
         }
     }

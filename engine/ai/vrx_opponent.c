@@ -10,18 +10,33 @@
 #include "math/fx_trig.h"
 #include "math/fx_vec3.h"
 #include "physics/vrx_barrier.h"
+#include "physics/vrx_car_params.h"
 #include "physics/vrx_physics.h"
 #include "world/vrx_track.h"
 
 void vrx_opponent_reset(vrx_opponent *o)
 {
+    vrx_opponent_reset_car(o, 0);
+}
+
+void vrx_opponent_reset_car(vrx_opponent *o, int car)
+{
     vrx_sim_state s;
 
     memset(o, 0, sizeof *o);
-    vrx_sim_reset(&s); /* static attitude and suspension of the frozen car */
+    vrx_sim_reset_car(&s, car); /* static attitude and suspension of the
+                                  * frozen car */
     o->body = s.vehicle;
     o->ride_y = s.vehicle.position[1];
     o->ride_pitch = s.vehicle.rotation[1];
+    {
+        const vrx_car_params *cp = vrx_car_params_get(car);
+
+        o->spring_k = 4 * fx32_div(cp->spring_rate, cp->mass);
+        o->sag = fx32_div(VRX_PHYS_GRAVITY, o->spring_k);
+        o->damp_bump = 4 * fx32_div(cp->damping, cp->mass);
+        o->damp_rebound = 4 * fx32_div(cp->damping_rebound, cp->mass);
+    }
     o->held = 1;
     o->skill = VRX_ONE;
     o->line = VRX_LINE_RACING;
@@ -48,6 +63,73 @@ static void opponent_on_ground(vrx_opponent *o)
     v->rotation[1] = (fx_turn)(o->ride_pitch + fx_atan2(up, VRX_ONE));
     /* + roll dips the right side: ground falling to the right. */
     v->rotation[2] = fx_atan2(fx32_sub(VRX_ZERO, right), VRX_ONE);
+}
+
+/* buggy-9 (D-BUG-8): jumps for cars with opp_air. The body rides on one
+ * spring and damper over the ground under its centre, the car's own
+ * numbers for all four wheels (vrx_car_params: spring_rate, damping,
+ * damping_rebound, mass, sus_free/min/max): x = body height over its ride
+ * height. The spring pushes only while it is compressed (x below the
+ * static sag g m / 4k): above that the wheels hang and the body flies
+ * under gravity, so it leaves the ground off jump lips and sharp crests
+ * and lands with a dip, as the player's car. Speed and heading are kept in
+ * the air, pitch and roll ease toward the ground below. */
+static void opponent_flight(vrx_opponent *o)
+{
+    vrx_vehicle_state *v = &o->body;
+    const vrx_car_params *cp = vrx_car_params_get(v->car);
+    vrx_track_ground g;
+    fx32 s, c, up, right, ground_y, vy_g, x, a, k, sag, low;
+    fx_turn pitch, roll;
+
+    if (!vrx_track_ground_at(v->position, o->track_hint, &g)) {
+        o->air = 0; /* off the map: as before, nothing changes */
+        return;
+    }
+    s = fx_sin(v->rotation[0]);
+    c = fx_cos(v->rotation[0]);
+    up = fx32_add(fx32_mul(g.slope[0], s), fx32_mul(g.slope[1], c));
+    right = fx32_sub(fx32_mul(g.slope[0], c), fx32_mul(g.slope[1], s));
+    pitch = (fx_turn)(o->ride_pitch + fx_atan2(up, VRX_ONE));
+    roll = fx_atan2(fx32_sub(VRX_ZERO, right), VRX_ONE);
+    ground_y = fx32_add(o->ride_y, g.height);
+    vy_g = fx32_sub(ground_y, o->path_y) * VRX_SIM_HZ;
+    o->path_y = ground_y;
+
+    /* Spring per kg (4 k / m, 1/s^2) and the static sag. */
+    k = o->spring_k;
+    sag = o->sag;
+    x = fx32_sub(v->position[1], ground_y);
+    a = fx32_sub(VRX_ZERO, VRX_PHYS_GRAVITY);
+    o->air = x >= sag;
+    if (!o->air) {
+        fx32 dv = fx32_sub(o->vy, vy_g);
+        fx32 d = dv < 0 ? o->damp_bump : o->damp_rebound;
+
+        a = fx32_add(a, fx32_sub(fx32_mul(k, fx32_sub(sag, x)),
+                                 fx32_mul(d, dv)));
+    }
+    o->vy = fx32_add(o->vy, fx32_mul(a, VRX_SIM_DT));
+    v->position[1] = fx32_add(v->position[1], fx32_mul(o->vy, VRX_SIM_DT));
+    /* Bottomed out: the body stops at the bump stop. */
+    low = fx32_sub(ground_y, fx32_sub(fx32_sub(cp->sus_free, sag),
+                                      cp->sus_min));
+    if (v->position[1] < low) {
+        v->position[1] = low;
+        if (o->vy < vy_g) {
+            o->vy = vy_g;
+        }
+    }
+    if (o->air) {
+        v->rotation[1] = (fx_turn)(v->rotation[1] +
+                                   (int16_t)(pitch - v->rotation[1]) / 8);
+        v->rotation[2] = (fx_turn)(v->rotation[2] +
+                                   (int16_t)(roll - v->rotation[2]) / 8);
+    } else {
+        v->rotation[1] = pitch;
+        /* + roll dips the right side: ground falling to the right. */
+        v->rotation[2] = roll;
+    }
 }
 
 void vrx_opponent_place(vrx_opponent *o, fx32 x, fx32 z, fx_turn yaw)
@@ -78,6 +160,9 @@ void vrx_opponent_place(vrx_opponent *o, fx32 x, fx32 z, fx_turn yaw)
     o->progress_seg = o->track_hint;
     o->stuck_ticks = 0;
     opponent_on_ground(o);
+    o->air = 0;
+    o->vy = 0;
+    o->path_y = v->position[1];
 }
 
 static fx32 clampf(fx32 x, fx32 lo, fx32 hi)
@@ -305,6 +390,8 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
     fx32 s, co, u, w, grip, look, target[2], want, err_sin, wd, dw, lat;
     fx32 seg_len = vrx_line_segment_length();
     int seg, ahead, err, found, moved, prof;
+    /* Pace of this car (buggy-6, D-BUG-6). */
+    const vrx_car_params *cp = vrx_car_params_get(v->car);
 
     if (o->held || seg_len <= 0) {
         return;
@@ -343,6 +430,9 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
                                                vrx_line_speed(VRX_LINE_RACING,
                                                               seg + 2)),
                                       o->blend)));
+    if (cp->opp_speed != VRX_ONE) {
+        want = fx32_mul(want, cp->opp_speed);
+    }
     {
         /* Off the road: slower. The line already allows for the road's
          * own grip (S5-8). */
@@ -387,7 +477,7 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
     } else {
         /* The line plans corners at a_lat; steering may use 30 % more,
          * which the player's tyres also have (D-S5-15 probe). */
-        fx32 lim = fx32_div(fx32_mul(grip, VRX_OPP_GRIP_MARGIN), u);
+        fx32 lim = fx32_div(fx32_mul(grip, cp->opp_grip_margin), u);
 
         fx_vec3 d = { fx32_sub(target[0], v->position[0]), VRX_ZERO,
                       fx32_sub(target[1], v->position[2]) };
@@ -398,14 +488,24 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
         wd = clampf(wd, -lim, lim);
     }
     dw = fx32_mul(VRX_OPP_YAW_ACCEL, VRX_SIM_DT);
-    v->angular_velocity[1] =
-        clampf(wd, fx32_sub(v->angular_velocity[1], dw),
-               fx32_add(v->angular_velocity[1], dw));
+    if (o->air) {
+        /* In the air (buggy-9, D-BUG-8): no steering, the turn dies out,
+         * no drive or brake; speed kept. */
+        v->angular_velocity[1] =
+            fx32_sub(v->angular_velocity[1], v->angular_velocity[1] / 8);
+    } else {
+        v->angular_velocity[1] =
+            clampf(wd, fx32_sub(v->angular_velocity[1], dw),
+                   fx32_add(v->angular_velocity[1], dw));
+    }
 
     /* Speed along the heading; sideways speed (from hits) gripped away. */
-    if (want > u) {
+    if (o->air) {
+        v->throttle = VRX_ZERO;
+        v->brake = VRX_ZERO;
+    } else if (want > u) {
         u = fx32_add(u, clampf(fx32_sub(want, u), 0,
-                               fx32_mul(fx32_mul(VRX_OPP_ACCEL, o->skill),
+                               fx32_mul(fx32_mul(cp->opp_accel, o->skill),
                                         VRX_SIM_DT)));
         v->throttle = VRX_ONE;
         v->brake = VRX_ZERO;
@@ -418,10 +518,12 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
     if (u < 0) {
         u = 0; /* no reverse */
     }
-    w = fx32_sub(w, clampf(w, -fx32_mul(grip, VRX_SIM_DT),
-                           fx32_mul(grip, VRX_SIM_DT)));
+    if (!o->air) {
+        w = fx32_sub(w, clampf(w, -fx32_mul(grip, VRX_SIM_DT),
+                               fx32_mul(grip, VRX_SIM_DT)));
+    }
     v->velocity[0] = fx32_add(fx32_mul(u, s), fx32_mul(w, co));
-    v->velocity[1] = VRX_ZERO;
+    v->velocity[1] = o->vy; /* 0 unless the car can fly (buggy-9) */
     v->velocity[2] = fx32_sub(fx32_mul(u, co), fx32_mul(w, s));
 
     /* Front wheel angle that matches the yaw rate (for drawing):
@@ -429,7 +531,8 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
     v->steering_angle = 0;
     if (u > VRX_ONE) {
         fx32 d = fx32_div(fx32_mul(v->angular_velocity[1],
-                                   VRX_PHYS_WB_FRONT + VRX_PHYS_WB_REAR),
+                                   vrx_car_params_get(v->car)->wb_front +
+                                       vrx_car_params_get(v->car)->wb_rear),
                           u);
         v->steering_angle = clampf(fx32_div(d, VRX_2PI), -4096, 4096);
     }
@@ -450,5 +553,9 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
                               vrx_track_segments()[seg].barrier)) {
         o->barrier_contact = (uint16_t)vrx_barrier_solve(v, o->track_hint);
     }
-    opponent_on_ground(o);
+    if (cp->opp_air != 0 && vrx_track_has_relief()) {
+        opponent_flight(o); /* buggy-9, D-BUG-8 */
+    } else {
+        opponent_on_ground(o);
+    }
 }

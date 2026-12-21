@@ -67,7 +67,7 @@ table.ed input{width:64px;font:inherit;font-size:13px;padding:4px;border:1px sol
     <div id="pins"></div>
     <div class="row" style="margin-top:8px"><button id="copyPins">Copy notes</button><button id="clearPins">Clear pins</button></div>
     <h2>Shape</h2>
-    <p>Each part is a side profile (z forward, y up, in cm from the centre of mass; ground is y = -45) pushed out sideways to a half width that can change from the lowest to the highest point. Wheels stay where the physics puts them.</p>
+    <p>Each part is a side profile (z forward, y up, in cm from the centre of mass; ground is y = -45, the buggy's -50) pushed out sideways (a buggy fender off the centre line, at x = xo) to a half width that can change from the lowest to the highest point. Wheels stay where the physics puts them.</p>
     <div id="parts"></div>
     <div class="row"><button id="copyC">Copy as C</button><button id="copyObj">Copy OBJ for Blender</button><button id="reset">Reset this car</button></div>
     <div id="msg" aria-live="polite"></div>
@@ -76,12 +76,17 @@ table.ed input{width:64px;font:inherit;font-size:13px;padding:4px;border:1px sol
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 {
-/* Model data copied from engine/graphics/vrx_car_models.c (D-CAR-8 shapes). */
+/* Model data copied from engine/graphics/vrx_car_models.c (D-CAR-8 shapes;
+ * the buggy: buggy-4, D-BUG-20). Optional per car: ground (y of the ground,
+ * cm; default -45), wheels ([x, centre y, z, radius, half width] at static
+ * ride; default the saloon physics car), layout/side/bump/axle/cg (buggy
+ * planes, C trailing fields). Optional per part: xo (centre across) and ir
+ * (role of the side facing the centre line). */
 const B=0,G=1,T=2,TL=3,HL=4,N=255;
 const ROLE_RGB={0:[200,0,0],1:[45,60,80],2:[28,28,30],3:[190,25,30],4:[235,230,200]};
 const TYRE=[40,40,45];
-const PART_NAME=[["lower body","upper body","cabin"],["lower body","upper body","cabin"],["lower body","upper body","windshield","roll bar"]];
-const PART_TINT=[[60,140,255],[255,150,40],[60,200,120],[200,90,220]];
+const PART_NAME=[["lower body","upper body","cabin"],["lower body","upper body","cabin"],["lower body","upper body","windshield","roll bar"],["tub","soft top","bumper","fender front left","fender front right","fender rear left","fender rear right"]];
+const PART_TINT=[[60,140,255],[255,150,40],[60,200,120],[200,90,220],[230,220,60],[60,220,220],[240,100,100],[150,150,255]];
 const DEFS0=[
  {name:"Autobahn 3",real:"BMW 323Ci E46 coupe",dims:[4488,1757,1369],fender:17,belt:41,split:0,
   parts:[{z:[193,193,-238,-238],y:[-32,17,17,-32],hw:[80,80],er:[B,N,B,T],sr:B},
@@ -98,7 +103,18 @@ const DEFS0=[
    {z:[200,200,55,-185,-224,-224],y:[17,22,35,35,28,17],hw:[80,80],er:[B,B,B,B,B,T],sr:B},
    {z:[-50,-50,-62,-62],y:[35,60,60,35],hw:[55,55],er:[T,T,T,N],sr:T},
    {z:[55,13,9,51],y:[35,74,74,35],hw:[66,58],er:[G,T,G,N],sr:T}],
-  decals:[[1,2,T,2,120,24,176],[1,4,TL,40,140,10,56],[1,4,TL,40,140,144,190],[1,0,T,40,200,60,140]]}
+  decals:[[1,2,T,2,120,24,176],[1,4,TL,40,140,10,56],[1,4,TL,40,140,144,190],[1,0,T,40,200,60,140]]},
+ {name:"Buggy",real:"VW dune buggy, Meyers Manx style (1969)",dims:[3500,1600,1400],fender:0,belt:38,split:0,
+  ground:-50,layout:1,side:55,bump:177,axle:10,cg:50,
+  wheels:[[-72,-21,110,30,12],[72,-21,110,30,12],[-72,-13,-90,36,15],[72,-13,-90,36,15]],
+  parts:[{z:[172,175,50,-125,-155,-155],y:[-20,12,38,38,15,-20],hw:[55,55],er:[B,B,T,B,T,T],sr:B},
+   {z:[50,28,-78,-100],y:[38,88,90,38],hw:[52,46],er:[G,T,T,N],sr:G},
+   {z:[186,182,178],y:[-12,-3,-12],hw:[72,72],er:[HL,N,T],sr:N},
+   {z:[152,110,68],y:[13,25,13],hw:[16,16],er:[B,B,T],sr:B,xo:-71,ir:N},
+   {z:[152,110,68],y:[13,25,13],hw:[16,16],er:[B,B,T],sr:B,xo:71,ir:N},
+   {z:[-42,-90,-138],y:[27,38,27],hw:[17,17],er:[B,B,T],sr:B,xo:-72,ir:N},
+   {z:[-42,-90,-138],y:[27,38,27],hw:[17,17],er:[B,B,T],sr:B,xo:72,ir:N}],
+  decals:[[0,3,TL,30,150,8,40],[0,3,TL,30,150,160,192],[3,0,HL,30,170,40,160],[4,0,HL,30,170,40,160]]}
 ];
 const clone=o=>JSON.parse(JSON.stringify(o));
 /* Wheels: physics mounts (x +-75, z +120 / -135 cm), centre at the static
@@ -108,7 +124,7 @@ const WHEELS=[[-75,-14.6,120],[75,-14.6,120],[-75,-15.8,-135],[75,-15.8,-135]];
 const L=[-0.5,0.75,-0.43];
 
 const h=self.claude?.hot;
-let S=h?.data&&h.data.defs&&h.data.v===2?h.data:{v:2,car:0,defs:clone(DEFS0),pins:[],byPart:false,edges:true,ortho:false};
+let S=h?.data&&h.data.defs&&h.data.v===3?h.data:{v:3,car:0,defs:clone(DEFS0),pins:[],byPart:false,edges:true,ortho:false};
 h?.snapshot(()=>S);
 
 const $=id=>document.getElementById(id);
@@ -145,13 +161,13 @@ function normalOf(a,b,c,centre){
 function buildPart(p){
   const n=p.z.length,ylo=Math.min(...p.y),yhi=Math.max(...p.y);
   const hw=y=>yhi===ylo?p.hw[0]:p.hw[0]+(p.hw[1]-p.hw[0])*(y-ylo)/(yhi-ylo);
-  const vert=[];let cy=0,cz=0;
-  for(let i=0;i<n;i++){const w=hw(p.y[i]);vert.push([-w,p.y[i],p.z[i]],[w,p.y[i],p.z[i]]);cy+=p.y[i]/n;cz+=p.z[i]/n;}
-  const centre=[0,cy,cz],faces=[];
+  const vert=[];let cy=0,cz=0;const xo=p.xo||0;
+  for(let i=0;i<n;i++){const w=hw(p.y[i]);vert.push([xo-w,p.y[i],p.z[i]],[xo+w,p.y[i],p.z[i]]);cy+=p.y[i]/n;cz+=p.z[i]/n;}
+  const centre=[xo,cy,cz],faces=[];
   for(let i=0;i<n;i++){const j=(i+1)%n;
     faces.push({v:[2*i,2*j,2*j+1,2*i+1],role:p.er[i],label:edgeLabel(p,i,j),edge:i});}
   const L2=[],R2=[];for(let i=0;i<n;i++){L2.push(2*i);R2.push(2*i+1);}
-  faces.push({v:L2,role:p.sr,label:"left side",side:1},{v:R2,role:p.sr,label:"right side",side:1});
+  faces.push({v:L2,role:xo>0?p.ir:p.sr,label:"left side",side:1},{v:R2,role:xo<0?p.ir:p.sr,label:"right side",side:1});
   for(const f of faces){const q=f.v.map(k=>vert[k]);f.n=normalOf(q[0],q[1],q[q.length-1],centre);}
   return {vert,faces,centre};
 }
@@ -190,23 +206,26 @@ function build(){
     addPoly(root,pts,shadeRGB(ROLE_RGB[role],f.n),{part:pi,face:fi,label:"decal on "+PART_NAME[S.car][pi]},false);
   }
   /* wheels */
-  WHEELS.forEach(([x,y,z],w)=>{
-    const ring=s=>[0,1,2,3,4,5].map(k=>{const a=k*Math.PI/3;return [x+s,y+30*Math.cos(a),z+30*Math.sin(a)];});
-    const A=ring(-10),Bv=ring(10);
+  grid.position.y=(d.ground??-45)/100;g10.position.y=grid.position.y+0.001;
+  (d.wheels||WHEELS.map(([x,y,z])=>[x,y,z,30,10])).forEach(([x,y,z,R,HW],w)=>{
+    const ring=s=>[0,1,2,3,4,5].map(k=>{const a=k*Math.PI/3;return [x+s,y+R*Math.cos(a),z+R*Math.sin(a)];});
+    const A=ring(-HW),Bv=ring(HW);
     for(let k=0;k<6;k++){const j=(k+1)%6;const mid=[0,Math.cos((k+.5)*Math.PI/3),Math.sin((k+.5)*Math.PI/3)];
       pickables.push(addPoly(root,[A[k],A[j],Bv[j],Bv[k]].map(p=>V(...p)),shadeRGB(TYRE,mid),{label:"wheel (physics, not editable)"},S.edges));}
     const capN=[x>0?1:-1,0,0];
     pickables.push(addPoly(root,(x>0?Bv:A).map(p=>V(...p)),shadeRGB(TYRE,capN),{label:"wheel (physics, not editable)"},S.edges));
+    /* the buggy's wheels stand free: the inner cap too */
+    if(d.wheels)pickables.push(addPoly(root,(x>0?A:Bv).map(p=>V(...p)),shadeRGB(TYRE,capN.map(c=>-c)),{label:"wheel (physics, not editable)"},S.edges));
   });
   /* dimensions */
   let zmin=1e9,zmax=-1e9,ymax=-1e9,xmax=0,ymin=1e9;
-  d.parts.forEach(p=>{zmin=Math.min(zmin,...p.z);zmax=Math.max(zmax,...p.z);ymax=Math.max(ymax,...p.y);ymin=Math.min(ymin,...p.y);xmax=Math.max(xmax,...p.hw);});
-  const real=d.dims;
+  d.parts.forEach(p=>{zmin=Math.min(zmin,...p.z);zmax=Math.max(zmax,...p.z);ymax=Math.max(ymax,...p.y);ymin=Math.min(ymin,...p.y);xmax=Math.max(xmax,...p.hw.map(w=>w+Math.abs(p.xo||0)));});
+  const real=d.dims,gy=-(d.ground??-45);
   $("dims").innerHTML=`<table><tr><td></td><td>model</td><td>${esc(d.real)}</td></tr>
   <tr><td>length</td><td>${(zmax-zmin)*10} mm</td><td>${real[0]} mm</td></tr>
   <tr><td>width</td><td>${2*xmax*10} mm</td><td>${real[1]} mm</td></tr>
-  <tr><td>height</td><td>${(ymax+45)*10} mm</td><td>${real[2]} mm</td></tr>
-  <tr><td>clearance</td><td>${(ymin+45)*10} mm</td><td></td></tr></table>`;
+  <tr><td>height</td><td>${(ymax+gy)*10} mm</td><td>${real[2]} mm</td></tr>
+  <tr><td>clearance</td><td>${(ymin+gy)*10} mm</td><td></td></tr></table>`;
   drawPins();
 }
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -323,8 +342,9 @@ function cText(){
 `    /* ${d.real} (${d.name}) */
     { "...", ${d.parts.length}, ${d.decals.length}, ${d.fender}, ${d.belt}, ${d.split},
       { ${d.parts.map(p=>`{ ${p.z.length}, { ${p.z.join(", ")} }, { ${p.y.join(", ")} }, ${p.hw[0]}, ${p.hw[1]},
-             { ${p.er.map(r=>RN[r]).join(", ")} }, ${RN[p.sr]} }`).join(",\n        ")} },
-      { ${d.decals.map(x=>`{ ${x[0]}, ${x[1]}, ${RN[x[2]]}, ${x.slice(3).join(", ")} }`).join(", ")} } },`).filter(Boolean).join("\n")||"(no changes)";
+             { ${p.er.map(r=>RN[r]).join(", ")} }, ${RN[p.sr]}, ${p.xo||0}, ${RN[p.ir??0]} }`).join(",\n        ")} },
+      { ${d.decals.map(x=>`{ ${x[0]}, ${x[1]}, ${RN[x[2]]}, ${x.slice(3).join(", ")} }`).join(", ")} },
+      ${d.layout?`VRX_CAR_LAYOUT_BUGGY, ${d.side}, ${d.bump}, ${d.axle}, ${d.cg}`:"0, 0, 0, 0, 0"} },`).filter(Boolean).join("\n")||"(no changes)";
 }
 $("copyC").onclick=()=>copy(cText(),"C for vrx_car_models.c");
 $("reset").onclick=()=>{S.defs[S.car]=clone(DEFS0[S.car]);renderParts();build();};

@@ -12,7 +12,6 @@
 
 static vrx_race g_race;
 static vrx_sound g_sound;
-static const uint8_t g_models[VRX_RACE_MAX_CARS] = { 0, 1, 2, 0, 1, 2 };
 
 VRX_TEST(sound_bank_table)
 {
@@ -63,7 +62,7 @@ VRX_TEST(sound_race_start)
         if (t % 2 == 0) {
             continue;
         }
-        vrx_sound_race(&g_sound, &g_race, g_models);
+        vrx_sound_race(&g_sound, &g_race);
         if (g_sound.voice[VRX_VOICE_RACE].start != before) {
             before = g_sound.voice[VRX_VOICE_RACE].start;
             beeps += g_sound.voice[VRX_VOICE_RACE].sample ==
@@ -101,7 +100,7 @@ VRX_TEST(sound_doppler)
         vrx_sound_init(&g_sound);
         o->position[0] = 20 * 65536; /* to the right, yaw 0 */
         o->velocity[0] = k == 0 ? 0 : k == 1 ? -10 * 65536 : 10 * 65536;
-        vrx_sound_race(&g_sound, &g_race, g_models);
+        vrx_sound_race(&g_sound, &g_race);
         if (k == 0) {
             still = v->inc;
         } else if (k == 1) {

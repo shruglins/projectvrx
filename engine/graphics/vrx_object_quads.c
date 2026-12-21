@@ -104,13 +104,13 @@ static void add_box(vrx_quad_list *list, const frame *f, const box *b,
 
 /* ---- Car (shapes: vrx_car_models.h) ---------------------------------- */
 
-#define WHEEL_R    CM(30)
-#define WHEEL_HALF CM(10)
+#define WHEEL_R    CM(30) /* the saloons' (spin rate reference) */
 
 /* One car being drawn: its frame, colour and light. */
 typedef struct car_draw {
     const frame *f;
     const vrx_car_model *model;
+    int id; /* vrx_car_model_id, for vrx_car_model_wheel */
     vrx_color body;
     int shading;
     fx32 light[3]; /* vrx_light_dir in body space */
@@ -140,19 +140,30 @@ void vrx_car_spin_update(vrx_car_spin *spin, const vrx_render_scene *scene)
     spin->tick = scene->sim_tick;
     for (w = 0; w < 4; w++) {
         /* 1 m/s for one tick = 1 / (60 * 2 pi * 0.30) turn = 579.46 turn
-         * units, here times 256. */
+         * units, here times 256; scaled for another radius. */
         int64_t step = ((int64_t)scene->wheel_speed[w] * 148343) >> 8;
+        vrx_car_wheel_geom g;
+
+        vrx_car_model_wheel(scene->car_model, w, &g);
+        if (g.radius != WHEEL_R) {
+            step = step * WHEEL_R / g.radius;
+        }
         spin->phase[w] += (uint32_t)step * ticks;
     }
 }
 
-/* Hexagonal prism, axle along x, steered about y. A wheel on the camera's
- * side is drawn after the lower body, so with `cut` its inner face is the
- * body side (x = +-VRX_CAR_LOWER_HALF_WIDTH): only the part outside the body
- * is drawn (D-CAR-8). Steered, a corner may dip a little into the body. */
+/* Hexagonal prism, axle along x, steered about y; size, mount and travel
+ * from vrx_car_model_wheel. A saloon wheel on the camera's side is drawn
+ * after the lower body, so with WHEEL_CUT its inner face is the body side
+ * (x = +-VRX_CAR_LOWER_HALF_WIDTH): only the part outside the body is drawn
+ * (D-CAR-8). Steered, a corner may dip a little into the body. A buggy's
+ * wheel (WHEEL_EXPOSED) is drawn whole, its inner cap too when the camera
+ * is low enough to see it under the tub (D-BUG-20). */
+enum { WHEEL_FULL = 0, WHEEL_CUT = 1, WHEEL_EXPOSED = 2 };
+
 static void add_wheel(vrx_quad_list *list, const car_draw *c,
                       const vrx_render_scene *scene,
-                      const vrx_car_spin *spin, int w, int cut)
+                      const vrx_car_spin *spin, int w, int mode)
 {
     const frame *f = c->f;
     vrx_view_vertex v[2][6];
@@ -160,15 +171,27 @@ static void add_wheel(vrx_quad_list *list, const car_draw *c,
     fx_turn steer = w < 2 ? (fx_turn)scene->car_steer : 0;
     fx32 cs = fx_cos(steer), sn = fx_sin(steer);
     fx32 length = scene->wheel_suspension[w];
-    fx32 ex, ey, ez, cy;
+    fx32 ex, ey, ez, cy, r, half, seen, unit;
+    vrx_car_wheel_geom g;
     fx_vec3 mount;
     int k, s;
 
-    vrx_phys_wheel_mount_body(w, &mount);
-    length = length < VRX_PHYS_SUS_MIN   ? VRX_PHYS_SUS_MIN
-             : length > VRX_PHYS_SUS_MAX ? VRX_PHYS_SUS_MAX
-                                         : length;
-    cy = mount.y - (length - WHEEL_R);
+    vrx_car_model_wheel(c->id, w, &g);
+    mount = g.mount;
+    r = g.radius;
+    half = g.half_width;
+    length = length < g.sus_min   ? g.sus_min
+             : length > g.sus_max ? g.sus_max
+                                  : length;
+    cy = mount.y - (length - r);
+    /* A side is seen when eye . m > m . m, m = middle of the side,
+     * |m| = R cos 30 degrees; doubled: 1.5 R^2 (0.135 for R = 0.30). Its
+     * unit normal is 2m / (sqrt 3 R): 1.9245 for R = 0.30. */
+    seen = fx32_mul(r, r) * 3 / 2;
+    unit = r == WHEEL_R ? 126123
+                        : (fx32)(65536000000000LL /
+                                 (17320508LL *
+                                  (((int64_t)r * 100 + 32768) >> 16)));
 
     /* The camera from the wheel: which faces can it see? */
     ex = dot3(f->eye.x - mount.x, cs, f->eye.z - mount.z, -sn, 0, 0);
@@ -178,15 +201,15 @@ static void add_wheel(vrx_quad_list *list, const car_draw *c,
     for (k = 0; k < 3; k++) {
         fx_turn a = (fx_turn)((spin->phase[w] >> 16) + (unsigned)k * 10923u);
 
-        ry[k] = fx32_mul(fx_cos(a), WHEEL_R);
-        rz[k] = fx32_mul(fx_sin(a), WHEEL_R);
+        ry[k] = fx32_mul(fx_cos(a), r);
+        rz[k] = fx32_mul(fx_sin(a), r);
         ry[k + 3] = -ry[k];
         rz[k + 3] = -rz[k];
     }
     for (s = 0; s < 2; s++) {
-        fx32 lx = s ? WHEEL_HALF : -WHEEL_HALF;
+        fx32 lx = s ? half : -half;
 
-        if (cut && (mount.x > 0) == (s == 0)) { /* the inner face */
+        if (mode == WHEEL_CUT && (mount.x > 0) == (s == 0)) { /* inner */
             lx = mount.x > 0 ? VRX_CAR_LOWER_HALF_WIDTH - mount.x
                              : -VRX_CAR_LOWER_HALF_WIDTH - mount.x;
         }
@@ -198,23 +221,28 @@ static void add_wheel(vrx_quad_list *list, const car_draw *c,
     }
     for (k = 0; k < 6; k++) {
         int n = k < 5 ? k + 1 : 0;
-        /* m = middle of the side; visible when eye . m > m . m, and
-         * |m| = R cos 30 degrees. Both doubled here. */
         fx32 my = ry[k] + ry[n], mz = rz[k] + rz[n];
         fx32 d = dot3(ey, my, ez, mz, 0, 0);
 
-        if (d > CM(9) * 3 / 2) {
-            /* Unit normal: 2 |m| = 0.5196 m, 1 / 0.5196 = 1.9245. */
-            fx32 ny = fx32_mul(my, 126123), nz = fx32_mul(mz, 126123);
+        if (d > seen) {
+            fx32 ny = fx32_mul(my, unit), nz = fx32_mul(mz, unit);
 
             vrx_quad_add(list, &v[0][k], &v[0][n], &v[1][n], &v[1][k],
                          shade(c, VRX_COLOR_TYRE, fx32_mul(nz, sn), ny,
                                fx32_mul(nz, cs)));
         }
     }
-    /* Only the outer cap: the inner one faces the lower body, 1 cm away,
+    /* The outer cap; a saloon's inner one faces the lower body, 1 cm away,
      * and shows at most a sliver under the car. */
-    if ((w & 1) ? ex > WHEEL_HALF : ex < -WHEEL_HALF) {
+    if ((w & 1) ? ex > half : ex < -half) {
+        const vrx_view_vertex *q = v[ex > 0];
+        uint16_t color = ex > 0 ? shade(c, VRX_COLOR_TYRE, cs, 0, -sn)
+                                : shade(c, VRX_COLOR_TYRE, -cs, 0, sn);
+
+        vrx_quad_add(list, &q[0], &q[1], &q[2], &q[3], color);
+        vrx_quad_add(list, &q[0], &q[3], &q[4], &q[5], color);
+    } else if (mode == WHEEL_EXPOSED && f->eye.y < 0 &&
+               ((w & 1) ? ex < -half : ex > half)) {
         const vrx_view_vertex *q = v[ex > 0];
         uint16_t color = ex > 0 ? shade(c, VRX_COLOR_TYRE, cs, 0, -sn)
                                 : shade(c, VRX_COLOR_TYRE, -cs, 0, sn);
@@ -322,6 +350,80 @@ static void add_upper(vrx_quad_list *list, const car_draw *c)
     }
 }
 
+/* ---- Buggy layout (D-BUG-20): planes in vrx_car_models.h ---- */
+
+/* One wheel and the fender over it: the fender's bottom (its profile point
+ * 0) between them. */
+static void add_buggy_corner(vrx_quad_list *list, const car_draw *c,
+                             const vrx_render_scene *scene,
+                             const vrx_car_spin *spin, int w)
+{
+    int fender = VRX_CAR_BUGGY_FENDER + w;
+
+    if (c->f->eye.y > c->model->part[fender].vert[0].y) {
+        add_wheel(list, c, scene, spin, w, WHEEL_EXPOSED);
+        add_part(list, c, fender);
+    } else {
+        add_part(list, c, fender);
+        add_wheel(list, c, scene, spin, w, WHEEL_EXPOSED);
+    }
+}
+
+/* Both corners of one side (0 left, 1 right): the far one first, split by
+ * z = axle_z. */
+static void add_buggy_side(vrx_quad_list *list, const car_draw *c,
+                           const vrx_render_scene *scene,
+                           const vrx_car_spin *spin, int side)
+{
+    int first = c->f->eye.z > c->model->axle_z ? 2 : 0;
+
+    add_buggy_corner(list, c, scene, spin, first + side);
+    add_buggy_corner(list, c, scene, spin, (first ^ 2) + side);
+}
+
+/* The tub and the top over it: y = belt_y. */
+static void add_buggy_centre(vrx_quad_list *list, const car_draw *c)
+{
+    if (c->f->eye.y > c->model->belt_y) {
+        add_part(list, c, VRX_CAR_BUGGY_TUB);
+        add_part(list, c, VRX_CAR_BUGGY_TOP);
+    } else {
+        add_part(list, c, VRX_CAR_BUGGY_TOP);
+        add_part(list, c, VRX_CAR_BUGGY_TUB);
+    }
+}
+
+static void add_buggy(vrx_quad_list *list, const car_draw *c,
+                      const vrx_render_scene *scene,
+                      const vrx_car_spin *spin)
+{
+    const fx_vec3 *eye = &c->f->eye;
+    fx32 sx = c->model->side_x;
+    int front = eye->z > c->model->bumper_z;
+
+    if (!front) {
+        add_part(list, c, VRX_CAR_BUGGY_BUMPER);
+    }
+    /* The sides beyond the planes x = +-side_x first, the camera's own side
+     * last; from between the planes the tub last. */
+    if (eye->x > sx) {
+        add_buggy_side(list, c, scene, spin, 0);
+        add_buggy_centre(list, c);
+        add_buggy_side(list, c, scene, spin, 1);
+    } else if (eye->x < -sx) {
+        add_buggy_side(list, c, scene, spin, 1);
+        add_buggy_centre(list, c);
+        add_buggy_side(list, c, scene, spin, 0);
+    } else {
+        add_buggy_side(list, c, scene, spin, 0);
+        add_buggy_side(list, c, scene, spin, 1);
+        add_buggy_centre(list, c);
+    }
+    if (front) {
+        add_part(list, c, VRX_CAR_BUGGY_BUMPER);
+    }
+}
+
 void vrx_car_quads_add(vrx_quad_list *list, const vrx_view *view,
                        const vrx_render_scene *scene,
                        const vrx_car_spin *spin)
@@ -370,6 +472,7 @@ static void car_quads(vrx_quad_list *list, const vrx_view *view,
     }
     c.f = &f;
     c.model = vrx_car_model_get(scene->car_model);
+    c.id = scene->car_model;
     c.body = color;
     c.shading = scene->flat_shading;
     for (i = 0; i < 3; i++) {
@@ -378,7 +481,9 @@ static void car_quads(vrx_quad_list *list, const vrx_view *view,
 
     /* Everything below fender_y, then above it; reversed when the camera
      * is lower. */
-    if (f.eye.y > c.model->fender_y) {
+    if (c.model->layout == VRX_CAR_LAYOUT_BUGGY) {
+        add_buggy(list, &c, scene, spin);
+    } else if (f.eye.y > c.model->fender_y) {
         add_lower(list, &c, scene, spin);
         add_upper(list, &c);
     } else {

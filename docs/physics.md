@@ -137,6 +137,26 @@ the heading (as the tests/demo do, and as tyres will do in S2c).
   -DVRX_FP_CHECK_OVERFLOW=1 build of the demo driver runs the whole 15 s
   scenario (accel, brake, cornering preview) without trapping.
 
+## Per-car parameter table (buggy-1, D-BUG-2)
+
+Every per-car number lives in `engine/physics/vrx_car_params.c` (const,
+read by the PC and the Saturn's second CPU alike); the car number is
+`vrx_vehicle_state.car`, set by `vrx_sim_reset_car` / `vrx_race_start_cars`.
+The three saloons are the old constants exactly. Limits for a new entry
+(Q16.16 tops out at 32767.99):
+
+| field | limit | why |
+|---|---|---|
+| mass, inertias | > 0; mass >= ~400 kg | divisors; mg must leave room under the 20000 N load-sum cap (D-SW-5) |
+| spring_rate, damping, slip_stiff | < 32768 (N/m, N s/m, N per m/s) | the format; spring and damper products are int64 before the load clamp |
+| track_half, wb_front, wb_rear | each <= ~1.6 m | moments: 20000 N load sum x lever must stay < 32768 N m |
+| sus_min < sus_free, sus_max | sus_max - sus_min <= 1 m | bump depth -1 m (D-SW-5), ray clamp |
+| wheel_radius, wheel_inertia | > 0; r^2 / I <= ~0.5 | backward-Euler K and its divisor (dt K C_x < 32768) |
+| rpm_per_mps x ratio_total[0] x 40 m/s | < 32768 rpm | kinematic rpm (D-S2d-4 range) |
+| torque_scale x 250 N m x ratio_total[0] / r_w | < 32768 N | wheel force request |
+| brake_max | < 32768 N | the format |
+| drag_c x v^2 at top speed | < 32768 N | the format |
+
 ## Suspension (S2b)
 
 Four ray-cast struts (spec 8.3; engine/physics/vrx_physics.[ch]). Each

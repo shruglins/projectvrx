@@ -82,7 +82,7 @@ int main(int argc, char **argv)
         memset(&opp[i - 1], 0, sizeof opp[0]);
         vrx_scene_set_body(&opp[i - 1], vrx_race_body(&race, i),
                            vrx_race_tick(&race));
-        opp[i - 1].car_model = (VRX_CAR_BMW_323CI + i) % VRX_CAR_MODEL_COUNT;
+        opp[i - 1].car_model = (VRX_CAR_BMW_323CI + i) % VRX_CAR_SALOON_COUNT;
         opp[i - 1].flat_shading = 1;
     }
     vrx_render_set_opponents(opp, race.car_count - 1);

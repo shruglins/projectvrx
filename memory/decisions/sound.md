@@ -25,7 +25,7 @@ saturn-sound-effects from main 6ca3d20. Not merged. Files only: no game code.
 
 - Player: four loops (900, 2000, 3600, 5600 rpm) crossfaded, a limiter loop
   and a shift blip, for the saloon (even four) and the buggy (uneven
-  flat four, short pipes). The game has no buggy model yet.
+  flat four, short pipes).
 - Opponents: one 3 KB loop each, two nearest cars only, one slot per car.
   Doppler = pitch shift by closing speed / 128 (a bit shift, 2.7 times the
   real effect, which is too small to notice at race speeds).
@@ -64,9 +64,10 @@ Saturn, run minimal tests since you can't listen".
 
 ## D-SND-7 - Which car sounds like what (2026-12-22 00:18) - by: claude
 
-- There is no buggy model. Autobahn 3 and Henry F have the saloon engine,
-  the Bird Roadster the buggy engine, as player and as opponents.
-- Opponents have no simulated engine: the player's gearbox at their speed.
+- The buggy has the buggy engine, the three saloons share the other, by the
+  car number of each body (local main ab8d39c, the buggy, was merged into this
+  branch for it).
+- Opponents have no simulated engine: their car's gearbox at their speed.
 
 ## D-SND-8 - Saturn: the SH-2 writes the SCSP (2026-12-22 00:18) - by: claude
 

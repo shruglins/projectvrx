@@ -12,6 +12,8 @@
 #include "world/vrx_scenery.h"
 #include "world/vrx_track.h"
 #include "ai/vrx_race.h"
+#include "ai/vrx_opponent.h"
+#include "physics/vrx_car_params.h"
 
 /* Sidewinder tests (suite 21, D-SW-1..3): terrain features on the
  * generated segments, then the arena circuit itself. */
@@ -169,11 +171,17 @@ static vrx_race g_race_sw;
 
 VRX_TEST(sidewinder_one_lap)
 {
-    int t = 0, places = 0, i, air = 0;
+    int t = 0, places = 0, i, air = 0, opp_air = 0, opp_high = 0;
 
     vrx_circuit_load(VRX_CIRCUIT_SIDEWINDER);
     vrx_fx32_clear_flag();
-    vrx_race_start(&g_race_sw, 6, 5, 1);
+    {
+        /* six buggies, as the game races here (buggy-6, D-BUG-6) */
+        uint8_t cars[VRX_RACE_MAX_CARS];
+
+        vrx_circuit_race_cars(VRX_CIRCUIT_SIDEWINDER, 0, 6, cars);
+        vrx_race_start_cars(&g_race_sw, 6, 5, 1, cars);
+    }
     while (g_race_sw.phase != VRX_RACE_FINISHED && t++ < 60 * 180) {
         vrx_sim_input in;
         vrx_track_ground g;
@@ -185,6 +193,16 @@ VRX_TEST(sidewinder_one_lap)
             fx32_sub(p->vehicle.position[1], g.height) > FXM(0.9)) {
             air++;
         }
+        for (i = 0; i < 5; i++) {
+            /* the opponents fly too (buggy-9, D-BUG-8) */
+            const vrx_opponent *o = &g_race_sw.opponent[i];
+
+            opp_air += o->air;
+            if (vrx_track_ground_at(o->body.position, o->track_hint, &g) &&
+                fx32_sub(o->body.position[1], g.height) > FXM(0.9)) {
+                opp_high++;
+            }
+        }
     }
     for (i = 0; i < 6; i++) {
         places |= 1 << g_race_sw.finish_place[i];
@@ -195,15 +213,56 @@ VRX_TEST(sidewinder_one_lap)
            (unsigned)vrx_race_hash(&g_race_sw), air);
     VRX_CHECK(g_race_sw.phase == VRX_RACE_FINISHED && places == 0x7E,
               "six finishers");
+    printf("    opponents: %d ticks with the wheels unloaded, %d with the "
+           "body 0.9 m or more above the ground (five cars)\n",
+           opp_air, opp_high);
     VRX_CHECK(air > 60, "the jumps throw the car in the air");
+    VRX_CHECK(opp_high > 5 * 60, "and the opponents");
     VRX_CHECK(!vrx_fx32_saturated(), "no saturation");
-    /* Pinned 2026-12-21 on the PC (D-SW-6). */
-    VRX_CHECK(vrx_race_tick(&g_race_sw) == 3903u &&
-                  vrx_race_hash(&g_race_sw) == 0xeb6fa955u,
+    /* Pinned 2026-12-21 on the PC (D-SW-6); six buggies since buggy-6
+     * (D-BUG-6; 3903, eb6fa955 with six saloons), flying since buggy-9
+     * (D-BUG-8; 4388, ef5f899f glued to the ground). */
+    VRX_CHECK(vrx_race_tick(&g_race_sw) == 4981u &&
+                  vrx_race_hash(&g_race_sw) == 0xe4a30711u,
               "result as pinned");
 }
 
+/* buggy-6 (D-BUG-6): the field is six buggies on the Sidewinder and the
+ * saloons in turn elsewhere; the saloons keep the old opponent pace. */
+VRX_TEST(field_of_buggies)
+{
+    uint8_t cars[VRX_RACE_MAX_CARS];
+    const vrx_car_params *s = vrx_car_params_get(0);
+    const vrx_car_params *b = vrx_car_params_get(VRX_CAR_PARAMS_BUGGY);
+    int k, ok = 1;
+
+    VRX_CHECK(vrx_circuit_race_cars(VRX_CIRCUIT_SIDEWINDER, 1, 6, cars) ==
+                  VRX_CAR_PARAMS_BUGGY,
+              "a saloon picked for the Sidewinder becomes the buggy");
+    for (k = 0; k < 6; k++) {
+        ok &= cars[k] == VRX_CAR_PARAMS_BUGGY;
+    }
+    VRX_CHECK(ok, "six buggies on the Sidewinder");
+    VRX_CHECK(vrx_circuit_race_cars(VRX_CIRCUIT_OFFROAD_8, 1, 6, cars) == 1,
+              "the saloon kept on the figure 8");
+    VRX_CHECK(cars[1] == 2 && cars[2] == 0 && cars[3] == 1 && cars[5] == 0,
+              "the other saloons in turn");
+    vrx_circuit_race_cars(VRX_CIRCUIT_OFFROAD_8, VRX_CAR_PARAMS_BUGGY, 6,
+                          cars);
+    VRX_CHECK(cars[0] == VRX_CAR_PARAMS_BUGGY && cars[1] == 1 &&
+                  cars[2] == 2 && cars[3] == 0,
+              "a buggy among saloons elsewhere");
+    VRX_CHECK(s->opp_accel == VRX_OPP_ACCEL &&
+                  s->opp_grip_margin == VRX_OPP_GRIP_MARGIN &&
+                  s->opp_speed == VRX_ONE,
+              "saloon opponents as before");
+    VRX_CHECK(b->opp_accel > s->opp_accel && b->opp_grip_margin > 0 &&
+                  b->opp_speed > 0,
+              "buggy pace set");
+}
+
 const vrx_test_case vrx_sidewinder_tests[] = {
+    { "sidewinder: field of buggies", field_of_buggies },
     { "sidewinder: features checked", features_checked },
     { "sidewinder: feature shapes", feature_shapes },
     { "sidewinder: layout", sidewinder_layout },

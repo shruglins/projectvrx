@@ -5,10 +5,9 @@
 
 #include <string.h>
 
-#include "graphics/vrx_car_models.h"
 #include "math/fx_trig.h"
+#include "physics/vrx_car_params.h"
 #include "physics/vrx_drivetrain.h"
-#include "physics/vrx_physics.h"
 
 #define FX(x) ((fx32)((x) * 65536))
 #define DB(x) ((int)((x) * 8 / 3)) /* 0.375 dB steps */
@@ -135,11 +134,10 @@ void vrx_sound_silence(vrx_sound *s)
 
 /* ---- Engines ----------------------------------------------------------- */
 
-/* First sample of a car's engine. There is no buggy model yet: the Bird
- * Roadster has its engine, so that it is heard at all (D-SND-7). */
-static int engine_of(int car_model)
+/* First sample of a car's engine (D-SND-7). */
+static int engine_of(const vrx_vehicle_state *v)
 {
-    return car_model == VRX_CAR_MAZDA_MX5 ? VRX_SFX_ENG_BUGGY_IDLE
+    return v->car == VRX_CAR_PARAMS_BUGGY ? VRX_SFX_ENG_BUGGY_IDLE
                                           : VRX_SFX_ENG_SALOON_IDLE;
 }
 
@@ -153,14 +151,14 @@ static uint32_t sound_rpm(int rpm)
 static const uint8_t g_fade[17] = { 255, 54, 38, 29, 22, 17, 14, 11, 8,
                                     6,   4,  3,  2,  1,  0,  0,  0 };
 
-static void engine_player(vrx_sound *s, const vrx_vehicle_state *v, int model,
+static void engine_player(vrx_sound *s, const vrx_vehicle_state *v,
                           uint32_t ticks)
 {
     /* Where each loop hands over to the next, in sound rpm. */
     static const uint16_t corner[3][2] = { { 950, 1250 },
                                            { 1700, 2050 },
                                            { 2700, 3100 } };
-    int first = engine_of(model);
+    int first = engine_of(v);
     int rpm = v->engine_rpm >> 16, gear = v->gear >> 16;
     uint32_t sr = sound_rpm(rpm);
     int up[5], softer, i;
@@ -217,11 +215,12 @@ static int distance_atten(fx32 d)
 }
 
 static void engine_opponent(vrx_sound *s, int slot, const vrx_race *race,
-                            int car, fx32 d, int model)
+                            int car, fx32 d)
 {
     const vrx_vehicle_state *me = vrx_race_body(race, 0);
     const vrx_vehicle_state *it = vrx_race_body(race, car);
-    int sample = engine_of(model) + PART_OPPONENT;
+    const vrx_car_params *p = vrx_car_params_get(it->car);
+    int sample = engine_of(it) + PART_OPPONENT;
     int voice = VRX_VOICE_OPPONENT + slot;
     fx32 x = it->position[0] - me->position[0];
     fx32 z = it->position[2] - me->position[2];
@@ -231,7 +230,8 @@ static void engine_opponent(vrx_sound *s, int slot, const vrx_race *race,
     int gear = s->opp_gear[car], i;
 
     /* Opponents have no engine: the player's gearbox at their speed. */
-    rpm = vrx_drivetrain_kinematic_rpm(speed, vrx_drivetrain_ratio(gear));
+    rpm = vrx_drivetrain_kinematic_rpm_car(p, speed,
+                                           vrx_drivetrain_ratio_car(p, gear));
     for (i = 0; i < VRX_DRIVETRAIN_GEARS; i++) {
         int next = vrx_drivetrain_shift(gear, rpm);
 
@@ -239,7 +239,8 @@ static void engine_opponent(vrx_sound *s, int slot, const vrx_race *race,
             break;
         }
         gear = next;
-        rpm = vrx_drivetrain_kinematic_rpm(speed, vrx_drivetrain_ratio(gear));
+        rpm = vrx_drivetrain_kinematic_rpm_car(
+            p, speed, vrx_drivetrain_ratio_car(p, gear));
     }
     s->opp_gear[car] = (uint8_t)gear;
     inc = (sound_rpm(rpm >> 16) * vrx_sound_samples[sample].rpm_k) >> 12;
@@ -262,8 +263,7 @@ static void engine_opponent(vrx_sound *s, int slot, const vrx_race *race,
     s->voice[voice].pan = (int8_t)clamp(right >> 14, -4, 4);
 }
 
-static void engine_opponents(vrx_sound *s, const vrx_race *race,
-                             const uint8_t *car_model)
+static void engine_opponents(vrx_sound *s, const vrx_race *race)
 {
     const vrx_vehicle_state *me = vrx_race_body(race, 0);
     int near[VRX_VOICE_OPPONENTS] = { 0, 0 };
@@ -292,8 +292,7 @@ static void engine_opponents(vrx_sound *s, const vrx_race *race,
     for (k = 0; k < VRX_VOICE_OPPONENTS; k++) {
         s->opp_car[k] = (int8_t)near[k];
         if (near[k] != 0) {
-            engine_opponent(s, k, race, near[k], dist[near[k]],
-                            car_model[near[k]]);
+            engine_opponent(s, k, race, near[k], dist[near[k]]);
         } else {
             s->voice[VRX_VOICE_OPPONENT + k].atten = VRX_SOUND_SILENT;
         }
@@ -370,6 +369,7 @@ static void surfaces(vrx_sound *s, const vrx_sim_state *sim, uint32_t ticks)
 static void body(vrx_sound *s, const vrx_race *race, uint32_t ticks)
 {
     const vrx_vehicle_state *v = &race->player.vehicle;
+    const vrx_car_params *p = vrx_car_params_get(v->car);
     fx32 jump = length2(v->velocity[0] - s->velocity[0],
                         v->velocity[2] - s->velocity[2]);
     fx32 shortest = v->suspension_length[0];
@@ -399,7 +399,7 @@ static void body(vrx_sound *s, const vrx_race *race, uint32_t ticks)
                        ? v->suspension_length[i]
                        : shortest;
     }
-    airborne = shortest >= VRX_PHYS_SUS_FREE - 64;
+    airborne = shortest >= p->sus_free - 64;
     if (airborne) {
         s->air_ticks = (uint16_t)clamp((int)(s->air_ticks + ticks), 0, 1000);
     } else {
@@ -414,7 +414,8 @@ static void body(vrx_sound *s, const vrx_race *race, uint32_t ticks)
 
     s->bottom_wait =
         (uint16_t)(s->bottom_wait > ticks ? s->bottom_wait - ticks : 0);
-    if (shortest <= VRX_PHYS_SUS_MIN + 64) {
+    /* A cushioned stop (the buggy) is felt before the metal. */
+    if (shortest <= p->sus_min + 64 + p->bumpstop_zone / 4) {
         if (s->bottom_wait == 0) {
             shot(s, VRX_VOICE_BODY, VRX_SFX_BOTTOM_OUT, 0);
         }
@@ -448,8 +449,7 @@ static void race_events(vrx_sound *s, const vrx_race *race, int first)
     s->best_ticks = best;
 }
 
-void vrx_sound_race(vrx_sound *s, const vrx_race *race,
-                    const uint8_t car_model[VRX_RACE_MAX_CARS])
+void vrx_sound_race(vrx_sound *s, const vrx_race *race)
 {
     const vrx_vehicle_state *v = &race->player.vehicle;
     int first = !s->valid || race->player.tick < s->tick;
@@ -474,8 +474,8 @@ void vrx_sound_race(vrx_sound *s, const vrx_race *race,
         return;
     }
     race_events(s, race, first);
-    engine_player(s, v, car_model[0], ticks);
-    engine_opponents(s, race, car_model);
+    engine_player(s, v, ticks);
+    engine_opponents(s, race);
     body(s, race, ticks);
     surfaces(s, &race->player, ticks);
     memcpy(s->velocity, v->velocity, sizeof s->velocity);
