@@ -1,10 +1,10 @@
 # S5 - Racing features (spec Milestone 5)
 
-STATUS: S5-1..S5-5 done and on main (2026-12-20, owner directive
-D-S5-13). S5-7 and S5-8 done, accepted and on main
-(2026-12-20, D-S5-20, D-S5-25). S5-6 (tuning) not started.
-Decisions D-S5-1..25 in memory/decisions/s5.md; that file has the reasons
-and limits.
+STATUS (2026-12-21): S5-1..S5-5, S5-7, S5-8 and the owner tasks listed
+under "Done beside the outline" are on main and pushed, PC and Saturn.
+Open: S5-6 tuning, audio, race modes, the bump system. Decisions
+D-S5-1..34 in memory/decisions/s5.md; the owner tasks have their own files
+(index: memory/DECISIONS.md).
 
 ## Scope
 
@@ -13,10 +13,11 @@ and limits.
 | Cars in a race | 6: the player and 5 opponents (D-S5-1) |
 | Opponent driving | follow a racing line generated from the circuit, at most one secondary line for overtaking (D-S5-2) |
 | Track format | v1 model kept; binary export big-endian and compact, for the Saturn (D-S5-3) |
-| Circuits | test circuit plus the off-road figure 8 (D-S5-11, D-S5-23) |
+| Circuits | test circuit, off-road figure 8, Sidewinder arena (D-S5-11, D-S5-23, D-SW-1) |
 | Vehicle tuning | four settings, below (D-S5-5..8, 10) |
 | Race modes | open; circuit and off-road modes, or two games, being considered (D-S5-12) |
-| Audio, menus | in the spec 15 list, not yet discussed |
+| Menus | pre-race menus done (D-MENU-1..5); CAREER and OPTIONS not selectable |
+| Audio | in the spec 15 list, not yet discussed |
 
 ## Vehicle tuning
 
@@ -74,7 +75,42 @@ them.
       The circuit is short (654 m): no visibility by track section.
 - [ ] Backlog: revisit the bump system (D-S5-25). The owner is not convinced
       by the bumpy gravel straight; get the details from the owner first.
-- [ ] Race modes and menus, audio: after the owner decides.
+- [ ] Race modes, audio: after the owner decides.
+
+## Done beside the outline (owner tasks, 2026-12-20..21)
+
+Each is on main, on the PC and the Saturn unless noted.
+
+- [x] Car shapes: three models (Autobahn 3, Henry F, Bird Roadster) built
+      from convex parts, flat shaded; the owner's proportions (D-CAR-1..8).
+      Looks only. Saturn pad Y, PC key M.
+- [x] Close, low chase camera (D-CAM-1..4).
+- [x] Camera switch: chase, top-down, top-down turning, whole circuit, map
+      (D-TOP-1..2, D-CAMSW-1..4). PC key V, Saturn pad L on release.
+- [x] Pre-race menus: main screen, car, circuit (D-MENU-1..5). PC
+      `--no-menu` skips them.
+- [x] Road marks on the test circuit: edge lines, dashed centre line, skid
+      marks, patched asphalt (D-MARK-1..4).
+- [x] Saturn race HUD: place and lap panel, 3-2-1 / GO / FINISHED, shared
+      values with the PC (D-HUD-1..2).
+- [x] Saturn speed: faster nearest-segment search (D-S5-26..29), figure 8
+      draw order (D-S5-30), race physics on the second SH-2 (D-S5-33),
+      352x240 screen (D-S5-34). Details in the S4 doc.
+- [x] Circuit button on the Saturn: R or Z = next circuit, L held + R or Z
+      = determinism check (D-S5-32).
+- [x] Sidewinder arena circuit: route from the owner's screenshot, terrain
+      features (mounds, jumps, whoops), mud, bump stop on relief circuits,
+      opponents hidden behind hill crests on the Saturn (D-SW-1..8). PC
+      argument `sidewinder`, menu square 3.
+- [x] Off-road road marks on the figure 8 and the Sidewinder: ruts, slide
+      marks, kerbs, bump and jump bands, gravel stones, bridge deck
+      (D-OFFM-1..3). Tunnel lamps not done.
+- [x] PC crash on the Sidewinder's jumps: small3dlib sums widened to 64
+      bits (D-SW-9).
+
+Not run on a real Saturn. Figure 8 six-car start: 5 late pictures of 448
+with the marks (D-OFFM-3); owner's choice: keep, thin its marks, or four
+cars there (D-S5-31).
 
 ## S5-1..S5-5: how it was checked (2026-12-20, by claude)
 
@@ -126,4 +162,4 @@ about 23.2 s, faster than the default field (D-S5-19).
 - Off-road differences are data (surfaces, setup, circuit), not special
   branches in the physics (D-S5-12).
 - No fx32 saturation at any setting.
-- Saturn performance with 6 cars is unknown until it is measured in S4.
+- Saturn: six cars at 30 FPS in Ymir; four cars is the fallback (D-S5-31).

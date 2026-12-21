@@ -1,7 +1,27 @@
 # S4 - Saturn port (spec Milestone 4)
 
-STATUS: in progress. Build and run: docs/saturn_build.md. Decisions:
-memory/decisions/s4.md.
+STATUS: S4-1..S4-8 done in Ymir (2026-12-20). Open: S4-9 real hardware,
+PAL. Build and run: docs/saturn_build.md. Decisions: memory/decisions/s4.md;
+later Saturn changes are in memory/decisions/s5.md (D-S5-26..34).
+
+## Since S4-8 (2026-12-20/21)
+
+The plan below is kept as written; these changes came later, with S5:
+
+- Screen 352x240 non-interlaced, the default disc (D-S5-34). The 352 modes
+  run both SH-2s at 28.64 MHz instead of 26.87. `VRX_WIDE=0` still builds
+  the 320x224 disc.
+- The race physics runs on the second SH-2, one picture ahead of the
+  drawing (D-S5-33, platforms/saturn/sat_slave.c). Same hashes; one picture
+  more input delay. The driven-laps and determinism checks stay on the
+  first CPU.
+- Faster nearest-segment search on flat and relief circuits, identical
+  results (D-S5-27, D-S5-29).
+- Six-car 15 s start, Ymir, whole picture in ms: test circuit 22.5 avg,
+  0 late; Sidewinder 26.4 avg, 32.5 worst, 0 late; figure 8 28.5 avg, 37.1
+  worst, 5 late of 448 (at the limit, D-S5-30, D-OFFM-3).
+- The frame-budget and memory tables below are the S4-8 measurement
+  (320x224, one CPU, one car).
 
 Goal: one car, one lap of the Prototype 01 circuit, playable on the Saturn at
 a stable 30 FPS with 60 Hz physics, using the same engine code as the PC.
@@ -32,12 +52,12 @@ Ymir 0.4.3 with SH-2 cache emulation on.
 | Item | Plan |
 |---|---|
 | SDK | YAUL, built from source in WSL2 (D-S4-1) |
-| Video | 320x224, NTSC 60 Hz first, PAL later (D-S4-10) |
+| Video | 320x224, NTSC 60 Hz first, PAL later (D-S4-10); now 352x240 (D-S5-34) |
 | Physics | shared engine, 60 Hz, bit-identical to the PC (D-S4-4) |
 | 3D drawing | VDP1 flat-shaded quads, own backend, no small3dlib (D-S4-5) |
 | Sky, ground, HUD | VDP2 (D-S4-6) |
 | Input | standard digital pad (D-S4-10) |
-| CPUs | master SH-2 only until the profile says otherwise (D-S4-8) |
+| CPUs | master SH-2 only until the profile says otherwise (D-S4-8); race physics now on the second SH-2 (D-S5-33) |
 | Out of scope | sound, opponents, menus, textures, CD streaming, 32X |
 
 ## Slices (one per session, each ends green)

@@ -105,3 +105,16 @@
   PC; command 4 unchanged (b59f2d76). Suite 13: 26802 wrong pixels (26925
   before); the rest are thin lines at the road edges and the PC's earth
   banks.
+
+## D-SW-9 - small3dlib sums in 64 bits (2026-12-21 15:37, written 16:32) - by: claude
+
+- The PC crashed when triangles came right up to the camera (cars and road
+  marks over the Sidewinder's jumps and humps): small3dlib's interpolation,
+  perspective-correct barycentrics and winding sums overflowed 32 bits.
+  Those sums are now 64-bit (third_party/small3dlib/small3dlib.h, 6598c1f).
+  Same results wherever the 32-bit sums did not overflow; PC build + ctest
+  green. The Saturn does not use small3dlib.
+- A change hiding cars was tried with it and dropped (a test failed); it is
+  in a git stash, "sw-4 car-hiding change".
+- Merged to main with the Sidewinder and the off-road marks and pushed,
+  2026-12-21 16:31 (owner: "merge the offroad-road-marks and push it").

@@ -164,24 +164,23 @@ on this machine + would hide the Saturn CPU pipeline). Lean order
 Exit: complete playable lap on test circuit (Prototype 01, spec section 14).
 Done: code 2026-12-19 (D-S3-33..48), owner drive check 2026-12-20.
 
-### S4 - Saturn port (Milestone 4)                          [ ] in progress
-Plan written 2026-12-20 (D-S4-1..10, memory/decisions/s4.md; task doc
-docs/tasks/S4_saturn_port.md): nine slices, S4-1 Saturn build to S4-9 real
-hardware. VRX physics already runs bit-identically in the Saturn emulator.
-### S5 - Racing features (Milestone 5)                      [ ] deferred
-Scope set by the owner 2026-12-20 (D-S5-1..12, memory/decisions/s5.md; task
-doc docs/tasks/S5_racing_features.md):
-- 6 cars: the player and 5 opponents on a racing line generated from the
-  circuit, at most one secondary line for overtaking.
-- Track format suited to the Saturn: v1 model kept, export big-endian.
-- At least one second circuit, off-road (D-S5-11); total number open. Needs
-  ground height, bumps and loose surfaces in the physics.
-- Four tuning settings, 1 to 5, default 3: steering speed, front and rear
-  suspension stiffness, tyre hardness.
-- Race modes open. Being considered: a circuit mode and an off-road mode, or
-  two separate games on this base (D-S5-12).
-Saturn timings from S4 decide how opponents are simulated.
-### S6 - 32X feasibility (Milestone 6)                      [ ] deferred
+### S4 - Saturn port (Milestone 4)                          [~] S4-9 open
+Task doc docs/tasks/S4_saturn_port.md, decisions memory/decisions/s4.md.
+S4-1..S4-8 done in Ymir (2026-12-20): same engine as the PC, bit-identical
+race hashes, VDP1 road/cars/scenery, VDP2 sky and HUD. Since then the disc
+runs at 352x240 (D-S5-34) and the race physics runs on the second SH-2
+(D-S5-33). Open: S4-9 real hardware through the owner's SAROO; PAL.
+### S5 - Racing features (Milestone 5)                      [~] in progress
+Task doc docs/tasks/S5_racing_features.md, decisions memory/decisions/s5.md
+and the per-feature files listed in memory/DECISIONS.md.
+Done (PC and Saturn): six-car races with line-following opponents, contact,
+grid and countdown (S5-1..5); off-road ground physics (S5-7); three
+circuits: test circuit, off-road figure 8 (S5-8), Sidewinder arena (D-SW);
+pre-race menus, three car shapes with flat shading, road marks on asphalt
+and off-road, five camera views, Saturn race HUD.
+Open: S5-6 tuning settings, audio, race modes (D-S5-12), the bump system
+(D-S5-25), figure 8 at the six-car start is at the Saturn's limit.
+### S6 - 32X feasibility (Milestone 6)                      [ ] not started
 
 ## Future ideas (unscoped)
 Ideas the owner wants to explore some day. Not milestones: no tasks, no
@@ -340,3 +339,16 @@ dates, no commitments. Each needs its own decision pass before any work.
   Saturn's SH-2 is big-endian). The steering rack (D-S2d-7) moves from the
   backlog into S5. The frozen tyres (D-S2c-6) stay: tuning level 3 equals
   them.
+- 2026-12-20 (S4-1..8 done): Saturn build with YAUL in WSL2; the shared
+  engine runs bit-identically on the SH-2; own VDP1 quad backend, VDP2 HUD.
+  Real hardware (S4-9) is the owner's.
+- 2026-12-20/21 (Saturn speed): six cars made the Saturn late; the
+  nearest-segment search was made faster with identical results (D-S5-27,
+  29), the race physics moved to the second SH-2 (D-S5-33, one picture more
+  input delay), the screen went to 352x240, which also raises the CPU clock
+  (D-S5-34). Four cars stay a fallback the owner has not used (D-S5-31).
+- 2026-12-21 (S5 so far): Sidewinder arena circuit with terrain features,
+  mud and a bump stop on relief (D-SW-1..8); road marks on the off-road
+  circuits (D-OFFM-1..3); small3dlib sums widened to 64 bits after a PC
+  crash on the Sidewinder's jumps (D-SW-9). Merging to main runs no tests
+  unless the owner asks (D-HUD-2).
