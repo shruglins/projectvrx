@@ -3,7 +3,7 @@
  *
  * Replaces the S1c scripted demo: the car is driven from the keyboard
  * (W/Up throttle, S/Down brake, A/D or Left/Right steer, R reset, C next
- * circuit (S5-8; or start with the argument "offroad" or "sidewinder"),
+ * circuit (S5-8; or start with the argument "offroad", "sidewinder" or "bigdukes"),
  * M next car model
  * (2026-12-20; or start with "bmw", "focus" or "mx5"), V next camera
  * (chase, top-down north up, top-down turning, whole circuit, whole circuit
@@ -491,6 +491,7 @@ static vrx_race g_race;
 
 /* Circuit from the command line (S5-8): "offroad" or "1" picks the
  * off-road figure 8, "sidewinder" or "2" the arena track (D-SW-1),
+ * "bigdukes" or "3" the one with the level crossing (D-BD-1),
  * anything else the test circuit. */
 static int circuit_from_args(int argc, char **argv)
 {
@@ -504,6 +505,10 @@ static int circuit_from_args(int argc, char **argv)
         if (strcmp(argv[i], "sidewinder") == 0 || strcmp(argv[i], "2") == 0 ||
             strcmp(argv[i], "--circuit=2") == 0) {
             return VRX_CIRCUIT_SIDEWINDER;
+        }
+        if (strcmp(argv[i], "bigdukes") == 0 || strcmp(argv[i], "3") == 0 ||
+            strcmp(argv[i], "--circuit=3") == 0) {
+            return VRX_CIRCUIT_BIG_DUKES;
         }
     }
     return VRX_CIRCUIT_TEST;

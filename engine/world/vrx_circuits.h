@@ -14,7 +14,8 @@ typedef enum vrx_circuit_id {
     VRX_CIRCUIT_TEST = 0,     /* circuit v1, asphalt stadium (D-S3-23) */
     VRX_CIRCUIT_OFFROAD_8 = 1, /* off-road figure 8 (D-S5-23) */
     VRX_CIRCUIT_SIDEWINDER = 2, /* arena dirt track (D-SW-1) */
-    VRX_CIRCUIT_COUNT = 3
+    VRX_CIRCUIT_BIG_DUKES = 3, /* arena track with a level crossing (D-BD-1) */
+    VRX_CIRCUIT_COUNT = 4
 } vrx_circuit_id;
 
 typedef struct vrx_circuit {
@@ -37,7 +38,7 @@ const vrx_circuit *vrx_circuit_get(int id);
 uint16_t vrx_circuit_load(int id);
 
 /* Can car `car` (vrx_car_params number = car model id) race circuit `id`?
- * buggy-5 (D-BUG-5, owner 2026-12-21): Sidewinder is for the buggy only;
+ * buggy-5 (D-BUG-5, owner 2026-12-21): Sidewinder (and Big Dukes) for the buggy only;
  * the buggy may race every circuit, the saloons the others. 0 for an
  * unknown circuit. */
 int vrx_circuit_allows_car(int id, int car);
@@ -49,8 +50,8 @@ int vrx_circuit_car_for(int id, int car, int count);
 /* The cars of a race of `count` on circuit `id` (vrx_car_params numbers,
  * as vrx_race_start_cars takes them): cars[0] the player's, `car` or the
  * next one allowed (vrx_circuit_car_for over all models); the opponents
- * the saloons in turn after the player's, or all buggies on the Sidewinder
- * (buggy-6, D-BUG-6). Returns cars[0]. */
+ * the saloons in turn after the player's, or all buggies on the buggy-only
+ * circuits (buggy-6, D-BUG-6). Returns cars[0]. */
 int vrx_circuit_race_cars(int id, int car, int count, uint8_t *cars);
 
 #endif /* VRX_WORLD_VRX_CIRCUITS_H */

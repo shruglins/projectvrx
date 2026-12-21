@@ -25,7 +25,7 @@ enum {
     VRX_MENU_CAREER,  /* shown, not available yet */
     VRX_MENU_OPTIONS, /* shown, not available yet */
     VRX_MENU_MAIN_ITEMS,
-    VRX_MENU_SLOTS = 3,    /* squares on the circuit screen */
+    VRX_MENU_SLOTS = 4,    /* squares on the circuit screen */
     VRX_MENU_CAR_SLOTS = 4 /* squares on the car screen (buggy-5) */
 };
 

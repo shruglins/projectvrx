@@ -6,6 +6,7 @@
 
 #include <stddef.h>
 
+#include "world/track_big_dukes.h"
 #include "world/track_circuit_v1.h"
 #include "world/track_offroad_8.h"
 #include "world/track_sidewinder.h"
@@ -19,6 +20,9 @@ static const vrx_circuit g_circuits[VRX_CIRCUIT_COUNT] = {
     { "sidewinder", vrx_track_sidewinder, vrx_track_sidewinder_ext,
       VRX_TRACK_SIDEWINDER_COUNT, 2, vrx_track_sidewinder_features,
       VRX_TRACK_SIDEWINDER_FEATURES },
+    { "big dukes", vrx_track_big_dukes, vrx_track_big_dukes_ext,
+      VRX_TRACK_BIG_DUKES_COUNT, 2, vrx_track_big_dukes_features,
+      VRX_TRACK_BIG_DUKES_FEATURES },
 };
 
 const vrx_circuit *vrx_circuit_get(int id)
@@ -50,7 +54,7 @@ int vrx_circuit_allows_car(int id, int car)
     if (id < 0 || id >= VRX_CIRCUIT_COUNT) {
         return 0;
     }
-    if (id == VRX_CIRCUIT_SIDEWINDER) {
+    if (id == VRX_CIRCUIT_SIDEWINDER || id == VRX_CIRCUIT_BIG_DUKES) {
         return car == VRX_CAR_PARAMS_BUGGY;
     }
     return 1;

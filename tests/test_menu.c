@@ -90,7 +90,7 @@ VRX_TEST(menu_car_and_circuit)
     VRX_ASSERT(m.screen == VRX_MENU_START && m.car == 1 &&
                m.circuit == VRX_CIRCUIT_OFFROAD_8);
 
-    /* The buggy may race all three circuits. */
+    /* The buggy may race every circuit. */
     vrx_menu_init(&m, 0, 0);
     press(&m, "arrra");
     VRX_ASSERT(m.screen == VRX_MENU_CIRCUIT && m.car == VRX_CAR_BUGGY);
@@ -98,6 +98,11 @@ VRX_TEST(menu_car_and_circuit)
     VRX_CHECK(m.cursor == 2, "the buggy reaches the Sidewinder");
     VRX_ASSERT(press(&m, "a") == 1);
     VRX_ASSERT(m.circuit == VRX_CIRCUIT_SIDEWINDER);
+    vrx_menu_init(&m, 0, 0);
+    press(&m, "arrrarrr");
+    VRX_CHECK(m.cursor == 3, "and Big Dukes, the fourth square");
+    VRX_ASSERT(press(&m, "a") == 1);
+    VRX_ASSERT(m.circuit == VRX_CIRCUIT_BIG_DUKES);
 
     /* A saloon opening the circuit screen on the Sidewinder lands on a
      * circuit it can race. */
@@ -136,8 +141,8 @@ static void check_layout(int w, int h)
                            d[i].color == VRX_COLOR_MENU_BLACK);
             }
         }
-        VRX_CHECK(frames == (s == 1 ? 4 : 3) && yellow == 1,
-                  "four car or three circuit squares, one yellow");
+        VRX_CHECK(frames == (s == 0 ? 3 : 4) && yellow == 1,
+                  "three items, four car or circuit squares, one yellow");
     }
 }
 

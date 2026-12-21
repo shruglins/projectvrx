@@ -662,7 +662,7 @@ static void name_show(const char *name)
 }
 
 /* Y: the next car the circuit allows (Autobahn 3, Henry F, Bird Roadster,
- * Buggy; on the Sidewinder only the buggy), and a new race with it: the
+ * Buggy; on the Sidewinder and Big Dukes only the buggy), and a new race with it: the
  * cars differ in their physics (buggy-5, D-BUG-5). */
 static void car_next(void)
 {
@@ -1102,6 +1102,8 @@ void sat_game_run_race(int circuit, unsigned seconds)
                    ? vrx_determinism_offroad_race_hash
                    : circuit == VRX_CIRCUIT_SIDEWINDER
                          ? vrx_determinism_sidewinder_race_hash
+                   : circuit == VRX_CIRCUIT_BIG_DUKES
+                         ? vrx_determinism_big_dukes_race_hash
                          : vrx_determinism_race_hash);
 }
 

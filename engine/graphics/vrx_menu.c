@@ -205,7 +205,7 @@ static void frame(builder *b, int color, int x, int y, int w, int h,
 
 /* Upper case names of the circuits for the squares. */
 static const char *const g_circuit_label[VRX_CIRCUIT_COUNT] = {
-    "TEST CIRCUIT", "OFF-ROAD 8", "SIDEWINDER"
+    "TEST CIRCUIT", "OFF-ROAD 8", "SIDEWINDER", "BIG DUKES"
 };
 
 static void layout_main(const vrx_menu *menu, builder *b, int w, int h,
@@ -237,13 +237,13 @@ static void layout_main(const vrx_menu *menu, builder *b, int w, int h,
          "A / ENTER: SELECT");
 }
 
-/* The car screen (four squares, buggy-5) and the circuit screen (three). */
+/* The car screen and the circuit screen (four squares each). */
 static void layout_slots(const vrx_menu *menu, builder *b, int w, int h,
                          int u)
 {
     int gap = w / 24;
     int car_screen = menu->screen == VRX_MENU_CAR;
-    int n = car_screen ? VRX_MENU_CAR_SLOTS : VRX_MENU_SLOTS;
+    int n = g_item_count[menu->screen];
     int side = (w - (n + 1) * gap) / n;
     int x0, y0 = h * 28 / 100;
     int thick = side / 32 < 2 ? 2 : side / 32;
