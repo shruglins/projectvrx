@@ -34,6 +34,7 @@ void vrx_view_set(vrx_view *view, const vrx_render_scene *scene)
     view->cos_yaw = fx_cos(yaw);
     view->sin_pitch = fx_sin(pitch);
     view->cos_pitch = fx_cos(pitch);
+    view->steep = view->sin_pitch < -45875; /* sin(44.4 deg) */
 }
 
 int vrx_view_horizon(const vrx_view *view)
@@ -41,12 +42,29 @@ int vrx_view_horizon(const vrx_view *view)
     int row;
 
     if (view->cos_pitch < 655) { /* looking straight up or down */
-        return VRX_QUADS_HEIGHT;
+        return view->sin_pitch < 0 ? 0 : VRX_QUADS_HEIGHT;
     }
     row = VRX_QUADS_CENTER_Y +
           (int)(fx32_div(view->sin_pitch, view->cos_pitch) *
                 (int64_t)VRX_QUADS_FOCAL_Y >> 16);
     return row < 0 ? 0 : row > VRX_QUADS_HEIGHT ? VRX_QUADS_HEIGHT : row;
+}
+
+int vrx_view_steep_visible(const vrx_view *view, fx32 x, fx32 z, fx32 reach)
+{
+    fx32 dx = x - view->pos[0], dz = z - view->pos[2];
+    fx32 dy = -view->pos[1]; /* ground at 0; the margin covers relief */
+    fx32 side = mul2(dx, view->cos_yaw, dz, -view->sin_yaw);
+    fx32 ahead = mul2(dx, view->sin_yaw, dz, view->cos_yaw);
+    fx32 depth = mul2(dy, view->sin_pitch, ahead, view->cos_pitch);
+    fx32 row = mul2(dy, view->cos_pitch, ahead, -view->sin_pitch);
+    fx32 margin = 2 * reach + 8 * VRX_ONE;
+
+    side = side < 0 ? -side : side;
+    row = row < 0 ? -row : row;
+    /* Rows: half the height over the row focal length is under 3/4. */
+    return depth > -margin && side < depth + margin &&
+           row < depth - (depth >> 2) + margin;
 }
 
 /* Screen position. Clipping rounds, so a corner may lie a hair in front of

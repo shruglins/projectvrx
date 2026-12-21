@@ -9,8 +9,8 @@
  *   VRX_TOP_ROTATE  - the view turns with the car, its nose points up.
  * Caller-owned state, advanced in whole sim ticks like the chase camera
  * (vrx_camera.h): calling it again for the same tick gives the same view.
- * Reads sim state, never writes it. Float only: there is no Saturn version
- * yet. */
+ * Reads sim state, never writes it. Float; the Saturn uses vrx_camera_top_fx.h
+ * (D-CAMSW-2). */
 
 #include <stdint.h>
 

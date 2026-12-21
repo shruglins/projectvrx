@@ -853,6 +853,10 @@ static int depth_of(const vrx_view *view, fx32 x, fx32 z, fx32 reach,
 
     *depth = dot3(-view->pos[1], view->sin_pitch, ahead, view->cos_pitch, 0,
                   0);
+    if (view->steep) {
+        /* Top-down cameras (D-CAMSW-2): below and behind show too. */
+        return vrx_view_steep_visible(view, x, z, reach);
+    }
     side = side < 0 ? -side : side;
     /* 90 degree view: side <= depth, with the camera pitched a little. */
     return ahead > -reach && side - reach * 2 < ahead + (ahead >> 4);

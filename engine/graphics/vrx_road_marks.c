@@ -478,8 +478,14 @@ static void add_one(vrx_quad_list *list, const vrx_view *view,
     dz = m->centre[1] - view->pos[2];
     ahead = fx32_mul(dx, view->sin_yaw) + fx32_mul(dz, view->cos_yaw);
     side = fx32_mul(dx, view->cos_yaw) - fx32_mul(dz, view->sin_yaw);
-    if (ahead < -m->radius ||
-        fx_abs(side) > ahead + m->radius + m->radius / 2) {
+    if (view->steep) {
+        /* Top-down cameras (D-CAMSW-2): below and behind show too. */
+        if (!vrx_view_steep_visible(view, m->centre[0], m->centre[1],
+                                    m->radius)) {
+            return;
+        }
+    } else if (ahead < -m->radius ||
+               fx_abs(side) > ahead + m->radius + m->radius / 2) {
         return;
     }
     for (k = 0; k < 4; k++) {

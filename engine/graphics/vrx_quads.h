@@ -41,6 +41,8 @@ typedef struct vrx_view {
     fx32 pos[3];
     fx32 sin_yaw, cos_yaw;
     fx32 sin_pitch, cos_pitch;
+    int steep; /* looks more than 44 degrees down (the top-down cameras,
+                * D-CAMSW-2): things below and behind the camera show */
 } vrx_view;
 
 /* A corner in view space (+X right, +Y up, +Z into the screen) and on the
@@ -77,6 +79,12 @@ void vrx_view_set(vrx_view *view, const vrx_render_scene *scene);
 
 /* Screen row of the horizon, clamped to 0..VRX_QUADS_HEIGHT. */
 int vrx_view_horizon(const vrx_view *view);
+
+/* For a steep view (view->steep): whether something within `reach` of the
+ * ground point (x, z) can be in the picture. Tests the 90 degree field
+ * across and the rows, with room for things up to 8 m tall and for ground
+ * up to 8 m above or below the camera's. Conservative. */
+int vrx_view_steep_visible(const vrx_view *view, fx32 x, fx32 z, fx32 reach);
 
 /* World point -> view space, outcode and, when nothing needs clipping,
  * screen position. */

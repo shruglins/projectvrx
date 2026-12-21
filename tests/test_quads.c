@@ -11,6 +11,11 @@
 #include "core/vrx_determinism.h"
 #include "graphics/vrx_camera.h"
 #include "graphics/vrx_camera_fx.h"
+#include "graphics/vrx_camera_mode.h"
+#include "graphics/vrx_camera_top.h"
+#include "graphics/vrx_camera_top_fx.h"
+#include "graphics/vrx_overview_camera.h"
+#include "graphics/vrx_overview_fx.h"
 #include "graphics/vrx_car_models.h"
 #include "graphics/vrx_object_quads.h"
 #include "graphics/vrx_quads.h"
@@ -1051,6 +1056,224 @@ VRX_TEST(quads_figure_8_matches_the_pc_renderer)
               "same picture as the PC");
 }
 
+/* ---- Camera switch (D-CAMSW-1..3) ------------------------------------ */
+
+/* The fixed-point top-down camera follows the float one, both ways of
+ * turning, through the scripted run and a lap of the test driver. */
+VRX_TEST(quads_top_camera_matches_float)
+{
+    int turn;
+
+    vrx_track_init(vrx_track_circuit_v1, VRX_TRACK_CIRCUIT_V1_COUNT);
+    for (turn = 0; turn < 2; turn++) {
+        vrx_sim_state sim;
+        vrx_sim_input in;
+        vrx_top_camera ref;
+        vrx_top_camera_fx cam;
+        vrx_render_scene want, got;
+        float pos = 0.0f, yaw = 0.0f;
+        int run;
+        uint32_t t;
+
+        vrx_top_camera_reset(&ref);
+        vrx_top_camera_fx_reset(&cam);
+        memset(&want, 0, sizeof want);
+        memset(&got, 0, sizeof got);
+        for (run = 0; run < 2; run++) {
+            vrx_sim_reset(&sim);
+            for (t = 0; t < 2800; t++) {
+                int16_t dyaw;
+
+                if (run == 0) {
+                    vrx_determinism_input(t, &in);
+                } else {
+                    vrx_determinism_drive(&sim, &in);
+                }
+                vrx_sim_step(&sim, &in);
+                if (t % 5 == 3) {
+                    continue;
+                }
+                vrx_top_camera_update(&ref, &sim, (vrx_top_turn)turn, &want);
+                vrx_top_camera_fx_update(&cam, &sim, (vrx_top_turn)turn,
+                                         &got);
+                pos = max_diff(want.camera_position, got.camera_position,
+                               pos);
+                dyaw = (int16_t)(want.camera_yaw - got.camera_yaw);
+                yaw = fmaxf(yaw, fabsf((float)dyaw) * 360.0f / 65536.0f);
+            }
+        }
+        printf("    top camera (%s): %.4f m, %.3f deg from the float one\n",
+               turn ? "turning" : "north up", (double)pos, (double)yaw);
+        VRX_CHECK(pos < 0.05f, "position within 5 cm all the way");
+        VRX_CHECK(yaw < 0.2f, "heading within 0.2 degrees");
+        VRX_CHECK(got.camera_pitch == want.camera_pitch &&
+                      got.camera_look_at == 0,
+                  "same pitch, no look-at");
+    }
+}
+
+/* Same fit as the float whole-circuit camera with the PC's picture band,
+ * on both circuits and in both styles. */
+VRX_TEST(quads_overview_matches_float)
+{
+    static const vrx_overview_band pc = {
+        (fx32)(0.95f * 65536.0f), (fx32)((240.0f - 72.0f) / 320.0f * 65536.0f),
+        (fx32)((240.0f - 400.0f) / 320.0f * 65536.0f)
+    };
+    int circuit, style;
+
+    for (circuit = 0; circuit < VRX_CIRCUIT_COUNT; circuit++) {
+        vrx_circuit_load(circuit);
+        for (style = 0; style < VRX_OVERVIEW_STYLE_COUNT; style++) {
+            vrx_overview_camera ref;
+            vrx_overview_fx cam;
+            float pos, target, dist = 0.0f;
+            int k;
+
+            vrx_overview_camera_fit(&ref, style);
+            vrx_overview_fx_fit(&cam, style, &pc);
+            pos = max_diff(ref.position, cam.position, 0.0f);
+            target = max_diff(ref.target, cam.target, 0.0f);
+            for (k = 0; k < 3; k++) {
+                float d = fx32_to_float(ref.position[k] - ref.target[k]);
+                dist += d * d;
+            }
+            dist = sqrtf(dist);
+            printf("    overview %d/%d: %.0f m away, camera %.3f m, "
+                   "target %.3f m from the float fit\n", circuit, style,
+                   (double)dist, (double)pos, (double)target);
+            VRX_CHECK(cam.valid, "fitted");
+            VRX_CHECK(pos < 0.005f * dist + 0.5f && target < 0.5f,
+                      "within half a percent of the distance");
+        }
+    }
+    vrx_circuit_load(VRX_CIRCUIT_TEST);
+}
+
+/* Under the top-down and whole-circuit cameras the Saturn's lists hold the
+ * player's car, all opponents and the barrier: the cull that knows only
+ * level cameras would drop what is below and behind. */
+VRX_TEST(quads_steep_cameras_show_the_cars)
+{
+    static vrx_quad storage[2000];
+    static const vrx_overview_band sat = { 62259, 42121, -30247 };
+    vrx_race race;
+    vrx_sim_input in;
+    vrx_render_scene scene, opp[VRX_RACE_MAX_OPPONENTS];
+    vrx_car_spin spin, opp_spin[VRX_RACE_MAX_OPPONENTS];
+    int circuit, mode;
+
+    for (circuit = 0; circuit < VRX_CIRCUIT_COUNT; circuit++) {
+        uint32_t t;
+
+        vrx_circuit_load(circuit);
+        vrx_road_quads_init();
+        vrx_race_start(&race, 6, 5, 3);
+        for (t = 0; t < 1200; t++) {
+            vrx_determinism_drive(&race.player, &in);
+            vrx_race_step(&race, &in);
+        }
+        for (mode = VRX_CAMERA_TOP_NORTH; mode < VRX_CAMERA_MODE_COUNT;
+             mode++) {
+            vrx_top_camera_fx top;
+            vrx_overview_fx ov;
+            vrx_quad_list list, alone;
+            vrx_view view;
+            vrx_view_vertex v;
+            int i, n = race.car_count - 1, cars;
+
+            memset(&scene, 0, sizeof scene);
+            memset(&spin, 0, sizeof spin);
+            memset(opp_spin, 0, sizeof opp_spin);
+            vrx_scene_set_car(&scene, &race.player);
+            if (mode <= VRX_CAMERA_TOP_TURN) {
+                vrx_top_camera_fx_reset(&top);
+                vrx_top_camera_fx_update(&top, &race.player,
+                                         mode == VRX_CAMERA_TOP_TURN
+                                             ? VRX_TOP_ROTATE
+                                             : VRX_TOP_FIXED,
+                                         &scene);
+            } else {
+                vrx_overview_fx_fit(&ov, mode == VRX_CAMERA_MAP
+                                             ? VRX_OVERVIEW_STRAIGHT
+                                             : VRX_OVERVIEW_TILTED,
+                                    &sat);
+                vrx_overview_fx_apply(&ov, &scene);
+            }
+            vrx_view_set(&view, &scene);
+            VRX_CHECK(view.steep, "a steep view");
+            VRX_CHECK(vrx_view_horizon(&view) == 0, "no sky");
+            for (i = 0; i < n; i++) {
+                memset(&opp[i], 0, sizeof opp[i]);
+                vrx_scene_set_body(&opp[i], vrx_race_body(&race, i + 1),
+                                   race.player.tick);
+                vrx_view_point(&view, opp[i].car_position[0],
+                               opp[i].car_position[1],
+                               opp[i].car_position[2], &v);
+            }
+            /* Count the car quads alone, then the whole list must hold at
+             * least that many more than the scenery alone. */
+            cars = 0;
+            vrx_quad_list_init(&alone, storage, 2000);
+            vrx_car_quads_add(&alone, &view, &scene, &spin);
+            VRX_CHECK(alone.count > 0, "the player's car is drawn");
+            for (i = 0; i < n; i++) {
+                int before = alone.count;
+
+                vrx_view_point(&view, opp[i].car_position[0],
+                               opp[i].car_position[1],
+                               opp[i].car_position[2], &v);
+                if (v.code & (VRX_CODE_CLIP | VRX_CODE_LEFT | VRX_CODE_RIGHT |
+                              VRX_CODE_ABOVE | VRX_CODE_BELOW)) {
+                    continue; /* off the picture */
+                }
+                vrx_car_quads_add(&alone, &view, &opp[i], &opp_spin[i]);
+                cars += alone.count > before;
+            }
+            vrx_object_quads_set_opponents(NULL, NULL, 0);
+            vrx_quad_list_init(&list, storage, 2000);
+            vrx_object_quads_add(&list, &view, &scene, &spin,
+                                 race.player.track_hint);
+            {
+                int scenery_only = list.count;
+
+                vrx_object_quads_set_opponents(opp, opp_spin, n);
+                vrx_quad_list_init(&list, storage, 2000);
+                vrx_object_quads_add(&list, &view, &scene, &spin,
+                                     race.player.track_hint);
+                vrx_object_quads_set_opponents(NULL, NULL, 0);
+                printf("    circuit %d, %s: %d of %d opponents in view, "
+                       "%u quads (%d without them)\n", circuit,
+                       vrx_camera_mode_name(mode), cars, n,
+                       (unsigned)list.count, scenery_only);
+                VRX_CHECK(list.dropped == 0, "nothing dropped");
+                VRX_CHECK(list.count > scenery_only || cars == 0,
+                          "the opponents in view are drawn");
+                if (mode >= VRX_CAMERA_CIRCUIT) {
+                    VRX_CHECK(cars == n, "the whole field in view");
+                }
+            }
+            vrx_quad_list_init(&list, storage, 2000);
+            vrx_road_quads_add(&list, &view, race.player.track_hint);
+            VRX_CHECK(list.count > 0, "the road is drawn");
+        }
+    }
+    vrx_circuit_load(VRX_CIRCUIT_TEST);
+}
+
+VRX_TEST(camera_modes_cycle)
+{
+    int m = VRX_CAMERA_CHASE, i;
+
+    for (i = 0; i < VRX_CAMERA_MODE_COUNT; i++) {
+        VRX_CHECK(vrx_camera_mode_from_name(vrx_camera_mode_name(m)) == m,
+                  "names round-trip");
+        m = vrx_camera_mode_next(m);
+    }
+    VRX_CHECK(m == VRX_CAMERA_CHASE, "back to the chase camera");
+    VRX_CHECK(vrx_camera_mode_from_name("nope") == -1, "unknown name");
+}
+
 const vrx_test_case vrx_quads_tests[] = {
     { "quads: figure 8 matches the PC renderer",
       quads_figure_8_matches_the_pc_renderer },
@@ -1067,6 +1290,12 @@ const vrx_test_case vrx_quads_tests[] = {
     { "cars: models are convex and split by planes",
       cars_models_are_convex_and_split },
     { "cars: quads within the budget", cars_quads_within_budget },
+    { "quads: top camera matches the float one",
+      quads_top_camera_matches_float },
+    { "quads: whole-circuit fit matches the float one",
+      quads_overview_matches_float },
+    { "quads: steep cameras show the cars", quads_steep_cameras_show_the_cars },
+    { "camera: modes cycle", camera_modes_cycle },
 };
 const int vrx_quads_count = (int)(sizeof(vrx_quads_tests) /
                                   sizeof(vrx_quads_tests[0]));
