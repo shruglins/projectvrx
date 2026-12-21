@@ -33,6 +33,8 @@
 
 /* ---- Physics constants ---------------------------------------------- */
 
+/* The saloon's values (buggy-1, D-BUG-2): the sim reads each car's own
+ * from vrx_car_params.h; these stay for the tests and tools. */
 #define VRX_SIM_MASS     ((fx32)(1200 * 65536)) /* 1200 kg   */
 #define VRX_SIM_DRAG_C     ((fx32)(2 * 65536))    /* 2.0 N/(m/s)^2 */
 
@@ -66,6 +68,9 @@ typedef struct vrx_vehicle_state {
     fx32 yaw_inertia;          /* kg m^2, about the vertical (yaw) axis */
     fx32 pitch_inertia;        /* kg m^2, about the lateral (pitch) axis (S2a) */
     fx32 roll_inertia;         /* kg m^2, about the longitudinal (roll) axis (S2a) */
+    int32_t car;               /* buggy-1 (D-BUG-2): which car's numbers
+                                * (vrx_car_params_get); 0 = the saloon.
+                                * Not in vrx_state_hash. */
 } vrx_vehicle_state;
 
 typedef struct vrx_sim_state {
@@ -126,6 +131,12 @@ typedef struct vrx_sim_telemetry {
  * (vrx_phys_*_DEFAULT) so the integrator divides by guaranteed non-zero
  * constants. Clears any external test force. */
 void vrx_sim_reset(vrx_sim_state *s);
+
+/* The same for car `car` (buggy-1, D-BUG-2): mass, inertias, ride height
+ * and suspension from that car's numbers (vrx_car_params.h), and the car
+ * number kept in the state so every step uses them. vrx_sim_reset is
+ * vrx_sim_reset_car(s, 0). */
+void vrx_sim_reset_car(vrx_sim_state *s, int car);
 
 /* Set the S2a external test force (world frame, N) and its application
  * offset relative to the CoM (body frame, m). Pass zeros to remove it.

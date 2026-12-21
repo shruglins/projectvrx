@@ -1,5 +1,9 @@
 #include "test_harness.h"
 #include "core/vrx_sim.h"
+#include "core/vrx_determinism.h"
+#include "physics/vrx_car_params.h"
+#include "physics/vrx_drivetrain.h"
+#include "physics/vrx_physics.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -425,6 +429,82 @@ VRX_TEST(gear_progression_under_throttle)
     VRX_CHECK(!vrx_fx32_saturated(), "gear progression never saturates");
 }
 
+
+/* buggy-1 (D-BUG-2): the per-car table. The three saloons carry exactly
+ * the old constants, a race input picks them, and a car out of range is
+ * car 0; each saloon drives bit for bit like car 0 (state hash after 10 s
+ * of throttle and a turn). */
+static void car_params_saloons_identical(void)
+{
+    int car, i;
+    uint32_t h0 = 0;
+
+    for (car = 0; car < VRX_CAR_PARAMS_COUNT; car++) {
+        const vrx_car_params *p = vrx_car_params_get(car);
+        vrx_sim_state s;
+        vrx_sim_input in;
+
+        VRX_CHECK(p->mass == VRX_SIM_MASS, "saloon mass");
+        VRX_CHECK(p->yaw_inertia == VRX_PHYS_YAW_INERTIA_DEFAULT &&
+                  p->pitch_inertia == VRX_PHYS_PITCH_INERTIA_DEFAULT &&
+                  p->roll_inertia == VRX_PHYS_ROLL_INERTIA_DEFAULT,
+                  "saloon inertias");
+        VRX_CHECK(p->track_half == VRX_PHYS_TRACK_HALF &&
+                  p->wb_front == VRX_PHYS_WB_FRONT &&
+                  p->wb_rear == VRX_PHYS_WB_REAR &&
+                  p->mount_drop == VRX_PHYS_MOUNT_DROP &&
+                  p->cg_height == VRX_PHYS_CG_HEIGHT, "saloon geometry");
+        VRX_CHECK(p->sus_free == VRX_PHYS_SUS_FREE &&
+                  p->sus_min == VRX_PHYS_SUS_MIN &&
+                  p->sus_max == VRX_PHYS_SUS_MAX &&
+                  p->spring_rate == VRX_PHYS_SPRING_RATE &&
+                  p->damping == VRX_PHYS_DAMPING, "saloon suspension");
+        VRX_CHECK(p->corner_stiff == VRX_PHYS_CORNER_STIFF &&
+                  p->slip_stiff == VRX_PHYS_SLIP_STIFF, "saloon tyres");
+        for (i = 0; i < 2; i++) {
+            VRX_CHECK(p->wheel_radius[i] == VRX_PHYS_WHEEL_RADIUS &&
+                      p->wheel_inertia[i] == VRX_PHYS_WHEEL_INERTIA,
+                      "saloon wheels");
+        }
+        VRX_CHECK(p->rpm_per_mps == VRX_DRIVETRAIN_RPM_PER_MPS &&
+                  p->torque_scale == VRX_ONE &&
+                  p->drag_c == VRX_SIM_DRAG_C &&
+                  p->brake_max == VRX_DRIVETRAIN_BRAKE_MAX,
+                  "saloon drivetrain, drag, brake");
+        for (i = 1; i <= VRX_DRIVETRAIN_GEARS; i++) {
+            VRX_CHECK(vrx_drivetrain_ratio_car(p, i) ==
+                      vrx_drivetrain_ratio(i), "saloon ratios");
+        }
+
+        vrx_sim_reset_car(&s, car);
+        VRX_CHECK(s.vehicle.car == car, "reset keeps the car number");
+        in.throttle = VRX_ONE;
+        in.brake = VRX_ZERO;
+        in.steering = 0;
+        for (i = 0; i < 600; i++) {
+            in.steering = i > 300 ? 1200 : 0;
+            vrx_sim_step(&s, &in);
+        }
+        if (car == 0) {
+            h0 = vrx_state_hash(&s);
+        } else {
+            VRX_CHECK(vrx_state_hash(&s) == h0,
+                      "every saloon drives bit for bit like car 0");
+        }
+    }
+    VRX_CHECK(vrx_car_params_get(-1) == vrx_car_params_get(0) &&
+              vrx_car_params_get(VRX_CAR_PARAMS_COUNT) ==
+                  vrx_car_params_get(0), "out of range is car 0");
+    {
+        vrx_sim_state a, b;
+
+        vrx_sim_reset(&a);
+        vrx_sim_reset_car(&b, 99);
+        VRX_CHECK(memcmp(&a, &b, sizeof a) == 0,
+                  "reset with a car out of range is the plain reset");
+    }
+}
+
 const vrx_test_case vrx_vehicle_tests[] = {
     { "accel_monotonic_under_throttle", accel_monotonic_under_throttle },
     { "brake_monotonic_to_stop", brake_monotonic_to_stop },
@@ -437,6 +517,7 @@ const vrx_test_case vrx_vehicle_tests[] = {
     { "brake_hold_at_rest", brake_hold_at_rest },
     { "launch_from_rest", launch_from_rest },
     { "gear_progression_under_throttle", gear_progression_under_throttle },
+    { "car_params_saloons_identical", car_params_saloons_identical },
 };
 
 const int vrx_vehicle_count =

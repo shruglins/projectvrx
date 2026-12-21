@@ -62,44 +62,45 @@ fx32 vrx_drivetrain_torque(fx32 rpm, fx32 throttle)
 
 /* ---- Gearbox (D-S2d-4) ---------------------------------------------- */
 
-/* Total ratios (gear * final drive 3.5), stored pre-multiplied and
- * fx32-exact (D-S2d-4): 3.0*3.5 = 10.5, 2.0*3.5 = 7.0, 1.5*3.5 = 5.25,
- * 1.0*3.5 = 3.5, 0.75*3.5 = 2.625. Raw = value * 65536. */
-static const fx32 gear_ratio_total[VRX_DRIVETRAIN_GEARS] = {
-    (fx32)688128,   /* 10.5   (3.0  * 3.5) */
-    (fx32)458752,   /* 7.0    (2.0  * 3.5) */
-    (fx32)344064,   /* 5.25   (1.5  * 3.5) */
-    (fx32)229376,   /* 3.5    (1.0  * 3.5) */
-    (fx32)172032    /* 2.625  (0.75 * 3.5) */
-};
-
-fx32 vrx_drivetrain_ratio(int gear)
+/* Total ratios (gear * final drive), stored pre-multiplied per car in
+ * vrx_car_params (buggy-1). The saloon's are fx32-exact (D-S2d-4):
+ * 3.0*3.5 = 10.5, 2.0*3.5 = 7.0, 1.5*3.5 = 5.25, 1.0*3.5 = 3.5,
+ * 0.75*3.5 = 2.625. */
+fx32 vrx_drivetrain_ratio_car(const vrx_car_params *p, int gear)
 {
     if (gear < 1) {
         gear = 1;
     } else if (gear > VRX_DRIVETRAIN_GEARS) {
         gear = VRX_DRIVETRAIN_GEARS;
     }
-    return gear_ratio_total[gear - 1];
+    return p->ratio_total[gear - 1];
 }
 
-/* 60 / (2 pi r_w) with r_w = VRX_PHYS_WHEEL_RADIUS (0.30 m):
- * round(60 / (2 pi * 0.3) * 65536) = 2086076 (31.8309886 rpm per m/s).
- * Algebraically identical to the decision's
+fx32 vrx_drivetrain_ratio(int gear)
+{
+    return vrx_drivetrain_ratio_car(vrx_car_params_get(0), gear);
+}
+
+/* rpm_per_mps = 60 / (2 pi r_w) (VRX_DRIVETRAIN_RPM_PER_MPS for the
+ * saloon). Algebraically identical to the decision's
  * v_mean / r_w * ratio * 60 / (2 pi), but division-free and with the
  * division folded into the constant (D-S2d-2 division discipline).
  * Range check (D-S2d-4): v_mean = 30 m/s in 1st (ratio 10.5) gives
  * 10026 rpm (raw 657M < 2^31); reachable states stay <= ~7000 rpm. */
-#define VRX_DRIVETRAIN_RPM_PER_MPS ((fx32)2086076)
-
-fx32 vrx_drivetrain_kinematic_rpm(fx32 v_mean, fx32 ratio_total)
+fx32 vrx_drivetrain_kinematic_rpm_car(const vrx_car_params *p, fx32 v_mean,
+                                      fx32 ratio_total)
 {
-    fx32 rpm = fx32_mul(fx32_mul(v_mean, VRX_DRIVETRAIN_RPM_PER_MPS),
-                        ratio_total);
+    fx32 rpm = fx32_mul(fx32_mul(v_mean, p->rpm_per_mps), ratio_total);
     if (rpm < VRX_DRIVETRAIN_IDLE_RPM) {
         return VRX_DRIVETRAIN_IDLE_RPM;
     }
     return rpm;
+}
+
+fx32 vrx_drivetrain_kinematic_rpm(fx32 v_mean, fx32 ratio_total)
+{
+    return vrx_drivetrain_kinematic_rpm_car(vrx_car_params_get(0), v_mean,
+                                            ratio_total);
 }
 
 int vrx_drivetrain_shift(int gear, fx32 rpm)
@@ -125,19 +126,24 @@ int vrx_drivetrain_shift(int gear, fx32 rpm)
 
 /* ---- Wheel request assembly (D-S2d-1/3/5) ---------------------------- */
 
-void vrx_drivetrain_wheel_requests(fx32 rpm, fx32 throttle, fx32 brake,
-                                   fx32 v_fwd, int gear,
-                                   fx32 out[VRX_PHYS_WHEEL_COUNT])
+void vrx_drivetrain_wheel_requests_car(const vrx_car_params *p, fx32 rpm,
+                                       fx32 throttle, fx32 brake,
+                                       fx32 v_fwd, int gear,
+                                       fx32 out[VRX_PHYS_WHEEL_COUNT])
 {
     /* Drive chain (D-S2d-1/3): torque -> wheel torque -> axle split ->
      * open diff (halve) -> force (fx_req = T_wheel / r_w). */
-    fx32 t_wheel = fx32_mul(vrx_drivetrain_torque(rpm, throttle),
-                            vrx_drivetrain_ratio(gear));      /* N*m */
-    fx32 wb_sum = fx32_add(VRX_PHYS_WB_FRONT, VRX_PHYS_WB_REAR);
-    fx32 split_f = fx32_div(VRX_PHYS_WB_REAR, wb_sum);   /* ~0.529 */
-    fx32 split_r = fx32_div(VRX_PHYS_WB_FRONT, wb_sum);  /* ~0.471 */
+    fx32 torque = vrx_drivetrain_torque(rpm, throttle);
+    /* torque scale (buggy-1): 1.0 for the saloon, skipped so its numbers
+     * stay bit for bit */
+    fx32 t_wheel = fx32_mul(p->torque_scale == VRX_ONE
+                                ? torque : fx32_mul(torque, p->torque_scale),
+                            vrx_drivetrain_ratio_car(p, gear)); /* N*m */
+    fx32 wb_sum = fx32_add(p->wb_front, p->wb_rear);
+    fx32 split_f = fx32_div(p->wb_rear, wb_sum);   /* ~0.529 */
+    fx32 split_r = fx32_div(p->wb_front, wb_sum);  /* ~0.471 */
     const fx32 half = fx32_from_int(2);
-    const fx32 r_w = VRX_PHYS_WHEEL_RADIUS;
+    const fx32 r_wf = p->wheel_radius[0], r_wr = p->wheel_radius[1];
     /* Open diff: each axle's share is split between its two wheels, so
      * the per-wheel request DIVIDES by half (D-S2d-3; the header's
      * ~2312/2063 N per-wheel peaks at the 8750 N total). First S2d-1
@@ -145,8 +151,8 @@ void vrx_drivetrain_wheel_requests(fx32 rpm, fx32 throttle, fx32 brake,
      * friction circle at launch (a = mu*g exactly) and doubled the
      * mid-range force; caught 2026-12-14 by the straight-line probe
      * before any band was pinned to it. */
-    fx32 drive_f = fx32_div(fx32_div(fx32_mul(t_wheel, split_f), half), r_w);
-    fx32 drive_r = fx32_div(fx32_div(fx32_mul(t_wheel, split_r), half), r_w);
+    fx32 drive_f = fx32_div(fx32_div(fx32_mul(t_wheel, split_f), half), r_wf);
+    fx32 drive_r = fx32_div(fx32_div(fx32_mul(t_wheel, split_r), half), r_wr);
 
     /* Brake (D-S2d-5): capability * brake input, same split, halved
      * per wheel, signed to oppose v_fwd (speed along the heading,
@@ -155,7 +161,7 @@ void vrx_drivetrain_wheel_requests(fx32 rpm, fx32 throttle, fx32 brake,
     fx32 brake_r = VRX_ZERO;
     if (v_fwd > VRX_DRIVETRAIN_V_EPS_BRAKE ||
         v_fwd < fx32_sub(VRX_ZERO, VRX_DRIVETRAIN_V_EPS_BRAKE)) {
-        fx32 cap = fx32_mul(brake, VRX_DRIVETRAIN_BRAKE_MAX);
+        fx32 cap = fx32_mul(brake, p->brake_max);
         fx32 mag_f = fx32_div(fx32_mul(cap, split_f), half);
         fx32 mag_r = fx32_div(fx32_mul(cap, split_r), half);
         /* The request OPPOSES v_fwd: a negative fx_req brakes the wheel in
@@ -174,4 +180,11 @@ void vrx_drivetrain_wheel_requests(fx32 rpm, fx32 throttle, fx32 brake,
      * what the patch actually delivers (D-S2d-5). */
     out[0] = out[1] = fx32_add(drive_f, brake_f);
     out[2] = out[3] = fx32_add(drive_r, brake_r);
+}
+void vrx_drivetrain_wheel_requests(fx32 rpm, fx32 throttle, fx32 brake,
+                                   fx32 v_fwd, int gear,
+                                   fx32 out[VRX_PHYS_WHEEL_COUNT])
+{
+    vrx_drivetrain_wheel_requests_car(vrx_car_params_get(0), rpm, throttle,
+                                      brake, v_fwd, gear, out);
 }

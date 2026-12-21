@@ -15,10 +15,16 @@
 
 void vrx_opponent_reset(vrx_opponent *o)
 {
+    vrx_opponent_reset_car(o, 0);
+}
+
+void vrx_opponent_reset_car(vrx_opponent *o, int car)
+{
     vrx_sim_state s;
 
     memset(o, 0, sizeof *o);
-    vrx_sim_reset(&s); /* static attitude and suspension of the frozen car */
+    vrx_sim_reset_car(&s, car); /* static attitude and suspension of the
+                                  * frozen car */
     o->body = s.vehicle;
     o->ride_y = s.vehicle.position[1];
     o->ride_pitch = s.vehicle.rotation[1];
@@ -429,7 +435,8 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
     v->steering_angle = 0;
     if (u > VRX_ONE) {
         fx32 d = fx32_div(fx32_mul(v->angular_velocity[1],
-                                   VRX_PHYS_WB_FRONT + VRX_PHYS_WB_REAR),
+                                   vrx_car_params_get(v->car)->wb_front +
+                                       vrx_car_params_get(v->car)->wb_rear),
                           u);
         v->steering_angle = clampf(fx32_div(d, VRX_2PI), -4096, 4096);
     }

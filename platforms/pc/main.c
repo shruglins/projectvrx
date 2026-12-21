@@ -331,6 +331,18 @@ static void pc_keys_poll(pc_keys *keys)
 /* The player's car model (looks only); opponents take the others in turn. */
 static int g_car_model = VRX_CAR_BMW_323CI;
 
+/* Physics numbers of each car of the race (buggy-1, D-BUG-2): the
+ * player's car, then the opponents' models in turn (opponent_model). */
+static void race_cars(uint8_t cars[VRX_RACE_MAX_CARS])
+{
+    int k;
+
+    cars[0] = (uint8_t)g_car_model;
+    for (k = 1; k < VRX_RACE_MAX_CARS; k++) {
+        cars[k] = (uint8_t)((g_car_model + k) % VRX_CAR_MODEL_COUNT);
+    }
+}
+
 /* Camera (D-CAMSW-1): V cycles the list of vrx_camera_mode.h, the same as
  * the Saturn's L button. Start in one with --camera=<name>. */
 static int g_view = VRX_CAMERA_CHASE;
@@ -681,7 +693,13 @@ int main(int argc, char **argv)
 #endif
     load_circuit(circuit);
     printf("car: %s (M = next car)\n", vrx_car_model_name(g_car_model));
-    vrx_race_start(race, RACE_CARS, RACE_PLAYER_SLOT, VRX_RACE_LAPS_DEFAULT);
+    {
+        uint8_t cars[VRX_RACE_MAX_CARS];
+
+        race_cars(cars);
+        vrx_race_start_cars(race, RACE_CARS, RACE_PLAYER_SLOT,
+                            VRX_RACE_LAPS_DEFAULT, cars);
+    }
 #ifdef _WIN32
     scene_from_sim(&scene_now, sim_p);
     scene_prev = scene_now;
@@ -737,8 +755,11 @@ int main(int argc, char **argv)
         }
         if (keys.reset) {
             /* R: back to the grid, a new race. */
-            vrx_race_start(race, RACE_CARS, RACE_PLAYER_SLOT,
-                           VRX_RACE_LAPS_DEFAULT);
+            uint8_t cars[VRX_RACE_MAX_CARS];
+
+            race_cars(cars);
+            vrx_race_start_cars(race, RACE_CARS, RACE_PLAYER_SLOT,
+                                VRX_RACE_LAPS_DEFAULT, cars);
             last_telemetry_tick = 0;
             /* Tick 0 is now: without this the loop would fast-forward
              * through all the wall time before the reset. */

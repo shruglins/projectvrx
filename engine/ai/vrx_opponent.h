@@ -86,6 +86,10 @@ void vrx_car_track_get(const vrx_vehicle_state *v, int hint,
 /* Standing car at the origin, yaw 0, held, skill 1, racing line. */
 void vrx_opponent_reset(vrx_opponent *o);
 
+/* The same with car `car`'s ride height and suspension (buggy-1,
+ * D-BUG-2); the body keeps the car number. */
+void vrx_opponent_reset_car(vrx_opponent *o, int car);
+
 /* Put the car at (x, z) facing yaw, at standstill, on the ground there.
  * Suspension stays at its reset values. */
 void vrx_opponent_place(vrx_opponent *o, fx32 x, fx32 z, fx_turn yaw);

@@ -164,10 +164,15 @@ static void add_wheel(vrx_quad_list *list, const car_draw *c,
     fx_vec3 mount;
     int k, s;
 
-    vrx_phys_wheel_mount_body(w, &mount);
-    length = length < VRX_PHYS_SUS_MIN   ? VRX_PHYS_SUS_MIN
-             : length > VRX_PHYS_SUS_MAX ? VRX_PHYS_SUS_MAX
-                                         : length;
+    {
+        /* mounts and travel limits of this car (buggy-1, D-BUG-2) */
+        const vrx_car_params *p = vrx_car_params_get(scene->car_model);
+
+        vrx_phys_wheel_mount_car(p, w, &mount);
+        length = length < p->sus_min   ? p->sus_min
+                 : length > p->sus_max ? p->sus_max
+                                       : length;
+    }
     cy = mount.y - (length - WHEEL_R);
 
     /* The camera from the wheel: which faces can it see? */

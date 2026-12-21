@@ -431,11 +431,13 @@ static void vrx_car_wheel_build(const vrx_render_scene *scene, int w,
                                 float phase)
 {
     const float two_pi = 6.2831853f;
+    /* mounts and travel limits of this car (buggy-1, D-BUG-2) */
+    const vrx_car_params *cp = vrx_car_params_get(scene->car_model);
     fx_vec3 mount;
     float mx, my, mz, L, cy, steer_rad, cs, sn;
     int k, s;
 
-    vrx_phys_wheel_mount_body(w, &mount);
+    vrx_phys_wheel_mount_car(cp, w, &mount);
     mx = fx32_to_float(mount.x);
     my = fx32_to_float(mount.y);
     mz = fx32_to_float(mount.z);
@@ -443,11 +445,11 @@ static void vrx_car_wheel_build(const vrx_render_scene *scene, int w,
     /* Suspension length, defensively clamped (zero-filled scenes ->
      * full bump; never a crash). */
     L = fx32_to_float(scene->wheel_suspension[w]);
-    if (L < fx32_to_float(VRX_PHYS_SUS_MIN)) {
-        L = fx32_to_float(VRX_PHYS_SUS_MIN);
+    if (L < fx32_to_float(cp->sus_min)) {
+        L = fx32_to_float(cp->sus_min);
     }
-    if (L > fx32_to_float(VRX_PHYS_SUS_MAX)) {
-        L = fx32_to_float(VRX_PHYS_SUS_MAX);
+    if (L > fx32_to_float(cp->sus_max)) {
+        L = fx32_to_float(cp->sus_max);
     }
 
     /* Steering: front wheels only. */

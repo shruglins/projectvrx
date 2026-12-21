@@ -298,10 +298,19 @@ static void physics_wait(void)
  * `laps` 0 one car at the origin, the start line of circuit v1. */
 static void race_begin(int cars, int laps)
 {
+    /* physics numbers of each car (buggy-1, D-BUG-2): the player's car,
+     * then the opponents' models in turn, as they are drawn */
+    uint8_t car[VRX_RACE_MAX_CARS];
+    int k;
+
+    car[0] = (uint8_t)g_car_model;
+    for (k = 1; k < VRX_RACE_MAX_CARS; k++) {
+        car[k] = (uint8_t)((g_car_model + k) % VRX_CAR_MODEL_COUNT);
+    }
     if (laps == 0) {
-        vrx_race_init(&g_race, 1);
+        vrx_race_init_cars(&g_race, 1, car);
     } else {
-        vrx_race_start(&g_race, cars, cars - 1, laps);
+        vrx_race_start_cars(&g_race, cars, cars - 1, laps, car);
     }
     memset(g_opp_spin, 0, sizeof g_opp_spin);
 }
