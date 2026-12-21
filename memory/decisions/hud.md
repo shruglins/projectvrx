@@ -31,3 +31,11 @@ exist in Saturn. add them in Saturn". Branch saturn-race-hud, worktree
   already, D-S5-31), 0 late, same as the PC; command 1 and command 2 (HUD
   hash f69cfa82) same as the PC. PC: build + ctest 1/1 green.
 - Disc for the owner: C:\Users\admin\tools\saturn-builds\race-hud\vrx.cue.
+
+## D-HUD-2 - Merged and pushed; no extra tests on merge (2026-12-21 11:43) - by: claude
+
+- Owner: "merge to main and push to github, do not do any extra tests when
+  merging to main unless i ask for it". main fast-forwarded 3e0ea18 ->
+  ac88691 and pushed (origin cb11575 -> ac88691, so the camera switch went
+  up too). Standing rule: a merge to main runs no build or tests of its own
+  unless the owner asks; the branch's own checks stand.
