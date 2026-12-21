@@ -30,6 +30,7 @@ ROADMAP.md and docs/physics.md - do not re-litigate them.
 | decisions/sidewinder.md | D-SW-1..9 | Sidewinder arena circuit from the owner's screenshot (owner task): route and generator (1), terrain features (2), mud (3), Saturn too (4), bump stop on relief (5), pins (6), Saturn picture and speed (7), cars behind hill crests (8), small3dlib sums in 64 bits (9) |
 | decisions/offroad_marks.md | D-OFFM-1..3 | road marks on the off-road circuits from the figure-8 proposal (owner task): what is painted and what was adapted for the Sidewinder (1), drawing with the road on relief (2), Saturn cost, figure 8 start 5 late frames (3) |
 | decisions/hud.md | D-HUD-1..2 | race panel (place, lap) and 3-2-1 / GO / FINISHED on the Saturn, shared with the PC (1); merged, no extra tests on merge (2) |
+| decisions/sound.md | D-SND-1..4 | sound effects (owner task): synthesised by one script (1), PC and Saturn formats and memory (2), engine crossfade and opponent Doppler (3), checks (4) |
 
 Reading rule (PROTOCOL.md): read this index, then open only the
 decisions/ file(s) the current task cites. If a code comment cites a D-id

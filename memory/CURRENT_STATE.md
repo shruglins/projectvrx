@@ -1,7 +1,7 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-21 16:32
-Last session by: claude (merge of offroad-road-marks, docs update)
+Last updated: 2026-12-22 00:04
+Last session by: claude (sound effects, branch saturn-sound-effects)
 Working tree: clean on main (.worktrees/_menu_base); the main checkout
 still has ?? patch_context_tool.py (carry-over 2).
 Branch: main = origin/main. offroad-road-marks (Sidewinder D-SW-1..9,
@@ -12,6 +12,8 @@ merged and pushed). A git stash holds the dropped car-hiding change
 (D-SW-9); leave it.
 Active profile for next session: owner picks - see AGENTS.md.
 NO ACTIVE TASK.
+Branch saturn-sound-effects (NOT merged): 35 effects in assets/sounds, not
+used by the game yet; the owner still has to listen (D-SND-1..4).
 
 ## Where we are
 The record of what is done now lives in the docs, not here:
@@ -25,7 +27,7 @@ The record of what is done now lives in the docs, not here:
 
 Open (owner decides what is next):
 - S4-9 real Saturn through the SAROO; PAL.
-- S5-6 tuning settings; audio; race modes (D-S5-12); bump system
+- S5-6 tuning settings; playing the sounds in the game; race modes (D-S5-12); bump system
   (D-S5-25, ask the owner what feels wrong first).
 - Figure 8 six-car start on the Saturn: 5 late pictures of 448 with the
   off-road marks (D-OFFM-3). Keep, thin its marks, or four cars there.
