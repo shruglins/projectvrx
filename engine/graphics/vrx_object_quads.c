@@ -900,6 +900,133 @@ static int depth_of(const vrx_view *view, fx32 x, fx32 z, fx32 reach,
     return ahead > -reach && side - reach * 2 < ahead + (ahead >> 4);
 }
 
+/* ---- Hill crests (D-SW-8) --------------------------------------------- */
+
+/* Cars are drawn after the road, so one beyond the top of a hill would
+ * show through it (barriers do too, but hiding them cost more than the few
+ * pixels it saved). Walking the road ahead of the car, every
+ * point that rises above all before it (seen from the camera) is a crest:
+ * it hides a car further away in its direction, across the road and its
+ * barriers, whose roof is lower as seen from the camera. The walk starts again
+ * where the road has turned 30 degrees, so a crest only stands in front of
+ * its own straight. Circuits with relief and no bridge, chase views only. */
+#define CREST_WALK   256 /* segments ahead */
+#define CREST_STEP   4
+#define CREST_MAX    12
+#define CREST_COS30  56756 /* 0.866 */
+#define CREST_SLACK  CM(1) /* per metre of distance: not at the horizon */
+#define CAR_ROOF     CM(90) /* body position to roof */
+
+typedef struct crest {
+    fx32 ahead; /* m in front of the camera */
+    fx32 slope; /* rise over distance from the camera */
+    fx32 lo, hi; /* side over distance, left and right end */
+} crest;
+
+static crest g_crests[CREST_MAX];
+static int g_crest_count;
+static fx32 g_crest_nearest; /* smallest ahead of them */
+
+static void crests_find(const vrx_view *view, int near_segment)
+{
+    const vrx_track *trk = vrx_track_get();
+    const vrx_track_segment *segs = vrx_track_segments();
+    fx32 best = 0, ax = 0, az = 0;
+    int have = 0, rising = 0, count, k;
+
+    g_crest_count = 0;
+    if (trk == NULL || view->steep || view->far || !vrx_track_has_relief()) {
+        return;
+    }
+    {
+        /* A road on a bridge is no hill: what is under it shows (the
+         * figure 8 keeps its own order, D-S5-30). */
+        const vrx_raised *r = vrx_raised_get();
+
+        if (r != NULL && r->open_first <= r->open_last) {
+            return;
+        }
+    }
+    count = trk->header.segment_count;
+    for (k = 0; k < CREST_WALK && k < count / 2; k += CREST_STEP) {
+        const vrx_track_segment *s = &segs[(near_segment + k) % count];
+        fx32 dx = s->center[0] - view->pos[0], dz = s->center[2] - view->pos[2];
+        fx32 ahead = dot3(dx, view->sin_yaw, dz, view->cos_yaw, 0, 0);
+        fx32 side, slope, half;
+
+        if (have && dot3(s->tangent[0], ax, s->tangent[2], az, 0, 0) <
+                        CREST_COS30) {
+            have = 0; /* the road has turned: a new straight */
+            rising = 0;
+        }
+        if (ahead < 2 * VRX_ONE) {
+            continue;
+        }
+        slope = fx32_div(s->center[1] - view->pos[1], ahead);
+        if (have && slope <= best) {
+            rising = 0;
+            continue;
+        }
+        if (!have) {
+            ax = s->tangent[0];
+            az = s->tangent[2];
+        }
+        have = 1;
+        best = slope;
+        if (rising) {
+            g_crest_count--; /* the road goes on up: the last was no top */
+        }
+        rising = 1;
+        if (g_crest_count == CREST_MAX) {
+            /* Keep the newest: it is the highest on this straight. */
+            memmove(&g_crests[0], &g_crests[1],
+                    sizeof g_crests[0] * (CREST_MAX - 1));
+            g_crest_count--;
+        }
+        side = dot3(dx, view->cos_yaw, dz, -view->sin_yaw, 0, 0);
+        half = (s->width >> 1) + s->barrier;
+        if (g_crest_count == 0 || ahead < g_crest_nearest) {
+            g_crest_nearest = ahead;
+        }
+        g_crests[g_crest_count].ahead = ahead;
+        g_crests[g_crest_count].slope = slope;
+        g_crests[g_crest_count].lo = fx32_div(side - half, ahead);
+        g_crests[g_crest_count].hi = fx32_div(side + half, ahead);
+        g_crest_count++;
+    }
+}
+
+/* 1 when a point at x, z whose top is at height top is behind a crest.
+ * No division: side / ahead and rise / ahead are compared multiplied out
+ * (ahead > 0). */
+static int crest_hides(const vrx_view *view, fx32 x, fx32 top, fx32 z)
+{
+    fx32 dx, dz, ahead, side, rise;
+    int i;
+
+    if (g_crest_count == 0) {
+        return 0;
+    }
+    dx = x - view->pos[0];
+    dz = z - view->pos[2];
+    ahead = dot3(dx, view->sin_yaw, dz, view->cos_yaw, 0, 0);
+    if (ahead < g_crest_nearest + VRX_ONE) {
+        return 0; /* nearer than every crest */
+    }
+    side = dot3(dx, view->cos_yaw, dz, -view->sin_yaw, 0, 0);
+    rise = top - view->pos[1] + fx32_mul(CREST_SLACK, ahead);
+    for (i = 0; i < g_crest_count; i++) {
+        const crest *c = &g_crests[i];
+
+        if (c->ahead + VRX_ONE < ahead && side >= fx32_mul(c->lo, ahead) &&
+            side <= fx32_mul(c->hi, ahead) &&
+            rise < fx32_mul(c->slope, ahead)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* ---- Raised road ------------------------------------------------------ */
 
 /* The cars on it, far to near; car -1 is the player's. */
@@ -1197,6 +1324,7 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
         return;
     }
     prof = vrx_prof_enter(VRX_PROF_SCENERY);
+    crests_find(view, near_segment);
     raised_set(&rv, view);
     /* -1 = empty; without a raised road there is one group. */
     memset(g_bucket, 0xFF, rv.r != NULL ? sizeof g_bucket : sizeof g_bucket[0]);
@@ -1234,7 +1362,8 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
     for (i = 0; i < g_opp_count; i++) {
         const fx32 *p = g_opp_scene[i].car_position;
 
-        if (depth_of(view, p[0], p[2], 3 * VRX_ONE, &depth)) {
+        if (depth_of(view, p[0], p[2], 3 * VRX_ONE, &depth) &&
+            !crest_hides(view, p[0], p[1] + CAR_ROOF, p[2])) {
             block = car_block(&rv, p, &group);
             if (block >= 0) {
                 raised_car_add(&cars, i, block, depth);

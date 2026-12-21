@@ -1074,11 +1074,11 @@ VRX_TEST(quads_figure_8_matches_the_pc_renderer)
               "same picture as the PC");
 }
 
-/* The same lap on the Sidewinder (D-SW-7). Measured 2026-12-21: 26925 of
- * 8086835 pixels (0.33 %). What differs: cars and barrier tops beyond a
- * crest that the Saturn draws over the hill (things are drawn after the
- * road; only the big hill is a raised stretch), the PC's earth banks
- * beside the humps, the road pieces of 2 segments (0.9 m) near the car. */
+/* The same lap on the Sidewinder (D-SW-7, D-SW-8). Measured 2026-12-21:
+ * 24716 of 8086835 pixels (0.31 %; 26925 before crests hid things). What
+ * differs: thin lines at the road edge (the PC raises its road), the PC's
+ * earth banks beside the humps, cars and barrier ends half over a crest,
+ * the road pieces of 2 segments (0.9 m) near the car. */
 VRX_TEST(quads_sidewinder_matches_the_pc_renderer)
 {
     race_picture_result r;

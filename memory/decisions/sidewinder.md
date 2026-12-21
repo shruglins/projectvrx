@@ -86,3 +86,22 @@
   only the big hill is the raised stretch), and the PC's earth banks beside
   humps. Bar set at 0.4 %. Not looked at in Ymir itself: the runner's
   window pictures came out black this session.
+
+## D-SW-8 - Cars behind hill crests (2026-12-21 13:52) - by: claude
+
+- Owner said "continue" after D-SW-7; taken as fixing the flaw left: on
+  the Saturn a car just beyond a hill crest showed through the hill (cars
+  are drawn after the road).
+- vrx_object_quads.c crests_find: walks 256 segments of road ahead of the
+  car (every 4th); a point that rises above all before it, as seen from
+  the camera, and is the top (the road after it is lower) is a crest; the
+  walk starts over where the road has turned 30 degrees. An opponent whose
+  roof is lower than a nearer crest, within that crest's road and barrier
+  width, is not drawn. Relief circuits without a bridge, chase views only
+  (the figure 8 keeps its order).
+- Barriers behind crests were hidden too at first: 1.3 ms a picture on the
+  Saturn for about 2000 pixels over the test lap, dropped.
+- Ymir 7,2,0: 24.4 ms avg (23.6 before), worst 30.6, 0 late, same as the
+  PC; command 4 unchanged (b59f2d76). Suite 13: 26802 wrong pixels (26925
+  before); the rest are thin lines at the road edges and the PC's earth
+  banks.

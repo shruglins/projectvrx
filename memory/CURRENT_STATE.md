@@ -1,13 +1,14 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-21 13:30
-Last session by: claude (Sidewinder arena circuit, D-SW-1..7)
-SIDEWINDER (owner task 2026-12-21, D-SW-1..7 in decisions/sidewinder.md):
+Last updated: 2026-12-21 13:52
+Last session by: claude (Sidewinder arena circuit, D-SW-1..8)
+SIDEWINDER (owner task 2026-12-21, D-SW-1..8 in decisions/sidewinder.md):
 branch sidewinder-offroad-circuit (from main c42a8bb, main checkout), NOT
 merged, NOT pushed; waits for the owner's drive and word. Circuit id 2 on
 PC and Saturn (menu square 3; PC argument "sidewinder"). Terrain features
 (vrx_track_feature), mud surface, bump stop on relief circuits. PC build +
-ctest green; Saturn 7,2,0 same as the PC, 0 late (23.6 ms avg), 4 unchanged.
+ctest green; Saturn 7,2,0 same as the PC, 0 late (24.4 ms avg), 4 unchanged.
+Cars beyond a hill crest are hidden on the Saturn (D-SW-8).
 Race HUD on the Saturn (D-HUD-1): merged to main (fast-forward 3e0ea18 ->
 ac88691) and pushed to origin 2026-12-21 11:42 (owner: "merge to main and
 push to github"); the push also carried the camera switch. Owner rule
