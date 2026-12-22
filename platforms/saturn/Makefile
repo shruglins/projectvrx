@@ -78,6 +78,7 @@ SH_SRCS := \
 	sat_hud.c \
 	sat_menu.c \
 	sat_save.c \
+	sat_sky.c \
 	sat_slave.c \
 	sat_sound.c \
 	sat_video.c \
@@ -136,3 +137,14 @@ $(SOUND_BIN): $(ROOT)/engine/audio/vrx_sound_data.c \
 		echo "SOUND.BIN: $$got bytes, vrx_sound_bank.h says $$want"; exit 1; \
 	fi
 	$(ECHO)cp $(SOUND_OBJ).bin $@
+
+# The sky picture, a file on the disc too (D-SKY-1). Made by tools/gen_sky.py.
+SKY_SRC := $(ROOT)/assets/sky/saturn/sky.bin
+SKY_BIN := $(IMAGE_DIRECTORY)/SKY.BIN
+
+$(SH_OUTPUT_PATH)/$(SH_PROGRAM).iso: $(SKY_BIN)
+
+$(SKY_BIN): $(SKY_SRC)
+	@printf -- "$(@F)\n"
+	$(ECHO)mkdir -p $(@D)
+	$(ECHO)cp $< $@

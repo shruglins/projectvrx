@@ -30,6 +30,7 @@ void vrx_view_set(vrx_view *view, const vrx_render_scene *scene)
         pitch = fx_atan2(scene->camera_target[1] - view->pos[1],
                          fx_vec3_len(d));
     }
+    view->yaw = yaw;
     view->sin_yaw = fx_sin(yaw);
     view->cos_yaw = fx_cos(yaw);
     view->sin_pitch = fx_sin(pitch);

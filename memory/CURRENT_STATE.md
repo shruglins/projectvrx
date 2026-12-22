@@ -1,7 +1,14 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 00:26
-Last session by: claude (brake lights merged into local main)
+Last updated: 2026-12-23 00:27
+Last session by: claude (Saturn sky merged into local main)
+SATURN SKY (owner task 2026-12-22, D-SKY-1..2, decisions/sky.md): branch
+saturn-sky-background (code cb55ea2, 8cbb823), merged into local main by a merge
+commit 2026-12-23 00:27 (owner: "merge"); main NOT pushed. Not built together with
+the brake lights yet. A sky picture with clouds behind the race on the VDP2; the PC keeps the
+plain sky. 105,566 bytes free on the branch. Seen in Ymir, not on a real Saturn.
+Saturn: C:/Users/admin/tools/saturn-builds/saturn-sky/vrx.cue.
+PC: .worktrees/saturn-sky/build/vrx.exe.
 BRAKE LIGHTS (owner task 2026-12-23, D-BRK-1..2, decisions/brake_lights.md):
 branch brake-lights f6812ce, merged into local main by fast-forward
 2026-12-23 00:26 (owner: "merge"); main NOT pushed. PC build + ctest + 8 s

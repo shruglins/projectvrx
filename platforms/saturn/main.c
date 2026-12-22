@@ -5,6 +5,7 @@
 #include "sat_check.h"
 #include "sat_game.h"
 #include "sat_host.h"
+#include "sat_sky.h"
 #include "sat_slave.h"
 #include "sat_sound.h"
 #include "sat_time.h"
@@ -32,6 +33,7 @@ int main(void)
     sat_time_init();
     sat_slave_init(); /* the physics runs there (D-S5-33) */
     sat_sound_init();
+    sat_sky_init();
     sat_host_init();
     smpc_peripheral_init();
 
