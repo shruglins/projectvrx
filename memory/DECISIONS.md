@@ -35,6 +35,7 @@ ROADMAP.md and docs/physics.md - do not re-litigate them.
 | decisions/asphalt_circuits.md | D-ASP-1..5 | Maple Valley and Trial Mountain from the owner's maps (owner task): routes, bridge, hills (1), asphalt marks on relief (2), circuit menu in two rows (3), checks and what was not measured (4), accepted and merged (5) |
 | decisions/big_dukes.md | D-BD-1..2 | Big Dukes arena circuit from the owner's screenshot, level crossing in a mud pit, buggies only (1); merged after the asphalt circuits, circuit menu of six (2) |
 | decisions/career.md | D-CRR-1..6 | career mode (owner task): rules and first balance (1), upgrades in the physics (2), car damage (3), screens and flow (4), the save (5), built and checked on the PC (6) |
+| decisions/music.md | D-MUS-1 | race songs in assets/music: files, sample licence credit, not played by the game yet (1) |
 
 Reading rule (PROTOCOL.md): read this index, then open only the
 decisions/ file(s) the current task cites. If a code comment cites a D-id
