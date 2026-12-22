@@ -147,3 +147,9 @@ Branch career-mode, from local main c3c7434.
   1,032,192 bytes, 109,054 free; menu boots; the drive reports track 2 playing
   in Ymir. Not checked: anybody listening, the new screens and buttons by
   hand, the career flow on the Saturn, a real console.
+
+## D-CRR-14 - Merged into local main (2026-12-22 23:54) - by: claude
+
+- Owner: "it's great, merge to main". Fast-forward c3c7434 -> 0fd92a3
+  (career-mode, add-race-songs, career-feedback); no conflicts, no build or
+  tests on the merge (D-HUD-2). main not pushed.

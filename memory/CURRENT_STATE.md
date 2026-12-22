@@ -1,14 +1,15 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-22 23:43
+Last updated: 2026-12-22 23:54
 Last session by: claude (career feedback)
 CAREER FEEDBACK (owner task 2026-12-22, D-CRR-7..13): branch career-feedback
-on top of career-mode c739b74, same worktree, NOT merged, NOT pushed. Reverse,
+on top of career-mode c739b74, merged into local main by fast-forward
+2026-12-22 23:54 (owner: "it's great, merge to main"); main NOT pushed. Reverse,
 brakes upgrade, on to the result after 5 s, look back, replay with TV cameras,
 music. PC: .worktrees/career-mode/build/vrx.exe. Saturn (109,054 bytes free):
-C:/Users/admin/tools/saturn-builds/career-feedback/vrx.cue. Owner's drive next.
+C:/Users/admin/tools/saturn-builds/career-feedback/vrx.cue.
 CAREER MODE (owner task 2026-12-22, D-CRR-1..6, decisions/career.md):
-branch career-mode from local main c3c7434, NOT merged, NOT pushed. Three
+branch career-mode from local main c3c7434, in main with career-feedback. Three
 forks of one session worked in parallel (physics, Saturn, rules + screens).
 Balance numbers: top of engine/career/vrx_career.c. Built on this PC
 (D-CRR-6): PC build + ctest + 8 s launch, Saturn disc 142,801 bytes free,
@@ -118,8 +119,7 @@ Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
 ## Next action
-NO ACTIVE TASK. career-feedback waits for the owner to try it, then merge
-on their word. Wait for the owner's directive; the open list above is
+NO ACTIVE TASK. Wait for the owner's directive; the open list above is
 where it will likely come from.
 
 ## Handoff prompt
@@ -130,6 +130,5 @@ profile you are.
    the decisions file the task cites; ROADMAP.md and the S4/S5 task docs
    hold what is done.
 2. Verify reality on main (git log, git status; PC build + ctest).
-3. NO ACTIVE TASK; branch career-feedback (D-CRR-7..13) waits for the
-   owner's drive. No merge or push of main without the owner's word;
+3. NO ACTIVE TASK. No merge or push of main without the owner's word;
    no extra tests when merging (D-HUD-2).
