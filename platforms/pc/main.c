@@ -12,7 +12,9 @@
  * Esc/Q quit) while the simulation runs in real time against the wall
  * clock. With a window the pre-race menus come first (D-MENU-1..3): arrows
  * or WASD move, Enter or Space select, Backspace back; they pick the car and
- * the circuit, and "--no-menu" skips them. The accumulator-based
+ * the circuit, and "--no-menu" skips them. CAREER in the menus is the career
+ * mode (D-CRR-1..5): there R, C and M are off, Enter after the finish goes
+ * back to the menus, Backspace twice gives the race up. The accumulator-based
  * fixed-timestep loop is unchanged (spec section 7):
  * ticks_due = floor(elapsed_us * 3 / 50000), catch-up
  * capped at MAX_TICKS_PER_FRAME per iteration so one slow frame cannot
@@ -55,6 +57,9 @@
 #include "graphics/vrx_menu_render.h"
 #include "graphics/vrx_road_marks.h"
 #include "audio/vrx_sound.h"
+#include "career/vrx_career.h"
+#include "graphics/vrx_overlay.h"
+#include "pc_career.h"
 #include "pc_sound.h"
 #include "pc_render.h" /* S3a: SDL2 present glue (D-S3-7: _WIN32 only) */
 #endif
@@ -588,16 +593,35 @@ static int menu_from_args(int argc, char **argv)
 }
 
 #ifdef _WIN32
-/* The pre-race menus (D-MENU-1..3), 60 pictures a second, until a circuit
- * is picked: then *car and *circuit hold the picks and it returns 1. Esc,
- * Q or closing the window returns 0. */
-static int run_menu(int *car, int *circuit)
+/* Career mode (D-CRR-4): the saved career, and whether the race being
+ * driven is its next one. */
+static vrx_career g_career;
+static int g_career_race;
+
+static void career_store(void)
+{
+    if (!pc_career_store(&g_career)) {
+        fprintf(stderr, "career: could not write the save\n");
+    }
+}
+
+/* The pre-race menus (D-MENU-1..3), 60 pictures a second, until a race is
+ * picked: then *car, *circuit and g_career_race hold it and it returns 1.
+ * `result`: open on the result of the career race just counted. Esc, Q or
+ * closing the window returns 0. */
+static int run_menu(int *car, int *circuit, int result)
 {
     vrx_menu menu;
+    uint32_t saved;
     pc_keys keys;
     int64_t next = pc_now_us();
 
     vrx_menu_init(&menu, *car, *circuit);
+    vrx_menu_set_career(&menu, &g_career);
+    if (result) {
+        vrx_menu_career_result(&menu);
+    }
+    saved = menu.career_changes;
     for (;;) {
         int64_t wait;
 
@@ -611,6 +635,10 @@ static int run_menu(int *car, int *circuit)
 
             vrx_sound_menu(&g_sound, &menu, screen, cursor, &keys.menu);
             pc_sound_update(&g_sound);
+            if (menu.career_changes != saved) {
+                saved = menu.career_changes;
+                career_store();
+            }
             if (picked) {
                 break;
             }
@@ -627,7 +655,23 @@ static int run_menu(int *car, int *circuit)
     }
     *car = menu.car;
     *circuit = menu.circuit;
+    g_career_race = menu.career_race;
     return 1;
+}
+
+/* What the career race waits for, over the picture. */
+static void career_prompt_draw(const vrx_race *race, int retiring)
+{
+    static const vrx_rgb yellow = { 255, 220, 60 };
+    const char *text = race->phase == VRX_RACE_FINISHED
+                           ? "ENTER: CONTINUE"
+                           : "BACKSPACE AGAIN: GIVE UP, LAST PLACE";
+
+    if (race->phase == VRX_RACE_FINISHED || retiring) {
+        vrx_overlay_text(g_render_fb, (VRX_RENDER_WIDTH -
+                                       vrx_overlay_text_width(text, 2)) / 2,
+                         215, 2, yellow, text);
+    }
 }
 #endif
 
@@ -646,6 +690,24 @@ static void load_circuit(int id)
            vrx_circuit_get(id)->name, (unsigned)segs);
 }
 
+/* A new race on the loaded circuit: the career's next one, or six cars
+ * with the player's model at the back. */
+static void start_race(vrx_race *race, int circuit)
+{
+    uint8_t cars[VRX_RACE_MAX_CARS];
+
+#ifdef _WIN32
+    if (g_career_race) {
+        vrx_career_race_start(&g_career, race);
+        g_car_model = race->player.vehicle.car;
+        return;
+    }
+#endif
+    race_cars(circuit, cars);
+    vrx_race_start_cars(race, RACE_CARS, RACE_PLAYER_SLOT,
+                        VRX_RACE_LAPS_DEFAULT, cars);
+}
+
 int main(int argc, char **argv)
 {
     vrx_race *race = &g_race;
@@ -660,6 +722,7 @@ int main(int argc, char **argv)
 #ifdef _WIN32
     int have_window = 0; /* S3a: render window created? */
     int debug_view = 0;  /* S3d: F1 toggles it */
+    uint32_t retire_until = 0; /* tick until a second Backspace retires */
     vrx_sim_telemetry wheel_telemetry = { 0 };
     vrx_render_memory render_memory;
     vrx_render_scene scene_prev, scene_now; /* the last two ticks */
@@ -711,8 +774,9 @@ int main(int argc, char **argv)
            render_memory.meshes, render_memory.world, render_memory.total);
     /* The menus come first with a window (D-MENU-1); they pick the car
      * and the circuit. */
+    (void)pc_career_load(&g_career);
     if (have_window && menu_from_args(argc, argv) &&
-        !run_menu(&g_car_model, &circuit)) {
+        !run_menu(&g_car_model, &circuit, 0)) {
         vrx_render_shutdown();
         pc_sound_shutdown();
         pc_render_shutdown();
@@ -727,13 +791,7 @@ int main(int argc, char **argv)
     g_car_model = vrx_circuit_car_for(circuit, g_car_model,
                                       VRX_CAR_MODEL_COUNT);
     printf("car: %s (M = next car)\n", vrx_car_model_name(g_car_model));
-    {
-        uint8_t cars[VRX_RACE_MAX_CARS];
-
-        race_cars(circuit, cars);
-        vrx_race_start_cars(race, RACE_CARS, RACE_PLAYER_SLOT,
-                            VRX_RACE_LAPS_DEFAULT, cars);
-    }
+    start_race(race, circuit);
 #ifdef _WIN32
     scene_from_sim(&scene_now, sim_p);
     scene_prev = scene_now;
@@ -754,6 +812,30 @@ int main(int argc, char **argv)
 #ifdef _WIN32
         quit |= pc_render_poll_quit(); /* window close == Esc/Q */
         debug_view ^= keys.debug;
+        if (g_career_race) {
+            /* No restarts and no other car or circuit in the career. */
+            int over = race->phase == VRX_RACE_FINISHED;
+            int leave = over && keys.menu.confirm;
+
+            keys.reset = keys.circuit = keys.car = 0;
+            if (!over && keys.menu.back) {
+                leave = sim_p->tick < retire_until;
+                retire_until = sim_p->tick + 3 * VRX_SIM_HZ;
+            }
+            if (leave && !quit) {
+                vrx_career_race_end(&g_career, race, !over);
+                career_store();
+                retire_until = 0;
+                vrx_sound_silence(&g_sound);
+                pc_sound_update(&g_sound);
+                if (!run_menu(&g_car_model, &circuit, 1)) {
+                    break;
+                }
+                load_circuit(circuit);
+                car_changed = 1;
+                keys.reset = 1; /* the next race starts below */
+            }
+        }
 #endif
         if (keys.circuit) {
             /* C: the next circuit, a new race on it (S5-8). */
@@ -795,11 +877,7 @@ int main(int argc, char **argv)
         }
         if (keys.reset) {
             /* R: back to the grid, a new race. */
-            uint8_t cars[VRX_RACE_MAX_CARS];
-
-            race_cars(circuit, cars);
-            vrx_race_start_cars(race, RACE_CARS, RACE_PLAYER_SLOT,
-                                VRX_RACE_LAPS_DEFAULT, cars);
+            start_race(race, circuit);
             last_telemetry_tick = 0;
             /* Tick 0 is now: without this the loop would fast-forward
              * through all the wall time before the reset. */
@@ -870,6 +948,9 @@ int main(int argc, char **argv)
             vrx_render_frame(&scene, g_render_fb, &g_render_timings);
             vrx_hud_draw(g_render_fb, sim_p, lap_p);
             vrx_hud_draw_race(g_render_fb, race);
+            if (g_career_race) {
+                career_prompt_draw(race, sim_p->tick < retire_until);
+            }
             if (view_is_overview()) {
                 vrx_overview_marker_draw(g_render_fb, &g_overview,
                                          scene.car_position);

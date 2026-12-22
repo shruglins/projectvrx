@@ -1,7 +1,13 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-22 21:56
-Last session by: claude (PC and Saturn built from local main)
+Last updated: 2026-12-22 22:11
+Last session by: claude (career mode)
+CAREER MODE (owner task 2026-12-22, D-CRR-1..5, decisions/career.md):
+branch career-mode from local main c3c7434, NOT merged, NOT pushed. Three
+forks of one session worked in parallel (physics, Saturn, rules + screens).
+Balance numbers: top of engine/career/vrx_career.c. Checked in a Linux
+container: all tests; PC sources compile for Windows with zig, no warnings.
+Windows build, launch and Saturn build: see the end of career.md.
 BUILDS FROM MAIN 8a9ee4a (2026-12-22, owner: "build"), sound + all six
 circuits, no code fixes needed. PC: .worktrees/_menu_base/build/vrx.exe
 (SDL2d.dll beside it). Saturn: C:/Users/admin/tools/saturn-builds/main-sound/

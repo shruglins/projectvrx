@@ -39,6 +39,7 @@ add_library(vrx_core
   engine/ai/vrx_line.c
   engine/ai/vrx_opponent.c
   engine/ai/vrx_race.c
+  engine/career/vrx_career.c
 )
 target_include_directories(vrx_core PUBLIC engine)
 target_compile_options(vrx_core PRIVATE -Wall -Wextra -Werror)
@@ -69,6 +70,7 @@ add_library(vrx_render
   engine/graphics/vrx_hud_values.c
   engine/graphics/vrx_debug_view.c
   engine/graphics/vrx_menu.c
+  engine/graphics/vrx_menu_career.c
   engine/graphics/vrx_menu_render.c
 )
 target_include_directories(vrx_render PUBLIC engine)
@@ -114,7 +116,8 @@ if(WIN32)
   set(SDL_SHARED ON CACHE BOOL "" FORCE)
   set(SDL_STATIC OFF CACHE BOOL "" FORCE)
   FetchContent_MakeAvailable(sdl2)
-  target_sources(vrx PRIVATE platforms/pc/pc_render.c platforms/pc/pc_sound.c)
+  target_sources(vrx PRIVATE platforms/pc/pc_render.c platforms/pc/pc_sound.c
+                             platforms/pc/pc_career.c)
   target_link_libraries(vrx PRIVATE SDL2::SDL2)
 endif()
 
@@ -147,6 +150,7 @@ add_executable(vrx_tests
   tests/test_big_dukes.c
   tests/test_sound.c
   tests/test_tune.c
+  tests/test_career.c
   tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)

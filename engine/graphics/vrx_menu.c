@@ -8,6 +8,7 @@
 #include "core/vrx_sim.h"
 #include "graphics/vrx_car_models.h"
 #include "graphics/vrx_font.h"
+#include "graphics/vrx_menu_build.h"
 #include "graphics/vrx_palette.h"
 #include "graphics/vrx_scene.h"
 #include "math/fx_trig.h"
@@ -15,8 +16,8 @@
 
 /* Cars face the camera three quarters from the front, nose to the left,
  * where vrx_light_dir lights the front and the side. */
-#define CAR_YAW        ((fx_turn)40960) /* 0.625 turn: lit side */
-#define CAR_SPIN       182              /* per tick: one turn in 6 s */
+#define CAR_YAW        VRX_MENU_CAR_YAW
+#define CAR_SPIN       VRX_MENU_CAR_SPIN
 #define CAMERA_RISE    ((fx_turn)3300)  /* about 18 degrees down */
 #define CAR_SIZE       ((fx32)(46 * 65536 / 10)) /* m across in the square */
 
@@ -66,6 +67,9 @@ static const int g_item_count[3] = { VRX_MENU_MAIN_ITEMS, VRX_MENU_CAR_SLOTS,
  * D-BUG-5: circuits the car cannot race are greyed out). */
 static int can_pick(const vrx_menu *menu, int screen, int index)
 {
+    if (screen == VRX_MENU_MAIN && index == VRX_MENU_CAREER) {
+        return menu->career != NULL; /* D-CRR-4 */
+    }
     return vrx_menu_enabled(screen, index) &&
            (screen != VRX_MENU_CIRCUIT ||
             vrx_circuit_allows_car(vrx_menu_slot_circuit(index), menu->car));
@@ -109,7 +113,7 @@ static int other_row(const vrx_menu *menu, int cursor, int step)
     return cursor;
 }
 
-static void go(vrx_menu *menu, int screen, int cursor)
+void vrx_menu_go(vrx_menu *menu, int screen, int cursor)
 {
     menu->screen = screen;
     menu->cursor = cursor;
@@ -121,8 +125,12 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
     int step = 0;
 
     menu->frames++;
+    menu->accepted = 0;
     if (menu->screen == VRX_MENU_START) {
         return 1;
+    }
+    if (menu->screen > VRX_MENU_START) {
+        return vrx_menu_career_update(menu, in);
     }
     if (menu->screen == VRX_MENU_MAIN) {
         step = in->down ? 1 : in->up ? -1 : 0;
@@ -136,25 +144,30 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
                      : other_row(menu, menu->cursor, in->down ? 1 : -1);
 
         if (to != menu->cursor) {
-            go(menu, menu->screen, to);
+            vrx_menu_go(menu, menu->screen, to);
             menu->frames = 0; /* the newly selected car starts turning */
         }
     }
     if (in->confirm && can_pick(menu, menu->screen, menu->cursor)) {
+        menu->accepted = 1;
         switch (menu->screen) {
         case VRX_MENU_MAIN:
-            go(menu, VRX_MENU_CAR, menu->car);
+            if (menu->cursor == VRX_MENU_CAREER) {
+                vrx_menu_career_enter(menu);
+            } else {
+                vrx_menu_go(menu, VRX_MENU_CAR, menu->car);
+            }
             break;
         case VRX_MENU_CAR:
             menu->car = vrx_menu_slot_car(menu->cursor);
-            go(menu, VRX_MENU_CIRCUIT,
+            vrx_menu_go(menu, VRX_MENU_CIRCUIT,
                can_pick(menu, VRX_MENU_CIRCUIT, menu->circuit)
                    ? menu->circuit
                    : next_enabled(menu, VRX_MENU_CIRCUIT, -1, 1));
             break;
         case VRX_MENU_CIRCUIT:
             menu->circuit = vrx_menu_slot_circuit(menu->cursor);
-            go(menu, VRX_MENU_START, 0);
+            vrx_menu_go(menu, VRX_MENU_START, 0);
             return 1;
         default:
             break;
@@ -162,9 +175,9 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
         menu->frames = 0;
     } else if (in->back) {
         if (menu->screen == VRX_MENU_CAR) {
-            go(menu, VRX_MENU_MAIN, VRX_MENU_ARCADE);
+            vrx_menu_go(menu, VRX_MENU_MAIN, VRX_MENU_ARCADE);
         } else if (menu->screen == VRX_MENU_CIRCUIT) {
-            go(menu, VRX_MENU_CAR, menu->car);
+            vrx_menu_go(menu, VRX_MENU_CAR, menu->car);
         }
         menu->frames = 0;
     }
@@ -173,13 +186,10 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
 
 /* ---- Layout ------------------------------------------------------------ */
 
-typedef struct builder {
-    vrx_menu_draw *out;
-    int count;
-} builder;
+typedef vrx_menu_builder builder;
 
-static vrx_menu_draw *add(builder *b, int kind, int color, int x, int y,
-                          int w, int h)
+vrx_menu_draw *vrx_menu_add(vrx_menu_builder *b, int kind, int color, int x,
+                            int y, int w, int h)
 {
     vrx_menu_draw *d;
 
@@ -197,20 +207,19 @@ static vrx_menu_draw *add(builder *b, int kind, int color, int x, int y,
     return d;
 }
 
-static int text_width(const char *text, int scale)
+int vrx_menu_text_width(const char *text, int scale)
 {
     int n = (int)strlen(text);
 
     return n > 0 ? (n * VRX_FONT_CELL_W - 1) * scale : 0;
 }
 
-/* Text centred on column cx. */
-static void text(builder *b, int cx, int y, int scale, int color,
-                 const char *s)
+void vrx_menu_text(vrx_menu_builder *b, int cx, int y, int scale, int color,
+                   const char *s)
 {
     vrx_menu_draw *d =
-        add(b, VRX_MENU_TEXT, color, cx - text_width(s, scale) / 2, y,
-            text_width(s, scale), 7 * scale);
+        vrx_menu_add(b, VRX_MENU_TEXT, color, cx - vrx_menu_text_width(s, scale) / 2, y,
+            vrx_menu_text_width(s, scale), 7 * scale);
 
     if (d != NULL) {
         d->scale = (uint8_t)scale;
@@ -218,10 +227,10 @@ static void text(builder *b, int cx, int y, int scale, int color,
     }
 }
 
-static void frame(builder *b, int color, int x, int y, int w, int h,
-                  int thick)
+void vrx_menu_frame(vrx_menu_builder *b, int color, int x, int y, int w,
+                    int h, int thick)
 {
-    vrx_menu_draw *d = add(b, VRX_MENU_FRAME, color, x, y, w, h);
+    vrx_menu_draw *d = vrx_menu_add(b, VRX_MENU_FRAME, color, x, y, w, h);
 
     if (d != NULL) {
         d->thick = (uint8_t)thick;
@@ -234,32 +243,39 @@ static const char *const g_circuit_label[VRX_CIRCUIT_COUNT] = {
     "TRIAL MOUNTAIN", "BIG DUKES"
 };
 
+const char *vrx_menu_circuit_label(int circuit)
+{
+    return circuit >= 0 && circuit < VRX_CIRCUIT_COUNT
+               ? g_circuit_label[circuit]
+               : "";
+}
+
 static void layout_main(const vrx_menu *menu, builder *b, int w, int h,
                         int u)
 {
     static const char title[] = "PROJECT VRX";
-    int tw = text_width(title, 3 * u);
+    int tw = vrx_menu_text_width(title, 3 * u);
     int bw = w * 2 / 5, bh = 7 * 2 * u + 8 * u;
     int i;
 
-    text(b, w / 2, h * 16 / 100, 3 * u, VRX_COLOR_MENU_TEXT, title);
-    add(b, VRX_MENU_FILL, VRX_COLOR_MENU_YELLOW, (w - tw) / 2,
+    vrx_menu_text(b, w / 2, h * 16 / 100, 3 * u, VRX_COLOR_MENU_TEXT, title);
+    vrx_menu_add(b, VRX_MENU_FILL, VRX_COLOR_MENU_YELLOW, (w - tw) / 2,
         h * 16 / 100 + 7 * 3 * u + 3 * u, tw, 2 * u);
     for (i = 0; i < VRX_MENU_MAIN_ITEMS; i++) {
         int y = h * 42 / 100 + i * (bh + 6 * u);
         int selected = i == menu->cursor;
-        int enabled = vrx_menu_enabled(VRX_MENU_MAIN, i);
+        int enabled = can_pick(menu, VRX_MENU_MAIN, i);
 
-        add(b, VRX_MENU_FILL, VRX_COLOR_MENU_PANEL, (w - bw) / 2, y, bw, bh);
-        frame(b, selected ? VRX_COLOR_MENU_YELLOW : VRX_COLOR_MENU_BLACK,
+        vrx_menu_add(b, VRX_MENU_FILL, VRX_COLOR_MENU_PANEL, (w - bw) / 2, y, bw, bh);
+        vrx_menu_frame(b, selected ? VRX_COLOR_MENU_YELLOW : VRX_COLOR_MENU_BLACK,
               (w - bw) / 2, y, bw, bh, 2 * u);
-        text(b, w / 2, y + 4 * u, 2 * u,
+        vrx_menu_text(b, w / 2, y + 4 * u, 2 * u,
              selected  ? VRX_COLOR_MENU_YELLOW
              : enabled ? VRX_COLOR_MENU_TEXT
                        : VRX_COLOR_MENU_DIM,
              g_main_label[i]);
     }
-    text(b, w / 2, h - 16 * u, u, VRX_COLOR_MENU_DIM,
+    vrx_menu_text(b, w / 2, h - 16 * u, u, VRX_COLOR_MENU_DIM,
          "A / ENTER: SELECT");
 }
 
@@ -283,9 +299,9 @@ static void layout_slots(const vrx_menu *menu, builder *b, int w, int h,
     thick = side / 32 < 2 ? 2 : side / 32;
     /* The circuits stand further apart: their names are wider than they. */
     pitch = car_screen ? side + gap : (w - gap) / columns;
-    text(b, w / 2, h * 10 / 100, 2 * u, VRX_COLOR_MENU_TEXT,
+    vrx_menu_text(b, w / 2, h * 10 / 100, 2 * u, VRX_COLOR_MENU_TEXT,
          car_screen ? "SELECT CAR" : "SELECT CIRCUIT");
-    text(b, w / 2, h * 10 / 100 - 10 * u, u, VRX_COLOR_MENU_DIM, "ARCADE");
+    vrx_menu_text(b, w / 2, h * 10 / 100 - 10 * u, u, VRX_COLOR_MENU_DIM, "ARCADE");
     for (i = 0; i < n; i++) {
         int row = i / columns;
         int in_row = n - row * columns < columns ? n - row * columns
@@ -300,9 +316,9 @@ static void layout_slots(const vrx_menu *menu, builder *b, int w, int h,
         int inner = side - 2 * thick;
         vrx_menu_draw *d;
 
-        add(b, VRX_MENU_FILL, VRX_COLOR_MENU_PANEL, x, y0, side, side);
+        vrx_menu_add(b, VRX_MENU_FILL, VRX_COLOR_MENU_PANEL, x, y0, side, side);
         if (car_screen && vrx_menu_slot_car(i) >= 0) {
-            d = add(b, VRX_MENU_CAR_VIEW, VRX_COLOR_CAR, x + thick,
+            d = vrx_menu_add(b, VRX_MENU_CAR_VIEW, VRX_COLOR_CAR, x + thick,
                     y0 + thick, inner, inner);
             if (d != NULL) {
                 d->id = (int16_t)vrx_menu_slot_car(i);
@@ -311,11 +327,11 @@ static void layout_slots(const vrx_menu *menu, builder *b, int w, int h,
                                                          CAR_SPIN)
                                              : 0));
             }
-            text(b, x + side / 2, y0 + side + 5 * u, u,
+            vrx_menu_text(b, x + side / 2, y0 + side + 5 * u, u,
                  selected ? VRX_COLOR_MENU_YELLOW : VRX_COLOR_MENU_TEXT,
                  vrx_car_model_name(i));
         } else if (!car_screen && vrx_menu_slot_circuit(i) >= 0) {
-            d = add(b, VRX_MENU_TRACK,
+            d = vrx_menu_add(b, VRX_MENU_TRACK,
                     grey ? VRX_COLOR_MENU_DIM : VRX_COLOR_MENU_TRACK,
                     x + thick + side / 8, y0 + thick + side / 8,
                     inner - side / 4, inner - side / 4);
@@ -323,25 +339,25 @@ static void layout_slots(const vrx_menu *menu, builder *b, int w, int h,
                 d->id = (int16_t)vrx_menu_slot_circuit(i);
                 d->thick = (uint8_t)(u < 2 ? 2 : u + 1);
             }
-            text(b, x + side / 2, y0 + side + 5 * u, u,
+            vrx_menu_text(b, x + side / 2, y0 + side + 5 * u, u,
                  selected ? VRX_COLOR_MENU_YELLOW
                  : grey   ? VRX_COLOR_MENU_DIM
                           : VRX_COLOR_MENU_TEXT,
                  g_circuit_label[i]);
         }
-        frame(b, color, x, y0, side, side, thick);
+        vrx_menu_frame(b, color, x, y0, side, side, thick);
     }
-    text(b, w / 2, h - 16 * u, u, VRX_COLOR_MENU_DIM,
+    vrx_menu_text(b, w / 2, h - 16 * u, u, VRX_COLOR_MENU_DIM,
          "A / ENTER: SELECT    B / BACKSPACE: BACK");
 }
 
-int vrx_menu_layout(const vrx_menu *menu, int width, int height,
+int vrx_menu_layout(vrx_menu *menu, int width, int height,
                     vrx_menu_draw *out)
 {
     builder b = { out, 0 };
     int u = height / 240 < 1 ? 1 : height / 240;
 
-    add(&b, VRX_MENU_FILL, VRX_COLOR_MENU_BG, 0, 0, width, height);
+    vrx_menu_add(&b, VRX_MENU_FILL, VRX_COLOR_MENU_BG, 0, 0, width, height);
     switch (menu->screen) {
     case VRX_MENU_MAIN:
         layout_main(menu, &b, width, height, u);
@@ -351,6 +367,9 @@ int vrx_menu_layout(const vrx_menu *menu, int width, int height,
         layout_slots(menu, &b, width, height, u);
         break;
     default:
+        if (menu->screen > VRX_MENU_START) {
+            vrx_menu_career_layout(menu, &b, width, height, u);
+        }
         break;
     }
     return b.count;

@@ -57,6 +57,7 @@ typedef struct vrx_menu {
     uint32_t frames; /* updates since the start: turns the selected car */
     uint32_t changes; /* counts every change of screen or cursor, so a
                        * backend can redraw what is static only then */
+    int accepted; /* the last update's confirm did something (sounds) */
     /* Career mode (D-CRR-4). */
     vrx_career *career;   /* the backend's; NULL = CAREER greyed out */
     int career_race;      /* on VRX_MENU_START: 1 = the career's next race,
@@ -81,7 +82,8 @@ void vrx_menu_career_result(vrx_menu *menu);
 /* One frame. Returns 1 once a circuit is picked (screen VRX_MENU_START). */
 int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *input);
 
-/* Can item `index` of `screen` be selected? */
+/* Can item `index` of the main, car or circuit screen be selected? CAREER
+ * also needs a career (vrx_menu_set_career), which this does not know. */
 int vrx_menu_enabled(int screen, int index);
 
 /* What a square shows: a car model, a circuit, or -1 for an empty one. */

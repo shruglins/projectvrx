@@ -486,15 +486,17 @@ void vrx_sound_race(vrx_sound *s, const vrx_race *race)
 void vrx_sound_menu(vrx_sound *s, const vrx_menu *menu, int screen_before,
                     int cursor_before, const vrx_menu_input *input)
 {
-    if (menu->screen > screen_before) {
-        shot(s, VRX_VOICE_MENU, VRX_SFX_MENU_SELECT, 0);
-    } else if (menu->screen < screen_before) {
-        shot(s, VRX_VOICE_MENU, VRX_SFX_MENU_BACK, 0);
+    if (menu->screen != screen_before) {
+        shot(s, VRX_VOICE_MENU,
+             input->back && !input->confirm ? VRX_SFX_MENU_BACK
+                                            : VRX_SFX_MENU_SELECT, 0);
     } else if (menu->cursor != cursor_before) {
         shot(s, VRX_VOICE_MENU, VRX_SFX_MENU_MOVE, 0);
+    } else if (input->confirm && menu->accepted) {
+        shot(s, VRX_VOICE_MENU, VRX_SFX_MENU_SELECT, 0); /* bought */
     } else if (input->confirm ||
                (menu->screen == VRX_MENU_MAIN && (input->up || input->down))) {
-        /* Career and Options cannot be reached yet: trying buzzes. */
+        /* What cannot be picked or paid for: trying buzzes. */
         shot(s, VRX_VOICE_MENU, VRX_SFX_MENU_LOCKED, 0);
     }
 }

@@ -57,7 +57,7 @@ VRX_TEST(menu_main_screen)
     VRX_ASSERT(m.screen == VRX_MENU_MAIN && m.cursor == VRX_MENU_ARCADE);
     VRX_CHECK(!vrx_menu_enabled(VRX_MENU_MAIN, VRX_MENU_CAREER) &&
                   !vrx_menu_enabled(VRX_MENU_MAIN, VRX_MENU_OPTIONS),
-              "career and options cannot be picked yet");
+              "options cannot be picked, career only with vrx_menu_set_career");
     press(&m, "dd");
     VRX_CHECK(m.cursor == VRX_MENU_ARCADE, "down skips what is not there");
     press(&m, "b");
