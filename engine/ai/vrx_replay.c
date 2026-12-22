@@ -1,0 +1,83 @@
+/* Replay of a race (D-CRR-13). See vrx_replay.h. */
+
+#include "ai/vrx_replay.h"
+
+#include <string.h>
+
+#define RUN_MAX 4095u /* ticks in one run */
+
+/* The input as four bits, or -1. */
+static int pack(const vrx_sim_input *in)
+{
+    int steer = in->steering == 0                   ? 0
+                : in->steering == -VRX_REPLAY_STEER ? 1
+                : in->steering == VRX_REPLAY_STEER  ? 2
+                                                    : -1;
+
+    if (steer < 0 || (in->throttle != VRX_ZERO && in->throttle != VRX_ONE) ||
+        (in->brake != VRX_ZERO && in->brake != VRX_ONE)) {
+        return -1;
+    }
+    return steer << 2 | (in->brake != 0) << 1 | (in->throttle != 0);
+}
+
+void vrx_replay_begin(vrx_replay *r, const vrx_race *race, int circuit)
+{
+    memcpy(&r->start, race, sizeof r->start);
+    r->circuit = (uint8_t)circuit;
+    r->recording = 1;
+    r->runs = 0;
+    r->ticks = 0;
+    r->run = r->left = r->packed = 0;
+}
+
+void vrx_replay_record(vrx_replay *r, const vrx_sim_input *input)
+{
+    int bits = pack(input);
+
+    if (!r->recording) {
+        return;
+    }
+    if (bits < 0) {
+        r->recording = 0;
+        return;
+    }
+    if (r->runs > 0 && r->data[r->runs - 1] >> 12 == bits &&
+        (r->data[r->runs - 1] & RUN_MAX) < RUN_MAX) {
+        r->data[r->runs - 1]++;
+    } else if (r->runs < VRX_REPLAY_RUNS) {
+        r->data[r->runs++] = (uint16_t)(bits << 12 | 1);
+    } else {
+        r->recording = 0;
+        return;
+    }
+    r->ticks++;
+}
+
+void vrx_replay_rewind(vrx_replay *r, vrx_race *race)
+{
+    memcpy(race, &r->start, sizeof *race);
+    r->recording = 0;
+    r->run = r->left = r->packed = 0;
+}
+
+int vrx_replay_next(vrx_replay *r, vrx_sim_input *input)
+{
+    unsigned bits;
+
+    if (r->left == 0) {
+        if (r->run >= r->runs) {
+            return 0;
+        }
+        r->packed = r->data[r->run++];
+        r->left = r->packed & RUN_MAX;
+    }
+    r->left--;
+    bits = r->packed >> 12;
+    input->throttle = bits & 1 ? VRX_ONE : VRX_ZERO;
+    input->brake = bits & 2 ? VRX_ONE : VRX_ZERO;
+    input->steering = bits >> 2 == 1   ? -VRX_REPLAY_STEER
+                      : bits >> 2 == 2 ? VRX_REPLAY_STEER
+                                       : VRX_ZERO;
+    return 1;
+}

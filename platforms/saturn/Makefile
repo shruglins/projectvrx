@@ -48,6 +48,7 @@ ENGINE_SRCS := \
 	engine/ai/vrx_line.c \
 	engine/ai/vrx_opponent.c \
 	engine/ai/vrx_race.c \
+	engine/ai/vrx_replay.c \
 	engine/graphics/vrx_font.c \
 	engine/graphics/vrx_hud_values.c \
 	engine/graphics/vrx_palette.c \
@@ -60,6 +61,7 @@ ENGINE_SRCS := \
 	engine/graphics/vrx_camera_fx.c \
 	engine/graphics/vrx_camera_mode.c \
 	engine/graphics/vrx_camera_top_fx.c \
+	engine/graphics/vrx_tv_camera.c \
 	engine/graphics/vrx_overview_fx.c \
 	engine/graphics/vrx_menu.c \
 	engine/graphics/vrx_menu_career.c \

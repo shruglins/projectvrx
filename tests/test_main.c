@@ -80,6 +80,9 @@ extern const int vrx_tune_count;
 extern const vrx_test_case vrx_career_tests[];
 extern const int vrx_career_count;
 
+extern const vrx_test_case vrx_replay_tests[];
+extern const int vrx_replay_count;
+
 int main(int argc, char **argv)
 {
     vrx_run_only(argv + 1, argc - 1);
@@ -111,6 +114,7 @@ int main(int argc, char **argv)
     vrx_run_all(vrx_sound_tests, vrx_sound_count);
     vrx_run_all(vrx_tune_tests, vrx_tune_count);
     vrx_run_all(vrx_career_tests, vrx_career_count);
+    vrx_run_all(vrx_replay_tests, vrx_replay_count);
 
     return vrx_failures == 0 ? 0 : 1;
 }

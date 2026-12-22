@@ -39,6 +39,7 @@ add_library(vrx_core
   engine/ai/vrx_line.c
   engine/ai/vrx_opponent.c
   engine/ai/vrx_race.c
+  engine/ai/vrx_replay.c
   engine/career/vrx_career.c
 )
 target_include_directories(vrx_core PUBLIC engine)
@@ -62,6 +63,7 @@ add_library(vrx_render
   engine/graphics/vrx_camera_fx.c
   engine/graphics/vrx_camera_mode.c
   engine/graphics/vrx_camera_top.c
+  engine/graphics/vrx_tv_camera.c
   engine/graphics/vrx_camera_top_fx.c
   engine/graphics/vrx_overview_fx.c
   engine/graphics/vrx_overview_camera.c
@@ -151,6 +153,7 @@ add_executable(vrx_tests
   tests/test_sound.c
   tests/test_tune.c
   tests/test_career.c
+  tests/test_replay.c
   tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)
