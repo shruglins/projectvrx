@@ -24,3 +24,6 @@ Branch brake-lights, from main 9c139f5.
 
 - Owner: "merge". Fast-forward 9c139f5 -> f6812ce, not pushed. No build or
   tests on the merge (D-HUD-2).
+- Built before the merge at f6812ce: PC build, ctest, 8 s launch; Saturn text
+  331,714, data 164, bss 591,760 = 923,638 of 1,032,192 bytes, 108,554 free.
+- Not checked: the lights in a driven race, the Saturn disc running.
