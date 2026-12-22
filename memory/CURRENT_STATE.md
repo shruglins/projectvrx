@@ -1,10 +1,10 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-22 23:54
+Last updated: 2026-12-23 00:00
 Last session by: claude (career feedback)
 CAREER FEEDBACK (owner task 2026-12-22, D-CRR-7..13): branch career-feedback
 on top of career-mode c739b74, merged into local main by fast-forward
-2026-12-22 23:54 (owner: "it's great, merge to main"); main NOT pushed. Reverse,
+2026-12-22 23:54 (owner: "it's great, merge to main"); main pushed 2026-12-23 00:00. Reverse,
 brakes upgrade, on to the result after 5 s, look back, replay with TV cameras,
 music. PC: .worktrees/career-mode/build/vrx.exe. Saturn (109,054 bytes free):
 C:/Users/admin/tools/saturn-builds/career-feedback/vrx.cue.
@@ -24,18 +24,18 @@ vrx.cue + vrx.iso. Saturn text 275,296, data 160, bss 563,552 = 839,008 of
 1,032,192 bytes, 193,184 free.
 BIG DUKES (D-BD-1..2, decisions/big_dukes.md): sixth circuit, id 5,
 branch big-dukes-offroad-circuit, merged with the asphalt circuits into
-local main (owner: "merge to main"); main NOT pushed. Circuit menu is two
+local main (owner: "merge to main"); main pushed 2026-12-23 00:00. Circuit menu is two
 rows of three. Not raced on the Saturn yet.
 ASPHALT CIRCUITS (D-ASP-1..4 in decisions/asphalt_circuits.md): Maple
 Valley and Trial Mountain, branch add-maple-valley-trial-mountain from
 local main ab8d39c, merged into local main by fast-forward 2026-12-22 21:42
-(owner: "merge to main, feels great"); main NOT pushed. PC build
+(owner: "merge to main, feels great"); main pushed 2026-12-23 00:00. PC build
 + ctest green, PC launches, Saturn disc and menu fine. Saturn 7,3,0 (Maple
 Valley, 15 s, six cars, chase): same as the PC, 4 late of 449 pictures, sound
 loaded, 0 bad words. Trial Mountain not raced on the Saturn yet. The main checkout is on this branch.
 SOUND (owner task 2026-12-21/22, D-SND-1..9 in decisions/sound.md): branch
 saturn-sound-effects 327d815, merged into local main 2026-12-22 21:50 by merge commit
-1913c9f (owner: "merge"); main NOT pushed. No build or tests on the merge
+1913c9f (owner: "merge"); main pushed 2026-12-23 00:00. No build or tests on the merge
 (D-HUD-2); built together afterwards, see BUILDS FROM MAIN.
 Lower engines; sounds play on the PC (SDL) and the Saturn (SCSP written by
 the SH-2). Effects other than the engines are placeholders to revisit.
@@ -45,7 +45,7 @@ the PC, 0 late. Nobody has listened to the Saturn disc yet: the owner's.
 BUGGY (D-BUG-1..8, 20..21 in decisions/buggy.md): branch buggy-offroad
 merged into local main 2026-12-21 21:55 by a merge commit (main had the
 docs commit 6ca3d20 beside it; owner: "commit and merge to main"); main
-NOT pushed (owner said merge only). No tests on the merge (D-HUD-2).
+pushed 2026-12-23 00:00 (owner: "push"). No tests on the merge (D-HUD-2).
 Per-car parameter table (saloons bit for bit as before), buggy physics,
 landing assist, buggy model (soft top), fourth car in the menus with
 circuits greyed per car (Sidewinder = buggy only), six buggies on the
