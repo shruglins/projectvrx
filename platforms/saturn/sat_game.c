@@ -175,6 +175,7 @@ static bool g_show_times;
 static int g_car_model;   /* the player's vrx_car_model_id */
 static int g_circuit;     /* vrx_circuit_id, the test circuit at boot */
 static int g_name_frames; /* pictures the name stays on screen */
+static int g_line_chars;  /* letters on the top line, for the box behind it */
 
 /* Career mode (D-CRR-4). Only the first CPU uses it. */
 static vrx_career g_career;
@@ -517,6 +518,7 @@ static void game_init(int cars, int laps)
     g_prompt = false;
     camera_prepare();
     dbgio_puts("\x1b[H\x1b[2J");
+    g_line_chars = 0;
     dbgio_flush();
     sat_hud_init();
     draw_hud();
@@ -683,6 +685,23 @@ static bool looks_back(void)
     return g_look_back && g_camera_mode == VRX_CAMERA_CHASE;
 }
 
+/* A dark box behind the text of the top line, which clouds would hide
+ * (D-SKY-1). VDP1, just under the text layer; added last. */
+static void line_box(vrx_quad_list *list)
+{
+    static const vrx_view_vertex zero;
+    vrx_view_vertex a = zero, b = zero, c = zero, d = zero;
+
+    if (g_line_chars == 0 || g_show_times) {
+        return;
+    }
+    /* The text starts in the second column; 8 pixels a letter. */
+    a.sx = d.sx = 4;
+    b.sx = c.sx = (int16_t)(8 + 8 * g_line_chars + 3);
+    c.sy = d.sy = 9;
+    (void)vrx_quad_add(list, &a, &b, &c, &d, (uint16_t)VRX_COLOR_MENU_BLACK);
+}
+
 static void draw_world(void)
 {
     bool chase = g_replaying || g_camera_mode == VRX_CAMERA_CHASE;
@@ -743,6 +762,7 @@ static void draw_world(void)
     if (camera_is_overview()) {
         player_marker(list, &view);
     }
+    line_box(list);
     stage_end(STAGE_OBJECTS, &start);
 
     g_stats.quads = list->count;
@@ -787,8 +807,11 @@ static void show_times(void)
 /* The top line without a name: empty, or how to leave a finished race. The stage times have the line to themselves. */
 static void prompt_show(void)
 {
+    const char *text = g_prompt ? "START: CONTINUE" : "";
+
+    g_line_chars = (int)strlen(text);
     if (!g_show_times) {
-        dbgio_printf("\x1b[H %-20s\n", g_prompt ? "START: CONTINUE" : "");
+        dbgio_printf("\x1b[H %-20s\n", text);
         dbgio_flush();
     }
 }
@@ -797,6 +820,7 @@ static void prompt_show(void)
 static void name_show(const char *name)
 {
     g_name_frames = 60;
+    g_line_chars = (int)strlen(name);
     if (!g_show_times) {
         dbgio_printf("\x1b[H %-20s\n", name);
         dbgio_flush();
@@ -872,6 +896,7 @@ static void clear_picture(void)
     sat_video_draw();
     sat_video_show();
     dbgio_puts("\x1b[H\x1b[2J");
+    g_line_chars = 0;
 }
 
 static void frame_end(void)
@@ -981,6 +1006,7 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
     sat_hud_show(false);
     sat_sky_hide();
     dbgio_puts("\x1b[H\x1b[2J");
+    g_line_chars = 0;
     dbgio_flush();
     sat_menu_init();
     vdp_sync_vblank_in_set(on_blank_in, NULL);
@@ -1062,6 +1088,7 @@ static void times_toggle(void)
 {
     g_show_times = !g_show_times;
     dbgio_puts("\x1b[H\x1b[2J");
+    g_line_chars = 0;
     dbgio_flush();
 }
 
@@ -1190,6 +1217,7 @@ static void replay_run(void)
     g_replay_over = false;
     g_show_times = false;
     dbgio_puts("\x1b[H REPLAY   START: SKIP\n");
+    g_line_chars = (int)strlen("REPLAY   START: SKIP");
     dbgio_flush();
     while (true) {
         uint32_t ticks = frame_begin();
