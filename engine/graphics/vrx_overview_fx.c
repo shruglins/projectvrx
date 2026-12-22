@@ -147,6 +147,7 @@ void vrx_overview_fx_apply(const vrx_overview_fx *cam,
     int k;
 
     scene->camera_follow = 0;
+    scene->camera_zoom = 0;
     scene->camera_look_at = 1;
     scene->camera_yaw = 0;
     scene->camera_pitch = 0;

@@ -103,6 +103,11 @@ void vrx_race_step_telemetry(vrx_race *r, const vrx_sim_input *player_input,
 /* Whole seconds left in the countdown, rounded up; 0 once running. */
 int vrx_race_countdown(const vrx_race *r);
 
+/* 1 once the player has been finished for VRX_RACE_OVER_TICKS: the game goes
+ * on to the result by itself (D-CRR-10). */
+#define VRX_RACE_OVER_TICKS 300u /* 5 s */
+int vrx_race_over(const vrx_race *r);
+
 /* FNV-1a over every car's state, crossings and places (determinism
  * checks; the player part is vrx_state_hash). */
 uint32_t vrx_race_hash(const vrx_race *r);

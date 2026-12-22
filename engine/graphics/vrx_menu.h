@@ -29,7 +29,8 @@ typedef enum vrx_menu_screen {
     VRX_MENU_CAREER_STANDINGS,
     VRX_MENU_CAREER_RESULT,   /* after a race */
     VRX_MENU_CAREER_YEAR,     /* after the last race of a year */
-    VRX_MENU_CAREER_END       /* after the last race of the career */
+    VRX_MENU_CAREER_END,      /* after the last race of the career */
+    VRX_MENU_RACE_OVER        /* after an arcade race (D-CRR-10) */
 } vrx_menu_screen;
 
 enum {
@@ -64,6 +65,11 @@ typedef struct vrx_menu {
                            * car and circuit are set to it */
     uint32_t career_changes; /* counts changes of *career: save it then */
     uint8_t new_category, new_car; /* of the career being created */
+    /* After a race (D-CRR-10, D-CRR-13). */
+    uint8_t place, cars;  /* the player's place, of so many */
+    uint8_t has_replay;   /* WATCH REPLAY is offered */
+    int replay;           /* on VRX_MENU_START: 1 = show the replay of the
+                           * last race instead of starting one */
     char text[16][40];    /* the words of the last layout */
 } vrx_menu;
 
@@ -78,6 +84,13 @@ void vrx_menu_set_career(vrx_menu *menu, vrx_career *career);
 /* Open on the result of the career race just counted
  * (vrx_career_race_end), instead of on the main screen. */
 void vrx_menu_career_result(vrx_menu *menu);
+
+/* Open on the screen after an arcade race: race again with the same car and
+ * circuit, or the main menu. */
+void vrx_menu_race_over(vrx_menu *menu, int place, int cars);
+
+/* Offer WATCH REPLAY on these two screens. */
+void vrx_menu_set_replay(vrx_menu *menu, int on);
 
 /* One frame. Returns 1 once a circuit is picked (screen VRX_MENU_START). */
 int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *input);

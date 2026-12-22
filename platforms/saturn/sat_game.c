@@ -46,9 +46,10 @@ typedef struct pad_state {
     vrx_sim_input input;
     bool reset; /* pressed since the last frame */
     bool check; /* pressed since the last frame */
-    bool times; /* pressed since the last frame */
+    bool times; /* X with L held, pressed since the last frame */
     bool car;   /* Y: next car model, pressed since the last frame */
-    bool circuit; /* R or Z: next circuit, pressed since the last frame */
+    bool circuit; /* Y with L held: next circuit, pressed since the last */
+    bool look_back; /* R, Z or X held */
     bool retire;  /* START with L held, pressed since the last frame */
     bool camera;  /* L alone: next camera, released since the last frame */
     vrx_menu_input menu; /* the pre-race menus: D-pad, A/C/START, B */
@@ -136,6 +137,7 @@ static vrx_render_scene g_scene;
 static vrx_chase_camera_fx g_camera;
 /* The camera list of the PC (D-CAMSW-1), pad L. */
 static int g_camera_mode = VRX_CAMERA_CHASE;
+static bool g_look_back; /* the chase camera looks back (D-CRR-11) */
 static vrx_top_camera_fx g_top_camera;
 static vrx_overview_fx g_overview_fit[VRX_OVERVIEW_STYLE_COUNT]; /* of the
                                   * loaded circuit; valid 0 = not yet */
@@ -212,18 +214,19 @@ static void pad_read(pad_state *out)
      * trigger R: both do the same. L held makes it the determinism check,
      * which ends the race, so not a single button. */
     right = pad.pressed.button.z || pad.pressed.button.r;
-    out->car = y && !was_y;
-    out->circuit = right && !was_right && !pad.pressed.button.l;
+    out->car = y && !was_y && !pad.pressed.button.l;
+    out->circuit = y && !was_y && pad.pressed.button.l;
+    out->look_back = (right || x) && !pad.pressed.button.l;
     out->reset = start && !was_start;
     out->check = right && !was_right && pad.pressed.button.l;
     out->retire = out->reset && pad.pressed.button.l;
-    out->times = x && !was_x;
+    out->times = x && !was_x && pad.pressed.button.l;
     /* L on its own (D-CAMSW-1): the next camera when it is let go, unless
-     * R or Z was pressed while it was held (the determinism check), or in
-     * a career race START (retire). */
+     * another button of the L pairs was pressed while it was held, or in a
+     * career race START (retire). */
     l = pad.pressed.button.l;
     l_alone = (l && !was_l) || (l_alone && !right);
-    l_alone = l_alone && !(g_career_race && start);
+    l_alone = l_alone && !x && !y && !(g_career_race && start);
     out->camera = !l && was_l && l_alone;
     l_alone = l_alone && l;
     was_l = l;
@@ -272,7 +275,7 @@ static void draw_hud(void)
 
     vrx_hud_values_get(&hud, &g_shown_sim, &g_shown_lap);
     vrx_hud_race_get(&race, &g_shown);
-    /* The stage times (X) are text in the same corner. */
+    /* The stage times (L + X) are text in the same corner. */
     sat_hud_update(&hud, &race, !g_show_times);
     stage_end(STAGE_HUD, &start);
 }
@@ -352,6 +355,7 @@ static void race_begin(int cars, int laps)
     if (g_career_race) {
         /* its own cars, upgrades and damage (D-CRR-4) */
         vrx_career_race_start(&g_career, &g_race);
+        vrx_race_set_reverse(&g_race, 1);
         g_car_model = g_race.player.vehicle.car;
         memset(g_opp_spin, 0, sizeof g_opp_spin);
         return;
@@ -416,6 +420,9 @@ static void camera_update(void)
         break;
     default:
         vrx_chase_camera_fx_update(&g_camera, &g_shown_sim, &g_scene);
+        if (g_look_back) {
+            vrx_camera_look_back(&g_scene);
+        }
         break;
     }
 }
@@ -622,6 +629,8 @@ static void draw_world(void)
     camera_update();
     vrx_view_set(&view, &g_scene);
     view.far = camera_is_overview();
+    view.back = g_look_back && g_camera_mode == VRX_CAMERA_CHASE;
+    vrx_road_marks_both_ways(view.back);
     sat_video_horizon(vrx_view_horizon(&view));
     {
         /* Off-road marks go with the road (D-OFFM-1). */
@@ -707,8 +716,7 @@ static void show_times(void)
     dbgio_flush();
 }
 
-/* The top line without a name: empty, or how to leave a finished career
- * race. The stage times have the line to themselves. */
+/* The top line without a name: empty, or how to leave a finished race. The stage times have the line to themselves. */
 static void prompt_show(void)
 {
     if (!g_show_times) {
@@ -752,7 +760,7 @@ static void camera_next(void)
     name_show(shown[g_camera_mode]);
 }
 
-/* R or Z: the next circuit and a new race on it. */
+/* L held + Y: the next circuit and a new race on it. */
 static void circuit_next(void)
 {
     g_circuit = (g_circuit + 1) % VRX_CIRCUIT_COUNT;
@@ -855,10 +863,12 @@ typedef struct menu_times {
  * by its presses, one per picture: u d l r = D-pad, a = A, b = B, '.' =
  * nothing; after the script it returns after `hold` more pictures, or when a
  * circuit is picked. The picks go to g_car_model, g_circuit and
- * g_career_race. Career mode only without a script; `result` opens on the
- * career race just counted. */
+ * g_career_race. Career mode only without a script; `open`: the main screen,
+ * the career race just counted, or the arcade race just run. */
+typedef enum menu_open { MENU_MAIN, MENU_RESULT, MENU_RACE_OVER } menu_open;
+
 static void menu_run(const char *script, uint32_t hold, menu_times *times,
-                     bool result)
+                     menu_open open)
 {
     static vrx_menu menu;
     pad_state pad;
@@ -871,8 +881,11 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
     if (script == NULL) {
         career_ready();
         vrx_menu_set_career(&menu, &g_career);
-        if (result) {
+        if (open == MENU_RESULT) {
             vrx_menu_career_result(&menu);
+        } else if (open == MENU_RACE_OVER) {
+            vrx_menu_race_over(&menu, g_race.finish_place[0],
+                               g_race.car_count);
         }
     }
     saved = menu.career_changes;
@@ -950,7 +963,7 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
     g_career_race = script == NULL && menu.career_race != 0;
 }
 
-/* X: the stage times on or off. */
+/* L held + X: the stage times on or off. */
 static void times_toggle(void)
 {
     g_show_times = !g_show_times;
@@ -959,7 +972,7 @@ static void times_toggle(void)
 }
 
 /* The career's next race, from game_init until the player leaves it: START
- * after the finish, or L held + START to retire. Then it is counted and
+ * after the finish, or 5 s, or L held + START to retire. Then it is counted and
  * saved. The cars, the circuit and the race itself cannot be changed. */
 static void career_race_run(void)
 {
@@ -975,7 +988,7 @@ static void career_race_run(void)
         physics_wait();
         /* No job runs from here to physics_start: g_race is this CPU's. */
         finished = g_race.phase == VRX_RACE_FINISHED;
-        if (finished ? pad.reset : pad.retire) {
+        if (finished ? pad.reset || vrx_race_over(&g_race) : pad.retire) {
             break;
         }
         shown_update();
@@ -991,28 +1004,25 @@ static void career_race_run(void)
         if (pad.camera) {
             camera_next(); /* looks only: the race goes on */
         }
+        g_look_back = pad.look_back;
         name_fade();
         physics_start(ticks, &pad.input, STOP_NEVER, 0);
         draw_world();
         draw_hud();
         frame_end();
     }
+    g_look_back = false;
     sound_off();
     vrx_career_race_end(&g_career, &g_race, !finished);
     career_store();
 }
 
-void sat_game_run(void)
+/* Arcade: from game_init to START after the finish, or 5 s after it. */
+static void arcade_race_run(void)
 {
     pad_state pad;
 
-    menu_run(NULL, 0, NULL, false);
-    game_init(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
-    while (g_career_race) {
-        career_race_run();
-        menu_run(NULL, 0, NULL, true);
-        game_init(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
-    }
+    vrx_race_set_reverse(&g_race, 1);
     while (true) {
         uint32_t ticks = frame_begin();
         uint16_t input_start = sat_time_now();
@@ -1022,6 +1032,15 @@ void sat_game_run(void)
         /* The ticks of the last picture are done: draw them now, while the
          * second CPU runs the ticks of this one. */
         physics_wait();
+        if (g_race.phase == VRX_RACE_FINISHED) {
+            if (pad.reset || vrx_race_over(&g_race)) {
+                break; /* D-CRR-10 */
+            }
+            if (!g_prompt) {
+                g_prompt = true;
+                prompt_show();
+            }
+        }
         shown_update();
         sound_race();
         if (pad.check) {
@@ -1035,10 +1054,12 @@ void sat_game_run(void)
                 pad_read(&pad);
             } while (!pad.reset);
             game_init(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
+            vrx_race_set_reverse(&g_race, 1);
             continue;
         }
         if (pad.circuit) {
             circuit_next();
+            vrx_race_set_reverse(&g_race, 1);
             continue;
         }
         if (pad.times) {
@@ -1047,18 +1068,40 @@ void sat_game_run(void)
         if (pad.reset) {
             /* START: back to the grid */
             race_begin(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
+            vrx_race_set_reverse(&g_race, 1);
         }
         if (pad.car) {
-            car_next(); /* looks only: the race goes on */
+            car_next();
+            vrx_race_set_reverse(&g_race, 1);
         }
         if (pad.camera) {
             camera_next(); /* looks only: the race goes on */
         }
+        g_look_back = pad.look_back;
         name_fade();
         physics_start(ticks, &pad.input, STOP_NEVER, 0);
         draw_world();
         draw_hud();
         frame_end();
+    }
+    g_look_back = false;
+    sound_off();
+}
+
+void sat_game_run(void)
+{
+    menu_open open = MENU_MAIN;
+
+    while (true) {
+        menu_run(NULL, 0, NULL, open);
+        game_init(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
+        if (g_career_race) {
+            career_race_run();
+            open = MENU_RESULT;
+        } else {
+            arcade_race_run();
+            open = MENU_RACE_OVER;
+        }
     }
 }
 
@@ -1358,7 +1401,7 @@ void sat_game_run_menu(int screen, int car, int circuit)
     script[n] = '\0';
     g_car_model = 0;
     g_circuit = VRX_CIRCUIT_TEST;
-    menu_run(script, screen >= 3 ? 0 : 600, &times, false); /* 20 s */
+    menu_run(script, screen >= 3 ? 0 : 600, &times, MENU_MAIN); /* 20 s */
     sat_host_printf("MENU, screen %d, script \"%s\"\n", screen, script);
     sat_host_printf("%lu pictures; CPU us avg %lu max %lu; VDP1 max %lu us; "
                     "quads max %lu\n",

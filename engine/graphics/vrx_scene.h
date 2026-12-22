@@ -57,6 +57,8 @@ typedef struct vrx_render_scene {
     int camera_look_at;      /* 1 = aim at camera_target instead of using
                               * yaw/pitch; camera_follow == 0 only (D-S3-38) */
     fx32 camera_target[3];   /* m; used when camera_look_at == 1 */
+    fx32 camera_zoom;        /* 0 = none: 90 degrees across; 2 = twice as
+                              * large, and so on (D-CRR-13) */
 } vrx_render_scene;
 
 /* Copy the car fields and the tick from the simulation (D-S3-28: its state is

@@ -44,6 +44,11 @@
  * VRX_ROAD_MARKS_AHEAD_DASH (60 m) and skid marks to
  * VRX_ROAD_MARKS_AHEAD_SKID (45 m) only. Further on they are about a pixel
  * wide, and each corner costs about 10 us. */
+/* On the Saturn, normally the marks ahead of the given segment; with `on`
+ * as far behind it as well, for views that do not look along the lap: the
+ * look-back and the replay cameras (D-CRR-11). */
+void vrx_road_marks_both_ways(int on);
+
 #define VRX_ROAD_MARKS_BEHIND     2
 #define VRX_ROAD_MARKS_AHEAD      48
 #define VRX_ROAD_MARKS_AHEAD_DASH 32

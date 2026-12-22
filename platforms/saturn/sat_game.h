@@ -6,17 +6,20 @@
  * ticks, so the car and the lap clock keep real time. The ticks run on the
  * second CPU while this one draws the picture before (D-S5-33).
  *
- * Pad 1: left/right steer, A or C throttle, B brake, START back to the start
- * line, X the stage times, Y the next car, R or Z the next circuit and a new
- * race on it, L held + R or Z the determinism check, L alone (on release)
- * the next camera (D-CAMSW-1). */
+ * Pad 1: left/right steer, A or C throttle, B brake and, held at a
+ * standstill, reverse; R, Z or X held looks back (D-CRR-11); START back to
+ * the start line, or after the finish on to the result, which comes by
+ * itself after 5 s (D-CRR-10); L alone (on release) the next camera
+ * (D-CAMSW-1); Y the next car. With L held: Y the next circuit and a new
+ * race on it, X the stage times, R or Z the determinism check. */
 
 #include <stdbool.h>
 
 /* The pre-race menus (D-MENU-1..3), then drive with the pad. Career races
- * (D-CRR-4) go back to the menus after each one. Never returns.
+ * (D-CRR-4) and arcade races go back to the menus after each one. Never
+ * returns.
  *
- * In a career race Y, R, Z, the determinism check and the restart are off;
+ * In a career race Y, the determinism check and the restart are off;
  * START goes on after the finish, L held + START retires. */
 void sat_game_run(void);
 

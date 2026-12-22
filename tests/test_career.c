@@ -158,6 +158,23 @@ VRX_TEST(career_race_setup)
     VRX_ASSERT(vrx_race_damage_on(&r) && vrx_race_damage(&r) == c.damage);
 }
 
+VRX_TEST(career_race_goes_on_by_itself)
+{
+    static vrx_race r;
+
+    memset(&r, 0, sizeof r);
+    r.phase = VRX_RACE_RUNNING;
+    r.player.tick = 9000;
+    VRX_ASSERT(!vrx_race_over(&r));
+    r.phase = VRX_RACE_FINISHED;
+    r.finish_tick[0] = 9000;
+    VRX_ASSERT(!vrx_race_over(&r));
+    r.player.tick = 9299;
+    VRX_ASSERT(!vrx_race_over(&r));
+    r.player.tick = 9300;
+    VRX_CHECK(vrx_race_over(&r), "5 s after the finish");
+}
+
 VRX_TEST(career_save)
 {
     uint8_t bytes[VRX_CAREER_SAVE_BYTES];
@@ -354,6 +371,36 @@ VRX_TEST(career_screens)
     press(&m, "a");
     VRX_ASSERT(m.screen == VRX_MENU_MAIN);
 
+    /* After an arcade race (D-CRR-10): again, the replay, the menu. */
+    vrx_menu_init(&m, 2, VRX_CIRCUIT_TRIAL_MOUNTAIN);
+    vrx_menu_set_career(&m, &c);
+    vrx_menu_race_over(&m, 3, 6);
+    check_screen(&m);
+    VRX_ASSERT(press(&m, "a") == 1 && !m.replay && !m.career_race &&
+               m.car == 2 && m.circuit == VRX_CIRCUIT_TRIAL_MOUNTAIN);
+    vrx_menu_race_over(&m, 3, 6);
+    press(&m, "da");
+    VRX_ASSERT(m.screen == VRX_MENU_MAIN); /* no replay: skipped */
+    vrx_menu_race_over(&m, 6, 6);
+    vrx_menu_set_replay(&m, 1);
+    check_screen(&m);
+    VRX_ASSERT(press(&m, "da") == 1 && m.replay &&
+               m.circuit == VRX_CIRCUIT_TRIAL_MOUNTAIN);
+
+    /* The career's result with a replay. */
+    vrx_menu_init(&m, 0, 0);
+    vrx_menu_set_career(&m, &c);
+    vrx_menu_career_result(&m);
+    vrx_menu_set_replay(&m, 1);
+    check_screen(&m);
+    VRX_ASSERT(press(&m, "ra") == 1 && m.replay && !m.career_race);
+    vrx_menu_init(&m, 0, 0);
+    vrx_menu_set_career(&m, &c);
+    vrx_menu_career_result(&m);
+    vrx_menu_set_replay(&m, 1);
+    VRX_ASSERT(press(&m, "a") == 0 && m.screen == VRX_MENU_CAREER_END);
+    press(&m, "a");
+
     /* Without the damage option there is no repair row; off-road there is
      * no car to pick. */
     press(&m, "adara");
@@ -371,6 +418,7 @@ const vrx_test_case vrx_career_tests[] = {
     { "career: upgrades and repairs", career_shop },
     { "career: rivals upgrade", career_rivals_upgrade },
     { "career: race setup", career_race_setup },
+    { "career: on after 5 seconds", career_race_goes_on_by_itself },
     { "career: save", career_save },
     { "career: save of version 1", career_save_version_1 },
     { "career: screens", career_screens },

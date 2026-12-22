@@ -305,6 +305,12 @@ void vrx_race_step_telemetry(vrx_race *r, const vrx_sim_input *player_input,
     vrx_prof_leave(prof);
 }
 
+int vrx_race_over(const vrx_race *r)
+{
+    return r->phase == VRX_RACE_FINISHED &&
+           r->player.tick - r->finish_tick[0] >= VRX_RACE_OVER_TICKS;
+}
+
 uint32_t vrx_race_hash(const vrx_race *r)
 {
     uint32_t h = vrx_state_hash(&r->player);

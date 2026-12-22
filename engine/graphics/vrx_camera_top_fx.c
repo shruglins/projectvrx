@@ -83,6 +83,7 @@ void vrx_top_camera_fx_update(vrx_top_camera_fx *cam,
                    ? (fx_turn)((cam->heading + 0x8000u) >> 16)
                    : (fx_turn)0;
     scene->camera_follow = 0;
+    scene->camera_zoom = 0;
     scene->camera_look_at = 0;
     scene->camera_yaw = view_yaw;
     scene->camera_pitch = (fx_turn)-TOP_PITCH;

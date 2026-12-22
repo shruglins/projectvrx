@@ -105,6 +105,7 @@ void vrx_top_camera_update(vrx_top_camera *cam, const vrx_sim_state *sim,
     up = sinf(pitch) * TOP_DIST;
 
     scene->camera_follow = 0;
+    scene->camera_zoom = 0;
     scene->camera_look_at = 0;
     scene->camera_yaw = rad_to_turn(view_yaw);
     scene->camera_pitch = rad_to_turn(-pitch);

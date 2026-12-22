@@ -95,6 +95,7 @@ void vrx_chase_camera_fx_update(vrx_chase_camera_fx *cam,
     ahead = CAM_AHEAD + cam->speed / 10;
 
     scene->camera_follow = 0;
+    scene->camera_zoom = 0;
     scene->camera_look_at = 1;
     scene->camera_position[0] =
         v->position[0] - fx32_mul(fx_sin(heading), dist);
@@ -104,4 +105,18 @@ void vrx_chase_camera_fx_update(vrx_chase_camera_fx *cam,
     scene->camera_target[0] = v->position[0] + fx32_mul(fx_sin(yaw), ahead);
     scene->camera_target[1] = cam->height + CAM_TARGET_HEIGHT;
     scene->camera_target[2] = v->position[2] + fx32_mul(fx_cos(yaw), ahead);
+}
+
+void vrx_camera_look_back(vrx_render_scene *scene)
+{
+    const fx32 *car = scene->car_position;
+    fx_vec3 d = { car[0] - scene->camera_position[0], VRX_ZERO,
+                  car[2] - scene->camera_position[2] };
+    fx32 dist = fx_vec3_len(d);
+    fx32 sn = fx_sin(scene->car_yaw), cs = fx_cos(scene->car_yaw);
+
+    scene->camera_position[0] = car[0] + fx32_mul(sn, dist);
+    scene->camera_position[2] = car[2] + fx32_mul(cs, dist);
+    scene->camera_target[0] = car[0] - fx32_mul(sn, CAM_AHEAD);
+    scene->camera_target[2] = car[2] - fx32_mul(cs, CAM_AHEAD);
 }

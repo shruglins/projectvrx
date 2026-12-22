@@ -46,6 +46,12 @@ typedef struct vrx_view {
     int far;   /* the whole-circuit view (D-CAMSW-4): cars and trees are
                 * a few pixels, drawn as one quad each. Set by the caller
                 * after vrx_view_set, which clears it. */
+    int back;  /* looks back along the lap (D-CRR-11): hills that hide cars
+                * are looked for behind the near segment. As `far`. */
+    /* The turns with the zoom (D-CRR-13), for x and y in view space: at
+     * zoom 1 the same as cos_yaw, sin_yaw, cos_pitch and sin_pitch. */
+    fx32 zoom; /* 0 = none */
+    fx32 zoom_cos_yaw, zoom_sin_yaw, zoom_cos_pitch, zoom_sin_pitch;
 } vrx_view;
 
 /* A corner in view space (+X right, +Y up, +Z into the screen) and on the

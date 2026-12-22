@@ -30,4 +30,9 @@ void vrx_chase_camera_fx_update(vrx_chase_camera_fx *cam,
                                 const vrx_sim_state *sim,
                                 vrx_render_scene *scene);
 
+/* Look back (D-CRR-11), both backends: after the chase camera of either kind
+ * has filled the scene, put its camera the same distance ahead of the car,
+ * looking back past it. The height stays. */
+void vrx_camera_look_back(vrx_render_scene *scene);
+
 #endif /* VRX_GRAPHICS_VRX_CAMERA_FX_H */

@@ -36,6 +36,18 @@ void vrx_view_set(vrx_view *view, const vrx_render_scene *scene)
     view->cos_pitch = fx_cos(pitch);
     view->steep = view->sin_pitch < -45875; /* sin(44.4 deg) */
     view->far = 0;
+    view->back = 0;
+    view->zoom = scene->camera_zoom;
+    view->zoom_cos_yaw = view->cos_yaw;
+    view->zoom_sin_yaw = view->sin_yaw;
+    view->zoom_cos_pitch = view->cos_pitch;
+    view->zoom_sin_pitch = view->sin_pitch;
+    if (scene->camera_zoom > 0) {
+        view->zoom_cos_yaw = fx32_mul(view->cos_yaw, scene->camera_zoom);
+        view->zoom_sin_yaw = fx32_mul(view->sin_yaw, scene->camera_zoom);
+        view->zoom_cos_pitch = fx32_mul(view->cos_pitch, scene->camera_zoom);
+        view->zoom_sin_pitch = fx32_mul(view->sin_pitch, scene->camera_zoom);
+    }
 }
 
 int vrx_view_horizon(const vrx_view *view)
@@ -46,7 +58,7 @@ int vrx_view_horizon(const vrx_view *view)
         return view->sin_pitch < 0 ? 0 : VRX_QUADS_HEIGHT;
     }
     row = VRX_QUADS_CENTER_Y +
-          (int)(fx32_div(view->sin_pitch, view->cos_pitch) *
+          (int)(fx32_div(view->zoom_sin_pitch, view->cos_pitch) *
                 (int64_t)VRX_QUADS_FOCAL_Y >> 16);
     return row < 0 ? 0 : row > VRX_QUADS_HEIGHT ? VRX_QUADS_HEIGHT : row;
 }
@@ -126,8 +138,8 @@ void vrx_view_point(const vrx_view *view, fx32 x, fx32 y, fx32 z,
     y -= view->pos[1];
     z -= view->pos[2];
     ahead = mul2(x, view->sin_yaw, z, view->cos_yaw);
-    out->x = mul2(x, view->cos_yaw, z, -view->sin_yaw);
-    out->y = mul2(y, view->cos_pitch, ahead, -view->sin_pitch);
+    out->x = mul2(x, view->zoom_cos_yaw, z, -view->zoom_sin_yaw);
+    out->y = mul2(y, view->zoom_cos_pitch, ahead, -view->zoom_sin_pitch);
     out->z = mul2(y, view->sin_pitch, ahead, view->cos_pitch);
     vrx_view_project(out);
 }

@@ -49,8 +49,8 @@ static void frame_set(frame *f, const vrx_view *v, const fx_mat3 *R,
         fx32 *out = i < 3 ? f->axis[i] : f->origin;
         fx32 ahead = dot3(x, v->sin_yaw, z, v->cos_yaw, 0, 0);
 
-        out[0] = dot3(x, v->cos_yaw, z, -v->sin_yaw, 0, 0);
-        out[1] = dot3(y, v->cos_pitch, ahead, -v->sin_pitch, 0, 0);
+        out[0] = dot3(x, v->zoom_cos_yaw, z, -v->zoom_sin_yaw, 0, 0);
+        out[1] = dot3(y, v->zoom_cos_pitch, ahead, -v->zoom_sin_pitch, 0, 0);
         out[2] = dot3(y, v->sin_pitch, ahead, v->cos_pitch, 0, 0);
     }
     f->eye.x = -dot3(d[0], R->m[0][0], d[1], R->m[1][0], d[2], R->m[2][0]);
@@ -601,9 +601,9 @@ static void posts_setup(const vrx_view *view, post_setup *s,
     fx32 y = -view->pos[1];
     fx32 sn = view->sin_pitch < 0 ? -view->sin_pitch : view->sin_pitch;
 
-    s->y_cos = (int64_t)y * view->cos_pitch;
+    s->y_cos = (int64_t)y * view->zoom_cos_pitch;
     s->y_sin = (int64_t)y * view->sin_pitch;
-    s->top_y = fx32_mul(PANEL_HEIGHT, view->cos_pitch);
+    s->top_y = fx32_mul(PANEL_HEIGHT, view->zoom_cos_pitch);
     s->top_z = fx32_mul(PANEL_HEIGHT, view->sin_pitch);
     s->slack = (y < 0 ? -y : y) + VRX_ONE;
     s->relief = vrx_track_has_relief();
@@ -620,7 +620,7 @@ static int post_turn(const vrx_view *view, const post_setup *s,
                      const vrx_scenery_point *p, post_view *out)
 {
     fx32 x = p->x - view->pos[0], z = p->z - view->pos[2];
-    fx32 side = dot3(x, view->cos_yaw, z, -view->sin_yaw, 0, 0);
+    fx32 side = dot3(x, view->zoom_cos_yaw, z, -view->zoom_sin_yaw, 0, 0);
     fx32 ahead = dot3(x, view->sin_yaw, z, view->cos_yaw, 0, 0);
     fx32 reach = (ahead > 0 ? ahead : 0) + s->slack; /* depth at most */
 
@@ -642,16 +642,17 @@ static void post_finish(const vrx_view *view, const post_setup *s,
         fx32 y = scn->post[side][i].y - view->pos[1];
         fx32 wall = scn->post_top[side][i];
 
-        out->foot.y = dot3(y, view->cos_pitch, ahead, -view->sin_pitch, 0, 0);
+        out->foot.y = dot3(y, view->zoom_cos_pitch, ahead,
+                           -view->zoom_sin_pitch, 0, 0);
         out->foot.z = dot3(y, view->sin_pitch, ahead, view->cos_pitch, 0, 0);
         if (wall != 0) {
             wall -= scn->post[side][i].y + WALL_GAP;
-            top_y = fx32_mul(wall, view->cos_pitch);
+            top_y = fx32_mul(wall, view->zoom_cos_pitch);
             top_z = fx32_mul(wall, view->sin_pitch);
         }
     } else {
         out->foot.y =
-            (fx32)((s->y_cos - (int64_t)ahead * view->sin_pitch) >> 16);
+            (fx32)((s->y_cos - (int64_t)ahead * view->zoom_sin_pitch) >> 16);
         out->foot.z =
             (fx32)((s->y_sin + (int64_t)ahead * view->cos_pitch) >> 16);
     }
@@ -874,6 +875,7 @@ static void draw_tree(vrx_quad_list *list, const vrx_view *view,
         { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 }
     };
     const fx32 r = 69511; /* 1.5 m * 0.7071 */
+    fx32 half = view->zoom > 0 ? fx32_mul(CM(15), view->zoom) : CM(15);
     fx32 h = t->height;
     fx32 low = h * 3 / 10, high = h - low;
     vrx_view_vertex v[4], apex, trunk[4];
@@ -892,10 +894,10 @@ static void draw_tree(vrx_quad_list *list, const vrx_view *view,
     vrx_view_point(view, t->x, h * 2 / 5, t->z, &trunk[3]);
     trunk[1] = trunk[0];
     trunk[2] = trunk[3];
-    trunk[0].x -= CM(15);
-    trunk[3].x -= CM(15);
-    trunk[1].x += CM(15);
-    trunk[2].x += CM(15);
+    trunk[0].x -= half;
+    trunk[3].x -= half;
+    trunk[1].x += half;
+    trunk[2].x += half;
     for (k = 0; k < 4; k++) {
         vrx_view_project(&trunk[k]);
         vrx_view_point(view, t->x + corner[k][0] * r, low,
@@ -1054,7 +1056,8 @@ static void crests_find(const vrx_view *view, int near_segment)
     }
     count = trk->header.segment_count;
     for (k = 0; k < CREST_WALK && k < count / 2; k += CREST_STEP) {
-        const vrx_track_segment *s = &segs[(near_segment + k) % count];
+        const vrx_track_segment *s =
+            &segs[(near_segment + (view->back ? count - k : k)) % count];
         fx32 dx = s->center[0] - view->pos[0], dz = s->center[2] - view->pos[2];
         fx32 ahead = dot3(dx, view->sin_yaw, dz, view->cos_yaw, 0, 0);
         fx32 side, slope, half;

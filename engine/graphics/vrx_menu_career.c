@@ -17,6 +17,9 @@ enum {
     HUB_ROWS
 };
 
+/* Items of the screen after an arcade race. */
+enum { OVER_AGAIN = 0, OVER_REPLAY, OVER_MENU, OVER_ITEMS };
+
 static const char *const g_area_label[VRX_CAREER_AREAS] = {
     "MAX SPEED", "ACCELERATION", "TYRE GRIP", "BRAKES"
 };
@@ -48,6 +51,19 @@ void vrx_menu_career_result(vrx_menu *menu)
     vrx_menu_go(menu, VRX_MENU_CAREER_RESULT, 0);
 }
 
+void vrx_menu_race_over(vrx_menu *menu, int place, int cars)
+{
+    menu->place = (uint8_t)place;
+    menu->cars = (uint8_t)cars;
+    vrx_menu_go(menu, VRX_MENU_RACE_OVER, OVER_AGAIN);
+}
+
+void vrx_menu_set_replay(vrx_menu *menu, int on)
+{
+    menu->has_replay = on != 0;
+    menu->changes++;
+}
+
 static int item_count(const vrx_menu *menu)
 {
     switch (menu->screen) {
@@ -59,6 +75,10 @@ static int item_count(const vrx_menu *menu)
         return VRX_CAR_SALOON_COUNT;
     case VRX_MENU_CAREER_HUB:
         return HUB_ROWS;
+    case VRX_MENU_CAREER_RESULT:
+        return 1 + menu->has_replay; /* CONTINUE, WATCH REPLAY */
+    case VRX_MENU_RACE_OVER:
+        return OVER_ITEMS;
     default:
         return 1;
     }
@@ -66,7 +86,11 @@ static int item_count(const vrx_menu *menu)
 
 static int row_shown(const vrx_menu *menu, int row)
 {
-    return row != HUB_REPAIR || menu->career->damage_on;
+    if (menu->screen == VRX_MENU_RACE_OVER) {
+        return row != OVER_REPLAY || menu->has_replay;
+    }
+    return menu->screen != VRX_MENU_CAREER_HUB || row != HUB_REPAIR ||
+           menu->career->damage_on;
 }
 
 /* The hub's confirm; 1 when the race starts. */
@@ -97,12 +121,41 @@ static int hub_confirm(vrx_menu *menu)
     return 0;
 }
 
+/* The replay instead of a race; 1 like a race that starts. */
+static int start_replay(vrx_menu *menu)
+{
+    menu->accepted = 1;
+    menu->replay = 1;
+    vrx_menu_go(menu, VRX_MENU_START, 0);
+    return 1;
+}
+
+static int race_over_confirm(vrx_menu *menu)
+{
+    menu->accepted = 1;
+    if (menu->cursor == OVER_REPLAY) {
+        return start_replay(menu);
+    }
+    if (menu->cursor == OVER_AGAIN) {
+        vrx_menu_go(menu, VRX_MENU_START, 0);
+        return 1;
+    }
+    vrx_menu_go(menu, VRX_MENU_MAIN, VRX_MENU_ARCADE);
+    return 0;
+}
+
 static int confirm(vrx_menu *menu)
 {
     vrx_career *c = menu->career;
 
     if (menu->screen == VRX_MENU_CAREER_HUB) {
         return hub_confirm(menu);
+    }
+    if (menu->screen == VRX_MENU_RACE_OVER) {
+        return race_over_confirm(menu);
+    }
+    if (menu->screen == VRX_MENU_CAREER_RESULT && menu->cursor == 1) {
+        return start_replay(menu);
     }
     menu->accepted = 1;
     switch (menu->screen) {
@@ -182,6 +235,9 @@ static void back(vrx_menu *menu)
     case VRX_MENU_CAREER_RESULT:
     case VRX_MENU_CAREER_YEAR:
         break; /* confirm goes on; nothing to go back to */
+    case VRX_MENU_RACE_OVER:
+        vrx_menu_go(menu, VRX_MENU_MAIN, VRX_MENU_ARCADE);
+        break;
     default:
         vrx_menu_go(menu, VRX_MENU_MAIN, VRX_MENU_CAREER);
         break;
@@ -191,11 +247,12 @@ static void back(vrx_menu *menu)
 int vrx_menu_career_update(vrx_menu *menu, const vrx_menu_input *in)
 {
     int sideways = menu->screen == VRX_MENU_CAREER_CATEGORY ||
-                   menu->screen == VRX_MENU_CAREER_CAR;
+                   menu->screen == VRX_MENU_CAREER_CAR ||
+                   menu->screen == VRX_MENU_CAREER_RESULT;
     int step = sideways ? in->right - in->left : in->down - in->up;
     int to = menu->cursor + step;
 
-    if (menu->screen == VRX_MENU_CAREER_HUB && !row_shown(menu, to)) {
+    if (!row_shown(menu, to)) {
         to += step;
     }
     if (to != menu->cursor && to >= 0 && to < item_count(menu)) {
@@ -444,7 +501,7 @@ static void layout_hub(page *p)
     for (row = 0; row < HUB_ROWS; row++) {
         if (row_shown(p->menu, row)) {
             hub_row(p, row, rx, rows_y, rw, 19 * u);
-            rows_y += 22 * u;
+            rows_y += 21 * u;
         }
     }
 }
@@ -497,6 +554,40 @@ static void layout_table(page *p, const uint16_t *points, int gained, int y)
     }
 }
 
+/* A button with its label in the middle. */
+static void button(page *p, int item, int x, int y, int w, int h, int scale,
+                   const char *label)
+{
+    int color = item == p->menu->cursor ? VRX_COLOR_MENU_YELLOW
+                                        : VRX_COLOR_MENU_TEXT;
+
+    vrx_menu_add(p->b, VRX_MENU_FILL, VRX_COLOR_MENU_PANEL, x, y, w, h);
+    vrx_menu_frame(p->b, item == p->menu->cursor ? VRX_COLOR_MENU_YELLOW
+                                                 : VRX_COLOR_MENU_BLACK,
+                   x, y, w, h, 2 * p->u);
+    vrx_menu_text(p->b, x + w / 2, y + (h - 7 * scale) / 2, scale, color,
+                  label);
+}
+
+static void layout_race_over(page *p)
+{
+    static const char *const label[OVER_ITEMS] = { "RACE AGAIN",
+                                                   "WATCH REPLAY",
+                                                   "MAIN MENU" };
+    int u = p->u, bw = p->w * 3 / 5, bh = 22 * u, y = p->h * 32 / 100, i;
+    char *s = words(p);
+
+    snprintf(s, WORDS_SIZE, "YOU FINISHED P%d OF %d", p->menu->place,
+             p->menu->cars);
+    heading(p, vrx_menu_circuit_label(p->menu->circuit), s, KEYS_BOTH);
+    for (i = 0; i < OVER_ITEMS; i++) {
+        if (row_shown(p->menu, i)) {
+            button(p, i, (p->w - bw) / 2, y, bw, bh, 2 * u, label[i]);
+            y += bh + 8 * u;
+        }
+    }
+}
+
 static void layout_result(page *p)
 {
     const vrx_career *c = p->menu->career;
@@ -509,7 +600,7 @@ static void layout_result(page *p)
     snprintf(s, WORDS_SIZE, "YOU FINISHED P%d", place);
     heading(p, vrx_menu_circuit_label(
                    vrx_career_circuit(c->category, c->races - 1)),
-            s, KEYS_GO);
+            s, p->menu->has_replay ? "A / ENTER: SELECT" : KEYS_GO);
     layout_table(p, c->year_points, 1, y);
     s = words(p);
     snprintf(s, WORDS_SIZE, "%d POINTS TO SPEND", (int)c->points);
@@ -517,7 +608,15 @@ static void layout_result(page *p)
     if (c->damage_on) {
         s = words(p);
         snprintf(s, WORDS_SIZE, "CAR DAMAGE %d%%", percent(c->damage));
-        vrx_menu_text(p->b, p->w / 2, y + 115 * u, u, VRX_COLOR_MENU_TEXT, s);
+        vrx_menu_text(p->b, p->w / 2, y + 113 * u, u, VRX_COLOR_MENU_TEXT, s);
+    }
+    if (p->menu->has_replay) {
+        int bw = p->w * 36 / 100, gap = p->w * 4 / 100;
+        int x = (p->w - 2 * bw - gap) / 2;
+
+        button(p, 0, x, y + 124 * u, bw, 17 * u, u, "CONTINUE");
+        button(p, 1, x + bw + gap, y + 124 * u, bw, 17 * u, u,
+               "WATCH REPLAY");
     }
 }
 
@@ -604,6 +703,9 @@ void vrx_menu_career_layout(vrx_menu *menu, vrx_menu_builder *b, int w,
         break;
     case VRX_MENU_CAREER_RESULT:
         layout_result(&p);
+        break;
+    case VRX_MENU_RACE_OVER:
+        layout_race_over(&p);
         break;
     default:
         layout_standings(&p);

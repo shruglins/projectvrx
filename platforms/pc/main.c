@@ -9,12 +9,14 @@
  * (2026-12-20; or start with "bmw", "focus" or "mx5"), V next camera
  * (chase, top-down north up, top-down turning, whole circuit, whole circuit
  * map; or --camera=chase, top, top-rotate, circuit or map, D-CAMSW-1),
- * Esc/Q quit) while the simulation runs in real time against the wall
+ * B held looks back, Esc/Q quit) while the simulation runs in real time against the wall
  * clock. With a window the pre-race menus come first (D-MENU-1..3): arrows
  * or WASD move, Enter or Space select, Backspace back; they pick the car and
  * the circuit, and "--no-menu" skips them. CAREER in the menus is the career
- * mode (D-CRR-1..5): there R, C and M are off, Enter after the finish goes
- * back to the menus, Backspace twice gives the race up. The accumulator-based
+ * mode (D-CRR-1..5): there R, C and M are off and Backspace twice gives the
+ * race up. After the finish Enter, or 5 seconds, goes on to the result
+ * (D-CRR-10); without the menus the race just goes on. The brake held at a
+ * standstill selects reverse (D-CRR-8). The accumulator-based
  * fixed-timestep loop is unchanged (spec section 7):
  * ticks_due = floor(elapsed_us * 3 / 50000), catch-up
  * capped at MAX_TICKS_PER_FRAME per iteration so one slow frame cannot
@@ -50,6 +52,7 @@
 
 #ifdef _WIN32
 #include "graphics/vrx_camera.h"
+#include "graphics/vrx_camera_fx.h"
 #include "graphics/vrx_camera_top.h"
 #include "graphics/vrx_debug_view.h"
 #include "graphics/vrx_overview_camera.h"
@@ -88,6 +91,7 @@ typedef struct pc_keys {
     int circuit;     /* edge since last poll: next circuit (C, S5-8) */
     int car;         /* edge since last poll: next car model (M) */
     int view;        /* edge since last poll: next camera view (V) */
+    int look_back;   /* held (B; Windows only) */
     vrx_menu_input menu; /* edges for the pre-race menus (D-MENU-3) */
 } pc_keys;
 
@@ -161,6 +165,7 @@ static void pc_keys_poll(pc_keys *keys)
     prev_car = car_key;
     keys->view = view_key && !prev_view;
     prev_view = view_key;
+    keys->look_back = pc_key_down('B');
     {
         /* Menu edges: arrows or WASD move, Enter or Space confirm,
          * Backspace back. */
@@ -327,6 +332,7 @@ static void pc_keys_poll(pc_keys *keys)
     keys->circuit = g_pending_circuit;
     keys->car = g_pending_car;
     keys->view = g_pending_view;
+    keys->look_back = 0;
     g_pending_view = 0;
     memset(&keys->menu, 0, sizeof keys->menu); /* no menu here */
     g_pending_reset = 0;
@@ -378,6 +384,8 @@ static void overview_refit(void)
                                                  : VRX_OVERVIEW_TILTED);
     }
 }
+
+static int g_look_back; /* B held: the chase camera looks back (D-CRR-11) */
 
 static vrx_sound g_sound; /* D-SND-6 */
 
@@ -434,6 +442,8 @@ static void scene_from_sim(vrx_render_scene *scene, const vrx_sim_state *sim)
                               g_view == VRX_CAMERA_TOP_TURN ? VRX_TOP_ROTATE
                                                             : VRX_TOP_FIXED,
                               scene);
+    } else if (g_look_back) {
+        vrx_camera_look_back(scene);
     }
 }
 
@@ -605,11 +615,15 @@ static void career_store(void)
     }
 }
 
+/* What the menus open on. */
+enum { MENU_MAIN, MENU_RESULT, MENU_RACE_OVER };
+
 /* The pre-race menus (D-MENU-1..3), 60 pictures a second, until a race is
  * picked: then *car, *circuit and g_career_race hold it and it returns 1.
- * `result`: open on the result of the career race just counted. Esc, Q or
- * closing the window returns 0. */
-static int run_menu(int *car, int *circuit, int result)
+ * `open`: MENU_RESULT for the result of the career race just counted,
+ * MENU_RACE_OVER after an arcade race. Esc, Q or closing the window returns
+ * 0. */
+static int run_menu(int *car, int *circuit, int open)
 {
     vrx_menu menu;
     uint32_t saved;
@@ -618,8 +632,10 @@ static int run_menu(int *car, int *circuit, int result)
 
     vrx_menu_init(&menu, *car, *circuit);
     vrx_menu_set_career(&menu, &g_career);
-    if (result) {
+    if (open == MENU_RESULT) {
         vrx_menu_career_result(&menu);
+    } else if (open == MENU_RACE_OVER) {
+        vrx_menu_race_over(&menu, g_race.finish_place[0], g_race.car_count);
     }
     saved = menu.career_changes;
     for (;;) {
@@ -659,8 +675,8 @@ static int run_menu(int *car, int *circuit, int result)
     return 1;
 }
 
-/* What the career race waits for, over the picture. */
-static void career_prompt_draw(const vrx_race *race, int retiring)
+/* What the race waits for, over the picture. */
+static void race_prompt_draw(const vrx_race *race, int retiring)
 {
     static const vrx_rgb yellow = { 255, 220, 60 };
     const char *text = race->phase == VRX_RACE_FINISHED
@@ -699,6 +715,7 @@ static void start_race(vrx_race *race, int circuit)
 #ifdef _WIN32
     if (g_career_race) {
         vrx_career_race_start(&g_career, race);
+        vrx_race_set_reverse(race, 1);
         g_car_model = race->player.vehicle.car;
         return;
     }
@@ -706,6 +723,7 @@ static void start_race(vrx_race *race, int circuit)
     race_cars(circuit, cars);
     vrx_race_start_cars(race, RACE_CARS, RACE_PLAYER_SLOT,
                         VRX_RACE_LAPS_DEFAULT, cars);
+    vrx_race_set_reverse(race, 1);
 }
 
 int main(int argc, char **argv)
@@ -721,6 +739,7 @@ int main(int argc, char **argv)
     int quit = 0;
 #ifdef _WIN32
     int have_window = 0; /* S3a: render window created? */
+    int menus = 0;       /* a window, and no --no-menu */
     int debug_view = 0;  /* S3d: F1 toggles it */
     uint32_t retire_until = 0; /* tick until a second Backspace retires */
     vrx_sim_telemetry wheel_telemetry = { 0 };
@@ -736,8 +755,8 @@ int main(int argc, char **argv)
            vrx_core_name(), vrx_core_version());
 #ifdef _WIN32
     printf("drive: W/Up=throttle  S/Down=brake  A/D or Left/Right=steer"
-           "  R=reset  C=next circuit  M=next car  V=camera  F1=debug view"
-           "  Esc/Q=quit\n");
+           "  R=reset  C=next circuit  M=next car  V=camera  B=look back"
+           "  F1=debug view  Esc/Q=quit\n");
 #else
     printf("drive: W/Up=throttle  S/Down=brake  A/D or Left/Right=steer"
            "  R=reset  C=next circuit  M=next car  V=camera  Q=quit\n");
@@ -775,8 +794,8 @@ int main(int argc, char **argv)
     /* The menus come first with a window (D-MENU-1); they pick the car
      * and the circuit. */
     (void)pc_career_load(&g_career);
-    if (have_window && menu_from_args(argc, argv) &&
-        !run_menu(&g_car_model, &circuit, 0)) {
+    menus = have_window && menu_from_args(argc, argv);
+    if (menus && !run_menu(&g_car_model, &circuit, MENU_MAIN)) {
         vrx_render_shutdown();
         pc_sound_shutdown();
         pc_render_shutdown();
@@ -812,23 +831,36 @@ int main(int argc, char **argv)
 #ifdef _WIN32
         quit |= pc_render_poll_quit(); /* window close == Esc/Q */
         debug_view ^= keys.debug;
-        if (g_career_race) {
-            /* No restarts and no other car or circuit in the career. */
+        if (keys.look_back != g_look_back) {
+            g_look_back = keys.look_back;
+            /* Both snapshots, as for V below. */
+            scene_from_sim(&scene_now, sim_p);
+            scene_from_sim(&scene_prev, sim_p);
+        }
+        if (menus) {
             int over = race->phase == VRX_RACE_FINISHED;
-            int leave = over && keys.menu.confirm;
+            /* Enter, or by itself after 5 s (D-CRR-10). */
+            int leave = over && (keys.menu.confirm || vrx_race_over(race));
 
-            keys.reset = keys.circuit = keys.car = 0;
-            if (!over && keys.menu.back) {
-                leave = sim_p->tick < retire_until;
-                retire_until = sim_p->tick + 3 * VRX_SIM_HZ;
+            if (g_career_race) {
+                /* No restarts and no other car or circuit in the career. */
+                keys.reset = keys.circuit = keys.car = 0;
+                if (!over && keys.menu.back) {
+                    leave = sim_p->tick < retire_until;
+                    retire_until = sim_p->tick + 3 * VRX_SIM_HZ;
+                }
             }
             if (leave && !quit) {
-                vrx_career_race_end(&g_career, race, !over);
-                career_store();
+                if (g_career_race) {
+                    vrx_career_race_end(&g_career, race, !over);
+                    career_store();
+                }
                 retire_until = 0;
                 vrx_sound_silence(&g_sound);
                 pc_sound_update(&g_sound);
-                if (!run_menu(&g_car_model, &circuit, 1)) {
+                if (!run_menu(&g_car_model, &circuit,
+                              g_career_race ? MENU_RESULT
+                                            : MENU_RACE_OVER)) {
                     break;
                 }
                 load_circuit(circuit);
@@ -948,8 +980,8 @@ int main(int argc, char **argv)
             vrx_render_frame(&scene, g_render_fb, &g_render_timings);
             vrx_hud_draw(g_render_fb, sim_p, lap_p);
             vrx_hud_draw_race(g_render_fb, race);
-            if (g_career_race) {
-                career_prompt_draw(race, sim_p->tick < retire_until);
+            if (menus) {
+                race_prompt_draw(race, sim_p->tick < retire_until);
             }
             if (view_is_overview()) {
                 vrx_overview_marker_draw(g_render_fb, &g_overview,

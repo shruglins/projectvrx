@@ -200,6 +200,7 @@ typedef struct render_view {
     float pos[3];
     float sin_yaw, cos_yaw;
     float sin_pitch, cos_pitch;
+    float zoom;
 } render_view;
 
 static float turn_to_rad(fx_turn t)
@@ -216,8 +217,9 @@ static void view_point(const render_view *v, float x, float y, float z,
     y -= v->pos[1];
     z -= v->pos[2];
     ahead = x * v->sin_yaw + z * v->cos_yaw;
-    out[0] = (S3L_Unit)floorf(x * v->cos_yaw - z * v->sin_yaw + 0.5f);
-    out[1] = (S3L_Unit)floorf(y * v->cos_pitch - ahead * v->sin_pitch + 0.5f);
+    out[0] = (S3L_Unit)floorf((x * v->cos_yaw - z * v->sin_yaw) * v->zoom + 0.5f);
+    out[1] = (S3L_Unit)floorf((y * v->cos_pitch - ahead * v->sin_pitch) *
+                                    v->zoom + 0.5f);
     out[2] = (S3L_Unit)floorf(y * v->sin_pitch + ahead * v->cos_pitch + 0.5f);
 }
 
@@ -772,6 +774,7 @@ void vrx_render_scene_lerp(const vrx_render_scene *a,
     s.car_roll = lerp_turn(a->car_roll, b->car_roll, t);
     s.camera_yaw = lerp_turn(a->camera_yaw, b->camera_yaw, t);
     s.camera_pitch = lerp_turn(a->camera_pitch, b->camera_pitch, t);
+    s.camera_zoom = lerp_fx(a->camera_zoom, b->camera_zoom, t);
     *out = s;
 }
 
@@ -1276,7 +1279,7 @@ static void vrx_render_backdrop(uint8_t *fb, const render_view *view,
     size_t i;
 
     if (draw_ground && view->cos_pitch > 0.01f) {
-        h += view->sin_pitch / view->cos_pitch *
+        h += view->sin_pitch / view->cos_pitch * view->zoom *
              (VRX_RENDER_WIDTH * 0.5f);
         horizon = h < 0.0f ? 0
                   : h > VRX_RENDER_HEIGHT ? VRX_RENDER_HEIGHT : (int)h;
@@ -1377,6 +1380,8 @@ void vrx_render_frame(const vrx_render_scene *scene,
         fwd_z = view.cos_yaw = cosf(yaw_rad);
         view.sin_pitch = sinf(pitch_rad);
         view.cos_pitch = cosf(pitch_rad);
+        view.zoom = scene->camera_zoom > 0 ? fx32_to_float(scene->camera_zoom)
+                                           : 1.0f;
         for (i = 0; i < 3; i++) {
             view.pos[i] = (float)cam_pos[i] / 128.0f;
         }

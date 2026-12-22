@@ -118,6 +118,7 @@ void vrx_chase_camera_update(vrx_chase_camera *cam, const vrx_sim_state *sim,
     ahead = CAM_AHEAD + CAM_AHEAD_PER_SPEED * cam->speed;
 
     scene->camera_follow = 0;
+    scene->camera_zoom = 0;
     scene->camera_look_at = 1;
     scene->camera_position[0] =
         v->position[0] - to_fx(sinf(cam->heading) * dist);

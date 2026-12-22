@@ -52,6 +52,7 @@ static int g_window = -1;  /* segment the window starts from, -1 none */
 static int g_behind = VRX_ROAD_MARKS_BEHIND;
 static int g_reach_max;    /* segments */
 static int g_span_max;     /* segments */
+static int g_both_ways;    /* vrx_road_marks_both_ways */
 static fx32 g_seg_len;     /* m, mean */
 static uint16_t g_order[VRX_ROAD_MARKS_MAX];
 static uint16_t g_seg_first[VRX_TRACK_MAX_SEGMENTS + 1];
@@ -487,6 +488,11 @@ int vrx_road_marks_far_only(int index)
     return index >= 0 && index < g_count && g_marks[index].lod == LOD_FAR;
 }
 
+void vrx_road_marks_both_ways(int on)
+{
+    g_both_ways = on;
+}
+
 static void add_one(vrx_quad_list *list, const vrx_view *view,
                     int near_segment, const vrx_road_mark *m);
 
@@ -499,6 +505,10 @@ void vrx_road_marks_quads_add(vrx_quad_list *list, const vrx_view *view,
     int buckets = (VRX_ROAD_MARKS_BEHIND + VRX_ROAD_MARKS_AHEAD) / BUCKET + 3;
     int i, layer, n;
 
+    if (g_both_ways) {
+        first -= VRX_ROAD_MARKS_AHEAD;
+        buckets += VRX_ROAD_MARKS_AHEAD / BUCKET;
+    }
     if (g_count == 0 || g_offroad || near_segment < 0 ||
         near_segment >= g_segments) {
         return;
@@ -533,12 +543,23 @@ static void add_one(vrx_quad_list *list, const vrx_view *view,
     int k;
 
     d += d < 0 ? g_segments : d >= g_segments ? -g_segments : 0;
-    /* Starts too far ahead, unless it starts behind and reaches the
-     * window. */
-    if (d + m->span < g_segments && d > g_behind + m->reach) {
+    if (g_both_ways) {
+        int back;
+
+        d -= g_behind;
+        d -= d > g_segments / 2 ? g_segments : 0;
+        back = -d - m->span; /* from its near end */
+        if (d > m->reach || back > m->reach ||
+            (m->lod != LOD_BOTH &&
+             (m->lod == LOD_NEAR) !=
+                 (d < NEAR_SEGMENTS && back < NEAR_SEGMENTS))) {
+            return;
+        }
+    } else if (d + m->span < g_segments && d > g_behind + m->reach) {
+        /* Starts too far ahead, unless it starts behind and reaches the
+         * window. */
         return;
-    }
-    if (m->lod != LOD_BOTH &&
+    } else if (m->lod != LOD_BOTH &&
         (m->lod == LOD_NEAR) !=
             (d < VRX_ROAD_MARKS_BEHIND + NEAR_SEGMENTS ||
              d + m->span >= g_segments)) {
@@ -1131,7 +1152,12 @@ void vrx_road_marks_range(vrx_quad_list *list, const vrx_view *view,
         return;
     }
     d = wrap(first - g_window + g_behind);
-    if (d > g_behind + g_reach_max && d + length < g_segments) {
+    if (g_both_ways) {
+        if (d > g_behind + g_reach_max &&
+            d + length + g_span_max < g_segments - g_reach_max) {
+            return;
+        }
+    } else if (d > g_behind + g_reach_max && d + length < g_segments) {
         return; /* all of it beyond the window */
     }
     for (k = 0; k < length; k++) {
@@ -1151,7 +1177,8 @@ void vrx_road_marks_tail(vrx_quad_list *list, const vrx_view *view,
     if (g_window < 0) {
         return;
     }
-    from = wrap(g_window - g_behind - g_span_max);
+    from = wrap(g_window - g_behind - g_span_max -
+                (g_both_ways ? g_reach_max : 0));
     length = wrap(base - from);
     if (length < g_segments / 2) {
         vrx_road_marks_range(list, view, from, length);
