@@ -48,6 +48,8 @@ typedef struct vrx_hud_race {
     int lap, laps;        /* "LAP lap/laps", lap kept within 1..laps */
     int banner;           /* vrx_hud_banner */
     char banner_text[16]; /* "3", "GO", "FINISHED P2" or "" */
+    int damage;           /* percent, 0..100; -1 = car damage is off
+                           * (career mode, D-CRR-3) */
 } vrx_hud_race;
 
 void vrx_hud_race_get(vrx_hud_race *out, const struct vrx_race *race);
