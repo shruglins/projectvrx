@@ -19,3 +19,8 @@ Branch brake-lights, from main 9c139f5.
 - On the grid everyone's are on until GO (the race holds the brake).
 - Race hashes unchanged. Race quads pin 0xf20dac06 -> 0x45738b9a: colours
   only, the old value comes back with the lights kept off.
+
+## D-BRK-2 - Merged into local main (2026-12-23 00:26) - by: claude
+
+- Owner: "merge". Fast-forward 9c139f5 -> f6812ce, not pushed. No build or
+  tests on the merge (D-HUD-2).

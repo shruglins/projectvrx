@@ -1,7 +1,13 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 00:00
-Last session by: claude (career feedback)
+Last updated: 2026-12-23 00:26
+Last session by: claude (brake lights merged into local main)
+BRAKE LIGHTS (owner task 2026-12-23, D-BRK-1..2, decisions/brake_lights.md):
+branch brake-lights f6812ce, merged into local main by fast-forward
+2026-12-23 00:26 (owner: "merge"); main NOT pushed. PC build + ctest + 8 s
+launch and Saturn build green before the merge; lights not checked on screen
+by an agent, disc not run. PC: .worktrees/brake-lights/build/vrx.exe. Saturn
+(108,554 bytes free): C:/Users/admin/tools/saturn-builds/brake-lights/vrx.cue.
 CAREER FEEDBACK (owner task 2026-12-22, D-CRR-7..13): branch career-feedback
 on top of career-mode c739b74, merged into local main by fast-forward
 2026-12-22 23:54 (owner: "it's great, merge to main"); main pushed 2026-12-23 00:00. Reverse,
@@ -112,7 +118,8 @@ Open (owner decides what is next):
 - Saturn: docs/saturn_build.md (build in WSL, then tools\saturn_run.ps1).
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes);
   arguments offroad / sidewinder / maple / trial / bigdukes pick a circuit, --no-menu skips the menus.
-Last recorded green: career-feedback, PC build + all tests + 8 s launch,
+Last recorded green: brake-lights f6812ce, PC build + ctest + 8 s launch,
+Saturn build, 2026-12-23 00:18. Before that: career-feedback, PC build + all tests + 8 s launch,
 Saturn build, menu, runner 8,3,12, 2026-12-22 23:43. Before that: main 8a9ee4a, PC build + ctest + 8 s launch, Saturn
 build + runner 7,3,0, 2026-12-22 21:56. Before that: offroad-road-marks 6598c1f, PC build + ctest (D-SW-9);
 Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
