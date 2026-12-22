@@ -29,3 +29,9 @@
   clouds and trees move by the same amount.
 - Not checked: a real Saturn; the box behind the names and START: CONTINUE
   (same code, seen only behind the replay's text).
+
+## D-SKY-2 - Merged into local main (2026-12-23 00:27) - by: claude
+
+- Owner: "merge". Main had moved to e2e2034 (brake lights), so a merge commit,
+  not pushed. No build or tests on the merge (D-HUD-2): sky and brake lights
+  have not been built together yet.
