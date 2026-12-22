@@ -1,7 +1,12 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-22 21:50
-Last session by: claude (sound merged into local main)
+Last updated: 2026-12-22 21:56
+Last session by: claude (PC and Saturn built from local main)
+BUILDS FROM MAIN 8a9ee4a (2026-12-22, owner: "build"), sound + all six
+circuits, no code fixes needed. PC: .worktrees/_menu_base/build/vrx.exe
+(SDL2d.dll beside it). Saturn: C:/Users/admin/tools/saturn-builds/main-sound/
+vrx.cue + vrx.iso. Saturn text 275,296, data 160, bss 563,552 = 839,008 of
+1,032,192 bytes, 193,184 free.
 BIG DUKES (D-BD-1..2, decisions/big_dukes.md): sixth circuit, id 5,
 branch big-dukes-offroad-circuit, merged with the asphalt circuits into
 local main (owner: "merge to main"); main NOT pushed. Circuit menu is two
@@ -10,12 +15,13 @@ ASPHALT CIRCUITS (D-ASP-1..4 in decisions/asphalt_circuits.md): Maple
 Valley and Trial Mountain, branch add-maple-valley-trial-mountain from
 local main ab8d39c, merged into local main by fast-forward 2026-12-22 21:42
 (owner: "merge to main, feels great"); main NOT pushed. PC build
-+ ctest green, PC launches, Saturn disc and menu fine. No race run on the
-Saturn on either circuit yet. The main checkout is on this branch.
++ ctest green, PC launches, Saturn disc and menu fine. Saturn 7,3,0 (Maple
+Valley, 15 s, six cars, chase): same as the PC, 4 late of 449 pictures, sound
+loaded, 0 bad words. Trial Mountain not raced on the Saturn yet. The main checkout is on this branch.
 SOUND (owner task 2026-12-21/22, D-SND-1..9 in decisions/sound.md): branch
 saturn-sound-effects 327d815, merged into local main 2026-12-22 21:50 by merge commit
 1913c9f (owner: "merge"); main NOT pushed. No build or tests on the merge
-(D-HUD-2), so sound together with the three newest circuits is not built yet.
+(D-HUD-2); built together afterwards, see BUILDS FROM MAIN.
 Lower engines; sounds play on the PC (SDL) and the Saturn (SCSP written by
 the SH-2). Effects other than the engines are placeholders to revisit.
 Saturn samples come from SOUND.BIN on the disc (D-SND-9). Checked: PC build
@@ -91,8 +97,8 @@ Open (owner decides what is next):
 - Saturn: docs/saturn_build.md (build in WSL, then tools\saturn_run.ps1).
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes);
   arguments offroad / sidewinder / maple / trial / bigdukes pick a circuit, --no-menu skips the menus.
-Last recorded green: add-maple-valley-trial-mountain, PC build + ctest
-2026-12-22 00:46 (D-ASP-4). Before that: offroad-road-marks 6598c1f, PC build + ctest (D-SW-9);
+Last recorded green: main 8a9ee4a, PC build + ctest + 8 s launch, Saturn
+build + runner 7,3,0, 2026-12-22 21:56. Before that: offroad-road-marks 6598c1f, PC build + ctest (D-SW-9);
 Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
