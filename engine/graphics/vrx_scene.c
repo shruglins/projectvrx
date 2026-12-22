@@ -24,4 +24,5 @@ void vrx_scene_set_body(vrx_render_scene *scene, const vrx_vehicle_state *v,
         scene->wheel_speed[i] = v->wheel_speed[i];
     }
     scene->sim_tick = tick;
+    scene->car_braking = v->brake > VRX_ZERO;
 }

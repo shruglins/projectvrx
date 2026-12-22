@@ -431,6 +431,7 @@ static void opponents_from_race(const vrx_race *race, int keep_previous)
                            vrx_race_tick(race));
         g_opp_now[i - 1].car_model = vrx_race_body(race, i)->car;
         g_opp_now[i - 1].flat_shading = 1;
+        g_opp_now[i - 1].car_braking = vrx_race_braking(race, i);
         if (!keep_previous) {
             g_opp_prev[i - 1] = g_opp_now[i - 1];
         }

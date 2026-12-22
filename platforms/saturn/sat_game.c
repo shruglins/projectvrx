@@ -732,6 +732,7 @@ static void draw_world(void)
             /* Each drawn as its physics number (buggy-6). */
             g_opp_scene[i].car_model = vrx_race_body(&g_shown, i + 1)->car;
             g_opp_scene[i].flat_shading = 1;
+            g_opp_scene[i].car_braking = vrx_race_braking(&g_shown, i + 1);
             vrx_car_spin_update(&g_opp_spin[i], &g_opp_scene[i]);
         }
         vrx_object_quads_set_opponents(g_opp_scene, g_opp_spin, n);

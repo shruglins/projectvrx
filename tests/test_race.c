@@ -719,6 +719,46 @@ VRX_TEST(race_hud_panel)
     VRX_CHECK(outside == 0, "nothing else touched");
 }
 
+/* Brake lights (D-BRK-1): on for everyone on the grid, off after the start,
+ * then steady: an opponent's stay on 10 ticks or more nearly every time. */
+VRX_TEST(race_brake_lights)
+{
+    static vrx_race race;
+    vrx_sim_input in;
+    int len[VRX_RACE_MAX_CARS], i, t, runs = 0, brief = 0;
+
+    track_setup();
+    vrx_race_start(&race, 6, 5, 3);
+    memset(&in, 0, sizeof in);
+    memset(len, 0, sizeof len);
+    vrx_race_step(&race, &in);
+    for (i = 0; i < 6; i++) {
+        VRX_CHECK(vrx_race_braking(&race, i), "lit on the grid");
+    }
+    VRX_CHECK(!vrx_race_braking(&race, 6), "no such car");
+    while (race.phase == VRX_RACE_COUNTDOWN) {
+        vrx_race_step(&race, &in);
+    }
+    for (t = 0; t < 30 * 60; t++) {
+        vrx_determinism_drive(&race.player, &in);
+        vrx_race_step(&race, &in);
+        VRX_CHECK(vrx_race_braking(&race, 0) == (in.brake > VRX_ZERO),
+                  "the player's follow the brake");
+        for (i = 1; i < 6; i++) {
+            if (vrx_race_braking(&race, i)) {
+                VRX_CHECK(t > 0, "off at the start");
+                len[i]++;
+            } else if (len[i] > 0) {
+                runs++;
+                brief += len[i] < 10;
+                len[i] = 0;
+            }
+        }
+    }
+    printf("    opponents' brake lights: %d times, %d brief\n", runs, brief);
+    VRX_CHECK(runs >= 5 && brief * 10 <= runs, "lit in corners, no flicker");
+}
+
 const vrx_test_case vrx_race_tests[] = {
     { "race: one car is the old game", race_one_car_is_the_old_game },
     { "race: six cars, opponents parked", race_six_cars_parked },
@@ -741,5 +781,6 @@ const vrx_test_case vrx_race_tests[] = {
     { "race: countdown holds everyone", race_countdown_holds_everyone },
     { "race: one lap result", race_one_lap_result },
     { "race: HUD panel", race_hud_panel },
+    { "race: brake lights", race_brake_lights },
 };
 const int vrx_race_count = (int)(sizeof vrx_race_tests / sizeof vrx_race_tests[0]);

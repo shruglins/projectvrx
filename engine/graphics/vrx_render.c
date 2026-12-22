@@ -555,7 +555,10 @@ static void vrx_car_colors(const vrx_render_scene *scene, vrx_color body,
                               : VRX_COLOR_TYRE;
         unsigned level = 0;
 
-        if (scene->flat_shading) {
+        if (t < m->body_tris &&
+            vrx_car_role_lit(m->role[t], scene->car_braking)) {
+            color = VRX_COLOR_BRAKE_LIGHT; /* glows: no shading */
+        } else if (scene->flat_shading) {
             float nb[3], nw[3];
 
             if (t < m->body_tris) {

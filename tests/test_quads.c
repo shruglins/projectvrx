@@ -871,6 +871,51 @@ VRX_TEST(cars_quads_within_budget)
 }
 
 
+/* Brake lights (D-BRK-1): the two tail lights of every car change to the
+ * bright colour, unshaded, and nothing else changes: same quads, same
+ * number. */
+VRX_TEST(car_brake_lights)
+{
+    static vrx_quad off[200], on[200];
+    int id;
+
+    for (id = 0; id < VRX_CAR_MODEL_COUNT; id++) {
+        vrx_render_scene scene;
+        vrx_car_spin spin;
+        vrx_quad_list a, b;
+        vrx_view view;
+        int i, lit = 0, other = 0;
+
+        memset(&scene, 0, sizeof scene);
+        memset(&spin, 0, sizeof spin);
+        scene.car_model = id;
+        scene.flat_shading = 1;
+        scene.car_position[1] = vrx_car_model_get(id)->cg_height;
+        for (i = 0; i < 4; i++) {
+            scene.wheel_suspension[i] = 32768;
+        }
+        scene.camera_look_at = 1;
+        scene.camera_target[1] = VRX_HALF;
+        scene.camera_position[1] = fx32_from_int(2);
+        scene.camera_position[2] = fx32_from_int(-6);
+        vrx_view_set(&view, &scene);
+        vrx_quad_list_init(&a, off, 200);
+        vrx_car_quads_add(&a, &view, &scene, &spin);
+        scene.car_braking = 1;
+        vrx_quad_list_init(&b, on, 200);
+        vrx_car_quads_add(&b, &view, &scene, &spin);
+        VRX_CHECK(a.count == b.count, "brake lights add no quads");
+        for (i = 0; i < a.count && i < b.count; i++) {
+            if (on[i].color == VRX_COLOR_BRAKE_LIGHT) {
+                lit += VRX_COLOR_BASE(off[i].color) == VRX_COLOR_TAIL_LIGHT;
+            } else {
+                other += on[i].color != off[i].color;
+            }
+        }
+        VRX_CHECK(lit == 2 && other == 0, "two lights lit, the rest as is");
+    }
+}
+
 /* ---- Dune buggy (buggy-4, D-BUG-20/21) ------------------------------ */
 
 /* The buggy at the origin, yaw 0, at its own static ride height. */
@@ -1147,8 +1192,9 @@ VRX_TEST(buggy_wheels_drawn_whole)
  * recorded before the drawing was made faster (D-S5-27): the same quads in
  * the same order. Re-pin only with a change that is meant to be seen.
  * Re-pinned for the close chase camera (D-CAM-1, was 0x898784d2) and for the
- * owner's car shapes (D-CAR-8, was 0x865022ce). */
-#define RACE_QUADS_HASH 0xf20dac06u
+ * owner's car shapes (D-CAR-8, was 0x865022ce) and for the brake lights
+ * (D-BRK-1, was 0xf20dac06: still that with the lights kept off). */
+#define RACE_QUADS_HASH 0x45738b9au
 
 VRX_TEST(quads_race_start_lists)
 {
@@ -1187,6 +1233,7 @@ VRX_TEST(quads_race_start_lists)
                                race.player.tick);
             opp[i].car_model = (1 + i) % VRX_CAR_SALOON_COUNT;
             opp[i].flat_shading = 1;
+            opp[i].car_braking = vrx_race_braking(&race, i + 1);
             vrx_car_spin_update(&spin[i + 1], &opp[i]);
         }
         vrx_object_quads_set_opponents(opp, spin + 1, VRX_RACE_MAX_OPPONENTS);
@@ -1676,6 +1723,7 @@ const vrx_test_case vrx_quads_tests[] = {
     { "cars: models are convex and split by planes",
       cars_models_are_convex_and_split },
     { "cars: quads within the budget", cars_quads_within_budget },
+    { "cars: brake lights", car_brake_lights },
     { "buggy: convex and split by planes", buggy_model_is_convex_and_split },
     { "buggy: quads within the budget", buggy_quads_within_budget },
     { "buggy: wheels drawn whole", buggy_wheels_drawn_whole },

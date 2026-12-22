@@ -34,6 +34,7 @@ typedef struct vrx_render_scene {
     fx32 wheel_speed[4];      /* m/s per wheel: drives the visual spin
                                * phase (render-core float accumulator) */
     uint32_t sim_tick;        /* sim tick of this snapshot (spin dt) */
+    int car_braking;          /* 1 = brake lights on (D-BRK-1) */
 
     /* Looks only, never physics (owner task 2026-12-20). Not touched by
      * vrx_scene_set_car / set_body: the platform picks them. */
@@ -65,7 +66,9 @@ typedef struct vrx_render_scene {
  * the single source). The camera fields and switches are left alone. */
 void vrx_scene_set_car(vrx_render_scene *scene, const vrx_sim_state *sim);
 
-/* The same from any car body (S5-1: opponents), with the tick given. */
+/* The same from any car body (S5-1: opponents), with the tick given.
+ * car_braking comes from the body's brake; for a race car set it from
+ * vrx_race_braking afterwards (an opponent's brake flickers). */
 void vrx_scene_set_body(vrx_render_scene *scene, const vrx_vehicle_state *v,
                         uint32_t tick);
 

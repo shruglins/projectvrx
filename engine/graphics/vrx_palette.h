@@ -51,6 +51,7 @@ typedef enum vrx_color {
     VRX_COLOR_MUD_RUT,      /* the same in mud */
     VRX_COLOR_DIRT_LIGHT,   /* dry, packed tops of bumps and jump lips */
     VRX_COLOR_GRAVEL_LIGHT, /* loose stones on gravel */
+    VRX_COLOR_BRAKE_LIGHT,  /* tail lights while braking (D-BRK-1) */
     VRX_COLOR_COUNT
 } vrx_color;
 

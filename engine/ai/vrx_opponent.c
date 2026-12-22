@@ -453,12 +453,30 @@ static int recover(vrx_opponent *o, const vrx_car_track *cars, int count,
     return 1;
 }
 
+/* The brake lights after a tick that took the speed from u0 to u1. */
+static void brake_light(vrx_opponent *o, fx32 u0, fx32 u1)
+{
+    if (!o->air &&
+        fx32_sub(u0, u1) > fx32_mul(VRX_OPP_LIGHT_DECEL, VRX_SIM_DT)) {
+        o->brake_count = (uint8_t)(o->brake_count + 2 < VRX_OPP_LIGHT_MAX
+                                       ? o->brake_count + 2
+                                       : VRX_OPP_LIGHT_MAX);
+    } else if (o->brake_count > 0) {
+        o->brake_count--;
+    }
+    if (o->brake_count >= VRX_OPP_LIGHT_ON) {
+        o->brake_light = 1;
+    } else if (o->brake_count == 0) {
+        o->brake_light = 0;
+    }
+}
+
 void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
                        int count, int self)
 {
     vrx_vehicle_state *v = &o->body;
     vrx_track_hit hit;
-    fx32 s, co, u, w, grip, look, target[2], want, err_sin, wd, dw, lat;
+    fx32 s, co, u, u0, w, grip, look, target[2], want, err_sin, wd, dw, lat;
     fx32 seg_len = vrx_line_segment_length();
     int seg, ahead, err, found, moved, prof;
     /* Pace of this car (buggy-6, D-BUG-6). */
@@ -582,6 +600,7 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
     }
 
     /* Speed along the heading; sideways speed (from hits) gripped away. */
+    u0 = u;
     if (o->air) {
         v->throttle = VRX_ZERO;
         v->brake = VRX_ZERO;
@@ -600,6 +619,7 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
     if (u < 0) {
         u = 0; /* no reverse */
     }
+    brake_light(o, u0, u);
     if (!o->air) {
         w = fx32_sub(w, clampf(w, -fx32_mul(grip, VRX_SIM_DT),
                                fx32_mul(grip, VRX_SIM_DT)));
