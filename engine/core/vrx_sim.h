@@ -14,6 +14,7 @@
 
 #include "math/fx32.h"
 #include "math/fx_vec3.h"
+#include "physics/vrx_car_tune.h"
 
 /* ---- Timing (spec section 7) ---------------------------------------- */
 
@@ -95,6 +96,14 @@ typedef struct vrx_sim_state {
     /* S3b-5 (D-S3-35): 1 when the car touched the track barrier in the
      * last step. Output only - the step never reads it. */
     uint16_t barrier_contact;
+    /* Career mode (D-CRR-2, D-CRR-3): upgrades and damage. All zeros = the
+     * car as built. Not in vrx_state_hash. */
+    uint16_t damage_on;  /* 1 = hits damage the car */
+    uint16_t tuned;      /* 1 = the factors below apply */
+    vrx_car_tune tune;
+    fx32 damage;         /* 0..VRX_ONE */
+    fx32 k_drive, k_drag, k_grip; /* worked out from tune and damage when
+                                   * they change */
 } vrx_sim_state;
 
 /* Deterministic input: throttle/brake dimensionless 0..1 (clamped in
@@ -141,6 +150,26 @@ void vrx_sim_reset_car(vrx_sim_state *s, int car);
 /* 1 when all four wheels hang at full droop: the car is in the air
  * (buggy-7, D-BUG-7; the chase cameras ease their height then). */
 int vrx_sim_airborne(const vrx_vehicle_state *v);
+
+/* Career mode, after a reset. Upgrades of the car (NULL = as built). */
+void vrx_sim_set_tune(vrx_sim_state *s, const vrx_car_tune *tune);
+
+/* Damage of the car, clamped to 0..VRX_ONE; `on` 0 = no damage, ever. At
+ * full damage the car has VRX_SIM_DAMAGE_ACCEL less acceleration and
+ * VRX_SIM_DAMAGE_SPEED less top speed, in proportion below. */
+#define VRX_SIM_DAMAGE_ACCEL ((fx32)19661) /* 0.30 */
+#define VRX_SIM_DAMAGE_SPEED ((fx32)13107) /* 0.20 */
+void vrx_sim_set_damage(vrx_sim_state *s, int on, fx32 damage);
+
+/* A hit that changed the velocity by (dvx, dvz) m/s: damage `rate` per m/s
+ * over VRX_SIM_HIT_FREE, so scraping and leaning are free. Does nothing
+ * with damage off. The step calls it for barriers, the race for cars:
+ * cars going the same way change each other's speed little, so a bump
+ * counts more per m/s. */
+#define VRX_SIM_HIT_FREE ((fx32)32768) /* 0.5 m/s */
+#define VRX_SIM_HIT_WALL ((fx32)590)   /* 0.009 per m/s */
+#define VRX_SIM_HIT_CAR  ((fx32)1311)  /* 0.02 per m/s */
+void vrx_sim_hit(vrx_sim_state *s, fx32 dvx, fx32 dvz, fx32 rate);
 
 /* Set the S2a external test force (world frame, N) and its application
  * offset relative to the CoM (body frame, m). Pass zeros to remove it.

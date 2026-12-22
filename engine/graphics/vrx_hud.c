@@ -101,6 +101,16 @@ void vrx_hud_draw_race(uint8_t *fb, const struct vrx_race *race)
     snprintf(text, sizeof text, "%d/%d", hr.lap, hr.laps);
     vrx_overlay_text(fb, HUD_MARGIN + 136, HUD_MARGIN + 18, 4, g_value, text);
 
+    if (hr.damage >= 0) {
+        /* Career mode with car damage (D-CRR-3): a strip below. */
+        vrx_overlay_rect(fb, HUD_MARGIN, VRX_HUD_RACE_BOTTOM + 4, 232, 26,
+                         g_panel);
+        snprintf(text, sizeof text, "DAMAGE %d%%", hr.damage);
+        vrx_overlay_text(fb, HUD_MARGIN + 8, VRX_HUD_RACE_BOTTOM + 10, 2,
+                         hr.damage >= 50 ? g_bar_red
+                         : hr.damage > 0 ? g_bar : g_value, text);
+    }
+
     if (hr.banner != VRX_HUD_BANNER_NONE) {
         int finished = hr.banner == VRX_HUD_BANNER_FINISHED;
         int scale = finished ? 5 : 10;

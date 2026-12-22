@@ -128,7 +128,7 @@ int vrx_drivetrain_shift(int gear, fx32 rpm)
 
 void vrx_drivetrain_wheel_requests_car(const vrx_car_params *p, fx32 rpm,
                                        fx32 throttle, fx32 brake,
-                                       fx32 v_fwd, int gear,
+                                       fx32 v_fwd, int gear, fx32 drive,
                                        fx32 out[VRX_PHYS_WHEEL_COUNT])
 {
     /* Drive chain (D-S2d-1/3): torque -> wheel torque -> axle split ->
@@ -139,6 +139,8 @@ void vrx_drivetrain_wheel_requests_car(const vrx_car_params *p, fx32 rpm,
     fx32 t_wheel = fx32_mul(p->torque_scale == VRX_ONE
                                 ? torque : fx32_mul(torque, p->torque_scale),
                             vrx_drivetrain_ratio_car(p, gear)); /* N*m */
+    /* upgrades and damage (D-CRR-2), 1.0 skipped the same way */
+    fx32 t_drive = drive == VRX_ONE ? t_wheel : fx32_mul(t_wheel, drive);
     fx32 wb_sum = fx32_add(p->wb_front, p->wb_rear);
     fx32 split_f = fx32_div(p->wb_rear, wb_sum);   /* ~0.529 */
     fx32 split_r = fx32_div(p->wb_front, wb_sum);  /* ~0.471 */
@@ -157,8 +159,8 @@ void vrx_drivetrain_wheel_requests_car(const vrx_car_params *p, fx32 rpm,
                                                        : p->drive_front;
     fx32 drv_r = p->drive_front == VRX_CAR_SPLIT_LEVER
                      ? split_r : fx32_sub(VRX_ONE, p->drive_front);
-    fx32 drive_f = fx32_div(fx32_div(fx32_mul(t_wheel, drv_f), half), r_wf);
-    fx32 drive_r = fx32_div(fx32_div(fx32_mul(t_wheel, drv_r), half), r_wr);
+    fx32 drive_f = fx32_div(fx32_div(fx32_mul(t_drive, drv_f), half), r_wf);
+    fx32 drive_r = fx32_div(fx32_div(fx32_mul(t_drive, drv_r), half), r_wr);
 
     /* Brake (D-S2d-5): capability * brake input, same split, halved
      * per wheel, signed to oppose v_fwd (speed along the heading,
@@ -192,5 +194,5 @@ void vrx_drivetrain_wheel_requests(fx32 rpm, fx32 throttle, fx32 brake,
                                    fx32 out[VRX_PHYS_WHEEL_COUNT])
 {
     vrx_drivetrain_wheel_requests_car(vrx_car_params_get(0), rpm, throttle,
-                                      brake, v_fwd, gear, out);
+                                      brake, v_fwd, gear, VRX_ONE, out);
 }

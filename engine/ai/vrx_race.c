@@ -131,6 +131,30 @@ void vrx_race_start_cars(vrx_race *r, int car_count, int player_slot,
     update_positions(r);
 }
 
+void vrx_race_tune_car(vrx_race *r, int car, const vrx_car_tune *tune)
+{
+    if (car == 0) {
+        vrx_sim_set_tune(&r->player, tune);
+    } else if (car > 0 && car < VRX_RACE_MAX_CARS) {
+        vrx_opponent_tune(&r->opponent[car - 1], tune);
+    }
+}
+
+void vrx_race_set_damage(vrx_race *r, int on, fx32 damage)
+{
+    vrx_sim_set_damage(&r->player, on, damage);
+}
+
+int vrx_race_damage_on(const vrx_race *r)
+{
+    return r->player.damage_on;
+}
+
+fx32 vrx_race_damage(const vrx_race *r)
+{
+    return r->player.damage;
+}
+
 int vrx_race_countdown(const vrx_race *r)
 {
     uint32_t left;
@@ -221,8 +245,17 @@ void vrx_race_step_telemetry(vrx_race *r, const vrx_sim_input *player_input,
         int j;
 
         for (j = i + 1; j < r->car_count; j++) {
+            fx32 vx = r->player.vehicle.velocity[0];
+            fx32 vz = r->player.vehicle.velocity[2];
+
             if (vrx_contact_solve(race_body_rw(r, i), race_body_rw(r, j))) {
                 r->contact[i] = r->contact[j] = 1;
+                if (i == 0) { /* damage to the player's car (D-CRR-3) */
+                    vrx_sim_hit(&r->player,
+                                fx32_sub(r->player.vehicle.velocity[0], vx),
+                                fx32_sub(r->player.vehicle.velocity[2], vz),
+                                VRX_SIM_HIT_CAR);
+                }
             }
         }
     }

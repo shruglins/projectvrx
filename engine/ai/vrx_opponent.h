@@ -48,6 +48,10 @@
  * VRX_OPP_STUCK_CLEAR: back on the racing line, standing. */
 #define VRX_OPP_STUCK_TICKS 180u
 #define VRX_OPP_STUCK_CLEAR ((fx32)(8 * 65536))
+/* Upgraded top speed only where the line is still flat out this many
+ * segments on (about 19 m), so the car is back at the corner's braking
+ * speed when it starts (D-CRR-2). */
+#define VRX_OPP_TOP_AHEAD 10
 
 typedef struct vrx_opponent {
     vrx_vehicle_state body;
@@ -75,6 +79,11 @@ typedef struct vrx_opponent {
     /* Its spring and dampers per kg (4 k / m, 4 c / m) and static sag,
      * worked out once at reset (vrx_car_params). */
     fx32 spring_k, sag, damp_bump, damp_rebound;
+    /* Upgrades (career mode, D-CRR-2), only with `tuned`: factors of the
+     * top speed, of the speed in corners (the square root of the grip),
+     * of the acceleration and of the grip. */
+    uint16_t tuned;
+    fx32 k_top, k_corner, k_accel, k_grip;
 } vrx_opponent;
 
 /* Where a car is on the track, for the others to see (D-S5-16): nearest
@@ -99,6 +108,10 @@ void vrx_opponent_reset(vrx_opponent *o);
 /* The same with car `car`'s ride height and suspension (buggy-1,
  * D-BUG-2); the body keeps the car number. */
 void vrx_opponent_reset_car(vrx_opponent *o, int car);
+
+/* The upgrades of this car (career mode, D-CRR-2); after a reset. NULL or
+ * all zeros = as built, bit for bit. */
+void vrx_opponent_tune(vrx_opponent *o, const vrx_car_tune *tune);
 
 /* Put the car at (x, z) facing yaw, at standstill, on the ground there.
  * Suspension stays at its reset values. */

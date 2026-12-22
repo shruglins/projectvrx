@@ -100,13 +100,14 @@ void vrx_drivetrain_wheel_requests(fx32 rpm, fx32 throttle, fx32 brake,
  * The same functions with car `p`'s numbers (vrx_car_params.h): torque
  * scale, total ratios, rpm per m/s, brake capability, axle split from its
  * wheelbase, fx_req from each axle's wheel radius. The plain functions
- * above are these with the saloon (car 0), bit for bit. */
+ * above are these with the saloon (car 0), bit for bit. `drive` scales the
+ * drive, not the brake (upgrades and damage, D-CRR-2); VRX_ONE = as built. */
 fx32 vrx_drivetrain_ratio_car(const vrx_car_params *p, int gear);
 fx32 vrx_drivetrain_kinematic_rpm_car(const vrx_car_params *p, fx32 v_mean,
                                       fx32 ratio_total);
 void vrx_drivetrain_wheel_requests_car(const vrx_car_params *p, fx32 rpm,
                                        fx32 throttle, fx32 brake,
-                                       fx32 v_fwd, int gear,
+                                       fx32 v_fwd, int gear, fx32 drive,
                                        fx32 out[VRX_PHYS_WHEEL_COUNT]);
 
 #endif /* VRX_PHYSICS_VRX_DRIVETRAIN_H */

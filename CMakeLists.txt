@@ -19,6 +19,7 @@ add_library(vrx_core
   engine/math/fx_vec3.c
   engine/math/fx_mat3.c
   engine/physics/vrx_car_params.c
+  engine/physics/vrx_car_tune.c
   engine/physics/vrx_drivetrain.c
   engine/physics/vrx_physics.c
   engine/physics/vrx_barrier.c
@@ -145,6 +146,7 @@ add_executable(vrx_tests
   tests/test_asphalt.c
   tests/test_big_dukes.c
   tests/test_sound.c
+  tests/test_tune.c
   tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)

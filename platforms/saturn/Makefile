@@ -28,6 +28,7 @@ ENGINE_SRCS := \
 	engine/math/fx_vec3.c \
 	engine/math/fx_mat3.c \
 	engine/physics/vrx_car_params.c \
+	engine/physics/vrx_car_tune.c \
 	engine/physics/vrx_drivetrain.c \
 	engine/physics/vrx_physics.c \
 	engine/physics/vrx_barrier.c \

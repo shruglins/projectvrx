@@ -42,6 +42,45 @@ void vrx_opponent_reset_car(vrx_opponent *o, int car)
     o->line = VRX_LINE_RACING;
 }
 
+void vrx_opponent_tune(vrx_opponent *o, const vrx_car_tune *tune)
+{
+    o->tuned = tune != NULL &&
+               (tune->speed != 0 || tune->accel != 0 || tune->grip != 0);
+    if (!o->tuned) {
+        return;
+    }
+    o->k_top = fx32_add(VRX_ONE, tune->speed);
+    o->k_accel = fx32_add(VRX_ONE, tune->accel);
+    o->k_grip = fx32_add(VRX_ONE, tune->grip);
+    o->k_corner = vrx_line_sqrt(o->k_grip); /* v^2 = a_lat R */
+}
+
+/* Target speed of the line at segment `seg`, between the racing line and
+ * the overtaking one as the car is. */
+static fx32 line_speed(const vrx_opponent *o, int seg)
+{
+    fx32 a = vrx_line_speed(VRX_LINE_RACING, seg);
+
+    return fx32_add(a, fx32_mul(fx32_sub(vrx_line_speed(VRX_LINE_OVERTAKE,
+                                                        seg), a),
+                                o->blend));
+}
+
+/* That speed with the upgrades (D-CRR-2): the line was planned for a car as
+ * built, its corners and braking go with the grip, its straights with the
+ * top speed. */
+static fx32 tuned_speed(const vrx_opponent *o, int seg, fx32 v)
+{
+    fx32 top = fx32_mul(VRX_LINE_V_TOP, o->k_top);
+
+    if (v >= VRX_LINE_V_TOP &&
+        line_speed(o, seg + VRX_OPP_TOP_AHEAD) >= VRX_LINE_V_TOP) {
+        return top;
+    }
+    v = fx32_mul(v, o->k_corner);
+    return v > top ? top : v;
+}
+
 /* S5-7 (D-S5-22): sit on the ground under the centre, pitched and rolled
  * with its slope. Nothing to do on a flat circuit, where the reset height
  * and attitude are already right. */
@@ -392,6 +431,7 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
     int seg, ahead, err, found, moved, prof;
     /* Pace of this car (buggy-6, D-BUG-6). */
     const vrx_car_params *cp = vrx_car_params_get(v->car);
+    fx32 accel = cp->opp_accel, brake = VRX_OPP_BRAKE;
 
     if (o->held || seg_len <= 0) {
         return;
@@ -423,13 +463,11 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
     if (o->line_ticks < 0xFFFF) {
         o->line_ticks++;
     }
-    want = fx32_mul(o->skill,
-                    fx32_add(vrx_line_speed(VRX_LINE_RACING, seg + 2),
-                             fx32_mul(fx32_sub(vrx_line_speed(
-                                                   VRX_LINE_OVERTAKE, seg + 2),
-                                               vrx_line_speed(VRX_LINE_RACING,
-                                                              seg + 2)),
-                                      o->blend)));
+    want = line_speed(o, seg + 2);
+    if (o->tuned) {
+        want = tuned_speed(o, seg + 2, want);
+    }
+    want = fx32_mul(o->skill, want);
     if (cp->opp_speed != VRX_ONE) {
         want = fx32_mul(want, cp->opp_speed);
     }
@@ -441,6 +479,18 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
         if (grip < road) {
             want = fx32_mul(want, fx32_div(grip, road));
         }
+    }
+    if (o->tuned) {
+        /* From here on the car's own grip (D-CRR-2). */
+        accel = fx32_mul(accel, o->k_accel);
+        /* The top speed's lower drag also helps on the way up, as for the
+         * player's car: more the faster it goes. */
+        accel = fx32_add(accel, fx32_mul(accel,
+                    fx32_mul(fx32_sub(o->k_top, VRX_ONE),
+                             fx32_mul(clampf(u, 0, VRX_LINE_V_TOP),
+                                      1725 /* 1 / V_TOP */))));
+        brake = fx32_mul(brake, o->k_grip);
+        grip = fx32_mul(grip, o->k_grip);
     }
     prof = vrx_prof_enter(VRX_PROF_TRAFFIC);
     traffic(o, cars, count, self, u, want);
@@ -505,13 +555,13 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
         v->brake = VRX_ZERO;
     } else if (want > u) {
         u = fx32_add(u, clampf(fx32_sub(want, u), 0,
-                               fx32_mul(fx32_mul(cp->opp_accel, o->skill),
+                               fx32_mul(fx32_mul(accel, o->skill),
                                         VRX_SIM_DT)));
         v->throttle = VRX_ONE;
         v->brake = VRX_ZERO;
     } else {
         u = fx32_sub(u, clampf(fx32_sub(u, want), 0,
-                               fx32_mul(VRX_OPP_BRAKE, VRX_SIM_DT)));
+                               fx32_mul(brake, VRX_SIM_DT)));
         v->throttle = VRX_ZERO;
         v->brake = u > want ? VRX_ONE : VRX_ZERO;
     }

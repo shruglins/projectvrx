@@ -99,6 +99,56 @@ void vrx_sim_set_external_force(vrx_sim_state *s, fx_vec3 force_world,
     s->ext_offset_body = offset_body;
 }
 
+/* The factors of the step (D-CRR-2, D-CRR-3). Top speed is where drive
+ * equals drag * v^2, so drag is scaled by accel / speed^2: `accel` leaves
+ * the top speed alone and `speed` moves it by exactly its factor. */
+static void tune_update(vrx_sim_state *s)
+{
+    fx32 accel = fx32_add(VRX_ONE, s->tune.accel);
+    fx32 speed = fx32_add(VRX_ONE, s->tune.speed);
+
+    s->tuned = s->tune.speed != 0 || s->tune.accel != 0 ||
+               s->tune.grip != 0 || s->damage != 0;
+    accel = fx32_mul(accel, fx32_sub(VRX_ONE, fx32_mul(s->damage,
+                                               VRX_SIM_DAMAGE_ACCEL)));
+    speed = fx32_mul(speed, fx32_sub(VRX_ONE, fx32_mul(s->damage,
+                                               VRX_SIM_DAMAGE_SPEED)));
+    s->k_drive = accel;
+    s->k_drag = fx32_div(accel, fx32_mul(speed, speed));
+    s->k_grip = fx32_add(VRX_ONE, s->tune.grip);
+}
+
+void vrx_sim_set_tune(vrx_sim_state *s, const vrx_car_tune *tune)
+{
+    static const vrx_car_tune as_built = { 0, 0, 0 };
+
+    s->tune = tune != NULL ? *tune : as_built;
+    tune_update(s);
+}
+
+void vrx_sim_set_damage(vrx_sim_state *s, int on, fx32 damage)
+{
+    s->damage_on = on != 0;
+    s->damage = on != 0 ? clamp01(damage) : VRX_ZERO;
+    tune_update(s);
+}
+
+void vrx_sim_hit(vrx_sim_state *s, fx32 dvx, fx32 dvz, fx32 rate)
+{
+    fx_vec3 dv = { dvx, VRX_ZERO, dvz };
+    fx32 over;
+
+    if (!s->damage_on || (dvx == 0 && dvz == 0)) {
+        return;
+    }
+    over = fx32_sub(fx_vec3_len(dv), VRX_SIM_HIT_FREE);
+    if (over > 0 && s->damage < VRX_ONE) {
+        s->damage = clamp01(fx32_add(s->damage,
+                                     fx32_mul(over, rate)));
+        tune_update(s);
+    }
+}
+
 /* Bump stop (D-SW-5): after the positions are integrated, lift the car
  * so that no wheel mount is closer to the ground than SUS_MIN along the
  * strut, and take out the speed into the ground at that wheel. The ground
@@ -229,6 +279,7 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
         fx32_mul(fx_sin(v->rotation[0]), v->velocity[0]),
         fx32_mul(fx_cos(v->rotation[0]), v->velocity[2]));
     fx32 mu = VRX_PHYS_MU_DEFAULT;
+    fx32 drag_c = cp->drag_c;
     fx_vec3 force = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
     fx_vec3 moment = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
     vrx_track_hit track_hit;
@@ -252,6 +303,10 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
         s->track_hint = (int16_t)track_hit.segment;
         s->surface = track_hit.surface_type;
         mu = track_hit.friction;
+    }
+    if (s->tuned) { /* upgrades and damage (D-CRR-2) */
+        mu = fx32_mul(mu, s->k_grip);
+        drag_c = fx32_mul(drag_c, s->k_drag);
     }
 
     /* Record the applied inputs. Steering turns the front wheels about the
@@ -333,6 +388,7 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
         v->engine_rpm = rpm;
         vrx_drivetrain_wheel_requests_car(cp, rpm, throttle, brake, v_fwd,
                                           gear,
+                                          s->tuned ? s->k_drive : VRX_ONE,
                                           fx_req);
         steer[0] = steer[1] = input->steering;
         steer[2] = steer[3] = VRX_ZERO;
@@ -341,9 +397,9 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
     /* Quadratic drag (S1c; D-S2d-6: drag must oppose motion): the vector
      * force -= c*|v|*v over the ground plane, so it is the same at every
      * heading (D-S3-32). Identical to the old vz*|vz| form when vx = 0. */
-    force.x = fx32_sub(force.x, fx32_mul(cp->drag_c,
+    force.x = fx32_sub(force.x, fx32_mul(drag_c,
                        fx32_mul(v->velocity[0], ground_speed)));
-    force.z = fx32_sub(force.z, fx32_mul(cp->drag_c,
+    force.z = fx32_sub(force.z, fx32_mul(drag_c,
                        fx32_mul(v->velocity[2], ground_speed)));
 
     /* Tyres (S2c, spec 8.2): per-wheel slip-angle / slip-velocity forces at
@@ -432,7 +488,15 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
     /* Track boundary (S3b-5, D-S3-35): resolved last, on the new position,
      * so a step never ends with the car through the barrier. No track or
      * no contact leaves the state untouched. */
-    s->barrier_contact = (uint16_t)vrx_barrier_solve(v, s->track_hint);
+    {
+        fx32 vx = v->velocity[0], vz = v->velocity[2];
+
+        s->barrier_contact = (uint16_t)vrx_barrier_solve(v, s->track_hint);
+        if (s->barrier_contact) {
+            vrx_sim_hit(s, fx32_sub(v->velocity[0], vx),
+                        fx32_sub(v->velocity[2], vz), VRX_SIM_HIT_WALL);
+        }
+    }
 
     s->tick++;
 }

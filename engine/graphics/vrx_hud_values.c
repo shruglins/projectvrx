@@ -57,6 +57,7 @@ void vrx_hud_race_get(vrx_hud_race *out, const struct vrx_race *race)
     int cd;
 
     memset(out, 0, sizeof *out);
+    out->damage = -1;
     if (race == NULL || race->phase == VRX_RACE_FREE) {
         return;
     }
@@ -67,6 +68,10 @@ void vrx_hud_race_get(vrx_hud_race *out, const struct vrx_race *race)
     out->lap = race->crossings[0] < 1 ? 1
                : race->crossings[0] > race->laps ? race->laps
                                                  : race->crossings[0];
+    if (vrx_race_damage_on(race)) {
+        out->damage = (int)((vrx_race_damage(race) * (int64_t)100 + 65535) >>
+                            16);
+    }
     cd = vrx_race_countdown(race);
     if (cd > 0) {
         out->banner = VRX_HUD_BANNER_COUNT;
