@@ -1,13 +1,17 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-22 00:43
-Last session by: claude (Big Dukes circuit, branch big-dukes-offroad-circuit)
-BIG DUKES (D-BD-1, decisions/big_dukes.md): fourth circuit, on branch
-big-dukes-offroad-circuit from local main ab8d39c, worktree
-.worktrees/big-dukes-offroad. NOT merged, not pushed (wait for the owner).
-PC build + ctest green, Saturn disc built; not raced on the Saturn. Two
-asphalt circuits are being added on add-maple-valley-trial-mountain:
-expect a merge conflict in circuit ids, menu labels and VRX_MENU_SLOTS.
+Last updated: 2026-12-22 21:47
+Last session by: claude (Big Dukes merged into local main)
+BIG DUKES (D-BD-1..2, decisions/big_dukes.md): sixth circuit, id 5,
+branch big-dukes-offroad-circuit, merged with the asphalt circuits into
+local main (owner: "merge to main"); main NOT pushed. Circuit menu is two
+rows of three. Not raced on the Saturn yet.
+ASPHALT CIRCUITS (D-ASP-1..4 in decisions/asphalt_circuits.md): Maple
+Valley and Trial Mountain, branch add-maple-valley-trial-mountain from
+local main ab8d39c, merged into local main by fast-forward 2026-12-22 21:42
+(owner: "merge to main, feels great"); main NOT pushed. PC build
++ ctest green, PC launches, Saturn disc and menu fine. No race run on the
+Saturn on either circuit yet. The main checkout is on this branch.
 BUGGY (D-BUG-1..8, 20..21 in decisions/buggy.md): branch buggy-offroad
 merged into local main 2026-12-21 21:55 by a merge commit (main had the
 docs commit 6ca3d20 beside it; owner: "commit and merge to main"); main
@@ -77,8 +81,9 @@ Open (owner decides what is next):
 - Tests:  "C:/Program Files/CMake/bin/ctest.exe" --test-dir build
 - Saturn: docs/saturn_build.md (build in WSL, then tools\saturn_run.ps1).
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes);
-  arguments offroad / sidewinder / bigdukes pick a circuit, --no-menu skips the menus.
-Last recorded green: offroad-road-marks 6598c1f, PC build + ctest (D-SW-9);
+  arguments offroad / sidewinder / maple / trial / bigdukes pick a circuit, --no-menu skips the menus.
+Last recorded green: add-maple-valley-trial-mountain, PC build + ctest
+2026-12-22 00:46 (D-ASP-4). Before that: offroad-road-marks 6598c1f, PC build + ctest (D-SW-9);
 Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 

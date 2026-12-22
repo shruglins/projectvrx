@@ -8,8 +8,10 @@
 
 #include "world/track_big_dukes.h"
 #include "world/track_circuit_v1.h"
+#include "world/track_maple_valley.h"
 #include "world/track_offroad_8.h"
 #include "world/track_sidewinder.h"
+#include "world/track_trial_mountain.h"
 #include "world/vrx_scenery.h"
 
 static const vrx_circuit g_circuits[VRX_CIRCUIT_COUNT] = {
@@ -20,6 +22,11 @@ static const vrx_circuit g_circuits[VRX_CIRCUIT_COUNT] = {
     { "sidewinder", vrx_track_sidewinder, vrx_track_sidewinder_ext,
       VRX_TRACK_SIDEWINDER_COUNT, 2, vrx_track_sidewinder_features,
       VRX_TRACK_SIDEWINDER_FEATURES },
+    { "maple valley", vrx_track_maple_valley, vrx_track_maple_valley_ext,
+      VRX_TRACK_MAPLE_VALLEY_COUNT, 1, NULL, 0 },
+    { "trial mountain", vrx_track_trial_mountain,
+      vrx_track_trial_mountain_ext, VRX_TRACK_TRIAL_MOUNTAIN_COUNT, 1, NULL,
+      0 },
     { "big dukes", vrx_track_big_dukes, vrx_track_big_dukes_ext,
       VRX_TRACK_BIG_DUKES_COUNT, 2, vrx_track_big_dukes_features,
       VRX_TRACK_BIG_DUKES_FEATURES },

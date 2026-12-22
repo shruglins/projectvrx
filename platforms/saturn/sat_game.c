@@ -1102,6 +1102,10 @@ void sat_game_run_race(int circuit, unsigned seconds)
                    ? vrx_determinism_offroad_race_hash
                    : circuit == VRX_CIRCUIT_SIDEWINDER
                          ? vrx_determinism_sidewinder_race_hash
+                   : circuit == VRX_CIRCUIT_MAPLE_VALLEY
+                         ? vrx_determinism_maple_race_hash
+                   : circuit == VRX_CIRCUIT_TRIAL_MOUNTAIN
+                         ? vrx_determinism_trial_race_hash
                    : circuit == VRX_CIRCUIT_BIG_DUKES
                          ? vrx_determinism_big_dukes_race_hash
                          : vrx_determinism_race_hash);
@@ -1136,8 +1140,10 @@ void sat_game_run_menu(int screen, int car, int circuit)
     }
     if (screen >= 2) {
         script[n++] = 'a'; /* the car */
-        for (i = 0; i < circuit && n < 14; i++) {
-            script[n++] = 'r';
+        for (i = 1; i <= circuit && n < 14; i++) {
+            if (vrx_circuit_allows_car(i, car)) {
+                script[n++] = 'r'; /* the cursor skips the greyed ones */
+            }
         }
     }
     if (screen >= 3) {

@@ -21,6 +21,8 @@ const uint32_t vrx_determinism_laps_hash = 0x3e1a6a03u;
 const uint32_t vrx_determinism_race_hash = 0x873d4c00u;
 const uint32_t vrx_determinism_offroad_race_hash = 0xb59f2d76u;
 const uint32_t vrx_determinism_sidewinder_race_hash = 0x5d9597c8u; /* six buggies, buggy-6 (D-BUG-6); flying opponents, buggy-9 (D-BUG-8) */
+const uint32_t vrx_determinism_maple_race_hash = 0xfcf9f676u;
+const uint32_t vrx_determinism_trial_race_hash = 0xe322a80fu;
 const uint32_t vrx_determinism_big_dukes_race_hash = 0x104bf7cdu; /* six buggies, D-BD-1 */
 const vrx_determinism_lap_race
     vrx_determinism_offroad_lap[VRX_DETERMINISM_OFFROAD_LAPS] = {

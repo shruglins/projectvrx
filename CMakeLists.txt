@@ -30,6 +30,8 @@ add_library(vrx_core
   engine/world/track_circuit_v1.c
   engine/world/track_offroad_8.c
   engine/world/track_sidewinder.c
+  engine/world/track_maple_valley.c
+  engine/world/track_trial_mountain.c
   engine/world/track_big_dukes.c
   engine/world/vrx_circuits.c
   engine/world/vrx_lap.c
@@ -126,6 +128,7 @@ add_executable(vrx_tests
   tests/test_ground.c
   tests/test_menu.c
   tests/test_sidewinder.c
+  tests/test_asphalt.c
   tests/test_big_dukes.c
   tests/fp_ref.c
 )

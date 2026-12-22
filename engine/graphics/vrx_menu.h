@@ -25,7 +25,8 @@ enum {
     VRX_MENU_CAREER,  /* shown, not available yet */
     VRX_MENU_OPTIONS, /* shown, not available yet */
     VRX_MENU_MAIN_ITEMS,
-    VRX_MENU_SLOTS = 4,    /* squares on the circuit screen */
+    VRX_MENU_SLOTS = 6,    /* squares on the circuit screen ... */
+    VRX_MENU_COLUMNS = 3,  /* ... in rows of this many (D-ASP-3) */
     VRX_MENU_CAR_SLOTS = 4 /* squares on the car screen (buggy-5) */
 };
 
@@ -91,7 +92,10 @@ int vrx_menu_layout(const vrx_menu *menu, int width, int height,
 /* Points of the track line of `circuit` fitted inside x,y,w,h (aspect kept,
  * centred), as x,y pairs; the last point repeats the first. Returns the
  * count, 0 for an unknown circuit. */
-#define VRX_MENU_TRACK_STEPS 4 /* points per control point */
+#define VRX_MENU_TRACK_STEPS 4 /* points per control point ... */
+#define VRX_MENU_TRACK_LONG 24 /* ... but one on circuits with more than this
+                                * many: enough at this size, and the Saturn
+                                * draws a quad per point (D-ASP-3) */
 #define VRX_MENU_MAX_TRACK_POINTS (64 * VRX_MENU_TRACK_STEPS + 1)
 int vrx_menu_track_line(int circuit, int x, int y, int w, int h,
                         int16_t (*out)[2], int max);

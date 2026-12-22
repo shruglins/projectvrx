@@ -104,7 +104,7 @@ VRX_TEST(big_dukes_buggies_only)
 }
 
 /* One lap from the grid with the slow test driver. On the way: the race
- * start of Saturn runner command 7,3,0, pinned 2026-12-22. */
+ * start of Saturn runner command 7,5,0, pinned 2026-12-22. */
 VRX_TEST(big_dukes_race)
 {
     static vrx_race race;

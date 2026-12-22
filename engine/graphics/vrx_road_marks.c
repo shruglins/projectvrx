@@ -396,6 +396,7 @@ static void sort_and_bucket(void)
 
 static void offroad_marks(const vrx_track_feature *features,
                           int feature_count);
+static void asphalt_relief_marks(void);
 
 int vrx_road_marks_init_circuit(int kind, const vrx_track_feature *features,
                                 int feature_count)
@@ -411,12 +412,11 @@ int vrx_road_marks_init_circuit(int kind, const vrx_track_feature *features,
     g_behind = VRX_ROAD_MARKS_BEHIND;
     if (trk == NULL || vrx_track_segments() == NULL ||
         trk->header.segment_count < 16 ||
-        (kind != VRX_ROAD_MARKS_ASPHALT && kind != VRX_ROAD_MARKS_OFFROAD) ||
-        (kind == VRX_ROAD_MARKS_ASPHALT && vrx_track_has_relief())) {
+        (kind != VRX_ROAD_MARKS_ASPHALT && kind != VRX_ROAD_MARKS_OFFROAD)) {
         return 0;
     }
     g_segments = trk->header.segment_count;
-    if (kind == VRX_ROAD_MARKS_ASPHALT) {
+    if (kind == VRX_ROAD_MARKS_ASPHALT && !vrx_track_has_relief()) {
         g_seed = 0x56525831u; /* "VRX1" */
         add_patches();
         add_lines();
@@ -426,7 +426,11 @@ int vrx_road_marks_init_circuit(int kind, const vrx_track_feature *features,
     }
     g_offroad = 1;
     g_seed = 0x56525832u; /* "VRX2" */
-    offroad_marks(features, feature_count);
+    if (kind == VRX_ROAD_MARKS_ASPHALT) {
+        asphalt_relief_marks();
+    } else {
+        offroad_marks(features, feature_count);
+    }
     sort_and_bucket();
     /* By segment, each segment's marks in layer order (the marks are in
      * layer order, each layer by segment: a stable count sort). */
@@ -662,11 +666,13 @@ static fx32 block_cut(fx32 a, fx32 e)
 }
 
 /* A mark from a0 to a1 (segments, Q16.16) at across x0 .. x1, cut into
- * pieces that stay on the road. Ruts turn darker in mud. */
-static void add_path(fx32 a0, fx32 a1, fx32 x0, fx32 x1, fx32 w,
-                     vrx_color color, int layer, uint8_t reach, fx32 xz)
+ * pieces of up to `piece` metres that stay on the road. Ruts turn darker in
+ * mud. */
+static void add_path_pieces(fx32 a0, fx32 a1, fx32 x0, fx32 x1, fx32 w,
+                            vrx_color color, int layer, uint8_t reach,
+                            fx32 xz, fx32 piece)
 {
-    fx32 longest = (fx32)segs_for(OFF_PIECE) << 16;
+    fx32 longest = (fx32)segs_for(piece) << 16;
     fx32 a = a0, xa = x0;
 
     while (a < a1 && g_count < VRX_ROAD_MARKS_MAX) {
@@ -688,6 +694,12 @@ static void add_path(fx32 a0, fx32 a1, fx32 x0, fx32 x1, fx32 w,
         a = e;
         xa = xe;
     }
+}
+
+static void add_path(fx32 a0, fx32 a1, fx32 x0, fx32 x1, fx32 w,
+                     vrx_color color, int layer, uint8_t reach, fx32 xz)
+{
+    add_path_pieces(a0, a1, x0, x1, w, color, layer, reach, xz, OFF_PIECE);
 }
 
 /* A band across the whole road from a0 to a1. */
@@ -919,8 +931,8 @@ static void add_bridge(void)
     }
 }
 
-static void offroad_marks(const vrx_track_feature *features,
-                          int feature_count)
+/* Mean segment length and what is counted in it. */
+static void relief_measure(void)
 {
     const vrx_track_segment *segs = vrx_track_segments();
     int64_t lap = 0;
@@ -935,11 +947,156 @@ static void offroad_marks(const vrx_track_feature *features,
     }
     g_seg_len = (fx32)(lap / g_segments);
     g_behind = segs_for(FXM(4));
+}
+
+static void offroad_marks(const vrx_track_feature *features,
+                          int feature_count)
+{
+    relief_measure();
     add_bridge();
     add_stones();
     add_features(features, feature_count);
     add_ruts();
     add_curves();
+}
+
+/* ---- Asphalt marks on a circuit with relief (D-ASP-2) ----------------- */
+
+/* The asphalt set of add_patches, add_lines and add_skids in metres: these
+ * circuits have segments of about 1.4 m, the test circuit 1.9 m. */
+#define ASP_LINE_PIECE  FXM(9)
+#define ASP_LINE_XZ     FXM(0.20)
+#define ASP_SKID_XZ     FXM(0.30)
+#define ASP_REACH_LINE  FXM(50)
+#define ASP_REACH_DASH  FXM(40)
+#define ASP_REACH_PATCH FXM(35)
+#define ASP_REACH_SKID  FXM(28)
+
+/* The deck has its own paint (add_bridge). */
+static int span_on_deck(int first, int last)
+{
+    int s;
+
+    for (s = first; s <= last; s++) {
+        if (on_deck(wrap(s))) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void asphalt_lines(void)
+{
+    int period = segs_for(FXM(8)), side, s;
+    uint8_t reach = reach_for(ASP_REACH_LINE);
+
+    for (side = -1; side <= 1; side += 2) {
+        fx32 x = side * (half_width(0) - EDGE_INSET);
+        int from = 0;
+
+        /* Runs between the ends of the deck. */
+        for (s = 0; s <= g_segments; s++) {
+            if (s == g_segments || on_deck(s)) {
+                if (s > from) {
+                    add_path_pieces((fx32)from << 16, (fx32)s << 16, x, x,
+                                    EDGE_WIDTH, VRX_COLOR_ROAD_LINE, 1,
+                                    reach, ASP_LINE_XZ, ASP_LINE_PIECE);
+                }
+                from = s + 1;
+            }
+        }
+    }
+    reach = reach_for(ASP_REACH_DASH);
+    for (s = 0; s + period <= g_segments; s += period) {
+        if (!near_start(s, 4) && !near_start(s + period / 2, 4) &&
+            !span_on_deck(s, s + period / 2)) {
+            add_path_pieces((fx32)s << 16, (fx32)(s + period / 2) << 16, 0, 0,
+                            DASH_WIDTH, VRX_COLOR_ROAD_LINE, 1, reach,
+                            ASP_SKID_XZ, ASP_LINE_PIECE);
+        }
+    }
+}
+
+static void asphalt_patches(void)
+{
+    uint8_t reach = reach_for(ASP_REACH_PATCH);
+    int s = rnd_int(0, segs_for(FXM(20)));
+
+    while (s < g_segments) {
+        int len = segs_for(rnd_fx(FXM(9), FXM(28)));
+        int kind = rnd_int(0, 3);
+        vrx_color color = rnd_int(0, 1) ? VRX_COLOR_PATCH_LIGHT
+                                        : VRX_COLOR_PATCH_DARK;
+
+        if (s + len > g_segments) {
+            break;
+        }
+        if (!near_start(s, 4) && !near_start(s + len, 4) &&
+            !span_on_deck(s, s + len)) {
+            fx32 hw = half_width(s) - FXM(0.15);
+            fx32 lo = kind == 2 ? 0 : kind == 3 ? -hw / 2 : -hw;
+            fx32 hi = kind == 1 ? 0 : kind == 3 ? hw / 2 : hw;
+
+            add_path((fx32)s << 16, (fx32)(s + len) << 16, (lo + hi) / 2,
+                     (lo + hi) / 2, hi - lo, color, 0, reach, OFF_RUT_XZ);
+        }
+        s += len + segs_for(rnd_fx(FXM(15), FXM(50)));
+    }
+}
+
+/* A pair of skid marks, or one, from segment s, drifting sideways. */
+static void asphalt_skid(int s)
+{
+    fx32 hw = half_width(s) - FXM(1.2) - SKID_TRACK;
+    fx32 x0 = rnd_fx(-hw, hw), x1 = x0 + rnd_fx(FXM(-2.5), FXM(2.5));
+    fx32 a0 = ((fx32)s << 16) + rnd_fx(0, VRX_ONE - 1);
+    int len = segs_for(rnd_fx(FXM(5), FXM(16)));
+    fx32 a1 = a0 + ((fx32)len << 16);
+    uint8_t reach = reach_for(ASP_REACH_SKID);
+    int pair = rnd_int(0, 3) != 0;
+
+    if (span_on_deck(s, s + len + 1)) {
+        return;
+    }
+    x1 = x1 > hw ? hw : x1 < -hw ? -hw : x1;
+    if (pair) {
+        add_path_pieces(a0, a1, x0 - SKID_TRACK / 2, x1 - SKID_TRACK / 2,
+                        SKID_WIDTH, VRX_COLOR_SKID, 2, reach, ASP_SKID_XZ,
+                        ASP_LINE_PIECE);
+        add_path_pieces(a0, a1, x0 + SKID_TRACK / 2, x1 + SKID_TRACK / 2,
+                        SKID_WIDTH, VRX_COLOR_SKID, 2, reach, ASP_SKID_XZ,
+                        ASP_LINE_PIECE);
+    } else {
+        add_path_pieces(a0, a1, x0, x1, SKID_WIDTH, VRX_COLOR_SKID, 2, reach,
+                        ASP_SKID_XZ, ASP_LINE_PIECE);
+    }
+}
+
+/* Around the curves, as add_skids: from 10 m before to 10 m after each. */
+static void asphalt_skids(void)
+{
+    int lead = segs_for(FXM(10)), s = 0;
+
+    while (s < g_segments) {
+        int k, near = 0;
+
+        for (k = -lead; k <= lead && !near; k++) {
+            near = is_curve(s + k);
+        }
+        if (near) {
+            asphalt_skid(s);
+        }
+        s += segs_for(rnd_fx(FXM(9), FXM(20)));
+    }
+}
+
+static void asphalt_relief_marks(void)
+{
+    relief_measure();
+    add_bridge();
+    asphalt_lines(); /* first: the lines must not run out of marks */
+    asphalt_patches();
+    asphalt_skids();
 }
 
 /* ---- Off-road marks on the Saturn, with the road ---------------------- */
