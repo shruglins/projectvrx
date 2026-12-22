@@ -61,6 +61,8 @@ ENGINE_SRCS := \
 	engine/graphics/vrx_camera_top_fx.c \
 	engine/graphics/vrx_overview_fx.c \
 	engine/graphics/vrx_menu.c \
+	engine/graphics/vrx_menu_career.c \
+	engine/career/vrx_career.c \
 	engine/audio/vrx_sound.c \
 	engine/audio/vrx_sound_bank.c
 
@@ -72,6 +74,7 @@ SH_SRCS := \
 	sat_host.c \
 	sat_hud.c \
 	sat_menu.c \
+	sat_save.c \
 	sat_slave.c \
 	sat_sound.c \
 	sat_video.c \

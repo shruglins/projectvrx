@@ -13,8 +13,11 @@
 
 #include <stdbool.h>
 
-/* The pre-race menus (D-MENU-1..3), then drive with the pad. Never
- * returns. */
+/* The pre-race menus (D-MENU-1..3), then drive with the pad. Career races
+ * (D-CRR-4) go back to the menus after each one. Never returns.
+ *
+ * In a career race Y, R, Z, the determinism check and the restart are off;
+ * START goes on after the finish, L held + START retires. */
 void sat_game_run(void);
 
 /* Drive VRX_DETERMINISM_LAPS laps with the shared test driver and report
