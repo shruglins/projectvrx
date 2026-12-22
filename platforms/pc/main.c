@@ -403,6 +403,17 @@ static void sound_from_race(const vrx_race *race)
     pc_sound_update(&g_sound);
 }
 
+/* A race begins: the other song. A replay has the one of its race. */
+static void music_start(void)
+{
+    static int song = PC_SONGS - 1;
+
+    if (!g_replaying) {
+        song = (song + 1) % PC_SONGS;
+    }
+    pc_music_play(song);
+}
+
 /* Opponents of the last two ticks and the blend drawn (S5-5). */
 static vrx_render_scene g_opp_prev[VRX_RACE_MAX_OPPONENTS];
 static vrx_render_scene g_opp_now[VRX_RACE_MAX_OPPONENTS];
@@ -644,6 +655,7 @@ static int run_menu(int *car, int *circuit, int open)
     pc_keys keys;
     int64_t next = pc_now_us();
 
+    pc_music_stop();
     vrx_menu_init(&menu, *car, *circuit);
     vrx_menu_set_career(&menu, &g_career);
     if (open == MENU_RESULT) {
@@ -690,6 +702,7 @@ static int run_menu(int *car, int *circuit, int open)
         *circuit = menu.circuit;
         g_career_race = menu.career_race;
     }
+    music_start();
     return 1;
 }
 
@@ -834,6 +847,9 @@ int main(int argc, char **argv)
         pc_kb_done();
         printf("quit from the menu\n");
         return 0;
+    }
+    if (!menus) {
+        music_start();
     }
     g_perf_start_us = pc_now_us();
 #endif

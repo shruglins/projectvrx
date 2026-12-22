@@ -36,6 +36,13 @@ static struct {
 static uint32_t g_starts;
 static sat_sound_load g_load;
 
+/* The CD's left and right side come in at the effect inputs of slots 16 and
+ * 17: level 6 of 7 (half), all to one side. */
+#define CD_LEFT  16
+#define CD_RIGHT 17
+#define CD_LEVEL (6u << 5)
+#define MUSIC_MS 500u /* the drive's answers, not the spin-up */
+
 #define LOAD_TRIES 3
 #define LOAD_MS    15000u /* for all tries: then the game runs silent */
 
@@ -101,9 +108,23 @@ void sat_sound_init(void)
         g_slot[i].key = 0;
     }
     g_starts = 0;
+    SLOT(CD_LEFT)[R_OUT] = CD_LEVEL | 0x1F; /* right side off */
+    SLOT(CD_RIGHT)[R_OUT] = CD_LEVEL | 0x0F;
     if (loaded) {
         SCSP_COMMON[0] = 0x020F; /* full master volume */
     }
+}
+
+void sat_music_play(int song)
+{
+    sat_cd_begin(MUSIC_MS);
+    (void)sat_cd_play_track(2 + song);
+}
+
+void sat_music_stop(void)
+{
+    sat_cd_begin(MUSIC_MS);
+    (void)sat_cd_pause();
 }
 
 static uint16_t tl_of(const vrx_voice *v)

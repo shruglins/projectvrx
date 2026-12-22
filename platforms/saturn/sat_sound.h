@@ -25,6 +25,12 @@ void sat_sound_init(void);
  * first CPU, with no VDP transfer running. */
 void sat_sound_update(const vrx_sound *sound);
 
+/* The music of a race: song 0 or 1, tracks 2 and 3 of the disc, over and over
+ * until the stop (D-CRR-12). A disc without them is silent. */
+#define SAT_SONGS 2
+void sat_music_play(int song);
+void sat_music_stop(void);
+
 const sat_sound_load *sat_sound_loaded(void);
 
 /* Over the samples as they are in sound RAM now: rotate left by one, add the

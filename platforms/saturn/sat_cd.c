@@ -28,6 +28,7 @@
 #define COMMAND_MS 200u
 #define SECTOR_MS  3000u /* a stopped drive has to spin up and seek */
 
+static uint16_t g_reply[4]; /* to the last command */
 static uint32_t g_counts, g_budget;
 static uint16_t g_last;
 
@@ -93,13 +94,13 @@ static bool command(uint16_t clear, uint16_t cr1, uint16_t cr2, uint16_t cr3,
         if (!wait_flag(HIRQ_CMOK, COMMAND_MS)) {
             return false;
         }
-        status = CD_CR1 >> 8;
-        (void)CD_CR2;
-        (void)CD_CR3;
+        g_reply[0] = CD_CR1;
+        g_reply[1] = CD_CR2;
+        g_reply[2] = CD_CR3;
+        g_reply[3] = CD_CR4;
+        status = g_reply[0] >> 8;
         if (answer != NULL) {
-            *answer = CD_CR4;
-        } else {
-            (void)CD_CR4;
+            *answer = g_reply[3];
         }
         if (status == STATUS_REJECT) {
             return false;
@@ -157,6 +158,27 @@ bool sat_cd_next(uint16_t sector[SAT_CD_SECTOR_WORDS])
     }
     return command(0, 0x0600, 0, 0, 0, NULL) &&
            wait_flag(HIRQ_EHST, COMMAND_MS);
+}
+
+bool sat_cd_play_track(int track)
+{
+    /* From index 1 to the track's last index; 0x0F: repeat for ever. */
+    return command(0, 0x1000, (uint16_t)(track << 8 | 1), 0x0F00,
+                   (uint16_t)(track << 8 | 99), NULL);
+}
+
+bool sat_cd_pause(void)
+{
+    return command(0, 0x11FF, 0xFFFF, 0, 0, NULL); /* seek to nowhere */
+}
+
+int sat_cd_playing(void)
+{
+    /* Get status: 3 = playing; the track in the second word. */
+    if (!command(0, 0, 0, 0, 0, NULL) || (g_reply[0] >> 8 & 0x0F) != 3) {
+        return 0;
+    }
+    return g_reply[1] & 0xFF;
 }
 
 /* Big-endian half of a both-endian ISO 9660 number; any alignment. */

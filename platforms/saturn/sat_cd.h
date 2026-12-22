@@ -30,4 +30,12 @@ bool sat_cd_find(const char *name, uint16_t sector[SAT_CD_SECTOR_WORDS],
 bool sat_cd_start(uint32_t lba, uint32_t count);
 bool sat_cd_next(uint16_t sector[SAT_CD_SECTOR_WORDS]);
 
+/* An audio track, over and over, and stop it (D-CRR-12). Both only ask the
+ * drive and return; reading files stops the music too. After sat_cd_begin. */
+bool sat_cd_play_track(int track);
+bool sat_cd_pause(void);
+
+/* The audio track the drive is playing now, 0 = none. */
+int sat_cd_playing(void);
+
 #endif /* VRX_SAT_CD_H */

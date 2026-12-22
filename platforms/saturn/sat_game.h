@@ -49,4 +49,9 @@ void sat_game_run_menu(int screen, int car, int circuit);
  * chase camera, and the time the camera's setup takes (D-CAMSW-4). */
 void sat_game_run_race_camera(int circuit, int mode, unsigned seconds);
 
+/* The replay (D-CRR-13): `seconds` of a race with the pedals and the wheel
+ * worked by a clock instead of the pad, then its replay from the trackside
+ * cameras, and whether both ended the same. */
+void sat_game_run_replay(int circuit, unsigned seconds);
+
 #endif /* VRX_SAT_GAME_H */

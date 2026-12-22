@@ -20,6 +20,26 @@ if [ "$1" = profile ]; then
     touch "$stamp"
     export VRX_PROFILE=1
 fi
+# The race songs as audio tracks (D-CRR-12): decoded by a small Windows program
+# of the PC build, once. YAUL lists the files of this folder in the cue file.
+tracks=build-saturn/audio-tracks
+songs="cliff-road-charge midnight-headland"
+tool=build/vrx_song_tracks.exe
+n=2
+mkdir -p "$tracks"
+for song in $songs; do
+    mp3=assets/music/$song.mp3
+    raw=$tracks/track-0$n-$song.raw
+    if [ ! -s "$raw" ] || [ "$mp3" -nt "$raw" ]; then
+        if [ -e "$tool" ]; then
+            "./$tool" "$mp3" "$raw"
+        else
+            echo "WARNING: no $tool (PC build first): no music on this disc"
+        fi
+    fi
+    n=$((n + 1))
+done
+rm -f build-saturn/vrx.cue # YAUL does not renew it by itself
 make -C platforms/saturn 2>&1 | tee build-saturn/build.log
 "$YAUL_INSTALL_ROOT/bin/$YAUL_ARCH_SH_PREFIX-size" build-saturn/obj/vrx.elf
 ls -l build-saturn/vrx.iso build-saturn/vrx.cue

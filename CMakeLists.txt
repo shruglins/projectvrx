@@ -119,8 +119,21 @@ if(WIN32)
   set(SDL_STATIC OFF CACHE BOOL "" FORCE)
   FetchContent_MakeAvailable(sdl2)
   target_sources(vrx PRIVATE platforms/pc/pc_render.c platforms/pc/pc_sound.c
-                             platforms/pc/pc_career.c)
-  target_link_libraries(vrx PRIVATE SDL2::SDL2)
+                             platforms/pc/pc_song.c platforms/pc/pc_career.c)
+  target_link_libraries(vrx PRIVATE SDL2::SDL2 ole32)
+  # The race songs beside the game, where it looks for them (D-CRR-12).
+  add_custom_command(TARGET vrx POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:vrx>/music
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      ${CMAKE_SOURCE_DIR}/assets/music/cliff-road-charge.mp3
+      ${CMAKE_SOURCE_DIR}/assets/music/midnight-headland.mp3
+      ${CMAKE_SOURCE_DIR}/assets/music/CREDITS.txt
+      $<TARGET_FILE_DIR:vrx>/music)
+  # They as audio tracks for the Saturn disc; tools/saturn_build.sh runs it.
+  add_executable(vrx_song_tracks tools/song_tracks.c platforms/pc/pc_song.c)
+  target_include_directories(vrx_song_tracks PRIVATE platforms/pc)
+  target_compile_options(vrx_song_tracks PRIVATE -Wall -Wextra -Werror)
+  target_link_libraries(vrx_song_tracks PRIVATE ole32)
 endif()
 
 # Automated test runner.

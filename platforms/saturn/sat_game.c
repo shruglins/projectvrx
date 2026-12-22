@@ -23,6 +23,7 @@
 #include "graphics/vrx_road_marks.h"
 #include "graphics/vrx_road_quads.h"
 #include "graphics/vrx_tv_camera.h"
+#include "sat_cd.h"
 #include "sat_check.h"
 #include "sat_host.h"
 #include "sat_hud.h"
@@ -324,6 +325,17 @@ static void sound_off(void)
 {
     vrx_sound_silence(&g_sound);
     sat_sound_update(&g_sound);
+}
+
+/* A race begins: the other song. A replay has the one of its race. */
+static void music_start(void)
+{
+    static int song = SAT_SONGS - 1;
+
+    if (!g_replaying) {
+        song = (song + 1) % SAT_SONGS;
+    }
+    sat_music_play(song);
 }
 
 /* Wait for the second CPU's job, if one runs; then g_race is this CPU's to
@@ -949,6 +961,7 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
 
     physics_wait();
     sound_ready();
+    sat_music_stop();
     vrx_menu_init(&menu, g_car_model, g_circuit);
     if (script == NULL) {
         career_ready();
@@ -1201,6 +1214,7 @@ void sat_game_run(void)
     while (true) {
         menu_run(NULL, 0, NULL, open);
         game_init(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
+        music_start();
         if (g_replaying) {
             replay_run(); /* then the same menu again */
         } else if (g_career_race) {
@@ -1449,7 +1463,10 @@ void sat_game_run_race(int circuit, unsigned seconds)
     end = g_race.go_tick + seconds * VRX_SIM_HZ;
     sat_host_printf("RACE START, %s, %u s\n",
                     vrx_circuit_get(circuit)->name, seconds);
+    music_start();
     race_measure(end);
+    sat_cd_begin(500);
+    sat_host_printf("music: track %d playing\n", sat_cd_playing());
     if (end != VRX_DETERMINISM_RACE_TICKS) {
         sat_host_printf("race %08lx\nRESULT: DONE, no PC result for this "
                         "length\n", (unsigned long)vrx_race_hash(&g_race));
@@ -1556,4 +1573,50 @@ void sat_game_run_race_camera(int circuit, int mode, unsigned seconds)
                     vrx_camera_mode_name(g_camera_mode),
                     (unsigned long)fit_us);
     sat_game_run_race(circuit, seconds);
+}
+
+void sat_game_run_replay(int circuit, unsigned seconds)
+{
+    vrx_sim_input input = { VRX_ONE, VRX_ZERO, VRX_ZERO };
+    uint32_t end, driven;
+
+    g_circuit = circuit;
+    game_init(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
+    race_driven();
+    music_start();
+    end = g_race.go_tick + seconds * VRX_SIM_HZ;
+    do {
+        uint32_t ticks = frame_begin();
+        uint32_t turn = g_last_blank / 40u % 4u;
+
+        physics_wait();
+        shown_update();
+        sound_race();
+        input.steering = turn == 1   ? VRX_REPLAY_STEER
+                         : turn == 3 ? -VRX_REPLAY_STEER
+                                     : VRX_ZERO;
+        if (race_going(&g_race, STOP_TICK, end)) {
+            physics_start(ticks, &input, STOP_TICK, end);
+        }
+        draw_world();
+        draw_hud();
+        frame_end();
+    } while (g_job_out);
+    driven = vrx_race_hash(&g_race);
+    race_left();
+    g_replaying = true;
+    game_init(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
+    music_start();
+    replay_run();
+    clear_picture();
+    sat_host_printf("replay: %lu ticks in %u runs, %d cameras, race %08lx, "
+                    "replay %08lx\n", (unsigned long)g_replay.ticks,
+                    g_replay.runs, g_tv.count, (unsigned long)driven,
+                    (unsigned long)vrx_race_hash(&g_race));
+    sat_host_printf("pictures: %lu late, quads: max %lu, dropped %lu\n",
+                    (unsigned long)g_stats.late,
+                    (unsigned long)g_stats.quads_max,
+                    (unsigned long)g_stats.quads_dropped);
+    sat_host_printf(driven == vrx_race_hash(&g_race)
+                        ? "RESULT: SAME AGAIN\n" : "RESULT: DIFFERENT\n");
 }
