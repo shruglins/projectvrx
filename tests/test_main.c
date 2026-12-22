@@ -71,6 +71,9 @@ extern const int vrx_sidewinder_count;
 extern const vrx_test_case vrx_big_dukes_tests[];
 extern const int vrx_big_dukes_count;
 
+extern const vrx_test_case vrx_sound_tests[];
+extern const int vrx_sound_count;
+
 int main(int argc, char **argv)
 {
     vrx_run_only(argv + 1, argc - 1);
@@ -99,6 +102,7 @@ int main(int argc, char **argv)
     vrx_run_all(vrx_sidewinder_tests, vrx_sidewinder_count);
     vrx_run_all(vrx_asphalt_tests, vrx_asphalt_count);
     vrx_run_all(vrx_big_dukes_tests, vrx_big_dukes_count);
+    vrx_run_all(vrx_sound_tests, vrx_sound_count);
 
     return vrx_failures == 0 ? 0 : 1;
 }

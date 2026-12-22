@@ -12,6 +12,13 @@ local main ab8d39c, merged into local main by fast-forward 2026-12-22 21:42
 (owner: "merge to main, feels great"); main NOT pushed. PC build
 + ctest green, PC launches, Saturn disc and menu fine. No race run on the
 Saturn on either circuit yet. The main checkout is on this branch.
+SOUND (owner task 2026-12-21/22, D-SND-1..9 in decisions/sound.md): branch
+saturn-sound-effects, on top of local main ab8d39c; NOT merged, NOT pushed.
+Lower engines; sounds play on the PC (SDL) and the Saturn (SCSP written by
+the SH-2). The owner calls the effects other than the engines placeholders.
+Saturn samples come from SOUND.BIN on the disc (D-SND-9). Checked: PC build
++ 8 s launch (19d5d4f), Saturn build (223 KB free), runner command 3 same as
+the PC, 0 late. Nobody has listened to the Saturn disc yet: the owner's.
 BUGGY (D-BUG-1..8, 20..21 in decisions/buggy.md): branch buggy-offroad
 merged into local main 2026-12-21 21:55 by a merge commit (main had the
 docs commit 6ca3d20 beside it; owner: "commit and merge to main"); main
@@ -47,7 +54,7 @@ The record of what is done now lives in the docs, not here:
 
 Open (owner decides what is next):
 - S4-9 real Saturn through the SAROO; PAL.
-- S5-6 tuning settings; audio; race modes (D-S5-12); bump system
+- S5-6 tuning settings; CD music; better placeholder sounds; race modes (D-S5-12); bump system
   (D-S5-25, ask the owner what feels wrong first).
 - Figure 8 six-car start on the Saturn: 5 late pictures of 448 with the
   off-road marks (D-OFFM-3). Keep, thin its marks, or four cars there.

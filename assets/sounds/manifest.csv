@@ -1,0 +1,36 @@
+name,use,type,length_ms,saturn_rate_hz,saturn_bits,saturn_samples,saturn_lsa,saturn_lea,saturn_pitch_reg,saturn_bytes,base_rpm,saturn_rpm_k,mix_gain_db,pc_rate_hz,pc_bits,pc_samples,pc_loop_start,pc_loop_end,pc_bytes
+eng_saloon_idle,"Saloon engine, idle",loop,631.6,11025,8,6963,0,6963,0x7000,6968,760.02,88299,-9,44100,16,27852,0,27852,55816
+eng_saloon_low,"Saloon engine, low revs",loop,413.8,11025,8,4562,0,4562,0x7000,4568,1450.02,46281,-6,44100,16,18248,0,18248,36608
+eng_saloon_mid,"Saloon engine, middle revs",loop,400.0,22050,8,8820,0,8820,0x7800,8824,2400.0,55924,-5,44100,16,17640,0,17640,35392
+eng_saloon_high,"Saloon engine, high revs",loop,377.1,22050,8,8316,0,8316,0x7800,8320,3500.0,38348,-4,44100,16,16632,0,16632,33376
+eng_saloon_limit,Saloon engine bouncing off the rev limiter,loop,272.9,22050,8,6018,0,6018,0x7800,6024,3957.13,33918,-4,44100,16,12036,0,12036,24184
+eng_saloon_shift,Saloon gear-shift blip,one-shot,320.0,22050,8,7056,7055,7059,0x7800,7060,,,-6,44100,16,14112,,,28268
+opp_saloon,"Opponent saloon engine, one loop for all revs, Doppler pitch",loop,300.0,11025,8,3308,0,3308,0x7000,3312,2399.64,27966,-8,44100,16,13232,0,13232,26576
+eng_buggy_idle,"Buggy engine, idle",loop,631.6,11025,8,6963,0,6963,0x7000,6968,760.02,88299,-9,44100,16,27852,0,27852,55816
+eng_buggy_low,"Buggy engine, low revs",loop,413.8,11025,8,4562,0,4562,0x7000,4568,1450.02,46281,-6,44100,16,18248,0,18248,36608
+eng_buggy_mid,"Buggy engine, middle revs",loop,400.0,22050,8,8820,0,8820,0x7800,8824,2400.0,55924,-5,44100,16,17640,0,17640,35392
+eng_buggy_high,"Buggy engine, high revs",loop,377.1,22050,8,8316,0,8316,0x7800,8320,3500.0,38348,-4,44100,16,16632,0,16632,33376
+eng_buggy_limit,Buggy engine bouncing off the rev limiter,loop,272.9,22050,8,6018,0,6018,0x7800,6024,3957.13,33918,-4,44100,16,12036,0,12036,24184
+eng_buggy_shift,Buggy gear-shift blip,one-shot,320.0,22050,8,7056,7055,7059,0x7800,7060,,,-6,44100,16,14112,,,28268
+opp_buggy,"Opponent buggy engine, one loop for all revs, Doppler pitch",loop,300.0,11025,8,3308,0,3308,0x7000,3312,2399.64,27966,-8,44100,16,13232,0,13232,26576
+skid_asphalt,Tyres sliding on asphalt,loop,800.0,22050,8,17640,0,17640,0x7800,17644,,,-7,44100,16,35280,0,35280,70672
+skid_mud,Tyres sliding on mud or dirt,loop,800.0,11025,8,8820,0,8820,0x7000,8824,,,-7,44100,16,35280,0,35280,70672
+skid_gravel,Tyres sliding on loose gravel,loop,800.0,22050,8,17640,0,17640,0x7800,17644,,,-8,44100,16,35280,0,35280,70672
+roll_grass,Driving through grass,loop,800.0,22050,8,17640,0,17640,0x7800,17644,,,-9,44100,16,35280,0,35280,70672
+roll_dirt,Driving on gravel or dirt,loop,800.0,11025,8,8820,0,8820,0x7000,8824,,,-9,44100,16,35280,0,35280,70672
+mud_splash,Driving through the mud patch,loop,900.0,22050,8,19845,0,19845,0x7800,19852,,,-7,44100,16,39690,0,39690,79492
+hit_car_light,"Car against car, light",one-shot,240.0,22050,8,5292,5291,5295,0x7800,5296,,,-6,44100,16,10584,,,21212
+hit_car_heavy,"Car against car, heavy",one-shot,600.0,22050,8,13230,13229,13233,0x7800,13236,,,-2,44100,16,26460,,,52964
+hit_wall_light,"Car against the barrier, light",one-shot,320.0,22050,8,7056,7055,7059,0x7800,7060,,,-6,44100,16,14112,,,28268
+hit_wall_heavy,"Car against the barrier, heavy",one-shot,750.0,22050,8,16537,16536,16540,0x7800,16544,,,-2,44100,16,33074,,,66192
+land_soft,Landing after a small jump,one-shot,280.0,11025,8,3087,3086,3090,0x7000,3092,,,-7,44100,16,12348,,,24740
+land_hard,Landing after a big jump,one-shot,480.0,11025,8,5292,5291,5295,0x7000,5296,,,-3,44100,16,21168,,,42380
+bottom_out,Suspension hitting its stop,one-shot,280.0,22050,8,6174,6173,6177,0x7800,6180,,,-4,44100,16,12348,,,24740
+count_beep,"3, 2 and 1",one-shot,200.0,11025,8,2205,2204,2208,0x7000,2212,,,-6,44100,16,8820,,,17684
+count_go,GO,one-shot,600.0,11025,8,6615,6614,6618,0x7000,6620,,,-4,44100,16,26460,,,52964
+finish_jingle,Crossing the finish line,one-shot,1700.0,22050,8,37485,37484,37488,0x7800,37492,,,-4,44100,16,74970,,,149984
+best_lap,New best lap,one-shot,750.0,22050,8,16537,16536,16540,0x7800,16544,,,-5,44100,16,33074,,,66192
+menu_move,Menu cursor moves,one-shot,45.0,22050,8,992,991,995,0x7800,996,,,-10,44100,16,1984,,,4012
+menu_select,Menu choice taken,one-shot,170.0,22050,8,3748,3747,3751,0x7800,3752,,,-7,44100,16,7496,,,15036
+menu_back,Menu back,one-shot,160.0,22050,8,3528,3527,3531,0x7800,3532,,,-8,44100,16,7056,,,14156
+menu_locked,Locked menu entry,one-shot,240.0,11025,8,2646,2645,2649,0x7000,2652,,,-8,44100,16,10584,,,21212

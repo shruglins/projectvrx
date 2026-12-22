@@ -60,16 +60,20 @@ ENGINE_SRCS := \
 	engine/graphics/vrx_camera_mode.c \
 	engine/graphics/vrx_camera_top_fx.c \
 	engine/graphics/vrx_overview_fx.c \
-	engine/graphics/vrx_menu.c
+	engine/graphics/vrx_menu.c \
+	engine/audio/vrx_sound.c \
+	engine/audio/vrx_sound_bank.c
 
 SH_SRCS := \
 	main.c \
+	sat_cd.c \
 	sat_check.c \
 	sat_game.c \
 	sat_host.c \
 	sat_hud.c \
 	sat_menu.c \
 	sat_slave.c \
+	sat_sound.c \
 	sat_video.c \
 	$(addprefix $(ROOT)/,$(ENGINE_SRCS))
 
@@ -101,3 +105,28 @@ IP_1ST_READ_ADDR     := 0x06004000
 IP_1ST_READ_SIZE     := 0
 
 include $(YAUL_INSTALL_ROOT)/share/build.post.iso-cue.mk
+
+# The samples: a file on the disc, not part of the program (D-SND-9). The
+# list and order are those of vrx_sound_files.h, like on the PC. The size is
+# checked before the file goes to the disc's directory.
+SOUND_DIR := $(ROOT)/assets/sounds/saturn
+SOUND_BIN := $(IMAGE_DIRECTORY)/SOUND.BIN
+SOUND_OBJ := $(SH_BUILD_DIR)/sound_bin.o
+SOUND_H   := $(ROOT)/engine/audio/vrx_sound_bank.h
+
+$(SH_OUTPUT_PATH)/$(SH_PROGRAM).iso: $(SOUND_BIN)
+
+$(SOUND_BIN): $(ROOT)/engine/audio/vrx_sound_data.c \
+		$(ROOT)/engine/audio/vrx_sound_files.h $(SOUND_H) \
+		$(wildcard $(SOUND_DIR)/*.pcm)
+	@printf -- "$(@F)\n"
+	$(ECHO)mkdir -p $(@D) $(SH_BUILD_DIR)
+	$(ECHO)$(SH_CC) -fno-lto -I$(ROOT)/engine \
+		-DVRX_SOUND_DIR='"$(SOUND_DIR)"' -c -o $(SOUND_OBJ) $<
+	$(ECHO)$(SH_OBJCOPY) -O binary -j .data $(SOUND_OBJ) $(SOUND_OBJ).bin
+	$(ECHO)want=$$(sed -n 's/^#define VRX_SOUND_BANK_BYTES \([0-9]*\)u.*/\1/p' $(SOUND_H)); \
+	got=$$(stat -c %s $(SOUND_OBJ).bin); \
+	if [ "$$want" != "$$got" ]; then \
+		echo "SOUND.BIN: $$got bytes, vrx_sound_bank.h says $$want"; exit 1; \
+	fi
+	$(ECHO)cp $(SOUND_OBJ).bin $@

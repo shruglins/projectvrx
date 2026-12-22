@@ -6,6 +6,7 @@
 #include "sat_game.h"
 #include "sat_host.h"
 #include "sat_slave.h"
+#include "sat_sound.h"
 #include "sat_time.h"
 #include "sat_video.h"
 #include "world/vrx_circuits.h"
@@ -29,6 +30,7 @@ int main(void)
     dbgio_dev_font_load();
     sat_time_init();
     sat_slave_init(); /* the physics runs there (D-S5-33) */
+    sat_sound_init();
     sat_host_init();
     smpc_peripheral_init();
 

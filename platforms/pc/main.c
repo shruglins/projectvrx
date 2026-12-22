@@ -54,6 +54,8 @@
 #include "graphics/vrx_hud.h"
 #include "graphics/vrx_menu_render.h"
 #include "graphics/vrx_road_marks.h"
+#include "audio/vrx_sound.h"
+#include "pc_sound.h"
 #include "pc_render.h" /* S3a: SDL2 present glue (D-S3-7: _WIN32 only) */
 #endif
 
@@ -372,6 +374,14 @@ static void overview_refit(void)
     }
 }
 
+static vrx_sound g_sound; /* D-SND-6 */
+
+static void sound_from_race(const vrx_race *race)
+{
+    vrx_sound_race(&g_sound, race);
+    pc_sound_update(&g_sound);
+}
+
 /* Opponents of the last two ticks and the blend drawn (S5-5). */
 static vrx_render_scene g_opp_prev[VRX_RACE_MAX_OPPONENTS];
 static vrx_render_scene g_opp_now[VRX_RACE_MAX_OPPONENTS];
@@ -595,8 +605,15 @@ static int run_menu(int *car, int *circuit)
         if (keys.quit || pc_render_poll_quit()) {
             return 0;
         }
-        if (vrx_menu_update(&menu, &keys.menu)) {
-            break;
+        {
+            int screen = menu.screen, cursor = menu.cursor;
+            int picked = vrx_menu_update(&menu, &keys.menu);
+
+            vrx_sound_menu(&g_sound, &menu, screen, cursor, &keys.menu);
+            pc_sound_update(&g_sound);
+            if (picked) {
+                break;
+            }
         }
         vrx_menu_render(&menu, g_render_fb);
         pc_render_present(g_render_fb);
@@ -682,6 +699,10 @@ int main(int argc, char **argv)
     if (!have_window) {
         fprintf(stderr, "pc_render: window unavailable; running headless\n");
     }
+    vrx_sound_init(&g_sound);
+    if (have_window) {
+        (void)pc_sound_init();
+    }
     vrx_render_init(pc_now_us);
     vrx_render_memory_get(&render_memory);
     printf("render memory: framebuffer=%u z_buffer=%u meshes=%u world=%u"
@@ -693,6 +714,7 @@ int main(int argc, char **argv)
     if (have_window && menu_from_args(argc, argv) &&
         !run_menu(&g_car_model, &circuit)) {
         vrx_render_shutdown();
+        pc_sound_shutdown();
         pc_render_shutdown();
         pc_kb_done();
         printf("quit from the menu\n");
@@ -829,6 +851,7 @@ int main(int argc, char **argv)
             }
         }
 #ifdef _WIN32
+        sound_from_race(race);
         /* Render every driver iteration, blended between the last two
          * ticks (D-S3-50): the display rarely runs at exactly 60 Hz, and
          * repeating whole ticks unevenly shows as judder in turns. The
@@ -868,6 +891,7 @@ int main(int argc, char **argv)
     pc_kb_done();
 #ifdef _WIN32
     vrx_render_shutdown();
+    pc_sound_shutdown();
     pc_render_shutdown();
 #endif
     printf("quit: %u ticks (%lld ms wall)\n",
