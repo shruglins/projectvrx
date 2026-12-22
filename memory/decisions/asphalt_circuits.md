@@ -45,3 +45,8 @@
   Saturn menu in Ymir (6,2,0,3). NOT done: a race on either circuit on the
   Saturn, so its frame rate and result there are unknown (owner's testing
   rule). More quads than the figure 8, which already runs late at times.
+
+## D-ASP-5 - Accepted and merged (2026-12-22 21:42) - by: owner
+
+- "merge to main, feels great". Fast-forward into local main, no tests on
+  the merge (D-HUD-2), not pushed.

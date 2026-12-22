@@ -1,10 +1,11 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-22 00:46
-Last session by: claude (two asphalt circuits)
+Last updated: 2026-12-22 21:42
+Last session by: claude (asphalt circuits merged into local main)
 ASPHALT CIRCUITS (D-ASP-1..4 in decisions/asphalt_circuits.md): Maple
 Valley and Trial Mountain, branch add-maple-valley-trial-mountain from
-local main ab8d39c. NOT merged, NOT pushed (owner's word needed). PC build
+local main ab8d39c, merged into local main by fast-forward 2026-12-22 21:42
+(owner: "merge to main, feels great"); main NOT pushed. PC build
 + ctest green, PC launches, Saturn disc and menu fine. No race run on the
 Saturn on either circuit yet. The main checkout is on this branch.
 BUGGY (D-BUG-1..8, 20..21 in decisions/buggy.md): branch buggy-offroad
@@ -83,8 +84,7 @@ Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
 ## Next action
-Owner drives Maple Valley and Trial Mountain, then says whether to merge
-add-maple-valley-trial-mountain. Otherwise wait for the owner's directive; the open list above is
+NO ACTIVE TASK. Wait for the owner's directive; the open list above is
 where it will likely come from.
 
 ## Handoff prompt
@@ -95,6 +95,5 @@ profile you are.
    the decisions file the task cites; ROADMAP.md and the S4/S5 task docs
    hold what is done.
 2. Verify reality on main (git log, git status; PC build + ctest).
-3. Two asphalt circuits wait on their branch for the owner (D-ASP-1..4).
-   No other task is active. No merge or push of main without the owner's word;
+3. NO ACTIVE TASK. No merge or push of main without the owner's word;
    no extra tests when merging (D-HUD-2).
