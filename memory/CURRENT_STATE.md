@@ -1,7 +1,7 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-22 21:47
-Last session by: claude (Big Dukes merged into local main)
+Last updated: 2026-12-22 21:50
+Last session by: claude (sound merged into local main)
 BIG DUKES (D-BD-1..2, decisions/big_dukes.md): sixth circuit, id 5,
 branch big-dukes-offroad-circuit, merged with the asphalt circuits into
 local main (owner: "merge to main"); main NOT pushed. Circuit menu is two
@@ -13,9 +13,11 @@ local main ab8d39c, merged into local main by fast-forward 2026-12-22 21:42
 + ctest green, PC launches, Saturn disc and menu fine. No race run on the
 Saturn on either circuit yet. The main checkout is on this branch.
 SOUND (owner task 2026-12-21/22, D-SND-1..9 in decisions/sound.md): branch
-saturn-sound-effects, on top of local main ab8d39c; NOT merged, NOT pushed.
+saturn-sound-effects 327d815, merged into local main 2026-12-22 21:50 by merge commit
+1913c9f (owner: "merge"); main NOT pushed. No build or tests on the merge
+(D-HUD-2), so sound together with the three newest circuits is not built yet.
 Lower engines; sounds play on the PC (SDL) and the Saturn (SCSP written by
-the SH-2). The owner calls the effects other than the engines placeholders.
+the SH-2). Effects other than the engines are placeholders to revisit.
 Saturn samples come from SOUND.BIN on the disc (D-SND-9). Checked: PC build
 + 8 s launch (19d5d4f), Saturn build (223 KB free), runner command 3 same as
 the PC, 0 late. Nobody has listened to the Saturn disc yet: the owner's.

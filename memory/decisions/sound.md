@@ -101,3 +101,7 @@ Saturn, run minimal tests since you can't listen".
 - A disc without SOUND.BIN: gives up in 218 ms, race same as the PC.
 - Not checked: how it sounds; a real Saturn (drive spin-up and seek times);
   the menus and the other circuits with sound.
+
+## D-SND-10 - Merged into local main (2026-12-22 21:50) - by: claude
+
+- Owner: "merge". Merge commit 1913c9f, not pushed, no build or tests on the merge (D-HUD-2); effects other than the engines are placeholders to revisit.
