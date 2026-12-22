@@ -82,3 +82,68 @@ Branch career-mode, from local main c3c7434.
 - Not checked: the career screens and a career race on the Saturn, saving
   from the real game flow, a full backup RAM, a real console; on the PC a
   career played with the keyboard.
+
+## D-CRR-7 - Owner's feedback on the career, six points (2026-12-22 23:43) - by: claude
+
+- Owner, 2026-12-22 22:12: on to the result by START or after 5 s; replays
+  with 3-4 kinds of Formula 1 style cameras; a button to look back; reverse
+  by holding the brake at a standstill; brakes as a fourth upgrade; music in
+  the race. D-CRR-8..13, branch career-feedback on career-mode c739b74.
+
+## D-CRR-8 - Reverse gear - by: claude
+
+- Brake held 18 ticks at a standstill selects reverse, up to 8 m/s; the
+  throttle ends it. Replaces "no reverse gear" (D-S2d-6). The games switch it
+  on after each start (vrx_race_set_reverse); scripted runs do not, so every
+  pinned hash holds. The HUD shows R.
+
+## D-CRR-9 - Brakes upgrade - by: claude
+
+- Fourth upgrade, five levels, 4 % more braking each: 25 m/s to 0 in 35.9 m
+  at level 0, 31.1 m at level 5 on asphalt. Opponents get it too and brake
+  later. A full set now costs 144 points, so the rivals' 20-step upgrade
+  schedule was stretched. Save version 2 reads version 1 (brakes 0).
+
+## D-CRR-10 - On to the result by itself - by: claude
+
+- START / Enter, or 300 ticks after the player's finish. An arcade race goes
+  to a new RACE OVER screen (race again, watch replay, main menu). On the PC
+  with --no-menu the race just goes on as before.
+
+## D-CRR-11 - Look back - by: claude
+
+- While held: PC B, Saturn R, Z or X. Next circuit moved to L+Y and the stage
+  times to L+X; next camera (L alone) and L+R/Z are as they were.
+
+## D-CRR-12 - Music in the race - by: claude
+
+- add-race-songs merged (D-MUS-1); nothing had played the songs until now.
+  They take turns by race, start over at the end, stop in the menus; a replay
+  has its race's song, a restart does not restart it.
+- PC: decoded by Windows (Media Foundation, pc_song.c), no new library, from
+  music/ beside vrx.exe, in the background. Windows N without the media pack
+  runs without music.
+- Saturn: CD audio tracks 2 and 3, made at build time, not committed (38 MB).
+  The drive is free: SOUND.BIN is read once at boot.
+- Both at half level: rms 2,200 against 2,000 for the effects in a six-car
+  start; no clipping in the 20 s measured (one song at a time, PC mixer).
+
+## D-CRR-13 - Replay - by: claude
+
+- vrx_replay: the whole vrx_race as it stood on the grid plus the player's
+  input, run-length packed (8,192 runs, 16 KB); playing steps the race again.
+  A full buffer ends the replay there. A replay never counts for the career.
+- vrx_tv_camera: about one camera per 110 m, 4 to 8 on today's circuits,
+  taking turns: pan, long lens, low at the barrier, crane. Placed from the
+  track data outside every barrier, clear of trees, where they see most of
+  their stretch (90-100 % of the samples per circuit). A bridge can still
+  hide the car for a moment (Maple Valley's crane).
+- Scenes have a zoom; without one all pictures are as before. Zoomed PC
+  pictures drop what lies outside, or small3dlib's coordinates overflow.
+- Checked: tests/test_replay.c (arcade; career with upgrades and damage; same
+  bytes twice). Saturn runner 8,3,12: race and replay 08209912, 28 late
+  pictures in the 15 s replay.
+- Built 2026-12-22 23:43: PC build, all 247 tests, 8 s launches; Saturn 923,138 of
+  1,032,192 bytes, 109,054 free; menu boots; the drive reports track 2 playing
+  in Ymir. Not checked: anybody listening, the new screens and buttons by
+  hand, the career flow on the Saturn, a real console.

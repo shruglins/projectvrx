@@ -1,7 +1,12 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-22 22:20
-Last session by: claude (career mode)
+Last updated: 2026-12-22 23:43
+Last session by: claude (career feedback)
+CAREER FEEDBACK (owner task 2026-12-22, D-CRR-7..13): branch career-feedback
+on top of career-mode c739b74, same worktree, NOT merged, NOT pushed. Reverse,
+brakes upgrade, on to the result after 5 s, look back, replay with TV cameras,
+music. PC: .worktrees/career-mode/build/vrx.exe. Saturn (109,054 bytes free):
+C:/Users/admin/tools/saturn-builds/career-feedback/vrx.cue. Owner's drive next.
 CAREER MODE (owner task 2026-12-22, D-CRR-1..6, decisions/career.md):
 branch career-mode from local main c3c7434, NOT merged, NOT pushed. Three
 forks of one session worked in parallel (physics, Saturn, rules + screens).
@@ -71,7 +76,7 @@ The record of what is done now lives in the docs, not here:
 
 Open (owner decides what is next):
 - S4-9 real Saturn through the SAROO; PAL.
-- S5-6 tuning settings; CD music; better placeholder sounds; race modes (D-S5-12); bump system
+- S5-6 tuning settings; better placeholder sounds; race modes (D-S5-12); bump system
   (D-S5-25, ask the owner what feels wrong first).
 - Figure 8 six-car start on the Saturn: 5 late pictures of 448 with the
   off-road marks (D-OFFM-3). Keep, thin its marks, or four cars there.
@@ -90,7 +95,7 @@ Open (owner decides what is next):
 6. zig cc "AppDataDirUnavailable": set ZIG_GLOBAL_CACHE_DIR.
 7. Ground-quad artifact (D-S3-30): hidden while scenery is on.
 8. Spec 14 lists gamepad input; only the keyboard exists on the PC.
-9. No reverse gear (D-S2d-6); barrier drive-away assist instead (D-S3-35).
+9. Reverse gear since D-CRR-8 (games only); barrier drive-away assist instead (D-S3-35).
 10. Fresh build dir from Git Bash: -DCMAKE_RANLIB:INTERNAL=: (D-S4).
 11. OWNER, not blocking: one game with two modes, or two games (D-S5-12).
 12. Nothing has run on a real Saturn. Physics on the second CPU adds one
@@ -106,13 +111,15 @@ Open (owner decides what is next):
 - Saturn: docs/saturn_build.md (build in WSL, then tools\saturn_run.ps1).
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes);
   arguments offroad / sidewinder / maple / trial / bigdukes pick a circuit, --no-menu skips the menus.
-Last recorded green: main 8a9ee4a, PC build + ctest + 8 s launch, Saturn
+Last recorded green: career-feedback, PC build + all tests + 8 s launch,
+Saturn build, menu, runner 8,3,12, 2026-12-22 23:43. Before that: main 8a9ee4a, PC build + ctest + 8 s launch, Saturn
 build + runner 7,3,0, 2026-12-22 21:56. Before that: offroad-road-marks 6598c1f, PC build + ctest (D-SW-9);
 Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
 ## Next action
-NO ACTIVE TASK. Wait for the owner's directive; the open list above is
+NO ACTIVE TASK. career-feedback waits for the owner to try it, then merge
+on their word. Wait for the owner's directive; the open list above is
 where it will likely come from.
 
 ## Handoff prompt
@@ -123,5 +130,6 @@ profile you are.
    the decisions file the task cites; ROADMAP.md and the S4/S5 task docs
    hold what is done.
 2. Verify reality on main (git log, git status; PC build + ctest).
-3. NO ACTIVE TASK. No merge or push of main without the owner's word;
+3. NO ACTIVE TASK; branch career-feedback (D-CRR-7..13) waits for the
+   owner's drive. No merge or push of main without the owner's word;
    no extra tests when merging (D-HUD-2).

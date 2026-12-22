@@ -45,7 +45,9 @@ first 15 s of that race exactly like commands 3 and 4, with their check.
 2 Sidewinder, 3 Maple Valley, 4 Trial Mountain,
 5 Big Dukes, checked against the PC too) with
 camera M (0 chase, 1 top-down, 2 top-down turning, 3 whole circuit, 4 map)
-and reports how long the camera's setup took (D-CAMSW-4). With a disc built by
+and reports how long the camera's setup took (D-CAMSW-4). `-Command 8,C,S`
+drives S seconds on circuit C with the pad replaced by a clock, shows the
+replay of it and compares both results (D-CRR-13). With a disc built by
 `tools/saturn_build.sh profile` it also lists the time of each part of the
 physics and the drawing; those timers cost a little, so take whole-picture
 times from a normal disc.
@@ -72,12 +74,13 @@ The disc starts with the pre-race menus (D-MENU-1..3): D-pad moves, A, C or
 START selects, B goes back. ARCADE, then a car, then a circuit starts the
 race. In Ymir's default keys: WASD, J/L (or F/G/H) select, K back.
 
-Race pad: left/right steer, A or C throttle, B brake, START back to the start
-line, X the stage times on or off, Y the next car model (Autobahn 3, Henry F,
-Bird Roadster; looks only), R or Z the next circuit and a new race on it, L held
-with R or Z the determinism check, L alone (when let go) the next camera:
+Race pad: left/right steer, A or C throttle, B brake and, held at a standstill,
+reverse (D-CRR-8), START back to the start line, R, Z or X held looks back
+(D-CRR-11), Y the next car. With L held: Y the next circuit and a new race on
+it, X the stage times on or off, R or Z the determinism check. L alone (when
+let go) the next camera:
 chase, top-down north up, top-down turning with the car, whole circuit,
-circuit map, then chase again (D-CAMSW-1; on the PC the key V). In Ymir's default bindings, next circuit is
+circuit map, then chase again (D-CAMSW-1; on the PC the key V). In Ymir's default bindings, look back is
 E or O on the keyboard and the right shoulder button (Saturn Z) or right
 trigger (Saturn R) on a gamepad; L is Q or the left trigger. The disc starts on the test circuit; the others
 are the off-road figure 8 (below 30 FPS at times with six cars,
@@ -87,9 +90,11 @@ Mountain (D-ASP-1; frame rate not measured yet). Ymir's keyboard bindings are un
 ## Career mode on the disc
 
 CAREER on the main screen (D-CRR-4) uses the same menu buttons. In a career
-race the pad drives as above, X shows the stage times and L alone changes the
-camera, but the next car, next circuit, restart and determinism check are
-off. After the finish START goes on to the result; L held with START retires
+race the pad drives as above, L held with X shows the stage times and L alone
+changes the camera, but the next car, next circuit, restart and determinism check are
+off. After the finish START, or five seconds, goes on to the result (after an
+arcade race to the race-over screen, D-CRR-10); both offer WATCH REPLAY
+(D-CRR-13), which START, A, B or C ends. L held with START retires
 from the race, which counts as last place.
 
 The career is saved in the console's internal backup RAM as the file
@@ -98,6 +103,20 @@ through the BIOS backup library (`platforms/saturn/sat_save.c`, D-CRR-5). The
 console's own memory screen can copy or delete it. The disc never formats the
 backup RAM; without room for the file the career plays on unsaved. The date of
 the file is fixed. Under the test runner nothing is loaded or saved.
+
+## Music
+
+The two race songs are audio tracks 2 and 3 of the disc (D-CRR-12), one per
+race in turn. `tools/saturn_build.sh` makes them once from `assets/music/*.mp3`
+with `build/vrx_song_tracks.exe`, so build the PC target first; without it the
+disc has no music and the build says so. The `audio-tracks` folder belongs
+beside `vrx.cue` and `vrx.iso`: copy all three.
+
+Credit (required by the licence): guitars and bass are tonejs-instruments
+samples (guitar-electric, bass-electric) collected by nbrosowsky
+(github.com/nbrosowsky/tonejs-instruments), Creative Commons Attribution 3.0
+(https://creativecommons.org/licenses/by/3.0/), re-pitched, distorted, mixed.
+The rest is in `assets/music/CREDITS.txt`.
 
 ## Determinism check
 
