@@ -29,6 +29,7 @@
 #include "sat_hud.h"
 #include "sat_menu.h"
 #include "sat_save.h"
+#include "sat_sky.h"
 #include "sat_slave.h"
 #include "sat_sound.h"
 #include "sat_time.h"
@@ -698,6 +699,7 @@ static void draw_world(void)
     view.back = looks_back();
     vrx_road_marks_both_ways(view.back || g_replaying);
     sat_video_horizon(vrx_view_horizon(&view));
+    sat_sky_view(&view);
     {
         /* Off-road marks go with the road (D-OFFM-1). */
         int n = vrx_track_get()->header.segment_count;
@@ -865,6 +867,7 @@ static void clear_picture(void)
 {
     sound_off();
     sat_hud_show(false);
+    sat_sky_hide();
     sat_video_begin();
     sat_video_draw();
     sat_video_show();
@@ -976,6 +979,7 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
     saved = menu.career_changes;
     (void)vrx_car_model_get(0); /* builds the models now, not in a picture */
     sat_hud_show(false);
+    sat_sky_hide();
     dbgio_puts("\x1b[H\x1b[2J");
     dbgio_flush();
     sat_menu_init();
@@ -1439,6 +1443,13 @@ static void race_measure(uint32_t end)
                     (unsigned long)sat_sound_loaded()->ms,
                     sat_sound_loaded()->tries,
                     (unsigned long)sat_sound_checksum());
+    sat_host_printf("sky: %lu of %lu bytes from the disc in %lu ms, "
+                    "tries %d, %lu bad words\n",
+                    (unsigned long)sat_sky_loaded()->bytes,
+                    (unsigned long)SAT_SKY_BYTES,
+                    (unsigned long)sat_sky_loaded()->ms,
+                    sat_sky_loaded()->tries,
+                    (unsigned long)sat_sky_loaded()->errors);
     report_parts();
 }
 

@@ -39,6 +39,7 @@
 
 typedef struct vrx_view {
     fx32 pos[3];
+    fx_turn yaw; /* + = toward +X; for the sky picture (D-SKY-1) */
     fx32 sin_yaw, cos_yaw;
     fx32 sin_pitch, cos_pitch;
     int steep; /* looks more than 44 degrees down (the top-down cameras,
