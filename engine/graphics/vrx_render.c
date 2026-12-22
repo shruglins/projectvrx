@@ -1186,6 +1186,28 @@ static int vrx_render_scenery_build(void)
  * differences the rasteriser takes. */
 #define VRX_SCN_MAX_SLOPE 45
 
+/* A zoomed view (D-CRR-13) stretches everything sideways, so far more would
+ * wrap: there every piece wholly outside the picture is dropped. Not in the
+ * plain views, whose pictures are pinned by the tests. */
+static int g_cull_outside;
+
+static int outside_view(const S3L_Unit *verts, const S3L_Index *tri)
+{
+    int code = 31, k;
+
+    if (!g_cull_outside) {
+        return 0;
+    }
+    for (k = 0; k < 3; k++) {
+        const S3L_Unit *p = &verts[tri[k] * 3];
+
+        code &= (p[2] < S3L_NEAR ? 1 : 0) | (p[0] > p[2] ? 2 : 0) |
+                (p[0] < -p[2] ? 4 : 0) | (p[1] > p[2] ? 8 : 0) |
+                (p[1] < -p[2] ? 16 : 0);
+    }
+    return code != 0;
+}
+
 static void vrx_render_scenery_cull(void)
 {
     S3L_Model3D *m = &g_models[VRX_MODEL_SCENERY];
@@ -1200,7 +1222,8 @@ static void vrx_render_scenery_cull(void)
             }
             side = S3L_max(side, S3L_max(S3L_abs(p[0]), S3L_abs(p[1])));
         }
-        if (side > S3L_max(z_min, S3L_NEAR) * VRX_SCN_MAX_SLOPE) {
+        if (outside_view(g_scn_verts, &g_scn_tris[in * 3]) ||
+            side > S3L_max(z_min, S3L_NEAR) * VRX_SCN_MAX_SLOPE) {
             continue;
         }
         for (k = 0; k < 3; k++) {
@@ -1229,7 +1252,8 @@ static void vrx_render_track_cull(void)
             }
             side = S3L_max(side, S3L_max(S3L_abs(p[0]), S3L_abs(p[1])));
         }
-        if (side > S3L_max(z_min, S3L_NEAR) * VRX_SCN_MAX_SLOPE) {
+        if (outside_view(g_track_verts, &g_track_tris[in * 3]) ||
+            side > S3L_max(z_min, S3L_NEAR) * VRX_SCN_MAX_SLOPE) {
             continue;
         }
         for (k = 0; k < 3; k++) {
@@ -1256,7 +1280,8 @@ static void vrx_render_marks_cull(void)
             }
             side = S3L_max(side, S3L_max(S3L_abs(p[0]), S3L_abs(p[1])));
         }
-        if (side > S3L_max(z_min, S3L_NEAR) * VRX_SCN_MAX_SLOPE) {
+        if (outside_view(g_mark_verts, &g_mark_tris[in * 3]) ||
+            side > S3L_max(z_min, S3L_NEAR) * VRX_SCN_MAX_SLOPE) {
             continue;
         }
         for (k = 0; k < 3; k++) {
@@ -1320,6 +1345,15 @@ void vrx_render_memory_get(vrx_render_memory *out)
                                 (size_t)VRX_TRACK_MAX_SEGMENTS +
                             sizeof(vrx_scenery));
     out->total = out->framebuffer + out->z_buffer + out->meshes + out->world;
+}
+
+/* In a zoomed view: a car (radius 4 m) off to one side of the picture. */
+static int car_outside(const render_view *view, float dx, float dz,
+                       float depth)
+{
+    float side = fabsf(dx * view->cos_yaw - dz * view->sin_yaw);
+
+    return view->zoom > 1.0f && (side - 4.0f) * view->zoom > depth + 4.0f;
 }
 
 void vrx_render_frame(const vrx_render_scene *scene,
@@ -1387,6 +1421,8 @@ void vrx_render_frame(const vrx_render_scene *scene,
         }
     }
 
+    g_cull_outside = view.zoom > 1.0f;
+
     /* Looking steeply down (top-down camera, D-TOP-1) the backdrop is
      * all ground colour, and the huge ground quad would project to
      * coordinates the library overflows on: it is not drawn then. */
@@ -1423,18 +1459,21 @@ void vrx_render_frame(const vrx_render_scene *scene,
         float dy_m = fx32_to_float(scene->car_position[1] - cam_pos[1]);
         float dot_m = view.cos_pitch * (fwd_x * dx_m + fwd_z * dz_m) +
                       view.sin_pitch * dy_m;
-        g_models[VRX_MODEL_CAR].config.visible = (dot_m > -4.0f) ? 1 : 0;
+        g_models[VRX_MODEL_CAR].config.visible =
+            dot_m > -4.0f && !car_outside(&view, dx_m, dz_m, dot_m) ? 1 : 0;
         for (i = 0; i < VRX_RENDER_MAX_OPPONENTS; i++) {
             int on = 0;
 
             if (i < g_opp_count) {
                 const vrx_render_scene *o = &g_opp_scene[i];
+                float ahead;
 
                 dx_m = fx32_to_float(o->car_position[0] - cam_pos[0]);
                 dz_m = fx32_to_float(o->car_position[2] - cam_pos[2]);
                 dy_m = fx32_to_float(o->car_position[1] - cam_pos[1]);
-                on = view.cos_pitch * (fwd_x * dx_m + fwd_z * dz_m) +
-                     view.sin_pitch * dy_m > -4.0f;
+                ahead = view.cos_pitch * (fwd_x * dx_m + fwd_z * dz_m) +
+                        view.sin_pitch * dy_m;
+                on = ahead > -4.0f && !car_outside(&view, dx_m, dz_m, ahead);
             }
             g_models[VRX_MODEL_OPPONENT + i].config.visible = on;
         }
@@ -1480,7 +1519,7 @@ void vrx_render_frame(const vrx_render_scene *scene,
         if (track_on) {
             view_mesh(&view, g_track_verts, g_track_verts,
                       vrx_track_get()->header.segment_count * 2, 0);
-            if (vrx_track_has_relief() || steep) {
+            if (vrx_track_has_relief() || steep || g_cull_outside) {
                 vrx_render_track_cull();
             }
         }

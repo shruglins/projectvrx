@@ -16,7 +16,9 @@
  * mode (D-CRR-1..5): there R, C and M are off and Backspace twice gives the
  * race up. After the finish Enter, or 5 seconds, goes on to the result
  * (D-CRR-10); without the menus the race just goes on. The brake held at a
- * standstill selects reverse (D-CRR-8). The accumulator-based
+ * standstill selects reverse (D-CRR-8). WATCH REPLAY on the result shows the
+ * race again from cameras round the circuit; Enter or Backspace ends it
+ * (D-CRR-13). The accumulator-based
  * fixed-timestep loop is unchanged (spec section 7):
  * ticks_due = floor(elapsed_us * 3 / 50000), catch-up
  * capped at MAX_TICKS_PER_FRAME per iteration so one slow frame cannot
@@ -40,6 +42,7 @@
 #include <string.h>
 
 #include "ai/vrx_race.h"
+#include "ai/vrx_replay.h"
 #include "core/vrx_core.h"
 #include "core/vrx_sim.h"
 #include "graphics/vrx_camera_mode.h"
@@ -59,6 +62,7 @@
 #include "graphics/vrx_hud.h"
 #include "graphics/vrx_menu_render.h"
 #include "graphics/vrx_road_marks.h"
+#include "graphics/vrx_tv_camera.h"
 #include "audio/vrx_sound.h"
 #include "career/vrx_career.h"
 #include "graphics/vrx_overlay.h"
@@ -387,6 +391,10 @@ static void overview_refit(void)
 
 static int g_look_back; /* B held: the chase camera looks back (D-CRR-11) */
 
+static vrx_tv_cameras g_tv; /* the replay's (D-CRR-13) */
+static int g_replaying;
+static int g_tv_cut;        /* the last scene is from another camera */
+
 static vrx_sound g_sound; /* D-SND-6 */
 
 static void sound_from_race(const vrx_race *race)
@@ -430,7 +438,10 @@ static void scene_from_sim(vrx_render_scene *scene, const vrx_sim_state *sim)
     scene->camera_yaw = 0;
     scene->camera_pitch = 0;
     vrx_chase_camera_update(&g_camera, sim, scene);
-    if (view_is_overview() && g_overview.valid) {
+    g_tv_cut = 0;
+    if (g_replaying) {
+        g_tv_cut = vrx_tv_cameras_update(&g_tv, sim, scene);
+    } else if (view_is_overview() && g_overview.valid) {
         /* V: the fixed whole-circuit view instead (D-TOP-2). The chase
          * camera above keeps its history for switching back. */
         vrx_overview_camera_apply(&g_overview, scene);
@@ -514,6 +525,7 @@ static void telemetry(const vrx_sim_state *sim)
 #define RACE_PLAYER_SLOT (RACE_CARS - 1)
 
 static vrx_race g_race;
+static vrx_replay g_replay; /* of the last race (D-CRR-13) */
 
 /* Circuit from the command line (S5-8): "offroad" or "1" picks the
  * off-road figure 8, "sidewinder" or "2" the arena track (D-SW-1),
@@ -607,6 +619,7 @@ static int menu_from_args(int argc, char **argv)
  * driven is its next one. */
 static vrx_career g_career;
 static int g_career_race;
+static int g_last_place, g_last_cars; /* of the last race, for the menu */
 
 static void career_store(void)
 {
@@ -619,7 +632,8 @@ static void career_store(void)
 enum { MENU_MAIN, MENU_RESULT, MENU_RACE_OVER };
 
 /* The pre-race menus (D-MENU-1..3), 60 pictures a second, until a race is
- * picked: then *car, *circuit and g_career_race hold it and it returns 1.
+ * picked: then *car, *circuit and g_career_race hold it and it returns 1; or
+ * the replay of the last race: then g_replaying is 1 and those stay.
  * `open`: MENU_RESULT for the result of the career race just counted,
  * MENU_RACE_OVER after an arcade race. Esc, Q or closing the window returns
  * 0. */
@@ -635,8 +649,9 @@ static int run_menu(int *car, int *circuit, int open)
     if (open == MENU_RESULT) {
         vrx_menu_career_result(&menu);
     } else if (open == MENU_RACE_OVER) {
-        vrx_menu_race_over(&menu, g_race.finish_place[0], g_race.car_count);
+        vrx_menu_race_over(&menu, g_last_place, g_last_cars);
     }
+    vrx_menu_set_replay(&menu, open != MENU_MAIN);
     saved = menu.career_changes;
     for (;;) {
         int64_t wait;
@@ -669,10 +684,23 @@ static int run_menu(int *car, int *circuit, int open)
             next = pc_now_us();
         }
     }
-    *car = menu.car;
-    *circuit = menu.circuit;
-    g_career_race = menu.career_race;
+    g_replaying = menu.replay;
+    if (!g_replaying) {
+        *car = menu.car;
+        *circuit = menu.circuit;
+        g_career_race = menu.career_race;
+    }
     return 1;
+}
+
+static void replay_prompt_draw(void)
+{
+    static const vrx_rgb white = { 255, 255, 255 };
+    static const vrx_rgb yellow = { 255, 220, 60 };
+
+    vrx_overlay_text(g_render_fb, 24, 20, 3, yellow, "REPLAY");
+    vrx_overlay_text(g_render_fb, 24, VRX_RENDER_HEIGHT - 28, 2, white,
+                     "ENTER: SKIP");
 }
 
 /* What the race waits for, over the picture. */
@@ -717,6 +745,7 @@ static void start_race(vrx_race *race, int circuit)
         vrx_career_race_start(&g_career, race);
         vrx_race_set_reverse(race, 1);
         g_car_model = race->player.vehicle.car;
+        vrx_replay_begin(&g_replay, race, circuit);
         return;
     }
 #endif
@@ -724,6 +753,7 @@ static void start_race(vrx_race *race, int circuit)
     vrx_race_start_cars(race, RACE_CARS, RACE_PLAYER_SLOT,
                         VRX_RACE_LAPS_DEFAULT, cars);
     vrx_race_set_reverse(race, 1);
+    vrx_replay_begin(&g_replay, race, circuit);
 }
 
 int main(int argc, char **argv)
@@ -740,6 +770,8 @@ int main(int argc, char **argv)
 #ifdef _WIN32
     int have_window = 0; /* S3a: render window created? */
     int menus = 0;       /* a window, and no --no-menu */
+    int replay_over = 0; /* it has shown all of the race */
+    int after = MENU_MAIN; /* the menu after this race */
     int debug_view = 0;  /* S3d: F1 toggles it */
     uint32_t retire_until = 0; /* tick until a second Backspace retires */
     vrx_sim_telemetry wheel_telemetry = { 0 };
@@ -831,13 +863,31 @@ int main(int argc, char **argv)
 #ifdef _WIN32
         quit |= pc_render_poll_quit(); /* window close == Esc/Q */
         debug_view ^= keys.debug;
-        if (keys.look_back != g_look_back) {
+        if (g_replaying) {
+            /* Nothing to drive: only the way out. */
+            int leave = keys.menu.confirm || keys.menu.back || replay_over;
+
+            debug_view = 0;
+            keys.reset = keys.circuit = keys.car = keys.view = 0;
+            keys.look_back = 0;
+            if (leave && !quit) {
+                replay_over = 0;
+                vrx_sound_silence(&g_sound);
+                pc_sound_update(&g_sound);
+                if (!run_menu(&g_car_model, &circuit, after)) {
+                    break;
+                }
+                load_circuit(circuit);
+                car_changed = 1;
+                keys.reset = 1; /* the race, or the replay again */
+            }
+        } else if (keys.look_back != g_look_back) {
             g_look_back = keys.look_back;
             /* Both snapshots, as for V below. */
             scene_from_sim(&scene_now, sim_p);
             scene_from_sim(&scene_prev, sim_p);
         }
-        if (menus) {
+        if (menus && !g_replaying && !keys.reset) {
             int over = race->phase == VRX_RACE_FINISHED;
             /* Enter, or by itself after 5 s (D-CRR-10). */
             int leave = over && (keys.menu.confirm || vrx_race_over(race));
@@ -855,12 +905,13 @@ int main(int argc, char **argv)
                     vrx_career_race_end(&g_career, race, !over);
                     career_store();
                 }
+                after = g_career_race ? MENU_RESULT : MENU_RACE_OVER;
+                g_last_place = race->finish_place[0];
+                g_last_cars = race->car_count;
                 retire_until = 0;
                 vrx_sound_silence(&g_sound);
                 pc_sound_update(&g_sound);
-                if (!run_menu(&g_car_model, &circuit,
-                              g_career_race ? MENU_RESULT
-                                            : MENU_RACE_OVER)) {
+                if (!run_menu(&g_car_model, &circuit, after)) {
                     break;
                 }
                 load_circuit(circuit);
@@ -909,7 +960,16 @@ int main(int argc, char **argv)
         }
         if (keys.reset) {
             /* R: back to the grid, a new race. */
+#ifdef _WIN32
+            if (g_replaying) {
+                vrx_replay_rewind(&g_replay, race);
+                vrx_tv_cameras_place(&g_tv);
+            } else {
+                start_race(race, circuit);
+            }
+#else
             start_race(race, circuit);
+#endif
             last_telemetry_tick = 0;
             /* Tick 0 is now: without this the loop would fast-forward
              * through all the wall time before the reset. */
@@ -931,12 +991,28 @@ int main(int argc, char **argv)
         }
         for (i = 0; i < want; i++) {
 #ifdef _WIN32
-            int64_t step_us = pc_now_us();
+            int64_t step_us;
+
+            if (!g_replaying) {
+                vrx_replay_record(&g_replay, &input);
+            } else if (!vrx_replay_next(&g_replay, &input)) {
+                replay_over = 1;
+                break;
+            }
+            step_us = pc_now_us();
             vrx_race_step_telemetry(race, &input, &wheel_telemetry);
             g_physics_us += pc_now_us() - step_us;
             g_physics_ticks++;
             scene_prev = scene_now;
             scene_from_sim(&scene_now, sim_p);
+            if (g_tv_cut) {
+                /* A cut, not a swing from one camera to the next. */
+                vrx_render_scene cut = scene_now;
+
+                memcpy(cut.car_position, scene_prev.car_position,
+                       sizeof cut.car_position);
+                scene_prev = cut;
+            }
             opponents_from_race(race, 1);
 #else
             vrx_race_step(race, &input);
@@ -978,12 +1054,16 @@ int main(int argc, char **argv)
             }
             vrx_render_set_opponents(g_opp_draw, race->car_count - 1);
             vrx_render_frame(&scene, g_render_fb, &g_render_timings);
-            vrx_hud_draw(g_render_fb, sim_p, lap_p);
-            vrx_hud_draw_race(g_render_fb, race);
-            if (menus) {
+            if (g_replaying) {
+                replay_prompt_draw();
+            } else {
+                vrx_hud_draw(g_render_fb, sim_p, lap_p);
+                vrx_hud_draw_race(g_render_fb, race);
+            }
+            if (menus && !g_replaying) {
                 race_prompt_draw(race, sim_p->tick < retire_until);
             }
-            if (view_is_overview()) {
+            if (view_is_overview() && !g_replaying) {
                 vrx_overview_marker_draw(g_render_fb, &g_overview,
                                          scene.car_position);
             }

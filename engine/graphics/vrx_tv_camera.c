@@ -16,6 +16,8 @@
 #define CAR_HEIGHT   M(0.8)
 #define LINE_CLEAR   M(0.3)   /* road this much below the line of sight */
 #define TREE_WIDTH   M(1.6)
+#define RAIL_TOP     M(0.9)   /* barrier over the ground */
+#define RAIL_WIDTH   M(1.5)   /* half of a panel, a little more */
 #define HOLD_TICKS   60u      /* a camera stays on at least this long */
 
 /* Height over the ground, distance beyond the barrier; the zoom is the
@@ -27,7 +29,7 @@ typedef struct tv_kind {
 static const tv_kind g_kind[VRX_TV_KINDS] = {
     { M(3), M(2), M(1), M(1.6), M(1.6) },
     { M(5), M(2.5), M(8), M(1.5), M(6) },
-    { M(1.2), M(1.2), M(1), M(2), M(2) },
+    { M(1.7), M(1), M(1), M(2), M(2) },
     { M(14), M(2.5), M(16), M(1.2), M(3) }
 };
 
@@ -116,8 +118,32 @@ static int in_the_way(const sight *l, fx32 x, fx32 z, fx32 half, fx32 top)
                                   l->length);
 }
 
-/* Does a camera at p see a car on segment s? */
-static int sees(const fx32 p[3], int s)
+/* The barrier between the camera, beside segment `at`, and segment s. */
+static int rail_hides(const sight *l, const vrx_scenery *scn, int at, int s)
+{
+    int n = vrx_track_get()->header.segment_count, side, k;
+    int step = n / scn->post_count, d = s - at, count;
+
+    d += d > n / 2 ? -n : d < -n / 2 ? n : 0;
+    count = (d < 0 ? -d : d) / step;
+    for (k = 2; k < count; k++) {
+        int post = (at + (d < 0 ? -k : k) * step + n) % n / step;
+
+        post = post < scn->post_count ? post : 0;
+        for (side = 0; side < 2; side++) {
+            const vrx_scenery_point *p = &scn->post[side][post];
+
+            if (scn->post_ok[side][post] &&
+                in_the_way(l, p->x, p->z, RAIL_WIDTH, p->y + RAIL_TOP)) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* Does a camera at p, beside segment `at`, see a car on segment s? */
+static int sees(const fx32 p[3], int at, int s)
 {
     const vrx_track_segment *segs = vrx_track_segments();
     const vrx_scenery *scn = vrx_scenery_get();
@@ -139,6 +165,9 @@ static int sees(const fx32 p[3], int s)
         post = post < scn->post_count ? post : scn->post_count - 1;
         if (scn->post_top[0][post] != 0 || scn->post_top[1][post] != 0) {
             return 0; /* in the tunnel */
+        }
+        if (rail_hides(&l, scn, at, s)) {
+            return 0;
         }
         for (i = 0; i < scn->tree_count; i++) {
             if (in_the_way(&l, scn->tree[i].x, scn->tree[i].z, TREE_WIDTH,
@@ -182,7 +211,7 @@ static int place_one(vrx_tv_shot *shot, int kind, int from, int length,
         }
         p[1] += k->height;
         for (i = 0; i < VRX_TV_SAMPLES; i++) {
-            seen += sees(p, (from + length * (2 * i + 1) /
+            seen += sees(p, s, (from + length * (2 * i + 1) /
                                         (2 * VRX_TV_SAMPLES)) % n);
         }
         if (seen > shot->seen) {
