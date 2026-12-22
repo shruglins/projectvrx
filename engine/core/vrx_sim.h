@@ -59,7 +59,8 @@ typedef struct vrx_vehicle_state {
     fx_turn rotation[3];       /* turn units: yaw, pitch, roll (S2) */
     fx32 angular_velocity[3];  /* rad/s (S2) */
     fx32 engine_rpm;           /* rpm (S2d: kinematic, idle-floored) */
-    fx32 gear;                 /* 1..VRX_DRIVETRAIN_GEARS (S2d, D-S2d-4; reset -> 1) */
+    fx32 gear;                 /* 1..VRX_DRIVETRAIN_GEARS (S2d, D-S2d-4; reset -> 1),
+                                * -1 in reverse (vrx_sim_set_reverse) */
     fx32 steering_angle;       /* turn units, + = right */
     fx32 throttle;             /* 0..1, last applied input */
     fx32 brake;                /* 0..1, last applied input */
@@ -104,6 +105,11 @@ typedef struct vrx_sim_state {
     fx32 damage;         /* 0..VRX_ONE */
     fx32 k_drive, k_drag, k_grip; /* worked out from tune and damage when
                                    * they change */
+    fx32 k_brake;
+    /* Reverse gear (D-CRR-8), not in vrx_state_hash either. */
+    uint16_t reverse_on;   /* 1 = the car has one */
+    uint16_t reversing;    /* 1 = it is in reverse */
+    uint16_t reverse_wait; /* ticks the brake has been held at rest */
 } vrx_sim_state;
 
 /* Deterministic input: throttle/brake dimensionless 0..1 (clamped in
@@ -170,6 +176,16 @@ void vrx_sim_set_damage(vrx_sim_state *s, int on, fx32 damage);
 #define VRX_SIM_HIT_WALL ((fx32)590)   /* 0.009 per m/s */
 #define VRX_SIM_HIT_CAR  ((fx32)1311)  /* 0.02 per m/s */
 void vrx_sim_hit(vrx_sim_state *s, fx32 dvx, fx32 dvz, fx32 rate);
+
+/* Reverse gear (D-CRR-8), off after a reset: the scripted drivers hold the
+ * brake at rest. With it on, the brake held for VRX_SIM_REVERSE_TICKS at a
+ * standstill selects reverse; then the brake drives the car backwards, up to
+ * VRX_SIM_REVERSE_SPEED, and the throttle brakes it and, once it stands,
+ * selects first gear again. vehicle.throttle and .brake hold what the pedals
+ * do, not which one is pressed. */
+#define VRX_SIM_REVERSE_TICKS 18u                  /* 0.3 s */
+#define VRX_SIM_REVERSE_SPEED ((fx32)(8 * 65536)) /* m/s */
+void vrx_sim_set_reverse(vrx_sim_state *s, int on);
 
 /* Set the S2a external test force (world frame, N) and its application
  * offset relative to the CoM (body frame, m). Pass zeros to remove it.

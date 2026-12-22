@@ -17,30 +17,30 @@
 static vrx_race g_race;
 static const vrx_sim_input g_flat_out = { VRX_ONE, VRX_ZERO, VRX_ZERO };
 
-static vrx_car_tune levels(int speed, int accel, int grip)
+static vrx_car_tune levels(int speed, int accel, int grip, int brake)
 {
     vrx_car_tune t;
 
-    vrx_car_tune_levels(speed, accel, grip, &t);
+    vrx_car_tune_levels(speed, accel, grip, brake, &t);
     return t;
 }
 
 VRX_TEST(tune_levels)
 {
-    vrx_car_tune t = levels(0, 0, 0);
+    vrx_car_tune t = levels(0, 0, 0, 0);
 
-    VRX_ASSERT(t.speed == 0 && t.accel == 0 && t.grip == 0);
-    t = levels(-3, 5, 99);
+    VRX_ASSERT(t.speed == 0 && t.accel == 0 && t.grip == 0 && t.brake == 0);
+    t = levels(-3, 5, 99, 0);
     VRX_CHECK(t.speed == 0, "no level below 0");
-    VRX_CHECK(t.accel == levels(0, 5, 0).accel &&
-                  t.grip == levels(0, 0, 5).grip, "none above the top");
+    VRX_CHECK(t.accel == levels(0, 5, 0, 0).accel &&
+                  t.grip == levels(0, 0, 5, 0).grip, "none above the top");
 }
 
 /* A car with level 0 everywhere, damage on but none taken, is the car as
  * built. */
 VRX_TEST(tune_as_built_is_bit_identical)
 {
-    vrx_car_tune t = levels(0, 0, 0);
+    vrx_car_tune t = levels(0, 0, 0, 0);
     int i;
 
     vrx_circuit_load(VRX_CIRCUIT_TEST);
@@ -89,8 +89,8 @@ static double ratio(fx32 a, fx32 b)
 
 VRX_TEST(tune_player_speed_and_acceleration)
 {
-    vrx_car_tune none = levels(0, 0, 0), speed = levels(5, 0, 0);
-    vrx_car_tune accel = levels(0, 5, 0);
+    vrx_car_tune none = levels(0, 0, 0, 0), speed = levels(5, 0, 0, 0);
+    vrx_car_tune accel = levels(0, 5, 0, 0);
     int t0, t1, ticks = 9000;
     fx32 v0, v;
 
@@ -109,7 +109,7 @@ VRX_TEST(tune_player_speed_and_acceleration)
               "a wreck has 20 % less top speed");
     VRX_CHECK(t1 > t0 * 5 / 4, "and is slow to get there");
     /* Even a bit of every upgrade survives in a wreck. */
-    accel = levels(5, 5, 5);
+    accel = levels(5, 5, 5, 0);
     VRX_CHECK(flat_out(0, &accel, VRX_ONE, ticks, &t1) > v,
               "upgrades still count when damaged");
     /* The buggy too. */
@@ -122,7 +122,7 @@ VRX_TEST(tune_player_speed_and_acceleration)
 VRX_TEST(tune_player_grip)
 {
     static vrx_sim_state s;
-    vrx_car_tune t = levels(0, 0, 5);
+    vrx_car_tune t = levels(0, 0, 5, 0);
     fx32 turned[2];
     int k, i;
 
@@ -199,25 +199,161 @@ VRX_TEST(damage_from_a_car)
     VRX_CHECK(vrx_race_damage(&g_race) == VRX_ONE, "never over 100 %");
 }
 
+/* Metres to a stop from 25 m/s with the brakes at this level. */
+static fx32 stopping_distance(int car, fx32 friction_at, int level)
+{
+    static vrx_sim_state s;
+    static const vrx_sim_input stop = { VRX_ZERO, VRX_ONE, VRX_ZERO };
+    vrx_car_tune t = levels(0, 0, 0, level);
+    fx32 from = 0;
+    int i;
+
+    vrx_sim_reset_car(&s, car);
+    vrx_sim_set_tune(&s, &t);
+    s.vehicle.position[0] = friction_at; /* off the road: grass */
+    s.vehicle.velocity[2] = 25 * VRX_ONE;
+    for (i = 0; i < 4; i++) {
+        s.vehicle.wheel_speed[i] = 25 * VRX_ONE;
+    }
+    from = s.vehicle.position[2];
+    for (i = 0; i < 1200 && s.vehicle.velocity[2] > 0; i++) {
+        vrx_sim_step(&s, &stop);
+    }
+    return s.vehicle.position[2] - from;
+}
+
+VRX_TEST(tune_player_brakes)
+{
+    static const int car[2] = { 0, VRX_CAR_PARAMS_BUGGY };
+    int c, side, level;
+
+    vrx_circuit_load(VRX_CIRCUIT_TEST);
+    for (c = 0; c < 2; c++) {
+        for (side = 0; side < 2; side++) {
+            fx32 at = side * 10 * VRX_ONE, first = 0, before = 0;
+
+            for (level = 0; level <= VRX_TUNE_LEVELS; level++) {
+                fx32 d = stopping_distance(car[c], at, level);
+
+                first = level == 0 ? d : first;
+                VRX_CHECK(level == 0 || d < before - VRX_ONE / 4,
+                          "every level stops the car sooner");
+                before = d;
+            }
+            VRX_CHECK(ratio(before, first) > 0.80 &&
+                          ratio(before, first) < 0.88,
+                      "all five: about 15 % shorter");
+        }
+    }
+}
+
+/* Reverse (D-CRR-8). */
+static void hold_pedals(vrx_sim_state *s, fx32 throttle, fx32 brake,
+                        int ticks)
+{
+    vrx_sim_input in = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
+
+    in.throttle = throttle;
+    in.brake = brake;
+    while (ticks-- > 0) {
+        vrx_sim_step(s, &in);
+    }
+}
+
+VRX_TEST(reverse_gear)
+{
+    static vrx_sim_state s;
+    static const vrx_sim_input brake = { VRX_ZERO, VRX_ONE, VRX_ZERO };
+    int car, i;
+
+    vrx_circuit_load(VRX_CIRCUIT_TEST);
+    for (car = 0; car < VRX_CAR_PARAMS_COUNT; car++) {
+        vrx_sim_reset_car(&s, car);
+        hold_pedals(&s, VRX_ZERO, VRX_ONE, 200);
+        VRX_CHECK(s.vehicle.velocity[2] == 0 && !s.reversing,
+                  "no reverse unless it is switched on");
+        vrx_sim_set_reverse(&s, 1);
+        hold_pedals(&s, VRX_ZERO, VRX_ONE, 17);
+        VRX_CHECK(!s.reversing && s.vehicle.velocity[2] == 0, "not at once");
+        hold_pedals(&s, VRX_ZERO, VRX_ZERO, 1);
+        hold_pedals(&s, VRX_ZERO, VRX_ONE, 17);
+        VRX_CHECK(!s.reversing, "the brake has to be held");
+        hold_pedals(&s, VRX_ZERO, VRX_ONE, 30);
+        VRX_CHECK(s.reversing && s.vehicle.velocity[2] < 0 &&
+                      s.vehicle.gear == -VRX_ONE && s.vehicle.throttle > 0,
+                  "then the car goes backwards");
+        hold_pedals(&s, VRX_ZERO, VRX_ONE, 400);
+        VRX_CHECK(s.vehicle.velocity[2] < -6 * VRX_ONE &&
+                      s.vehicle.velocity[2] >= -VRX_SIM_REVERSE_SPEED - 6554,
+                  "up to about 8 m/s");
+        hold_pedals(&s, VRX_ONE, VRX_ZERO, 10);
+        VRX_CHECK(s.reversing && s.vehicle.velocity[2] < 0 &&
+                      s.vehicle.brake == VRX_ONE,
+                  "the throttle brakes it first");
+        hold_pedals(&s, VRX_ONE, VRX_ZERO, 200);
+        VRX_CHECK(!s.reversing && s.vehicle.velocity[2] > 3 * VRX_ONE &&
+                      s.vehicle.gear >= VRX_ONE,
+                  "and drives it forward again");
+    }
+    /* The countdown holds the brake; the player's own counts from GO. */
+    vrx_race_start(&g_race, 1, 0, 3);
+    vrx_race_set_reverse(&g_race, 1);
+    while (g_race.phase == VRX_RACE_COUNTDOWN) {
+        vrx_race_step(&g_race, &brake);
+        VRX_ASSERT(!g_race.player.reversing);
+    }
+    for (i = 0; i < 17; i++) {
+        vrx_race_step(&g_race, &brake);
+    }
+    VRX_CHECK(!g_race.player.reversing, "nothing left from the countdown");
+    vrx_race_step(&g_race, &brake);
+    VRX_CHECK(g_race.player.reversing, "0.3 s after GO");
+}
+
 /* Finish tick of a race of two, the opponent with these levels alone on the
  * road. */
-static uint32_t opponent_lap(int circuit, int car, int level)
+static uint32_t opponent_time(int circuit, int car, const vrx_car_tune *tune)
 {
     uint8_t cars[VRX_RACE_MAX_CARS] = { 0 };
     static const vrx_sim_input stand = { VRX_ZERO, VRX_ONE, VRX_ZERO };
-    vrx_car_tune t = levels(level, level, level);
     fx32 aside;
 
     cars[0] = cars[1] = (uint8_t)car;
     vrx_circuit_load(circuit);
     vrx_race_start_cars(&g_race, 2, 1, 1, cars);
-    vrx_race_tune_car(&g_race, 1, &t);
+    vrx_race_tune_car(&g_race, 1, tune);
     aside = g_race.player.vehicle.position[0] + 100 * VRX_ONE;
     while (g_race.finish_place[1] == 0 && vrx_race_tick(&g_race) < 20000) {
         vrx_race_step(&g_race, &stand);
         g_race.player.vehicle.position[0] = aside; /* off the road */
     }
     return g_race.finish_tick[1];
+}
+
+static uint32_t opponent_lap(int circuit, int car, int level)
+{
+    vrx_car_tune t = levels(level, level, level, level);
+
+    return opponent_time(circuit, car, &t);
+}
+
+VRX_TEST(tune_opponent_brakes)
+{
+    static const int circuit[4][2] = {
+        { VRX_CIRCUIT_TEST, 0 },
+        { VRX_CIRCUIT_MAPLE_VALLEY, 0 },
+        { VRX_CIRCUIT_TRIAL_MOUNTAIN, 0 },
+        { VRX_CIRCUIT_OFFROAD_8, VRX_CAR_PARAMS_BUGGY }
+    };
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        vrx_car_tune none = levels(0, 0, 0, 0), best = levels(0, 0, 0, 5);
+        uint32_t a = opponent_time(circuit[i][0], circuit[i][1], &none);
+        uint32_t b = opponent_time(circuit[i][0], circuit[i][1], &best);
+
+        VRX_CHECK(b > 0 && b < a, "better brakes alone: faster");
+    }
 }
 
 VRX_TEST(tune_opponents_go_faster)
@@ -247,6 +383,9 @@ const vrx_test_case vrx_tune_tests[] = {
     { "tune: top speed and acceleration",
       tune_player_speed_and_acceleration },
     { "tune: grip", tune_player_grip },
+    { "tune: brakes", tune_player_brakes },
+    { "tune: opponents' brakes", tune_opponent_brakes },
+    { "tune: reverse gear", reverse_gear },
     { "tune: damage from the barrier", damage_from_the_barrier },
     { "tune: damage from a car", damage_from_a_car },
     { "tune: opponents", tune_opponents_go_faster },

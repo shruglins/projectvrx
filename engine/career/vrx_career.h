@@ -31,6 +31,7 @@ typedef enum vrx_career_area {
     VRX_CAREER_SPEED = 0,
     VRX_CAREER_ACCEL,
     VRX_CAREER_GRIP,
+    VRX_CAREER_BRAKES, /* D-CRR-9 */
     VRX_CAREER_AREAS
 } vrx_career_area;
 
@@ -96,7 +97,8 @@ void vrx_career_table(const uint16_t points[VRX_CAREER_CARS],
 const char *vrx_career_driver(int car);
 
 /* The save: a fixed number of bytes, the same on every machine, with a
- * version and a checksum. Load returns 0 and leaves *c alone when the bytes
+ * version and a checksum. A version 1 save, from before the brakes, loads
+ * with none bought. Load returns 0 and leaves *c alone when the bytes
  * are not a good save. */
 #define VRX_CAREER_SAVE_BYTES 64
 void vrx_career_save(const vrx_career *c, uint8_t out[VRX_CAREER_SAVE_BYTES]);

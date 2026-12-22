@@ -29,6 +29,16 @@ void vrx_hud_values_get(vrx_hud_values *out, const vrx_sim_state *sim,
     out->best_ticks = lap->best_ticks;
 }
 
+const char *vrx_hud_gear_text(int gear)
+{
+    static const char *const text[VRX_DRIVETRAIN_GEARS + 1] = {
+        "R", "1", "2", "3", "4", "5"
+    };
+
+    return text[gear < 0 ? 0 : gear > VRX_DRIVETRAIN_GEARS
+                                   ? VRX_DRIVETRAIN_GEARS : gear];
+}
+
 static int format(uint32_t ticks, char *buf, int cap)
 {
     uint32_t seconds = ticks / VRX_SIM_HZ;

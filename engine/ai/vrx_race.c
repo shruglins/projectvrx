@@ -145,6 +145,11 @@ void vrx_race_set_damage(vrx_race *r, int on, fx32 damage)
     vrx_sim_set_damage(&r->player, on, damage);
 }
 
+void vrx_race_set_reverse(vrx_race *r, int on)
+{
+    vrx_sim_set_reverse(&r->player, on);
+}
+
 int vrx_race_damage_on(const vrx_race *r)
 {
     return r->player.damage_on;
@@ -228,6 +233,9 @@ void vrx_race_step_telemetry(vrx_race *r, const vrx_sim_input *player_input,
     }
     prof = vrx_prof_enter(VRX_PROF_PLAYER);
     vrx_sim_step_telemetry(&r->player, player_input, out);
+    if (player_input == &hold) {
+        r->player.reverse_wait = 0; /* held, not asking for reverse */
+    }
     /* Where everyone is, once, before the opponents move. */
     vrx_prof_enter(VRX_PROF_SNAPSHOT);
     for (i = 0; i < r->car_count; i++) {

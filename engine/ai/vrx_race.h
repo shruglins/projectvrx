@@ -86,6 +86,10 @@ void vrx_race_set_damage(vrx_race *r, int on, fx32 damage);
 int vrx_race_damage_on(const vrx_race *r);
 fx32 vrx_race_damage(const vrx_race *r);
 
+/* The player's car gets a reverse gear (vrx_sim_set_reverse), for races a
+ * person drives. Never during the countdown. After a race start. */
+void vrx_race_set_reverse(vrx_race *r, int on);
+
 /* One race tick (order above). During the countdown the player's input is
  * replaced by full brake and the opponents are held. Positions are updated
  * last. */

@@ -18,7 +18,7 @@ enum {
 };
 
 static const char *const g_area_label[VRX_CAREER_AREAS] = {
-    "MAX SPEED", "ACCELERATION", "TYRE GRIP"
+    "MAX SPEED", "ACCELERATION", "TYRE GRIP", "BRAKES"
 };
 
 /* ---- Update ------------------------------------------------------------ */

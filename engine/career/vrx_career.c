@@ -8,15 +8,15 @@
 #include "world/vrx_circuits.h"
 
 /* ---- Balance: the numbers to tweak (D-CRR-1) ----------------------------
- * 18 wins are 180 points; every upgrade together costs 108. */
+ * 18 wins are 180 points; every upgrade together costs 144. */
 static const uint8_t g_place_points[VRX_CAREER_CARS] = { 10, 8, 6, 4, 3, 2 };
 static const uint8_t g_level_cost[VRX_TUNE_LEVELS] = { 3, 5, 7, 9, 12 };
 /* A repair costs a point for every started fifth of damage. */
 #define REPAIR_COST_FULL 5
-/* Levels (of 15) each rival would have after all 18 races; they come evenly
+/* Levels (of 20) each rival would have after all 18 races; they come evenly
  * over the career. Rival 5 is also the fastest driver (vrx_race_start). */
-static const uint8_t g_rival_levels[VRX_CAREER_CARS] = { 0, 8, 10, 12, 13,
-                                                         15 };
+static const uint8_t g_rival_levels[VRX_CAREER_CARS] = { 0, 11, 13, 16, 17,
+                                                         20 };
 
 static const uint8_t g_circuits[VRX_CAREER_CATEGORIES][VRX_CAREER_CIRCUITS] = {
     { VRX_CIRCUIT_TEST, VRX_CIRCUIT_MAPLE_VALLEY,
@@ -147,14 +147,16 @@ void vrx_career_race_start(const vrx_career *c, vrx_race *race)
                         VRX_CAREER_LAPS, cars);
     vrx_car_tune_levels(c->level[VRX_CAREER_SPEED],
                         c->level[VRX_CAREER_ACCEL],
-                        c->level[VRX_CAREER_GRIP], &tune);
+                        c->level[VRX_CAREER_GRIP],
+                        c->level[VRX_CAREER_BRAKES], &tune);
     vrx_race_tune_car(race, 0, &tune);
     for (i = 1; i < VRX_CAREER_CARS; i++) {
         uint8_t level[VRX_CAREER_AREAS];
 
         vrx_career_rival_levels(i, c->races, level);
         vrx_car_tune_levels(level[VRX_CAREER_SPEED], level[VRX_CAREER_ACCEL],
-                            level[VRX_CAREER_GRIP], &tune);
+                            level[VRX_CAREER_GRIP], level[VRX_CAREER_BRAKES],
+                            &tune);
         vrx_race_tune_car(race, i, &tune);
     }
     vrx_race_set_damage(race, c->damage_on, c->damage);
@@ -222,12 +224,14 @@ const char *vrx_career_driver(int car)
 
 /* ---- The save ----------------------------------------------------------
  * "VRXC", version, the fields one by one (16 and 32 bits big endian), zeros,
- * and an FNV-1a checksum in the last four bytes. */
+ * and an FNV-1a checksum in the last four bytes. Version 1 had no brakes:
+ * one level byte less (D-CRR-9). */
 
-#define SAVE_VERSION 1
+#define SAVE_VERSION 2
+#define SAVE_AREAS_1 3 /* levels in a version 1 save */
 #define SAVE_CHECK   (VRX_CAREER_SAVE_BYTES - 4)
 
-static const uint8_t g_magic[5] = { 'V', 'R', 'X', 'C', SAVE_VERSION };
+static const uint8_t g_magic[4] = { 'V', 'R', 'X', 'C' };
 
 static uint32_t checksum(const uint8_t *p)
 {
@@ -261,6 +265,7 @@ void vrx_career_save(const vrx_career *c, uint8_t out[VRX_CAREER_SAVE_BYTES])
     memset(out, 0, VRX_CAREER_SAVE_BYTES);
     memcpy(p, g_magic, sizeof g_magic);
     p += sizeof g_magic;
+    *p++ = SAVE_VERSION;
     *p++ = c->active;
     *p++ = c->category;
     *p++ = c->car;
@@ -289,13 +294,16 @@ void vrx_career_save(const vrx_career *c, uint8_t out[VRX_CAREER_SAVE_BYTES])
 
 int vrx_career_load(vrx_career *c, const uint8_t in[VRX_CAREER_SAVE_BYTES])
 {
-    const uint8_t *p = in + sizeof g_magic;
+    const uint8_t *p = in + sizeof g_magic + 1;
     const uint8_t *check = in + SAVE_CHECK;
     vrx_career s;
     unsigned seen = 0;
+    int version = in[sizeof g_magic];
+    int areas = version == 1 ? SAVE_AREAS_1 : VRX_CAREER_AREAS;
     int i;
 
-    if (memcmp(in, g_magic, sizeof g_magic) != 0 ||
+    if (memcmp(in, g_magic, sizeof g_magic) != 0 || version < 1 ||
+        version > SAVE_VERSION ||
         checksum(in) != ((uint32_t)get16(check) << 16 | get16(check + 2))) {
         return 0;
     }
@@ -305,7 +313,7 @@ int vrx_career_load(vrx_career *c, const uint8_t in[VRX_CAREER_SAVE_BYTES])
     s.car = *p++;
     s.damage_on = *p++;
     s.races = *p++;
-    for (i = 0; i < VRX_CAREER_AREAS; i++) {
+    for (i = 0; i < areas; i++) {
         s.level[i] = *p++;
         if (s.level[i] > VRX_TUNE_LEVELS) {
             return 0;

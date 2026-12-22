@@ -364,8 +364,7 @@ void sat_hud_update(const vrx_hud_values *hud, const vrx_hud_race *race,
     set_field(BEST_TIME, text);
     snprintf(text, sizeof text, "%3d", hud->kmh);
     set_field(SPEED, text);
-    snprintf(text, sizeof text, "%d", hud->gear);
-    set_field(GEAR, text);
+    set_field(GEAR, vrx_hud_gear_text(hud->gear));
     snprintf(text, sizeof text, "%4d", hud->rpm);
     set_field(RPM, text);
     set_bar(fill > BAR_W ? BAR_W : fill, hud->upshift ? BAR_RED : BAR);

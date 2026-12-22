@@ -78,7 +78,7 @@ static void drive_away_assist(vrx_vehicle_state *v)
     fx_vec3 ground = { v->velocity[0], VRX_ZERO, v->velocity[2] };
     fx32 *wy = &v->angular_velocity[1];
 
-    if (v->throttle <= VRX_ZERO || v->brake > VRX_ZERO ||
+    if (v->throttle <= VRX_ZERO || v->brake > VRX_ZERO || v->gear < 0 ||
         fx_vec3_len(ground) > VRX_BARRIER_ASSIST_SPEED) {
         return;
     }

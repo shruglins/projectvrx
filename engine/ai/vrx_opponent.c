@@ -45,7 +45,8 @@ void vrx_opponent_reset_car(vrx_opponent *o, int car)
 void vrx_opponent_tune(vrx_opponent *o, const vrx_car_tune *tune)
 {
     o->tuned = tune != NULL &&
-               (tune->speed != 0 || tune->accel != 0 || tune->grip != 0);
+               (tune->speed != 0 || tune->accel != 0 || tune->grip != 0 ||
+                tune->brake != 0);
     if (!o->tuned) {
         return;
     }
@@ -53,6 +54,7 @@ void vrx_opponent_tune(vrx_opponent *o, const vrx_car_tune *tune)
     o->k_accel = fx32_add(VRX_ONE, tune->accel);
     o->k_grip = fx32_add(VRX_ONE, tune->grip);
     o->k_corner = vrx_line_sqrt(o->k_grip); /* v^2 = a_lat R */
+    o->k_brake = fx32_add(VRX_ONE, tune->brake);
 }
 
 /* Target speed of the line at segment `seg`, between the racing line and
@@ -66,9 +68,36 @@ static fx32 line_speed(const vrx_opponent *o, int seg)
                                 o->blend));
 }
 
+/* How much faster than v (the line's speed at seg) a car with better brakes
+ * may still be there (D-CRR-9). In a braking zone that ends at the speed
+ * low, v^2 = low^2 + 2 a d, so braking k times harder allows v^2 +
+ * (k - 1)(v^2 - low^2), to first order v + (k - 1)(v^2 - low^2) / 2v. */
+static fx32 later_braking(const vrx_opponent *o, int seg, fx32 v)
+{
+    fx32 low = v;
+    int i;
+
+    for (i = 0; i < VRX_OPP_BRAKE_LOOKS; i++) {
+        fx32 next;
+
+        seg += VRX_OPP_BRAKE_STEP;
+        next = vrx_line_speed(VRX_LINE_RACING, seg);
+        if (next >= low) {
+            break;
+        }
+        low = next;
+    }
+    if (low >= v || v <= 0) {
+        return 0;
+    }
+    return fx32_div(fx32_mul(fx32_sub(o->k_brake, VRX_ONE),
+                             fx32_sub(fx32_mul(v, v), fx32_mul(low, low))),
+                    2 * v);
+}
+
 /* That speed with the upgrades (D-CRR-2): the line was planned for a car as
  * built, its corners and braking go with the grip, its straights with the
- * top speed. */
+ * top speed, the start of its braking with the brakes. */
 static fx32 tuned_speed(const vrx_opponent *o, int seg, fx32 v)
 {
     fx32 top = fx32_mul(VRX_LINE_V_TOP, o->k_top);
@@ -76,6 +105,9 @@ static fx32 tuned_speed(const vrx_opponent *o, int seg, fx32 v)
     if (v >= VRX_LINE_V_TOP &&
         line_speed(o, seg + VRX_OPP_TOP_AHEAD) >= VRX_LINE_V_TOP) {
         return top;
+    }
+    if (o->k_brake != VRX_ONE) {
+        v = fx32_add(v, later_braking(o, seg, v));
     }
     v = fx32_mul(v, o->k_corner);
     return v > top ? top : v;
@@ -489,7 +521,7 @@ void vrx_opponent_step(vrx_opponent *o, const vrx_car_track *cars,
                     fx32_mul(fx32_sub(o->k_top, VRX_ONE),
                              fx32_mul(clampf(u, 0, VRX_LINE_V_TOP),
                                       1725 /* 1 / V_TOP */))));
-        brake = fx32_mul(brake, o->k_grip);
+        brake = fx32_mul(fx32_mul(brake, o->k_grip), o->k_brake);
         grip = fx32_mul(grip, o->k_grip);
     }
     prof = vrx_prof_enter(VRX_PROF_TRAFFIC);

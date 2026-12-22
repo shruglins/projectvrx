@@ -68,8 +68,8 @@ static void draw_drive_panel(uint8_t *fb, const vrx_hud_values *hud)
     vrx_overlay_text(fb, x + 78, y + 20, 1, g_label, "KM/H");
 
     vrx_overlay_text(fb, x + 120, y + 20, 1, g_label, "GEAR");
-    snprintf(text, sizeof text, "%d", hud->gear);
-    vrx_overlay_text(fb, x + 148, y, 4, g_value, text);
+    vrx_overlay_text(fb, x + 148, y, 4, g_value,
+                     vrx_hud_gear_text(hud->gear));
 
     snprintf(text, sizeof text, "%d", hud->rpm);
     vrx_overlay_text(fb, x + bar_w - vrx_overlay_text_width(text, 2), y, 2,

@@ -52,6 +52,10 @@
  * segments on (about 19 m), so the car is back at the corner's braking
  * speed when it starts (D-CRR-2). */
 #define VRX_OPP_TOP_AHEAD 10
+/* Better brakes (D-CRR-9): the end of a braking zone is looked for in steps
+ * of this many segments, at most this many times. */
+#define VRX_OPP_BRAKE_STEP  4
+#define VRX_OPP_BRAKE_LOOKS 16
 
 typedef struct vrx_opponent {
     vrx_vehicle_state body;
@@ -81,9 +85,9 @@ typedef struct vrx_opponent {
     fx32 spring_k, sag, damp_bump, damp_rebound;
     /* Upgrades (career mode, D-CRR-2), only with `tuned`: factors of the
      * top speed, of the speed in corners (the square root of the grip),
-     * of the acceleration and of the grip. */
+     * of the acceleration, of the grip and of the braking. */
     uint16_t tuned;
-    fx32 k_top, k_corner, k_accel, k_grip;
+    fx32 k_top, k_corner, k_accel, k_grip, k_brake;
 } vrx_opponent;
 
 /* Where a car is on the track, for the others to see (D-S5-16): nearest

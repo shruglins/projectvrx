@@ -103,7 +103,7 @@ VRX_TEST(career_shop)
         VRX_ASSERT(vrx_career_upgrade_cost(&c, area) == 0 &&
                    !vrx_career_upgrade(&c, area));
     }
-    VRX_CHECK(all == 108 && c.points == 92, "every upgrade, 108 points");
+    VRX_CHECK(all == 144 && c.points == 56, "every upgrade, 144 points");
 
     VRX_ASSERT(vrx_career_repair_cost(&c) == 0 && !vrx_career_repair(&c));
     c.damage = VRX_ONE / 4;
@@ -135,7 +135,7 @@ VRX_TEST(career_rivals_upgrade)
             VRX_ASSERT(n >= before && (races > 0 || n == 0));
             before = n;
         }
-        VRX_CHECK(before >= 8, "well upgraded at the end");
+        VRX_CHECK(before >= 11, "well upgraded at the end");
     }
 }
 
@@ -185,6 +185,44 @@ VRX_TEST(career_save)
     }
     memset(bytes, 0, sizeof bytes);
     VRX_CHECK(!vrx_career_load(&d, bytes), "an empty file is no career");
+}
+
+/* A save made before the brakes (version 1) goes on with none bought. */
+VRX_TEST(career_save_version_1)
+{
+    uint8_t now[VRX_CAREER_SAVE_BYTES], old[VRX_CAREER_SAVE_BYTES];
+    uint32_t h = 0x811C9DC5u;
+    vrx_career c, d;
+    int i;
+
+    vrx_career_new(&c, VRX_CAREER_ASPHALT, 1, 1);
+    finish(&c, "102345", 23456);
+    c.level[VRX_CAREER_SPEED] = 2;
+    c.level[VRX_CAREER_GRIP] = 3;
+    vrx_career_save(&c, now);
+    memset(old, 0, sizeof old);
+    memcpy(old, now, 13); /* up to the third level */
+    old[4] = 1;
+    memcpy(old + 13, now + 14, 60 - 14); /* no fourth one */
+    for (i = 0; i < 60; i++) {
+        h = (h ^ old[i]) * 16777619u;
+    }
+    for (i = 0; i < 4; i++) {
+        old[60 + i] = (uint8_t)(h >> (24 - 8 * i));
+    }
+    memset(&d, 0xFF, sizeof d);
+    VRX_ASSERT(vrx_career_load(&d, old));
+    VRX_CHECK(d.level[VRX_CAREER_SPEED] == 2 &&
+                  d.level[VRX_CAREER_ACCEL] == 0 &&
+                  d.level[VRX_CAREER_GRIP] == 3 &&
+                  d.level[VRX_CAREER_BRAKES] == 0,
+              "the levels bought, no brakes");
+    VRX_CHECK(d.races == 1 && d.points == c.points && d.damage == 23456 &&
+                  d.car == 1 && d.damage_on &&
+                  memcmp(d.last_order, c.last_order, 6) == 0 &&
+                  memcmp(d.total_points, c.total_points,
+                         sizeof c.total_points) == 0,
+              "everything else as it was");
 }
 
 /* ---- Screens ------------------------------------------------------------ */
@@ -279,7 +317,7 @@ VRX_TEST(career_screens)
     press(&m, "da");
     VRX_ASSERT(c.level[VRX_CAREER_SPEED] == 1 && c.points == 7 &&
                m.accepted && m.career_changes == saved + 1);
-    press(&m, "ddda");
+    press(&m, "dddda");
     VRX_ASSERT(c.damage == 0 && c.points == 2);
     press(&m, "a");
     VRX_CHECK(!m.accepted && m.career_changes == saved + 2,
@@ -323,7 +361,7 @@ VRX_TEST(career_screens)
     press(&m, "a");
     VRX_ASSERT(c.category == VRX_CAREER_OFFROAD && !c.damage_on &&
                c.car == VRX_CAR_BUGGY && c.races == 0);
-    press(&m, "dddda");
+    press(&m, "ddddda");
     VRX_ASSERT(m.screen == VRX_MENU_CAREER_STANDINGS);
 }
 
@@ -334,6 +372,7 @@ const vrx_test_case vrx_career_tests[] = {
     { "career: rivals upgrade", career_rivals_upgrade },
     { "career: race setup", career_race_setup },
     { "career: save", career_save },
+    { "career: save of version 1", career_save_version_1 },
     { "career: screens", career_screens },
 };
 const int vrx_career_count =

@@ -11,7 +11,7 @@
 
 typedef struct vrx_hud_values {
     int kmh;                /* ground-plane speed, rounded */
-    int gear;
+    int gear;               /* 1.., -1 = reverse */
     int rpm;                /* rounded */
     int upshift;            /* 1 at or above the upshift rpm */
     unsigned lap;           /* lap being driven, from 1 */
@@ -31,6 +31,9 @@ int vrx_hud_format_time(uint32_t ticks, char *buf, int cap);
 /* The running lap: like vrx_hud_format_time, but 0:00.00 on the tick the
  * line is crossed. */
 int vrx_hud_format_current(const vrx_hud_values *values, char *buf, int cap);
+
+/* One character: the gear's number, or R. */
+const char *vrx_hud_gear_text(int gear);
 
 /* The race panel (S5-5, D-S5-18; Saturn D-HUD-1): what every platform
  * shows top left and in the middle. */

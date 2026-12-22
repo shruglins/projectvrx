@@ -108,7 +108,7 @@ static void tune_update(vrx_sim_state *s)
     fx32 speed = fx32_add(VRX_ONE, s->tune.speed);
 
     s->tuned = s->tune.speed != 0 || s->tune.accel != 0 ||
-               s->tune.grip != 0 || s->damage != 0;
+               s->tune.grip != 0 || s->tune.brake != 0 || s->damage != 0;
     accel = fx32_mul(accel, fx32_sub(VRX_ONE, fx32_mul(s->damage,
                                                VRX_SIM_DAMAGE_ACCEL)));
     speed = fx32_mul(speed, fx32_sub(VRX_ONE, fx32_mul(s->damage,
@@ -116,11 +116,12 @@ static void tune_update(vrx_sim_state *s)
     s->k_drive = accel;
     s->k_drag = fx32_div(accel, fx32_mul(speed, speed));
     s->k_grip = fx32_add(VRX_ONE, s->tune.grip);
+    s->k_brake = fx32_add(VRX_ONE, s->tune.brake);
 }
 
 void vrx_sim_set_tune(vrx_sim_state *s, const vrx_car_tune *tune)
 {
-    static const vrx_car_tune as_built = { 0, 0, 0 };
+    static const vrx_car_tune as_built = { 0, 0, 0, 0 };
 
     s->tune = tune != NULL ? *tune : as_built;
     tune_update(s);
@@ -131,6 +132,31 @@ void vrx_sim_set_damage(vrx_sim_state *s, int on, fx32 damage)
     s->damage_on = on != 0;
     s->damage = on != 0 ? clamp01(damage) : VRX_ZERO;
     tune_update(s);
+}
+
+void vrx_sim_set_reverse(vrx_sim_state *s, int on)
+{
+    s->reverse_on = on != 0;
+    s->reversing = s->reverse_wait = 0;
+}
+
+/* Into or out of reverse, from the pedals as pressed (D-CRR-8). */
+static void reverse_update(vrx_sim_state *s, fx32 throttle, fx32 brake,
+                           fx32 v_fwd, fx32 ground_speed)
+{
+    if (s->reversing) {
+        if (v_fwd > VRX_ONE ||
+            (throttle > VRX_ZERO && v_fwd > -VRX_DRIVETRAIN_V_EPS_BRAKE)) {
+            s->reversing = 0;
+        }
+    } else if (brake > VRX_ZERO && throttle == VRX_ZERO &&
+               ground_speed <= VRX_DRIVETRAIN_V_EPS_BRAKE) {
+        s->reversing = ++s->reverse_wait >= VRX_SIM_REVERSE_TICKS;
+    }
+    if (s->reversing || brake == VRX_ZERO || throttle != VRX_ZERO ||
+        ground_speed > VRX_DRIVETRAIN_V_EPS_BRAKE) {
+        s->reverse_wait = 0;
+    }
 }
 
 void vrx_sim_hit(vrx_sim_state *s, fx32 dvx, fx32 dvz, fx32 rate)
@@ -270,6 +296,7 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
     fx32 fx_req[VRX_PHYS_WHEEL_COUNT];
     fx32 throttle = clamp01(input->throttle);
     fx32 brake = clamp01(input->brake);
+    fx32 brake_force; /* brake with the upgrades */
     /* Ground-plane motion (D-S3-32): speed along the car's heading for the
      * brake, total speed for drag and the brake hold. velocity[] is world
      * frame, so velocity[2] alone is the car's speed only at yaw 0. */
@@ -307,6 +334,29 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
     if (s->tuned) { /* upgrades and damage (D-CRR-2) */
         mu = fx32_mul(mu, s->k_grip);
         drag_c = fx32_mul(drag_c, s->k_drag);
+    }
+    if (s->reverse_on) {
+        reverse_update(s, throttle, brake, v_fwd, ground_speed);
+        if (s->reversing) {
+            /* The pedals change places; the drive fades out over the last
+             * 1 m/s before the reverse speed limit. */
+            fx32 pressed = throttle;
+
+            throttle = pressed > VRX_ZERO
+                           ? VRX_ZERO
+                           : fx32_mul(brake,
+                                      clamp01(fx32_add(VRX_SIM_REVERSE_SPEED,
+                                                       v_fwd)));
+            brake = pressed;
+        }
+    }
+    if (s->tuned && brake > VRX_ZERO) {
+        /* Better brakes (D-CRR-9): more force, and more of it reaches the
+         * road. The force alone would only lock the tyres. */
+        mu = fx32_mul(mu, s->k_brake);
+        brake_force = fx32_mul(brake, s->k_brake);
+    } else {
+        brake_force = brake;
     }
 
     /* Record the applied inputs. Steering turns the front wheels about the
@@ -381,15 +431,26 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
         int gear = (int)(v->gear >> 16); /* whole number, no float */
         fx32 ratio = vrx_drivetrain_ratio_car(cp, gear);
         fx32 rpm = vrx_drivetrain_kinematic_rpm_car(cp, v_mean, ratio);
-        gear = vrx_drivetrain_shift(gear, rpm);
+        if (s->reversing) { /* the first gear's ratio, backwards */
+            gear = -1;
+            v_mean = fx32_sub(VRX_ZERO, v_mean);
+        } else {
+            gear = vrx_drivetrain_shift(gear, rpm);
+        }
         v->gear = fx32_from_int(gear);
         ratio = vrx_drivetrain_ratio_car(cp, gear);
         rpm = vrx_drivetrain_kinematic_rpm_car(cp, v_mean, ratio);
         v->engine_rpm = rpm;
-        vrx_drivetrain_wheel_requests_car(cp, rpm, throttle, brake, v_fwd,
+        vrx_drivetrain_wheel_requests_car(cp, rpm, throttle, brake_force,
+                                          v_fwd,
                                           gear,
                                           s->tuned ? s->k_drive : VRX_ONE,
                                           fx_req);
+        if (s->reversing && brake == VRX_ZERO) {
+            for (i = 0; i < VRX_PHYS_WHEEL_COUNT; i++) {
+                fx_req[i] = fx32_sub(VRX_ZERO, fx_req[i]); /* drive only */
+            }
+        }
         steer[0] = steer[1] = input->steering;
         steer[2] = steer[3] = VRX_ZERO;
     }
