@@ -175,10 +175,14 @@ static void on_blank_in(void *work)
     g_blanks++;
 }
 
+static volatile bool g_pad_hold; /* no pad requests: career_store */
+
 static void on_blank_out(void *work)
 {
     (void)work;
-    smpc_peripheral_intback_issue();
+    if (!g_pad_hold) {
+        smpc_peripheral_intback_issue();
+    }
 }
 
 static void pad_read(pad_state *out)
@@ -826,6 +830,21 @@ static void career_ready(void)
     }
 }
 
+/* Save the career, with the pad requests stopped: the save sends commands to
+ * the same chip (SMPC), and a request from the blank interrupt in the middle
+ * of one could wait for ever. Only with the blank handlers installed. */
+static void career_store(void)
+{
+    uint32_t blank;
+
+    g_pad_hold = true;
+    blank = g_blanks;
+    while (g_blanks - blank < 2) { /* the last request has ended */
+    }
+    (void)sat_save_store(&g_career);
+    g_pad_hold = false;
+}
+
 /* Pictures of the menu: CPU time (pad, menu, quads, text) and VDP1 time. */
 typedef struct menu_times {
     uint32_t pictures, cpu_sum_us, cpu_max, vdp1_max, quads_max;
@@ -900,7 +919,7 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
             sat_sound_update(&g_sound);
             if (menu.career_changes != saved) {
                 saved = menu.career_changes;
-                (void)sat_save_store(&g_career);
+                career_store();
             }
             if (picked) {
                 break;
@@ -980,7 +999,7 @@ static void career_race_run(void)
     }
     sound_off();
     vrx_career_race_end(&g_career, &g_race, !finished);
-    (void)sat_save_store(&g_career);
+    career_store();
 }
 
 void sat_game_run(void)
