@@ -59,3 +59,26 @@ Branch career-mode, from local main c3c7434.
   %APPDATA%\ProjectVRX\career.sav (written to a temporary file first).
   Saturn: internal backup RAM through the BIOS library, VRXCAREER01, never
   formats, off under the test runner.
+
+## D-CRR-6 - Built and checked on the owner's PC (2026-12-22 22:20) - by: claude
+
+- PC (0867f11, Debug): build clean, ctest passes (80 s), 8 s launch in the
+  menus fine. A fresh build folder also needs
+  -DCMAKE_RC_COMPILER=C:/Users/admin/tools/vrx-toolchain/windres.bat.
+- Saturn: sat_save.c did not compile. YAUL has its own backup API (bup.h)
+  and its names clashed. Now the save uses that API (crr-4). The vectors,
+  layout and return codes written from memory agreed with it; three things
+  changed: a full backup RAM no longer stops an old save from being read or
+  replaced; the directory layout is checked at compile time; pad requests
+  (INTBACK, from the blank interrupt) stop while saving, because YAUL sends
+  SMPC commands around each backup call and the two can lock up.
+- Size: text 298,383, data 160, bss 590,848 = 889,391 of 1,032,192 bytes,
+  142,801 free (main 8a9ee4a: 193,184).
+- Save, in Ymir with the BIOS library, by a temporary test disc (not
+  committed): 30 of 30 store + load rounds good, the file is listed
+  (VRXCAREER01, 64 bytes, 2 blocks) and loads after a second boot.
+- Menu in Ymir: runner 6,0,0,0 fine (CAREER grey there on purpose); started
+  without the runner, CAREER can be picked and the backup RAM is untouched.
+- Not checked: the career screens and a career race on the Saturn, saving
+  from the real game flow, a full backup RAM, a real console; on the PC a
+  career played with the keyboard.
