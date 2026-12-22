@@ -104,6 +104,12 @@ console's own memory screen can copy or delete it. The disc never formats the
 backup RAM; without room for the file the career plays on unsaved. The date of
 the file is fixed. Under the test runner nothing is loaded or saved.
 
+## Sky picture
+
+`SKY.BIN` on the disc is `assets/sky/saturn/sky.bin`, the picture behind the
+race on the VDP2 (D-SKY-1, `platforms/saturn/sat_sky.c`). `tools/gen_sky.py`
+(numpy and Pillow) paints it; run that only to change the picture.
+
 ## Music
 
 The two race songs are audio tracks 2 and 3 of the disc (D-CRR-12), one per
