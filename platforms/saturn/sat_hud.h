@@ -19,7 +19,8 @@ void sat_hud_show(bool on);
 /* Write what changed since the last call. The race panel (place and lap,
  * top left) shows when `panel` is set and the race has a grid; the
  * countdown, GO and FINISHED show in the middle whenever the race has
- * them. */
+ * them. The car damage stands beside the race panel when the race has it
+ * (career mode). */
 void sat_hud_update(const vrx_hud_values *hud, const vrx_hud_race *race,
                     bool panel);
 

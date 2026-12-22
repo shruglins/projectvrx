@@ -40,6 +40,9 @@ enum { CLEAR = 0, PANEL, LABEL, VALUE, BEST, BAR, BAR_EMPTY, BAR_RED };
 #define RACE_H  28
 #define RACE_W  136
 #define LAP_X   (LEFT + 68)
+/* Beside it the car damage, in a career with that option (D-CRR-3). */
+#define DAMAGE_X (LEFT + RACE_W + 4)
+#define DAMAGE_W 56
 
 /* Middle band: the countdown, GO and FINISHED with a dark shadow,
  * transparent around the letters. The PC puts them at 160 of 480 rows,
@@ -74,6 +77,7 @@ typedef struct field {
 
 enum {
     LAP, NOW, LAST_TIME, BEST_TIME, SPEED, GEAR, RPM, POS_V, LAPS_V,
+    DAMAGE_V,
     FIELD_COUNT
 };
 
@@ -87,10 +91,11 @@ static const field g_layout[FIELD_COUNT] = {
     [RPM] = { DRIVE_X + 106, TOP + 4, 1, VALUE, 4, "" },
     [POS_V] = { LEFT + 4, RACE_Y + 12, 2, VALUE, 5, "" },
     [LAPS_V] = { LAP_X, RACE_Y + 12, 2, VALUE, 5, "" },
+    [DAMAGE_V] = { DAMAGE_X + 4, RACE_Y + 12, 2, VALUE, 4, "" },
 };
 static field g_field[FIELD_COUNT];
 static int g_fill, g_fill_color;
-static bool g_race_on;
+static bool g_race_on, g_damage_on;
 static char g_banner[16];
 static int g_banner_x, g_banner_w; /* columns the middle text covers */
 
@@ -223,6 +228,18 @@ static void race_panel(bool on)
     g_race_on = on;
 }
 
+/* The damage panel's background and label, or nothing. */
+static void damage_panel(bool on)
+{
+    rect(DAMAGE_X, RACE_Y, DAMAGE_W, RACE_H, on ? PANEL : CLEAR);
+    if (on) {
+        label(DAMAGE_X + 4, RACE_Y + 3, "DAMAGE");
+    }
+    memset(g_field[DAMAGE_V].shown, 0, sizeof g_field[DAMAGE_V].shown);
+    copy_out(DAMAGE_X, RACE_Y, DAMAGE_W, RACE_H);
+    g_damage_on = on;
+}
+
 /* The middle text, centred; only when it changes. */
 static void set_banner(const vrx_hud_race *race)
 {
@@ -303,7 +320,7 @@ void sat_hud_init(void)
     memset(g_bottom, 0, sizeof g_bottom);
     memset(g_top, 0, sizeof g_top);
     memset(g_mid, 0, sizeof g_mid);
-    g_race_on = false;
+    g_race_on = g_damage_on = false;
     g_banner[0] = '\0';
     g_banner_x = g_banner_w = 0;
     rect(LEFT, TOP, LAP_W, HEIGHT, PANEL);
@@ -365,6 +382,13 @@ void sat_hud_update(const vrx_hud_values *hud, const vrx_hud_race *race,
         snprintf(value, sizeof value, "%d/%d", race->lap, race->laps);
         snprintf(text, sizeof text, "%-5s", value);
         set_field(LAPS_V, text);
+    }
+    if ((on && race->damage >= 0) != g_damage_on) {
+        damage_panel(!g_damage_on);
+    }
+    if (g_damage_on) {
+        snprintf(text, sizeof text, "%3d%%", race->damage);
+        set_field(DAMAGE_V, text);
     }
     set_banner(race);
 }

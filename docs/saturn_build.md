@@ -84,6 +84,21 @@ are the off-road figure 8 (below 30 FPS at times with six cars,
 D-S5-30), the arena tracks Sidewinder (D-SW-1) and Big Dukes (D-BD-1), Maple Valley and Trial
 Mountain (D-ASP-1; frame rate not measured yet). Ymir's keyboard bindings are under Settings, Input.
 
+## Career mode on the disc
+
+CAREER on the main screen (D-CRR-4) uses the same menu buttons. In a career
+race the pad drives as above, X shows the stage times and L alone changes the
+camera, but the next car, next circuit, restart and determinism check are
+off. After the finish START goes on to the result; L held with START retires
+from the race, which counts as last place.
+
+The career is saved in the console's internal backup RAM as the file
+`VRXCAREER01` ("VRX CAREER", 64 bytes) after every race, purchase and repair,
+through the BIOS backup library (`platforms/saturn/sat_save.c`, D-CRR-5). The
+console's own memory screen can copy or delete it. The disc never formats the
+backup RAM; without room for the file the career plays on unsaved. The date of
+the file is fixed. Under the test runner nothing is loaded or saved.
+
 ## Determinism check
 
 `engine/core/vrx_determinism.c` holds a scripted 1800-tick run with the three
