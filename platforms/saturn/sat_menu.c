@@ -188,7 +188,7 @@ static void track(vrx_quad_list *list, const vrx_menu_draw *d)
     }
 }
 
-int sat_menu_draw(const vrx_menu *menu)
+int sat_menu_draw(vrx_menu *menu)
 {
     static vrx_menu_draw items[VRX_MENU_MAX_DRAW];
     vrx_quad_list *list = sat_video_begin();

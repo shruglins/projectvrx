@@ -11,18 +11,30 @@
 
 #include <stdint.h>
 
+#include "career/vrx_career.h"
 #include "math/fx32.h"
 
 typedef enum vrx_menu_screen {
     VRX_MENU_MAIN = 0,
     VRX_MENU_CAR,
     VRX_MENU_CIRCUIT,
-    VRX_MENU_START /* a circuit was picked: start the race */
+    VRX_MENU_START, /* a race was picked: start it (vrx_menu.career_race
+                     * says which kind) */
+    /* Career mode (D-CRR-4), vrx_menu_career.c. */
+    VRX_MENU_CAREER_OPEN,     /* continue the saved career, or a new one */
+    VRX_MENU_CAREER_CATEGORY, /* asphalt or off-road */
+    VRX_MENU_CAREER_CAR,      /* asphalt only: one of the saloons */
+    VRX_MENU_CAREER_DAMAGE,   /* car damage off or on */
+    VRX_MENU_CAREER_HUB,      /* next race, upgrades, repair, standings */
+    VRX_MENU_CAREER_STANDINGS,
+    VRX_MENU_CAREER_RESULT,   /* after a race */
+    VRX_MENU_CAREER_YEAR,     /* after the last race of a year */
+    VRX_MENU_CAREER_END       /* after the last race of the career */
 } vrx_menu_screen;
 
 enum {
     VRX_MENU_ARCADE = 0,
-    VRX_MENU_CAREER,  /* shown, not available yet */
+    VRX_MENU_CAREER,  /* only with vrx_menu_set_career */
     VRX_MENU_OPTIONS, /* shown, not available yet */
     VRX_MENU_MAIN_ITEMS,
     VRX_MENU_SLOTS = 6,    /* squares on the circuit screen ... */
@@ -45,11 +57,26 @@ typedef struct vrx_menu {
     uint32_t frames; /* updates since the start: turns the selected car */
     uint32_t changes; /* counts every change of screen or cursor, so a
                        * backend can redraw what is static only then */
+    /* Career mode (D-CRR-4). */
+    vrx_career *career;   /* the backend's; NULL = CAREER greyed out */
+    int career_race;      /* on VRX_MENU_START: 1 = the career's next race,
+                           * car and circuit are set to it */
+    uint32_t career_changes; /* counts changes of *career: save it then */
+    uint8_t new_category, new_car; /* of the career being created */
+    char text[16][40];    /* the words of the last layout */
 } vrx_menu;
 
 /* Main screen, ARCADE selected; car and circuit the first ones shown when
  * their screens open. */
 void vrx_menu_init(vrx_menu *menu, int car, int circuit);
+
+/* Make CAREER available, after vrx_menu_init. The menu reads and changes
+ * *career, which stays the backend's. */
+void vrx_menu_set_career(vrx_menu *menu, vrx_career *career);
+
+/* Open on the result of the career race just counted
+ * (vrx_career_race_end), instead of on the main screen. */
+void vrx_menu_career_result(vrx_menu *menu);
 
 /* One frame. Returns 1 once a circuit is picked (screen VRX_MENU_START). */
 int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *input);
@@ -82,11 +109,12 @@ typedef struct vrx_menu_draw {
     const char *text;
 } vrx_menu_draw;
 
-#define VRX_MENU_MAX_DRAW 32
+#define VRX_MENU_MAX_DRAW 96
 
 /* The items of the current screen for a width x height screen, back to
- * front. Returns the count (at most VRX_MENU_MAX_DRAW). */
-int vrx_menu_layout(const vrx_menu *menu, int width, int height,
+ * front. Returns the count (at most VRX_MENU_MAX_DRAW). Writes menu->text,
+ * which the items point into. */
+int vrx_menu_layout(vrx_menu *menu, int width, int height,
                     vrx_menu_draw *out);
 
 /* Points of the track line of `circuit` fitted inside x,y,w,h (aspect kept,

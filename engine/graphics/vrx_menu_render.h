@@ -12,6 +12,6 @@
 
 /* Draw the whole menu screen into an RGB888 VRX_RENDER_WIDTH x
  * VRX_RENDER_HEIGHT framebuffer. */
-void vrx_menu_render(const vrx_menu *menu, uint8_t *framebuffer_rgb);
+void vrx_menu_render(vrx_menu *menu, uint8_t *framebuffer_rgb);
 
 #endif /* VRX_GRAPHICS_VRX_MENU_RENDER_H */

@@ -18,6 +18,7 @@
 
 #include "ai/vrx_opponent.h"
 #include "core/vrx_sim.h"
+#include "physics/vrx_car_tune.h"
 #include "world/vrx_lap.h"
 
 #define VRX_RACE_MAX_CARS 6
@@ -73,6 +74,17 @@ void vrx_race_start(vrx_race *r, int car_count, int player_slot, int laps);
 void vrx_race_init_cars(vrx_race *r, int car_count, const uint8_t *cars);
 void vrx_race_start_cars(vrx_race *r, int car_count, int player_slot,
                          int laps, const uint8_t *cars);
+
+/* Career mode (D-CRR-2, D-CRR-3), after a race start; the race hash does
+ * not include them. Car `car` gets these upgrades (0 = the player). */
+void vrx_race_tune_car(vrx_race *r, int car, const vrx_car_tune *tune);
+
+/* Car damage of the player: `on` 0 = none, whatever is hit; otherwise the
+ * car starts with `damage` (0..VRX_ONE) and hitting cars and barriers adds
+ * to it. Damage costs top speed and acceleration. */
+void vrx_race_set_damage(vrx_race *r, int on, fx32 damage);
+int vrx_race_damage_on(const vrx_race *r);
+fx32 vrx_race_damage(const vrx_race *r);
 
 /* One race tick (order above). During the countdown the player's input is
  * replaced by full brake and the opponents are held. Positions are updated

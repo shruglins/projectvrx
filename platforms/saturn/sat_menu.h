@@ -14,7 +14,7 @@ void sat_menu_init(void);
 /* Build and start the VDP1 list of the menu's picture; the text is written
  * again only when the screen or the selection changed. The caller shows the
  * picture (sat_video_show). Returns the quads drawn. */
-int sat_menu_draw(const vrx_menu *menu);
+int sat_menu_draw(vrx_menu *menu);
 
 /* Hide and clear the menu text. */
 void sat_menu_done(void);
