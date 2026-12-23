@@ -44,6 +44,7 @@ ENGINE_SRCS := \
 	engine/world/track_trial_mountain.c \
 	engine/world/track_big_dukes.c \
 	engine/world/vrx_circuits.c \
+	engine/world/vrx_weather.c \
 	engine/world/vrx_lap.c \
 	engine/ai/vrx_line.c \
 	engine/ai/vrx_opponent.c \
@@ -52,6 +53,7 @@ ENGINE_SRCS := \
 	engine/graphics/vrx_font.c \
 	engine/graphics/vrx_hud_values.c \
 	engine/graphics/vrx_palette.c \
+	engine/graphics/vrx_rain.c \
 	engine/graphics/vrx_quads.c \
 	engine/graphics/vrx_road_quads.c \
 	engine/graphics/vrx_road_marks.c \
@@ -77,6 +79,7 @@ SH_SRCS := \
 	sat_host.c \
 	sat_hud.c \
 	sat_menu.c \
+	sat_rain.c \
 	sat_save.c \
 	sat_sky.c \
 	sat_slave.c \

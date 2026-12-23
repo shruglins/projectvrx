@@ -31,19 +31,8 @@ static void on_plot_done(void)
     g_plot_counts = (uint16_t)(sat_time_now() - g_plot_start);
 }
 
-void sat_video_init(void)
+void sat_video_colors(void)
 {
-    static const int16_vec2_t clip =
-        INT16_VEC2_INITIALIZER(VRX_QUADS_WIDTH - 1, VRX_QUADS_HEIGHT - 1);
-    static const int16_vec2_t origin = INT16_VEC2_INITIALIZER(0, 0);
-    static const int16_vec2_t screen[4] = {
-        INT16_VEC2_INITIALIZER(0, 0),
-        INT16_VEC2_INITIALIZER(VRX_QUADS_WIDTH - 1, 0),
-        INT16_VEC2_INITIALIZER(VRX_QUADS_WIDTH - 1, VRX_QUADS_HEIGHT - 1),
-        INT16_VEC2_INITIALIZER(0, VRX_QUADS_HEIGHT - 1)
-    };
-    const vdp1_cmdt_draw_mode_t plain = { .raw = 0 };
-    vdp1_env_t env;
     int i;
 
     for (i = 0; i < VRX_COLOR_COUNT * VRX_SHADE_LEVELS; i++) {
@@ -61,6 +50,24 @@ void sat_video_init(void)
                                                     : VRX_COLOR_GROUND) *
                               VRX_SHADE_LEVELS]);
     }
+}
+
+void sat_video_init(void)
+{
+    static const int16_vec2_t clip =
+        INT16_VEC2_INITIALIZER(VRX_QUADS_WIDTH - 1, VRX_QUADS_HEIGHT - 1);
+    static const int16_vec2_t origin = INT16_VEC2_INITIALIZER(0, 0);
+    static const int16_vec2_t screen[4] = {
+        INT16_VEC2_INITIALIZER(0, 0),
+        INT16_VEC2_INITIALIZER(VRX_QUADS_WIDTH - 1, 0),
+        INT16_VEC2_INITIALIZER(VRX_QUADS_WIDTH - 1, VRX_QUADS_HEIGHT - 1),
+        INT16_VEC2_INITIALIZER(0, VRX_QUADS_HEIGHT - 1)
+    };
+    const vdp1_cmdt_draw_mode_t plain = { .raw = 0 };
+    vdp1_env_t env;
+    int i;
+
+    sat_video_colors();
     sat_video_horizon(0);
 
     vdp1_cmdt_system_clip_coord_set(&g_commands[0]);

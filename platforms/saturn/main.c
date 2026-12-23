@@ -21,8 +21,9 @@ enum {
     COMMAND_OFFROAD_RACE = 4,
     COMMAND_OFFROAD_LAP = 5,
     COMMAND_MENU = 6,
-    COMMAND_CAMERA_RACE = 7, /* circuit, camera, seconds (D-CAMSW-4) */
-    COMMAND_REPLAY = 8       /* circuit, seconds (D-CRR-13) */
+    COMMAND_CAMERA_RACE = 7, /* circuit, camera, seconds, weather
+                              * (D-CAMSW-4, D-RAIN-8) */
+    COMMAND_REPLAY = 8       /* circuit, seconds, weather (D-CRR-13) */
 };
 
 int main(void)
@@ -55,10 +56,12 @@ int main(void)
                           sat_host_command(3));
         break;
     case COMMAND_CAMERA_RACE:
+        sat_game_set_weather(sat_host_command(4));
         sat_game_run_race_camera(sat_host_command(1), sat_host_command(2),
                                  sat_host_command(3));
         break;
     case COMMAND_REPLAY:
+        sat_game_set_weather(sat_host_command(3));
         sat_game_run_replay(sat_host_command(1), sat_host_command(2));
         break;
     case COMMAND_OFFROAD_LAP:

@@ -47,7 +47,9 @@ first 15 s of that race exactly like commands 3 and 4, with their check.
 camera M (0 chase, 1 top-down, 2 top-down turning, 3 whole circuit, 4 map)
 and reports how long the camera's setup took (D-CAMSW-4). `-Command 8,C,S`
 drives S seconds on circuit C with the pad replaced by a clock, shows the
-replay of it and compares both results (D-CRR-13). With a disc built by
+replay of it and compares both results (D-CRR-13). One more number on 7 (as
+`-Command 7,C,M,S,W`, S seconds) and 8 (`-Command 8,C,S,W`) is the weather: 1
+rain, 2 heavy rain (D-RAIN-8). With a disc built by
 `tools/saturn_build.sh profile` it also lists the time of each part of the
 physics and the drawing; those timers cost a little, so take whole-picture
 times from a normal disc.
@@ -71,8 +73,9 @@ The disc runs at 352x240 (D-S5-34). The old 320x224 disc:
 `wsl -d Ubuntu-24.04 -u vrx -- env VRX_WIDE=0 bash tools/saturn_build.sh clean`.
 
 The disc starts with the pre-race menus (D-MENU-1..3): D-pad moves, A, C or
-START selects, B goes back. ARCADE, then a car, then a circuit starts the
-race. In Ymir's default keys: WASD, J/L (or F/G/H) select, K back.
+START selects, B goes back. ARCADE, then a car, a circuit and the weather
+(dry, rain, heavy rain, D-RAIN-6) starts the race. In a career the weather is
+drawn for every race and shown on the career screen. In Ymir's default keys: WASD, J/L (or F/G/H) select, K back.
 
 Race pad: left/right steer, A or C throttle, B brake and, held at a standstill,
 reverse (D-CRR-8), START back to the start line, R, Z or X held looks back
