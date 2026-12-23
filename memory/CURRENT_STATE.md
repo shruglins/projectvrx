@@ -1,30 +1,30 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 10:28
+Last updated: 2026-12-23 10:44
 Last session by: claude (night races combined with main)
 NIGHT RACES (owner task 2026-12-23, D-NGT-1..7, decisions/night.md): branch
 night-races-headlights with main de7ac3a (rain, sky picture, brake lights)
-merged in, for local main by fast-forward (owner: "great then merge to main").
-main NOT pushed. Night races are dry. Checks and Saturn times: D-NGT-7.
+merged in, merged into local main by fast-forward (owner: "great then merge to main").
+main pushed 2026-12-23 10:44. Night races are dry. Checks and Saturn times: D-NGT-7.
 PC: .worktrees/night-races/build/vrx.exe. Saturn (37,612 bytes free):
 C:/Users/admin/tools/saturn-builds/night-races/vrx.cue.
 RAIN (owner task 2026-12-22, D-RAIN-1..9, decisions/rain.md): branch
 rain-weather, merged into local main by fast-forward 2026-12-23 10:18 (owner:
-"merge"); main NOT pushed. Grip, colours, menus,
+"merge"); main pushed 2026-12-23 10:44. Grip, colours, menus,
 career draw, replay, sound, PC streaks and the Saturn's rain layer are
 written. Built and green on the PC and the Saturn (95,908 bytes free), seen in
 Ymir. The sky is grey in rain. PC: .worktrees/rain-weather/build/vrx.exe.
 Saturn: C:/Users/admin/tools/saturn-builds/rain-weather/vrx.cue.
 SATURN SKY (owner task 2026-12-22, D-SKY-1..2, decisions/sky.md): branch
 saturn-sky-background (code cb55ea2, 8cbb823), merged into local main by a merge
-commit 2026-12-23 00:27 (owner: "merge"); main NOT pushed. Not built together with
+commit 2026-12-23 00:27 (owner: "merge"); main pushed 2026-12-23 10:44. Not built together with
 the brake lights yet. A sky picture with clouds behind the race on the VDP2; the PC keeps the
 plain sky. 105,566 bytes free on the branch. Seen in Ymir, not on a real Saturn.
 Saturn: C:/Users/admin/tools/saturn-builds/saturn-sky/vrx.cue.
 PC: .worktrees/saturn-sky/build/vrx.exe.
 BRAKE LIGHTS (owner task 2026-12-23, D-BRK-1..2, decisions/brake_lights.md):
 branch brake-lights f6812ce, merged into local main by fast-forward
-2026-12-23 00:26 (owner: "merge"); main NOT pushed. PC build + ctest + 8 s
+2026-12-23 00:26 (owner: "merge"); main pushed 2026-12-23 10:44. PC build + ctest + 8 s
 launch and Saturn build green before the merge; lights not checked on screen
 by an agent, disc not run. PC: .worktrees/brake-lights/build/vrx.exe. Saturn
 (108,554 bytes free): C:/Users/admin/tools/saturn-builds/brake-lights/vrx.cue.
@@ -146,8 +146,8 @@ Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
 ## Next action
-NO ACTIVE TASK. Night races and rain are for local main; not checked yet:
-D-NGT-7, D-RAIN-8. Push main only on the owner's word.
+NO ACTIVE TASK. Night races and rain are in main, pushed; not checked yet:
+D-NGT-7, D-RAIN-8. Push main again only on the owner's word.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
