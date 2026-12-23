@@ -362,6 +362,9 @@ VRX_TEST(menu_options)
     VRX_ASSERT(o.high_res == 1);
     VRX_CHECK(vrx_menu_layout(&m, 352, 240, items) < VRX_MENU_MAX_DRAW,
               "the screen fits the list");
+    press(&m, "da");
+    VRX_CHECK(o.manual == 0 && m.option_changes == 3 && !m.accepted,
+              "no manual transmission without buttons for it");
     press(&m, "dl");
     VRX_CHECK(m.screen == VRX_MENU_OPTIONS_LIST && m.option_changes == 3,
               "left and right do nothing on BACK");
@@ -374,10 +377,34 @@ VRX_TEST(menu_options)
     press(&m, "aa");
     VRX_CHECK(o.high_res == 1 && m.option_changes == 3 && !m.accepted,
               "cannot be changed where it does nothing");
+    press(&m, "b");
+    vrx_menu_set_transmission(&m, 1);
+    press(&m, "aa");
+    VRX_CHECK(o.manual == 1 && o.high_res == 1 && m.option_changes == 4,
+              "the PC opens on the transmission");
+    press(&m, "l");
+    VRX_ASSERT(o.manual == 0);
+    press(&m, "r");
+    VRX_ASSERT(o.manual == 1);
 
     vrx_options_save(&o, bytes);
     vrx_options_init(&loaded);
-    VRX_ASSERT(vrx_options_load(&loaded, bytes) && loaded.high_res == 1);
+    VRX_ASSERT(vrx_options_load(&loaded, bytes) && loaded.high_res == 1 &&
+               loaded.manual == 1);
+    {
+        /* Version 1, high-res on, as D-OPT-1 wrote it. */
+        uint8_t old[VRX_OPTIONS_SAVE_BYTES] = { 'V', 'R', 'X', 'O', 1, 1 };
+        unsigned sum = 0x5Au;
+        int i;
+
+        for (i = 0; i < VRX_OPTIONS_SAVE_BYTES - 1; i++) {
+            sum = (sum * 31u + old[i]) & 0xFFu;
+        }
+        old[VRX_OPTIONS_SAVE_BYTES - 1] = (uint8_t)sum;
+        VRX_CHECK(vrx_options_load(&loaded, old) && loaded.high_res == 1 &&
+                      loaded.manual == 0,
+                  "an old save loads with the automatic");
+    }
     bytes[5] = 0;
     VRX_CHECK(!vrx_options_load(&loaded, bytes) && loaded.high_res == 1,
               "a damaged save is refused");

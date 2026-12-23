@@ -23,7 +23,7 @@ enum {
 enum { OVER_AGAIN = 0, OVER_REPLAY, OVER_MENU, OVER_ITEMS };
 
 /* Items of the options. */
-enum { OPTION_HIGH_RES = 0, OPTION_BACK, OPTION_ITEMS };
+enum { OPTION_HIGH_RES = 0, OPTION_MANUAL, OPTION_BACK, OPTION_ITEMS };
 
 static const char *const g_area_label[VRX_CAREER_AREAS] = {
     "MAX SPEED", "ACCELERATION", "TYRE GRIP", "BRAKES"
@@ -45,7 +45,16 @@ void vrx_menu_set_options(vrx_menu *menu, vrx_options *options,
 
 void vrx_menu_options_enter(vrx_menu *menu)
 {
-    vrx_menu_go(menu, VRX_MENU_OPTIONS_LIST, OPTION_HIGH_RES);
+    /* On the first one that can be changed here. */
+    vrx_menu_go(menu, VRX_MENU_OPTIONS_LIST,
+                !menu->high_res_works && menu->manual_works
+                    ? OPTION_MANUAL
+                    : OPTION_HIGH_RES);
+}
+
+void vrx_menu_set_transmission(vrx_menu *menu, int works)
+{
+    menu->manual_works = works;
 }
 
 /* The hub, with the next race as the menu's car and circuit. */
@@ -172,6 +181,13 @@ static void options_confirm(vrx_menu *menu)
     if (menu->cursor == OPTION_BACK) {
         menu->accepted = 1;
         vrx_menu_go(menu, VRX_MENU_MAIN, VRX_MENU_OPTIONS);
+    } else if (menu->cursor == OPTION_MANUAL) {
+        if (menu->manual_works) {
+            menu->accepted = 1;
+            menu->options->manual = !menu->options->manual;
+            menu->option_changes++;
+            menu->changes++; /* other words */
+        }
     } else if (menu->high_res_works) {
         menu->accepted = 1;
         menu->options->high_res = !menu->options->high_res;
@@ -386,12 +402,12 @@ static const char *category_name(int category)
 }
 
 /* Two rows of choices with a line of explanation each. */
-static void layout_list(page *p, const char *const label[2],
-                        const char *const note[2])
+static void layout_list(page *p, int count, const char *const *label,
+                        const char *const *note)
 {
     int u = p->u, bw = p->w * 3 / 5, bh = 22 * u, x = (p->w - bw) / 2, i;
 
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < count; i++) {
         int y = p->h * 34 / 100 + i * (bh + 28 * u);
         int color = i == p->menu->cursor ? VRX_COLOR_MENU_YELLOW
                                          : VRX_COLOR_MENU_TEXT;
@@ -774,7 +790,7 @@ void vrx_menu_career_layout(vrx_menu *menu, vrx_menu_builder *b, int w,
         open_note[0] = s;
         open_note[1] = "REPLACES THE SAVED CAREER";
         heading(&p, "", "CAREER", KEYS_BOTH);
-        layout_list(&p, open, open_note);
+        layout_list(&p, 2, open, open_note);
         break;
     }
     case VRX_MENU_CAREER_CATEGORY:
@@ -787,7 +803,7 @@ void vrx_menu_career_layout(vrx_menu *menu, vrx_menu_builder *b, int w,
         break;
     case VRX_MENU_CAREER_DAMAGE:
         heading(&p, "NEW CAREER", "CAR DAMAGE", KEYS_BOTH);
-        layout_list(&p, damage, damage_note);
+        layout_list(&p, 2, damage, damage_note);
         break;
     case VRX_MENU_CAREER_HUB:
         layout_hub(&p);
@@ -802,16 +818,21 @@ void vrx_menu_career_layout(vrx_menu *menu, vrx_menu_builder *b, int w,
         layout_weather(&p);
         break;
     case VRX_MENU_OPTIONS_LIST: {
-        const char *item[OPTION_ITEMS] = { "HIGH-RES", "BACK" };
-        const char *item_note[OPTION_ITEMS] = { "SATURN ONLY", "" };
+        const char *item[OPTION_ITEMS] = { "HIGH-RES", "TRANSMISSION", "BACK" };
+        const char *item_note[OPTION_ITEMS] = { "SATURN ONLY", "PC ONLY", "" };
 
         if (menu->high_res_works) {
             item[0] = menu->options->high_res ? "HIGH-RES: ON"
                                               : "HIGH-RES: OFF";
             item_note[0] = "RACES IN 704X480, MAY RUN SLOWER";
         }
+        if (menu->manual_works) {
+            item[1] = menu->options->manual ? "MANUAL GEARS"
+                                            : "AUTOMATIC GEARS";
+            item_note[1] = "TRANSMISSION    MANUAL: E UP, F DOWN";
+        }
         heading(&p, "", "OPTIONS", KEYS_BOTH);
-        layout_list(&p, item, item_note);
+        layout_list(&p, OPTION_ITEMS, item, item_note);
         break;
     }
     default:

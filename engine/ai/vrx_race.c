@@ -150,6 +150,20 @@ void vrx_race_set_reverse(vrx_race *r, int on)
     vrx_sim_set_reverse(&r->player, on);
 }
 
+void vrx_race_set_manual(vrx_race *r, int on)
+{
+    vrx_sim_set_manual(&r->player, on);
+}
+
+int vrx_race_shift(vrx_race *r, int step)
+{
+    if (r->phase == VRX_RACE_COUNTDOWN) {
+        return 0;
+    }
+    vrx_sim_shift(&r->player, step);
+    return r->player.shift != 0;
+}
+
 int vrx_race_damage_on(const vrx_race *r)
 {
     return r->player.damage_on;

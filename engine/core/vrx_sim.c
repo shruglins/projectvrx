@@ -140,6 +140,19 @@ void vrx_sim_set_reverse(vrx_sim_state *s, int on)
     s->reversing = s->reverse_wait = 0;
 }
 
+void vrx_sim_set_manual(vrx_sim_state *s, int on)
+{
+    s->manual = on != 0;
+    s->shift = 0;
+}
+
+void vrx_sim_shift(vrx_sim_state *s, int step)
+{
+    if (s->manual && !s->reversing) {
+        s->shift = (int16_t)(step > 0 ? 1 : step < 0 ? -1 : 0);
+    }
+}
+
 /* Into or out of reverse, from the pedals as pressed (D-CRR-8). */
 static void reverse_update(vrx_sim_state *s, fx32 throttle, fx32 brake,
                            fx32 v_fwd, fx32 ground_speed)
@@ -434,13 +447,20 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
         if (s->reversing) { /* the first gear's ratio, backwards */
             gear = -1;
             v_mean = fx32_sub(VRX_ZERO, v_mean);
+        } else if (s->manual) {
+            gear = vrx_drivetrain_shift_manual(cp, gear, s->shift, v_mean);
         } else {
             gear = vrx_drivetrain_shift(gear, rpm);
         }
+        s->shift = 0;
         v->gear = fx32_from_int(gear);
         ratio = vrx_drivetrain_ratio_car(cp, gear);
         rpm = vrx_drivetrain_kinematic_rpm_car(cp, v_mean, ratio);
         v->engine_rpm = rpm;
+        if (s->manual && gear < VRX_DRIVETRAIN_GEARS && !s->reversing &&
+            rpm >= VRX_DRIVETRAIN_REDLINE_RPM) {
+            throttle = VRX_ZERO; /* rev limiter; v->throttle stays */
+        }
         vrx_drivetrain_wheel_requests_car(cp, rpm, throttle, brake_force,
                                           v_fwd,
                                           gear,

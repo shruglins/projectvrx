@@ -27,6 +27,9 @@
  * capped at MAX_TICKS_PER_FRAME per iteration so one slow frame cannot
  * freeze the driver.
  *
+ * With TRANSMISSION on manual in the options, E shifts up and F down
+ * (D-TRN-1).
+ *
  * Telemetry: the engine formatter line (tick, sim time, position,
  * speed - pure, no I/O in the library) plus the S2d gear/rpm
  * extension, dumped at 10 Hz (spec 18 item 7). The full spec 14 debug
@@ -76,6 +79,7 @@
 #include "graphics/vrx_overlay.h"
 #include "graphics/vrx_pause.h"
 #include "pc_career.h"
+#include "pc_options.h"
 #include "pc_sound.h"
 #include "pc_render.h" /* S3a: SDL2 present glue (D-S3-7: _WIN32 only) */
 #endif
@@ -104,6 +108,7 @@ typedef struct pc_keys {
     int circuit;     /* edge since last poll: next circuit (C, S5-8) */
     int car;         /* edge since last poll: next car model (M) */
     int view;        /* edge since last poll: next camera view (V) */
+    int shift;       /* edges since last poll: gear up +1 (E), down -1 (F) */
     int look_back;   /* held (B; Windows only) */
     int pause;       /* edge since last poll: pause menu (Enter; Windows only) */
     vrx_menu_input menu; /* edges for the pre-race menus (D-MENU-3) */
@@ -146,7 +151,8 @@ static void pc_kb_done(void) { }
 static void pc_keys_poll(pc_keys *keys)
 {
     static int prev_reset, prev_quit, prev_debug, prev_circuit, prev_car;
-    static int prev_view, prev_pause;
+    static int prev_view, prev_pause, prev_up, prev_down;
+    int shift_up = pc_key_down('E'), shift_down = pc_key_down('F');
     int pause_key = pc_key_down(VK_RETURN);
     int view_key = pc_key_down('V');
     int up = pc_key_down(VK_UP) || pc_key_down('W');
@@ -180,6 +186,9 @@ static void pc_keys_poll(pc_keys *keys)
     prev_car = car_key;
     keys->view = view_key && !prev_view;
     prev_view = view_key;
+    keys->shift = (shift_up && !prev_up) - (shift_down && !prev_down);
+    prev_up = shift_up;
+    prev_down = shift_down;
     keys->look_back = pc_key_down('B');
     keys->pause = pause_key && !prev_pause;
     prev_pause = pause_key;
@@ -349,6 +358,7 @@ static void pc_keys_poll(pc_keys *keys)
     keys->circuit = g_pending_circuit;
     keys->car = g_pending_car;
     keys->view = g_pending_view;
+    keys->shift = 0; /* automatic only */
     keys->look_back = 0;
     keys->pause = 0;
     g_pending_view = 0;
@@ -679,6 +689,7 @@ static int g_night; /* picked last; load_circuit applies it */
  * driven is its next one. */
 static vrx_career g_career;
 static int g_career_race;
+static vrx_options g_options; /* saved (D-TRN-1) */
 static int g_last_place, g_last_cars; /* of the last race, for the menu */
 
 static void career_store(void)
@@ -699,9 +710,8 @@ enum { MENU_MAIN, MENU_RESULT, MENU_RACE_OVER };
  * 0. */
 static int run_menu(int *car, int *circuit, int open)
 {
-    static vrx_options options;
     vrx_menu menu;
-    uint32_t saved;
+    uint32_t saved, saved_options;
     pc_keys keys;
     int64_t next = pc_now_us();
 
@@ -711,7 +721,8 @@ static int run_menu(int *car, int *circuit, int open)
     menu.night = g_night;
     vrx_menu_set_weather(&menu, g_weather);
     vrx_menu_set_career(&menu, &g_career);
-    vrx_menu_set_options(&menu, &options, 0); /* nothing to set on the PC */
+    vrx_menu_set_options(&menu, &g_options, 0); /* high-res: Saturn only */
+    vrx_menu_set_transmission(&menu, 1);
     if (open == MENU_RESULT) {
         vrx_menu_career_result(&menu);
     } else if (open == MENU_RACE_OVER) {
@@ -719,6 +730,7 @@ static int run_menu(int *car, int *circuit, int open)
     }
     vrx_menu_set_replay(&menu, open != MENU_MAIN);
     saved = menu.career_changes;
+    saved_options = menu.option_changes;
     for (;;) {
         int64_t wait;
 
@@ -735,6 +747,12 @@ static int run_menu(int *car, int *circuit, int open)
             if (menu.career_changes != saved) {
                 saved = menu.career_changes;
                 career_store();
+            }
+            if (menu.option_changes != saved_options) {
+                saved_options = menu.option_changes;
+                if (!pc_options_store(&g_options)) {
+                    fprintf(stderr, "options: could not write the save\n");
+                }
             }
             if (picked) {
                 break;
@@ -871,6 +889,7 @@ static void start_race(vrx_race *race, int circuit)
     if (g_career_race) {
         vrx_career_race_start(&g_career, race);
         vrx_race_set_reverse(race, 1);
+        vrx_race_set_manual(race, g_options.manual);
         g_car_model = race->player.vehicle.car;
         vrx_replay_begin(&g_replay, race, circuit);
         return;
@@ -880,6 +899,9 @@ static void start_race(vrx_race *race, int circuit)
     vrx_race_start_cars(race, RACE_CARS, RACE_PLAYER_SLOT,
                         VRX_RACE_LAPS_DEFAULT, cars);
     vrx_race_set_reverse(race, 1);
+#ifdef _WIN32
+    vrx_race_set_manual(race, g_options.manual);
+#endif
     vrx_replay_begin(&g_replay, race, circuit);
 }
 
@@ -899,6 +921,7 @@ int main(int argc, char **argv)
     int menus = 0;       /* a window, and no --no-menu */
     int replay_over = 0; /* it has shown all of the race */
     int after = MENU_MAIN; /* the menu after this race */
+    int shift = 0;       /* asked for, waiting for the next tick */
     int debug_view = 0;  /* S3d: F1 toggles it */
     int give_up; /* QUIT picked now */
     int restart; /* a new race now, in the career too */
@@ -916,7 +939,8 @@ int main(int argc, char **argv)
            vrx_core_name(), vrx_core_version());
 #ifdef _WIN32
     printf("drive: W/Up=throttle  S/Down=brake  A/D or Left/Right=steer"
-           "  R=reset  C=next circuit  M=next car  V=camera  B=look back"
+           "  E/F=gear up/down (manual)  R=reset  C=next circuit"
+           "  M=next car  V=camera  B=look back"
            "  Enter=pause  F1=debug view  Esc/Q=quit\n");
 #else
     printf("drive: W/Up=throttle  S/Down=brake  A/D or Left/Right=steer"
@@ -956,6 +980,8 @@ int main(int argc, char **argv)
     /* The menus come first with a window (D-MENU-1); they pick the car
      * and the circuit. */
     (void)pc_career_load(&g_career);
+    vrx_options_init(&g_options);
+    (void)pc_options_load(&g_options);
     menus = have_window && menu_from_args(argc, argv);
     if (menus && !run_menu(&g_car_model, &circuit, MENU_MAIN)) {
         vrx_render_shutdown();
@@ -1157,6 +1183,12 @@ int main(int argc, char **argv)
             want = MAX_TICKS_PER_FRAME;
         }
 #ifdef _WIN32
+        if (keys.shift != 0) {
+            shift = keys.shift;
+        }
+        if (g_pause.open || keys.reset) {
+            shift = 0;
+        }
         if (g_pause.open) {
             want = 0;
         }
@@ -1166,10 +1198,16 @@ int main(int argc, char **argv)
             int64_t step_us;
 
             if (!g_replaying) {
+                if (shift != 0 && vrx_race_shift(race, shift)) {
+                    vrx_replay_record_shift(&g_replay, shift);
+                }
+                shift = 0;
                 vrx_replay_record(&g_replay, &input);
             } else if (!vrx_replay_next(&g_replay, &input)) {
                 replay_over = 1;
                 break;
+            } else {
+                (void)vrx_race_shift(race, vrx_replay_shift(&g_replay));
             }
             step_us = pc_now_us();
             vrx_race_step_telemetry(race, &input, &wheel_telemetry);

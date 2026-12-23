@@ -132,7 +132,8 @@ if(WIN32)
   set(SDL_STATIC OFF CACHE BOOL "" FORCE)
   FetchContent_MakeAvailable(sdl2)
   target_sources(vrx PRIVATE platforms/pc/pc_render.c platforms/pc/pc_sound.c
-                             platforms/pc/pc_song.c platforms/pc/pc_career.c)
+                             platforms/pc/pc_song.c platforms/pc/pc_career.c
+                             platforms/pc/pc_options.c)
   target_link_libraries(vrx PRIVATE SDL2::SDL2 ole32)
   # The race songs beside the game, where it looks for them (D-CRR-12).
   add_custom_command(TARGET vrx POST_BUILD

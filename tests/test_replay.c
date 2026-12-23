@@ -93,6 +93,48 @@ VRX_TEST(replay_career_race)
     VRX_CHECK(memcmp(&before, &c, sizeof c) == 0, "the career is as it was");
 }
 
+/* Gear changes at odd moments, good and refused ones (D-TRN-3). */
+VRX_TEST(replay_manual_race)
+{
+    vrx_sim_input in = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
+    uint8_t cars[VRX_RACE_MAX_CARS];
+    uint32_t seed = 21u;
+    int i, n = 0, hold = 0, shifts = 0, high = 0;
+
+    vrx_circuit_load(VRX_CIRCUIT_TEST);
+    vrx_circuit_race_cars(VRX_CIRCUIT_TEST, 1, VRX_RACE_MAX_CARS, cars);
+    vrx_race_start_cars(&g_race, 6, 5, 1, cars);
+    vrx_race_set_reverse(&g_race, 1);
+    vrx_race_set_manual(&g_race, 1);
+    VRX_CHECK(!vrx_race_shift(&g_race, 1), "no gears on the grid");
+    vrx_replay_begin(&g_replay, &g_race, VRX_CIRCUIT_TEST);
+    for (i = 0; i < 3600; i++) {
+        int step = i % 97 == 0 ? 1 : i % 211 == 0 ? -1 : 0;
+
+        keys(&seed, &in, &hold);
+        if (step != 0 && vrx_race_shift(&g_race, step)) {
+            vrx_replay_record_shift(&g_replay, step);
+            shifts++;
+        }
+        vrx_replay_record(&g_replay, &in);
+        vrx_race_step(&g_race, &in);
+        high |= g_race.player.vehicle.gear >= fx32_from_int(3);
+    }
+    VRX_ASSERT(shifts > 20 && high && g_replay.ticks == 3600u);
+    memcpy(&g_first, &g_race, sizeof g_first);
+    vrx_circuit_load(VRX_CIRCUIT_TEST);
+    vrx_replay_rewind(&g_replay, &g_race);
+    while (vrx_replay_next(&g_replay, &in)) {
+        (void)vrx_race_shift(&g_race, vrx_replay_shift(&g_replay));
+        vrx_race_step(&g_race, &in);
+        n++;
+    }
+    VRX_ASSERT(n == 3600);
+    VRX_CHECK(vrx_race_hash(&g_race) == vrx_race_hash(&g_first),
+              "the manual race again: same hash");
+    VRX_CHECK(memcmp(&g_race, &g_first, sizeof g_race) == 0, "every byte");
+}
+
 VRX_TEST(replay_ends_when_full)
 {
     vrx_sim_input in = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
@@ -190,6 +232,7 @@ VRX_TEST(replay_cameras)
 const vrx_test_case vrx_replay_tests[] = {
     { "replay: arcade race", replay_arcade_race },
     { "replay: career race", replay_career_race },
+    { "replay: manual transmission", replay_manual_race },
     { "replay: full buffer", replay_ends_when_full },
     { "replay: cameras", replay_cameras },
 };

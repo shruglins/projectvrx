@@ -76,6 +76,7 @@ typedef struct vrx_menu {
     /* Options (D-OPT-1). */
     vrx_options *options; /* the backend's; NULL = OPTIONS greyed out */
     int high_res_works;   /* this machine has the high-res setting */
+    int manual_works;     /* the gears can be shifted by hand (D-TRN-1) */
     uint32_t option_changes; /* counts changes of *options: save it then */
     uint8_t new_category, new_car; /* of the career being created */
     uint32_t clock, chance; /* updates so far, and a number made of when the
@@ -101,6 +102,10 @@ void vrx_menu_set_career(vrx_menu *menu, vrx_career *career);
  * setting is shown but cannot be changed. */
 void vrx_menu_set_options(vrx_menu *menu, vrx_options *options,
                           int high_res_works);
+
+/* The backend has buttons to shift gears: TRANSMISSION in the options can be
+ * changed. After vrx_menu_set_options; off until then. */
+void vrx_menu_set_transmission(vrx_menu *menu, int works);
 
 /* The weather shown first, after vrx_menu_init (which starts with dry). */
 void vrx_menu_set_weather(vrx_menu *menu, int weather);
