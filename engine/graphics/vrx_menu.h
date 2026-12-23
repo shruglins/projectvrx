@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #include "career/vrx_career.h"
+#include "career/vrx_records.h"
 #include "core/vrx_options.h"
 #include "math/fx32.h"
 
@@ -34,12 +35,15 @@ typedef enum vrx_menu_screen {
     VRX_MENU_CAREER_END,      /* after the last race of the career */
     VRX_MENU_RACE_OVER,       /* after an arcade race (D-CRR-10) */
     VRX_MENU_WEATHER,         /* arcade, after the circuit (D-RAIN-6) */
-    VRX_MENU_OPTIONS_LIST     /* the settings (D-OPT-1) */
+    VRX_MENU_OPTIONS_LIST,    /* the settings (D-OPT-1) */
+    VRX_MENU_RECORDS_LIST,    /* best times, cursor = course (D-REC-3) */
+    VRX_MENU_NAME             /* name of a new record, cursor = letter */
 } vrx_menu_screen;
 
 enum {
     VRX_MENU_ARCADE = 0,
     VRX_MENU_CAREER,  /* only with vrx_menu_set_career */
+    VRX_MENU_RECORDS, /* only with vrx_menu_set_records */
     VRX_MENU_OPTIONS, /* only with vrx_menu_set_options */
     VRX_MENU_MAIN_ITEMS,
     VRX_MENU_SLOTS = 6,    /* squares on the circuit screen ... */
@@ -81,6 +85,13 @@ typedef struct vrx_menu {
     vrx_options *options; /* the backend's; NULL = OPTIONS greyed out */
     int high_res_works;   /* this machine has the high-res setting */
     uint32_t option_changes; /* counts changes of *options: save it then */
+    /* Records (D-REC-3). */
+    vrx_records *records; /* the backend's; NULL = RECORDS greyed out */
+    uint32_t record_changes; /* counts new names in *records: save it then */
+    vrx_records_new made;    /* what VRX_MENU_NAME is about */
+    uint8_t records_mode;    /* vrx_record_mode shown */
+    uint8_t screen_after, cursor_after; /* where VRX_MENU_NAME goes on to */
+    char name[VRX_RECORD_NAME + 1];     /* being entered */
     uint8_t new_category, new_car; /* of the career being created */
     uint32_t clock, chance; /* updates so far, and a number made of when the
                              * buttons were pressed: a new career's weather */
@@ -106,6 +117,15 @@ void vrx_menu_set_career(vrx_menu *menu, vrx_career *career);
 void vrx_menu_set_options(vrx_menu *menu, vrx_options *options,
                           int high_res_works);
 
+/* Make RECORDS available, after vrx_menu_init. The menu shows *records and
+ * puts names in it; it stays the backend's. */
+void vrx_menu_set_records(vrx_menu *menu, vrx_records *records);
+
+/* Ask for the name of new records first, then go on to the screen that is
+ * open now. Nothing when *made has no place. The records are in the table
+ * already, under the last name used. */
+void vrx_menu_enter_name(vrx_menu *menu, const vrx_records_new *made);
+
 /* The weather shown first, after vrx_menu_init (which starts with dry). */
 void vrx_menu_set_weather(vrx_menu *menu, int weather);
 
@@ -129,8 +149,9 @@ void vrx_menu_set_replay(vrx_menu *menu, int on);
 int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *input);
 
 /* Can item `index` of the main, car, circuit or time screen be selected? CAREER
- * also needs a career (vrx_menu_set_career) and OPTIONS its settings
- * (vrx_menu_set_options), which this does not know. */
+ * also needs a career (vrx_menu_set_career), RECORDS its table
+ * (vrx_menu_set_records) and OPTIONS its settings (vrx_menu_set_options),
+ * which this does not know. */
 int vrx_menu_enabled(int screen, int index);
 
 /* What a square shows: a car model, a circuit, or -1 for an empty one. */

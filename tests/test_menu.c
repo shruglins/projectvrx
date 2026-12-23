@@ -57,6 +57,7 @@ VRX_TEST(menu_main_screen)
     vrx_menu_init(&m, 0, 0);
     VRX_ASSERT(m.screen == VRX_MENU_MAIN && m.cursor == VRX_MENU_ARCADE);
     VRX_CHECK(!vrx_menu_enabled(VRX_MENU_MAIN, VRX_MENU_CAREER) &&
+                  !vrx_menu_enabled(VRX_MENU_MAIN, VRX_MENU_RECORDS) &&
                   !vrx_menu_enabled(VRX_MENU_MAIN, VRX_MENU_OPTIONS),
               "options cannot be picked, career only with vrx_menu_set_career");
     press(&m, "dd");
@@ -217,7 +218,7 @@ static void check_layout(int w, int h)
                            d[i].color == VRX_COLOR_MENU_BLACK);
             }
         }
-        VRX_CHECK(frames == (s == 0   ? 3
+        VRX_CHECK(frames == (s == 0   ? VRX_MENU_MAIN_ITEMS
                              : s == 1 ? 4
                              : s == 2 ? 6
                              : s == 3 ? 2

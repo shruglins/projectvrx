@@ -78,6 +78,7 @@
 #include "graphics/vrx_overlay.h"
 #include "graphics/vrx_pause.h"
 #include "pc_career.h"
+#include "pc_records.h"
 #include "pc_sound.h"
 #include "pc_render.h" /* S3a: SDL2 present glue (D-S3-7: _WIN32 only) */
 #endif
@@ -706,6 +707,49 @@ static void career_store(void)
     }
 }
 
+/* The records (D-REC-1), and what the last race brought: the next menu asks
+ * for its name first. */
+static vrx_records g_records;
+static vrx_records_new g_records_new;
+
+static void records_store(void)
+{
+    if (!pc_records_store(&g_records)) {
+        fprintf(stderr, "records: could not write the save\n");
+    }
+}
+
+/* The race is over, given up or started again: its times count, under the
+ * last name used until another is entered. */
+static void records_from_race(const vrx_race *race, int circuit)
+{
+    if (vrx_records_submit_race(&g_records,
+                                g_career_race ? VRX_RECORD_CAREER
+                                              : VRX_RECORD_ARCADE,
+                                circuit, race, &g_records_new)) {
+        records_store();
+    }
+}
+
+/* Letters go on changing while up or down is held on the name screen. */
+static void name_repeat(const vrx_menu *menu, pc_keys *keys)
+{
+    static int held;
+
+    if (menu->screen != VRX_MENU_NAME ||
+        (keys->throttle != 0) == (keys->brake != 0)) {
+        held = 0;
+    } else if (keys->menu.up || keys->menu.down) {
+        held = 1;
+    } else if (held > 0) { /* not the throttle still down from the race */
+        held++;
+    }
+    if (held > 24 && held % 5 == 0) {
+        keys->menu.up = keys->throttle != 0;
+        keys->menu.down = keys->brake != 0;
+    }
+}
+
 /* What the menus open on. */
 enum { MENU_MAIN, MENU_RESULT, MENU_RACE_OVER };
 
@@ -719,7 +763,7 @@ static int run_menu(int *car, int *circuit, int open)
 {
     static vrx_options options;
     vrx_menu menu;
-    uint32_t saved;
+    uint32_t saved, named;
     pc_keys keys;
     int64_t next = pc_now_us();
 
@@ -730,6 +774,7 @@ static int run_menu(int *car, int *circuit, int open)
     vrx_menu_set_weather(&menu, g_weather);
     vrx_menu_set_reversed(&menu, g_reversed);
     vrx_menu_set_career(&menu, &g_career);
+    vrx_menu_set_records(&menu, &g_records);
     vrx_menu_set_options(&menu, &options, 0); /* nothing to set on the PC */
     if (open == MENU_RESULT) {
         vrx_menu_career_result(&menu);
@@ -737,7 +782,10 @@ static int run_menu(int *car, int *circuit, int open)
         vrx_menu_race_over(&menu, g_last_place, g_last_cars);
     }
     vrx_menu_set_replay(&menu, open != MENU_MAIN);
+    vrx_menu_enter_name(&menu, &g_records_new);
+    memset(&g_records_new, 0, sizeof g_records_new);
     saved = menu.career_changes;
+    named = menu.record_changes;
     for (;;) {
         int64_t wait;
 
@@ -745,6 +793,7 @@ static int run_menu(int *car, int *circuit, int open)
         if (keys.quit || pc_render_poll_quit()) {
             return 0;
         }
+        name_repeat(&menu, &keys);
         {
             int screen = menu.screen, cursor = menu.cursor;
             int picked = vrx_menu_update(&menu, &keys.menu);
@@ -754,6 +803,10 @@ static int run_menu(int *car, int *circuit, int open)
             if (menu.career_changes != saved) {
                 saved = menu.career_changes;
                 career_store();
+            }
+            if (menu.record_changes != named) {
+                named = menu.record_changes;
+                records_store();
             }
             if (picked) {
                 break;
@@ -994,6 +1047,8 @@ int main(int argc, char **argv)
     /* The menus come first with a window (D-MENU-1); they pick the car
      * and the circuit. */
     (void)pc_career_load(&g_career);
+    vrx_records_init(&g_records);
+    (void)pc_records_load(&g_records);
     menus = have_window && menu_from_args(argc, argv);
     if (menus && !run_menu(&g_car_model, &circuit, MENU_MAIN)) {
         vrx_render_shutdown();
@@ -1098,6 +1153,13 @@ int main(int argc, char **argv)
              * from the pause menu. */
             keys.reset = keys.circuit = keys.car = 0;
         }
+        if (menus && !g_replaying && !car_changed &&
+            (keys.reset || keys.circuit || keys.car || quit)) {
+            /* This race goes away without the menu: keep its times under
+             * the last name used (D-REC-3). */
+            records_from_race(race, circuit);
+            memset(&g_records_new, 0, sizeof g_records_new);
+        }
         if (menus && !g_replaying && !keys.reset) {
             int over = race->phase == VRX_RACE_FINISHED;
             /* Enter, or by itself after 5 s (D-CRR-10); or QUIT. */
@@ -1105,6 +1167,7 @@ int main(int argc, char **argv)
                         (over && (keys.menu.confirm || vrx_race_over(race)));
 
             if (leave && !quit) {
+                records_from_race(race, circuit);
                 if (g_career_race) {
                     vrx_career_race_end(&g_career, race, !over);
                     career_store();

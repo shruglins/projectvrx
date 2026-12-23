@@ -23,7 +23,7 @@
 #define CAR_SIZE       ((fx32)(46 * 65536 / 10)) /* m across in the square */
 
 static const char *const g_main_label[VRX_MENU_MAIN_ITEMS] = {
-    "ARCADE", "CAREER", "OPTIONS"
+    "ARCADE", "CAREER", "RECORDS", "OPTIONS"
 };
 
 void vrx_menu_init(vrx_menu *menu, int car, int circuit)
@@ -84,6 +84,9 @@ static int can_pick(const vrx_menu *menu, int screen, int index)
 {
     if (screen == VRX_MENU_MAIN && index == VRX_MENU_CAREER) {
         return menu->career != NULL; /* D-CRR-4 */
+    }
+    if (screen == VRX_MENU_MAIN && index == VRX_MENU_RECORDS) {
+        return menu->records != NULL; /* D-REC-3 */
     }
     if (screen == VRX_MENU_MAIN && index == VRX_MENU_OPTIONS) {
         return menu->options != NULL; /* D-OPT-1 */
@@ -152,6 +155,11 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
     if (menu->screen == VRX_MENU_START) {
         return 1;
     }
+    if (menu->screen == VRX_MENU_RECORDS_LIST ||
+        menu->screen == VRX_MENU_NAME) {
+        vrx_menu_records_update(menu, in);
+        return 0;
+    }
     if (menu->screen > VRX_MENU_START) {
         return vrx_menu_career_update(menu, in);
     }
@@ -182,6 +190,8 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
         case VRX_MENU_MAIN:
             if (menu->cursor == VRX_MENU_CAREER) {
                 vrx_menu_career_enter(menu);
+            } else if (menu->cursor == VRX_MENU_RECORDS) {
+                vrx_menu_records_enter(menu);
             } else if (menu->cursor == VRX_MENU_OPTIONS) {
                 vrx_menu_options_enter(menu);
             } else {
@@ -313,20 +323,30 @@ static void layout_main(const vrx_menu *menu, builder *b, int w, int h,
     static const char title[] = "PROJECT VRX";
     int tw = vrx_menu_text_width(title, 3 * u);
     int bw = w * 2 / 5, bh = 7 * 2 * u + 8 * u;
+    /* Between the title and the keys, closer together when there are many. */
+    int top = h * 16 / 100 + 34 * u, room = h - 20 * u - top;
+    int pitch = room / VRX_MENU_MAIN_ITEMS < bh + 6 * u
+                    ? room / VRX_MENU_MAIN_ITEMS
+                    : bh + 6 * u;
     int i;
+
+    if (bh > pitch - 3 * u) {
+        bh = pitch - 3 * u;
+    }
+    top += (room - VRX_MENU_MAIN_ITEMS * pitch) / 2;
 
     vrx_menu_text(b, w / 2, h * 16 / 100, 3 * u, VRX_COLOR_MENU_TEXT, title);
     vrx_menu_add(b, VRX_MENU_FILL, VRX_COLOR_MENU_YELLOW, (w - tw) / 2,
         h * 16 / 100 + 7 * 3 * u + 3 * u, tw, 2 * u);
     for (i = 0; i < VRX_MENU_MAIN_ITEMS; i++) {
-        int y = h * 42 / 100 + i * (bh + 6 * u);
+        int y = top + i * pitch;
         int selected = i == menu->cursor;
         int enabled = can_pick(menu, VRX_MENU_MAIN, i);
 
         vrx_menu_add(b, VRX_MENU_FILL, VRX_COLOR_MENU_PANEL, (w - bw) / 2, y, bw, bh);
         vrx_menu_frame(b, selected ? VRX_COLOR_MENU_YELLOW : VRX_COLOR_MENU_BLACK,
               (w - bw) / 2, y, bw, bh, 2 * u);
-        vrx_menu_text(b, w / 2, y + 4 * u, 2 * u,
+        vrx_menu_text(b, w / 2, y + (bh - 14 * u) / 2, 2 * u,
              selected  ? VRX_COLOR_MENU_YELLOW
              : enabled ? VRX_COLOR_MENU_TEXT
                        : VRX_COLOR_MENU_DIM,
@@ -481,6 +501,10 @@ int vrx_menu_layout(vrx_menu *menu, int width, int height,
         break;
     case VRX_MENU_TIME:
         layout_time(menu, &b, width, height, u);
+        break;
+    case VRX_MENU_RECORDS_LIST:
+    case VRX_MENU_NAME:
+        vrx_menu_records_layout(menu, &b, width, height, u);
         break;
     default:
         if (menu->screen > VRX_MENU_START) {
