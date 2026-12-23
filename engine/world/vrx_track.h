@@ -179,6 +179,25 @@ uint16_t vrx_track_init_features(const vrx_track_cp *cps,
                                  const vrx_track_feature *features,
                                  uint16_t feature_count);
 
+/* The same circuit driven the other way round (D-REV-1): every segment stays
+ * where it is, the lap still starts at control point 0, and the segments are
+ * numbered the new way round. Each feature keeps its stretch of road and
+ * faces the new way, so the ramp of a kicker still comes before its lip.
+ * vrx_track_reversed tells which way the generated track goes. */
+uint16_t vrx_track_init_reversed(const vrx_track_cp *cps,
+                                 const vrx_track_cp_ext *ext,
+                                 uint16_t cp_count,
+                                 const vrx_track_feature *features,
+                                 uint16_t feature_count);
+int vrx_track_reversed(void);
+
+/* Where a feature of the circuit's table starts on the generated track. */
+uint16_t vrx_track_feature_start(const vrx_track_feature *f);
+
+/* The segment that is number `segment` the forward way round. Any number;
+ * the result is in range. */
+int vrx_track_forward_segment(int segment);
+
 /* Generated track (header + checkpoints); NULL until a successful
  * vrx_track_init. */
 const vrx_track *vrx_track_get(void);

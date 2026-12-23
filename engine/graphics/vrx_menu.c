@@ -41,6 +41,12 @@ void vrx_menu_set_weather(vrx_menu *menu, int weather)
     menu->weather = weather > 0 && weather < VRX_WEATHER_COUNT ? weather : 0;
 }
 
+void vrx_menu_set_reversed(vrx_menu *menu, int on)
+{
+    menu->can_reverse = 1;
+    menu->reversed = on != 0;
+}
+
 int vrx_menu_slot_car(int slot)
 {
     return slot >= 0 && slot < VRX_CAR_MODEL_COUNT ? slot : -1;
@@ -153,6 +159,11 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
         step = in->down ? 1 : in->up ? -1 : 0;
     } else {
         step = in->right ? 1 : in->left ? -1 : 0;
+    }
+    if (in->reverse && menu->can_reverse && menu->screen == VRX_MENU_CIRCUIT) {
+        menu->reversed = !menu->reversed;
+        menu->accepted = 1;
+        menu->changes++; /* other words */
     }
     if (step != 0 ||
         (menu->screen == VRX_MENU_CIRCUIT && (in->up || in->down))) {
@@ -284,6 +295,18 @@ const char *vrx_menu_circuit_label(int circuit)
                : "";
 }
 
+const char *vrx_menu_course_label(int circuit, int reversed)
+{
+    static const char *const label[VRX_CIRCUIT_COUNT] = {
+        "TEST CIRCUIT REVERSED", "OFF-ROAD 8 REVERSED",
+        "SIDEWINDER REVERSED", "MAPLE VALLEY REVERSED",
+        "TRIAL MOUNTAIN REVERSED", "BIG DUKES REVERSED"
+    };
+
+    return reversed && circuit >= 0 && circuit < VRX_CIRCUIT_COUNT
+               ? label[circuit] : vrx_menu_circuit_label(circuit);
+}
+
 static void layout_main(const vrx_menu *menu, builder *b, int w, int h,
                         int u)
 {
@@ -334,7 +357,9 @@ static void layout_slots(const vrx_menu *menu, builder *b, int w, int h,
     /* The circuits stand further apart: their names are wider than they. */
     pitch = car_screen ? side + gap : (w - gap) / columns;
     vrx_menu_text(b, w / 2, h * 10 / 100, 2 * u, VRX_COLOR_MENU_TEXT,
-         car_screen ? "SELECT CAR" : "SELECT CIRCUIT");
+         car_screen       ? "SELECT CAR"
+         : menu->reversed ? "SELECT REVERSED CIRCUIT"
+                          : "SELECT CIRCUIT");
     vrx_menu_text(b, w / 2, h * 10 / 100 - 10 * u, u, VRX_COLOR_MENU_DIM, "ARCADE");
     for (i = 0; i < n; i++) {
         int row = i / columns;
@@ -381,6 +406,11 @@ static void layout_slots(const vrx_menu *menu, builder *b, int w, int h,
         }
         vrx_menu_frame(b, color, x, y0, side, side, thick);
     }
+    if (!car_screen && menu->can_reverse) {
+        vrx_menu_text(b, w / 2, h - 27 * u, u, VRX_COLOR_MENU_DIM,
+                      menu->reversed ? "R: RACE FORWARDS"
+                                     : "R: RACE REVERSED");
+    }
     vrx_menu_text(b, w / 2, h - 16 * u, u, VRX_COLOR_MENU_DIM,
          "A / ENTER: SELECT    B / BACKSPACE: BACK");
 }
@@ -399,7 +429,7 @@ static void layout_time(const vrx_menu *menu, builder *b, int w, int h,
     vrx_menu_text(b, w / 2, h * 10 / 100, 2 * u, VRX_COLOR_MENU_TEXT,
                   "SELECT TIME");
     vrx_menu_text(b, w / 2, h * 10 / 100 - 10 * u, u, VRX_COLOR_MENU_DIM,
-                  g_circuit_label[menu->circuit]);
+                  vrx_menu_course_label(menu->circuit, menu->reversed));
     for (i = 0; i < VRX_MENU_TIMES; i++) {
         int x = (w - gap) / 2 - side + i * (side + gap);
         int color = i == menu->cursor ? VRX_COLOR_MENU_YELLOW

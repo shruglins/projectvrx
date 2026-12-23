@@ -50,14 +50,21 @@ const vrx_circuit *vrx_circuit_get(int id)
 
 uint16_t vrx_circuit_load(int id)
 {
+    return vrx_circuit_load_direction(id, 0);
+}
+
+uint16_t vrx_circuit_load_direction(int id, int reversed)
+{
     const vrx_circuit *c = vrx_circuit_get(id);
     uint16_t n;
 
     if (c == NULL) {
         return 0;
     }
-    n = vrx_track_init_features(c->cps, c->ext, c->cp_count, c->features,
-                                c->feature_count);
+    n = reversed ? vrx_track_init_reversed(c->cps, c->ext, c->cp_count,
+                                           c->features, c->feature_count)
+                 : vrx_track_init_features(c->cps, c->ext, c->cp_count,
+                                           c->features, c->feature_count);
     if (n != 0) {
         if (vrx_scenery_init() && c->props != NULL) {
             vrx_scenery_add_props(c->props);

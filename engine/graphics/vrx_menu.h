@@ -53,6 +53,7 @@ typedef struct vrx_menu_input {
     uint8_t up, down, left, right;
     uint8_t confirm; /* PC Enter or Space; Saturn A, C or START */
     uint8_t back;    /* PC Backspace; Saturn B */
+    uint8_t reverse; /* PC R: the other direction (D-REV-4) */
 } vrx_menu_input;
 
 typedef struct vrx_menu {
@@ -64,6 +65,9 @@ typedef struct vrx_menu {
                    * backend sets it to the last race's after vrx_menu_init */
     int weather;  /* vrx_weather picked, for arcade by day; a career race has
                    * its own (vrx_career_weather), a night race is dry */
+    uint8_t can_reverse; /* vrx_menu_set_reversed was called */
+    uint8_t reversed; /* arcade: the circuit the other way round. A career
+                       * race has its own (vrx_career_reversed) */
     uint32_t frames; /* updates since the start: turns the selected car */
     uint32_t changes; /* counts every change of screen or cursor, so a
                        * backend can redraw what is static only then */
@@ -104,6 +108,11 @@ void vrx_menu_set_options(vrx_menu *menu, vrx_options *options,
 
 /* The weather shown first, after vrx_menu_init (which starts with dry). */
 void vrx_menu_set_weather(vrx_menu *menu, int weather);
+
+/* Let the circuit screen change the direction (D-REV-4), after
+ * vrx_menu_init; `on` is the one shown first. Without this arcade races go
+ * forwards. */
+void vrx_menu_set_reversed(vrx_menu *menu, int on);
 
 /* Open on the result of the career race just counted
  * (vrx_career_race_end), instead of on the main screen. */

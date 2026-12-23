@@ -153,8 +153,11 @@ static void lamp_add(const lamp_place *p)
 {
     const vrx_track_segment *segs = vrx_track_segments();
     int n = vrx_track_get()->header.segment_count;
-    const vrx_track_segment *a = &segs[(p->segment + n) % n];
-    const vrx_track_segment *b = &segs[(p->segment + n + 1) % n];
+    /* The same post whichever way the lap goes (D-REV-2). */
+    int at = vrx_track_forward_segment(p->segment);
+    int side = vrx_track_reversed() ? -p->side : p->side;
+    const vrx_track_segment *a = &segs[at];
+    const vrx_track_segment *b = &segs[(at + 1) % n];
     fx_vec3 d = { b->center[0] - a->center[0], 0,
                   b->center[2] - a->center[2] };
     fx32 post = (a->width >> 1) + a->barrier + CM(60);
@@ -164,8 +167,8 @@ static void lamp_add(const lamp_place *p)
     int i;
 
     (void)fx_vec3_normalize(&d);
-    out[0] = p->side * d.z;
-    out[1] = -p->side * d.x;
+    out[0] = side * d.z;
+    out[1] = -side * d.x;
     for (i = 0; i < 2; i++) {
         l->foot[2 * i] = a->center[2 * i] + fx32_mul(out[i], post);
         l->head[i] = l->foot[2 * i] - fx32_mul(out[i], 2 * VRX_ONE);

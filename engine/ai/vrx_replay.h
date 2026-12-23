@@ -23,6 +23,7 @@ typedef struct vrx_replay {
     vrx_race start;     /* on the grid */
     uint8_t circuit;    /* vrx_circuit_id */
     uint8_t weather;    /* vrx_weather of the race */
+    uint8_t reversed;   /* the circuit the other way round (D-REV-1) */
     uint8_t recording;  /* 0 = nothing more goes in */
     uint16_t runs;      /* used */
     uint32_t ticks;     /* recorded */

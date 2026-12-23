@@ -417,6 +417,15 @@ static void track_view(page *p, int circuit, int color, int x, int y, int w,
     }
 }
 
+/* REVERSED over the track line, inside its square's top edge (D-REV-4). */
+static void reversed_note(page *p, int reversed, int x, int y, int side)
+{
+    if (reversed) {
+        vrx_menu_text(p->b, x + side / 2, y + 4 * p->u, p->u,
+                      VRX_COLOR_MENU_YELLOW, "REVERSED");
+    }
+}
+
 /* Two squares, each with the three circuits of a category. */
 static void layout_category(page *p)
 {
@@ -551,6 +560,7 @@ static void layout_hub(page *p)
     track_view(p, circuit, VRX_COLOR_MENU_TRACK, x + side / 8, y + side / 8,
                side * 3 / 4, side * 3 / 4);
     vrx_menu_frame(p->b, VRX_COLOR_MENU_BLACK, x, y, side, side, 2 * u);
+    reversed_note(p, vrx_career_reversed(c->races), x, y, side);
     vrx_menu_text(p->b, x + side / 2, y + side + 5 * u, u,
                   VRX_COLOR_MENU_TEXT, vrx_menu_circuit_label(circuit));
     weather = vrx_career_weather(c, c->races);
@@ -644,7 +654,8 @@ static void layout_race_over(page *p)
 
     snprintf(s, WORDS_SIZE, "YOU FINISHED P%d OF %d", p->menu->place,
              p->menu->cars);
-    heading(p, vrx_menu_circuit_label(p->menu->circuit), s, KEYS_BOTH);
+    heading(p, vrx_menu_course_label(p->menu->circuit, p->menu->reversed), s,
+            KEYS_BOTH);
     for (i = 0; i < OVER_ITEMS; i++) {
         if (row_shown(p->menu, i)) {
             button(p, i, (p->w - bw) / 2, y, bw, bh, 2 * u, label[i]);
@@ -667,6 +678,7 @@ static void layout_weather(page *p)
     track_view(p, p->menu->circuit, VRX_COLOR_MENU_TRACK, x + side / 8,
                y + side / 8, side * 3 / 4, side * 3 / 4);
     vrx_menu_frame(p->b, VRX_COLOR_MENU_BLACK, x, y, side, side, 2 * u);
+    reversed_note(p, p->menu->reversed, x, y, side);
     vrx_menu_text(p->b, x + side / 2, y + side + 5 * u, u,
                   VRX_COLOR_MENU_TEXT,
                   vrx_menu_circuit_label(p->menu->circuit));
@@ -689,8 +701,9 @@ static void layout_result(page *p)
         place++;
     }
     snprintf(s, WORDS_SIZE, "YOU FINISHED P%d", place);
-    heading(p, vrx_menu_circuit_label(
-                   vrx_career_circuit(c->category, c->races - 1)),
+    heading(p, vrx_menu_course_label(
+                   vrx_career_circuit(c->category, c->races - 1),
+                   vrx_career_reversed(c->races - 1)),
             s, p->menu->has_replay ? "A / ENTER: SELECT" : KEYS_GO);
     layout_table(p, c->year_points, 1, y);
     s = words(p);

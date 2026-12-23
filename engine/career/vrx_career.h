@@ -2,7 +2,8 @@
 #define VRX_CAREER_VRX_CAREER_H
 
 /* Career mode (owner task 2026-12-22, D-CRR-1..): three years on the
- * asphalt or the off-road circuits, every circuit twice a year. Places give
+ * asphalt or the off-road circuits, every circuit twice a year, the second
+ * time reversed. Places give
  * points; points buy upgrades and repairs; the rivals upgrade as the career
  * goes on. Rules and state only: no heap, no I/O, integers and fx32. The
  * backends keep the save (vrx_career_save / vrx_career_load). */
@@ -71,6 +72,10 @@ int vrx_career_allows_car(int category, int car);
 /* Circuit (vrx_circuit_id) of race `race` (0..VRX_CAREER_RACES-1). */
 int vrx_career_circuit(int category, int race);
 
+/* Is race `race` the other way round (D-REV-3)? The second half of every
+ * year: all circuits forwards, then all of them reversed. */
+int vrx_career_reversed(int race);
+
 int vrx_career_finished(const vrx_career *c);
 
 /* Points for finishing in `place` (1..VRX_CAREER_CARS). */
@@ -90,7 +95,7 @@ void vrx_career_rival_levels(int car, int races,
                              uint8_t level[VRX_CAREER_AREAS]);
 
 /* The next race on the circuit (vrx_career_circuit) loaded in the race's
- * weather (vrx_career_weather): grid, cars,
+ * direction (vrx_career_reversed) and weather (vrx_career_weather): grid, cars,
  * everyone's upgrades and the player's damage. */
 void vrx_career_race_start(const vrx_career *c, vrx_race *race);
 

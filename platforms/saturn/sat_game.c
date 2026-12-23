@@ -543,6 +543,15 @@ static int weather_next(void)
                           : g_weather;
 }
 
+/* Which way round the next race goes (D-REV-3): the replay's, the career's;
+ * arcade races go forwards here. */
+static int reversed_next(void)
+{
+    return g_replaying     ? g_replay.reversed
+           : g_career_race ? vrx_career_reversed(g_career.races)
+                           : 0;
+}
+
 /* The text layer for the stage times: always there but in high-res, where
  * its letters are half as large. */
 static void times_layer(void)
@@ -564,7 +573,7 @@ static void game_init(int cars, int laps)
     physics_wait();
     sound_ready();
     vrx_weather_set(weather_next()); /* the road takes its grip from it */
-    vrx_circuit_load(g_circuit);
+    vrx_circuit_load_direction(g_circuit, reversed_next());
     vrx_night_set(night_next()); /* before the colours */
     sat_video_high_res(g_options.high_res != 0); /* menus are 352x240 */
     sat_video_colors();
@@ -1295,6 +1304,9 @@ static void career_race_run(void)
     bool finished;
 
     race_driven();
+    if (vrx_track_reversed()) {
+        name_show("REVERSED"); /* D-REV-4 */
+    }
     while (true) {
         uint32_t ticks = frame_begin();
         uint16_t input_start = sat_time_now();

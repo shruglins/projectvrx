@@ -180,12 +180,14 @@ int vrx_scenery_init(void)
      * from the hash. */
     for (i = 0; i < count && g_scenery.tree_count < VRX_SCENERY_MAX_TREES;
          i = (uint16_t)(i + tree_step)) {
-        const vrx_track_segment *s = &segs[i];
+        /* The same trees whichever way the lap goes (D-REV-2). */
+        const vrx_track_segment *s = &segs[vrx_track_forward_segment(i)];
         uint32_t h = scatter(i);
         /* 0..7 m beyond the minimum, 4..7 m tall (1/256 m steps) */
         fx32 off = (s->width >> 1) + VRX_SCENERY_TREE_MIN_M +
                    (fx32)(((h >> 1) % (7u * 256u)) << 8);
-        vrx_scenery_point p = beside(s, (h & 1u) ? off : -off);
+        vrx_scenery_point p = beside(
+            s, ((h & 1u) != 0) != (vrx_track_reversed() != 0) ? off : -off);
         if (is_clear(p, VRX_SCENERY_TREE_MIN_M, segs, count)) {
             vrx_scenery_tree *t = &g_scenery.tree[g_scenery.tree_count++];
             t->x = p.x;
@@ -224,8 +226,13 @@ void vrx_scenery_add_props(const vrx_props *props)
         const vrx_props_gap *g = &props->gap[k];
 
         for (i = g->first; i <= g->last && i < g_scenery.post_count; i++) {
-            g_scenery.posts_replaced += g_scenery.post_ok[g->side][i];
-            g_scenery.post_ok[g->side][i] = 0;
+            /* Reversed: the other side, counted the other way round. */
+            int side = vrx_track_reversed() ? 1 - g->side : g->side;
+            int post = vrx_track_reversed() && i > 0
+                           ? g_scenery.post_count - i : i;
+
+            g_scenery.posts_replaced += g_scenery.post_ok[side][post];
+            g_scenery.post_ok[side][post] = 0;
         }
     }
     for (i = 0; i < g_scenery.tree_count; i++) {

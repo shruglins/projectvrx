@@ -4,6 +4,7 @@
 
 #include <string.h>
 
+#include "world/vrx_track.h"
 #include "world/vrx_weather.h"
 
 #define RUN_MAX 4095u /* ticks in one run */
@@ -28,6 +29,7 @@ void vrx_replay_begin(vrx_replay *r, const vrx_race *race, int circuit)
     memcpy(&r->start, race, sizeof r->start);
     r->circuit = (uint8_t)circuit;
     r->weather = (uint8_t)vrx_weather_get();
+    r->reversed = (uint8_t)vrx_track_reversed();
     r->recording = 1;
     r->runs = 0;
     r->ticks = 0;

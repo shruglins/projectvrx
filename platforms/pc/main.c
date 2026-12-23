@@ -21,7 +21,9 @@
  * standstill selects reverse (D-CRR-8). WATCH REPLAY on the result shows the
  * race again from cameras round the circuit; Enter or Backspace ends it
  * (D-CRR-13). The menus also pick the weather; the arguments "rain" and
- * "heavy" start in it (D-RAIN-6). The accumulator-based
+ * "heavy" start in it (D-RAIN-6). R on the circuit screen, or the argument
+ * "--reverse", races a circuit the other way round (D-REV-4); in the career
+ * the second round of every year is reversed. The accumulator-based
  * fixed-timestep loop is unchanged (spec section 7):
  * ticks_due = floor(elapsed_us * 3 / 50000), catch-up
  * capped at MAX_TICKS_PER_FRAME per iteration so one slow frame cannot
@@ -202,6 +204,7 @@ static void pc_keys_poll(pc_keys *keys)
         keys->menu.right = (uint8_t)(now[3] && !prev[3]);
         keys->menu.confirm = (uint8_t)(now[4] && !prev[4]);
         keys->menu.back = (uint8_t)(now[5] && !prev[5]);
+        keys->menu.reverse = (uint8_t)keys->reset;
         for (k = 0; k < 6; k++) {
             prev[k] = now[k];
         }
@@ -674,6 +677,21 @@ static int night_from_args(int argc, char **argv)
 
 static int g_night; /* picked last; load_circuit applies it */
 
+/* "--reverse" (D-REV-4): the circuit the other way round. */
+static int reversed_from_args(int argc, char **argv)
+{
+    int i;
+
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--reverse") == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int g_reversed; /* of arcade races, as g_night */
+
 #ifdef _WIN32
 /* Career mode (D-CRR-4): the saved career, and whether the race being
  * driven is its next one. */
@@ -710,6 +728,7 @@ static int run_menu(int *car, int *circuit, int open)
     vrx_menu_init(&menu, *car, *circuit);
     menu.night = g_night;
     vrx_menu_set_weather(&menu, g_weather);
+    vrx_menu_set_reversed(&menu, g_reversed);
     vrx_menu_set_career(&menu, &g_career);
     vrx_menu_set_options(&menu, &options, 0); /* nothing to set on the PC */
     if (open == MENU_RESULT) {
@@ -757,6 +776,7 @@ static int run_menu(int *car, int *circuit, int open)
         g_career_race = menu.career_race;
         g_night = menu.night;
         g_weather = menu.weather;
+        g_reversed = menu.reversed;
     }
     music_start();
     return 1;
@@ -805,6 +825,19 @@ static void race_prompt_draw(const vrx_race *race)
     }
 }
 
+/* On the grid of a reversed circuit, which way it goes (D-REV-4). */
+static void reversed_draw(const vrx_race *race)
+{
+    static const vrx_rgb yellow = { 255, 220, 60 };
+    const char *text = "REVERSED";
+
+    if (race->phase == VRX_RACE_COUNTDOWN && vrx_track_reversed()) {
+        vrx_overlay_text(g_render_fb, (VRX_RENDER_WIDTH -
+                                       vrx_overlay_text_width(text, 3)) / 2,
+                         215, 3, yellow, text);
+    }
+}
+
 static vrx_pause g_pause; /* D-PAU-1 */
 
 /* The pause menu in a box in the middle, over everything else. */
@@ -836,17 +869,20 @@ static void load_circuit(int id)
 {
     int night = g_night && vrx_night_circuit(id);
     int weather = night ? VRX_WEATHER_DRY : g_weather; /* D-NGT-7 */
+    int reversed = g_reversed;
     uint16_t segs;
 
 #ifdef _WIN32
     if (g_replaying) {
         weather = g_replay.weather;
+        reversed = g_replay.reversed;
     } else if (g_career_race) {
         weather = vrx_career_weather(&g_career, g_career.races);
+        reversed = vrx_career_reversed(g_career.races);
     }
 #endif
     vrx_weather_set(weather);
-    segs = vrx_circuit_load(id);
+    segs = vrx_circuit_load_direction(id, reversed);
     vrx_road_marks_init_circuit(vrx_circuit_get(id)->road_marks,
                                 vrx_circuit_get(id)->features,
                                 vrx_circuit_get(id)->feature_count);
@@ -856,8 +892,9 @@ static void load_circuit(int id)
     overview_refit(); /* the whole-circuit view fits each circuit */
 #endif
 
-    printf("track: %s%s -> %u segments (C = next circuit), weather: %s\n",
-           vrx_circuit_get(id)->name, vrx_night_on ? " at night" : "",
+    printf("track: %s%s%s -> %u segments (C = next circuit), weather: %s\n",
+           vrx_circuit_get(id)->name, reversed ? " reversed" : "",
+           vrx_night_on ? " at night" : "",
            (unsigned)segs, vrx_weather_name(weather));
 }
 
@@ -933,6 +970,7 @@ int main(int argc, char **argv)
      * (S3d, drawn on Windows). */
     g_car_model = car_from_args(argc, argv);
     g_weather = weather_from_args(argc, argv);
+    g_reversed = reversed_from_args(argc, argv);
     g_view = view_from_args(argc, argv);
     printf("camera: %s (V = next camera)\n", vrx_camera_mode_name(g_view));
 #ifdef _WIN32
@@ -1236,6 +1274,7 @@ int main(int argc, char **argv)
             } else {
                 vrx_hud_draw(g_render_fb, sim_p, lap_p);
                 vrx_hud_draw_race(g_render_fb, race);
+                reversed_draw(race);
             }
             if (menus && !g_replaying) {
                 race_prompt_draw(race);

@@ -180,6 +180,7 @@ add_executable(vrx_tests
   tests/test_tune.c
   tests/test_career.c
   tests/test_replay.c
+  tests/test_reversed.c
   tests/test_night.c
   tests/test_weather.c
   tests/fp_ref.c
