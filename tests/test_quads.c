@@ -1207,6 +1207,98 @@ VRX_TEST(quads_race_start_lists)
     VRX_CHECK(h == RACE_QUADS_HASH, "same quads as recorded");
 }
 
+/* The cars drawn apart (D-SFD-2) and put into their gaps: the very list that
+ * drawing them in place gives, on every circuit. */
+VRX_TEST(quads_cars_apart)
+{
+    static vrx_race race;
+    static vrx_quad whole[1400], rest[1400], cars[400], joined[1400];
+    static vrx_render_scene opp[VRX_RACE_MAX_OPPONENTS], scene;
+    static vrx_car_spin spin[VRX_RACE_MAX_CARS];
+    int c, i, back, pictures = 0, different = 0, dropped = 0;
+
+    for (c = 0; c < VRX_CIRCUIT_COUNT; c++) {
+        vrx_chase_camera_fx camera;
+
+        vrx_circuit_load(c);
+        vrx_race_start(&race, 6, 5, VRX_RACE_LAPS_DEFAULT);
+        vrx_road_quads_init();
+        vrx_chase_camera_fx_reset(&camera);
+        memset(spin, 0, sizeof spin);
+        while (race.player.tick < VRX_DETERMINISM_RACE_TICKS) {
+            vrx_sim_input in;
+
+            vrx_determinism_drive(&race.player, &in);
+            vrx_race_step(&race, &in);
+            if (race.player.tick % 10 != 0) {
+                continue;
+            }
+            for (i = 0; i < VRX_RACE_MAX_OPPONENTS; i++) {
+                vrx_scene_set_body(&opp[i], vrx_race_body(&race, i + 1),
+                                   race.player.tick);
+                opp[i].car_model = i % VRX_CAR_MODEL_COUNT;
+                opp[i].flat_shading = 1;
+                vrx_car_spin_update(&spin[i + 1], &opp[i]);
+            }
+            vrx_object_quads_set_opponents(opp, spin + 1,
+                                           VRX_RACE_MAX_OPPONENTS);
+            vrx_scene_set_car(&scene, &race.player);
+            scene.flat_shading = 1;
+            vrx_car_spin_update(&spin[0], &scene);
+            vrx_chase_camera_fx_update(&camera, &race.player, &scene);
+            for (back = 0; back < 2; back++) {
+                int near_segment = race.player.track_hint, n = 0, from = 0;
+                vrx_quad_list list, others;
+                vrx_cars_apart apart;
+                vrx_view view;
+
+                if (back) {
+                    vrx_camera_look_back(&scene);
+                }
+                vrx_view_set(&view, &scene);
+                view.back = back;
+                vrx_quad_list_init(&list, whole, 1400);
+                vrx_object_quads_add(&list, &view, &scene, &spin[0],
+                                     near_segment);
+                vrx_quad_list_init(&others, rest, 1400);
+                vrx_quad_list_init(&apart.list, cars, 400);
+                vrx_cars_apart_begin(&apart, &view, near_segment);
+                vrx_cars_apart_draw(&apart, &view, &scene, &spin[0]);
+                vrx_object_quads_add(&others, &view, &scene, &spin[0],
+                                     near_segment);
+                dropped += list.dropped + others.dropped + apart.list.dropped;
+                for (i = 0; i <= apart.gaps; i++) {
+                    int at = i < apart.gaps ? apart.gap[i].at : others.count;
+
+                    for (; from < at; from++) {
+                        joined[n++] = rest[from];
+                    }
+                    if (i < apart.gaps) {
+                        int k = apart.first[apart.gap[i].car];
+
+                        for (; k < apart.first[apart.gap[i].car + 1]; k++) {
+                            joined[n++] = cars[k];
+                        }
+                    }
+                }
+                different += n != list.count;
+                for (i = 0; i < n && i < list.count; i++) {
+                    if (memcmp(joined[i].v, whole[i].v, sizeof whole[i].v) !=
+                            0 ||
+                        joined[i].color != whole[i].color) {
+                        different++;
+                        break;
+                    }
+                }
+                pictures++;
+            }
+        }
+    }
+    vrx_object_quads_set_opponents(NULL, NULL, 0);
+    VRX_CHECK(pictures > 0 && dropped == 0, "lists large enough");
+    VRX_CHECK(different == 0, "same picture with the cars drawn apart");
+}
+
 /* ---- Figure 8 (D-S5-30) ---------------------------------------------- */
 
 
@@ -1664,6 +1756,7 @@ const vrx_test_case vrx_quads_tests[] = {
     { "quads: figure 8 matches the PC renderer",
       quads_figure_8_matches_the_pc_renderer },
     { "quads: race start lists as recorded", quads_race_start_lists },
+    { "quads: cars drawn apart, same picture", quads_cars_apart },
     { "quads: camera matches the float camera", quads_camera_matches_float },
     { "quads: projection matches float", quads_projection_matches_float },
     { "quads: horizon matches float", quads_horizon_matches_float },

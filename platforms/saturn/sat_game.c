@@ -63,7 +63,7 @@ typedef struct pad_state {
 typedef enum stage {
     STAGE_INPUT,   /* pad, or the test driver */
     STAGE_SOUND,   /* what is heard, and the SCSP */
-    STAGE_PHYSICS, /* waiting for the second CPU; in the driven-laps check
+    STAGE_PHYSICS, /* waiting for the second CPU, cars or ticks; in the driven-laps check
                     * all ticks of the picture, on this CPU */
     STAGE_ROAD,    /* camera, view and road quads */
     STAGE_OBJECTS, /* cars and scenery, sorting */
@@ -71,7 +71,7 @@ typedef enum stage {
     STAGE_HUD,
     STAGE_ALL,     /* the whole CPU work */
     STAGE_VDP1,
-    STAGE_CPU2,    /* the second CPU's physics job: ticks and test driver */
+    STAGE_CPU2,    /* the second CPU's job: cars, ticks and test driver */
     STAGE_COUNT
 } stage;
 
@@ -108,7 +108,7 @@ typedef struct step_stats {
 #endif
 } step_stats;
 
-/* The second CPU's job (D-S5-33): up to `ticks` race ticks, with the pad
+/* The second CPU's job (D-S5-33): the cars of the picture (D-SFD-2), then up to `ticks` race ticks, with the pad
  * input or, with `driver`, the test driver; it stops early at `end`. */
 typedef enum job_stop { STOP_NEVER, STOP_TICK, STOP_FINISH } job_stop;
 typedef struct physics_job {
@@ -143,6 +143,15 @@ static vrx_sound g_sound;
 static physics_job g_job;     /* written here, read there after a purge */
 static bool g_job_out;        /* a job has started and not been waited for */
 static volatile uint32_t g_job_counts __uncached; /* its timer counts */
+/* The cars of the picture in progress (D-SFD-2). The second CPU draws them
+ * before it runs the ticks, so this one, busy with the road and the scenery
+ * meanwhile, does not wait for the physics. */
+#define CAR_QUADS 400 /* six buggies take up to 245 */
+static vrx_quad g_car_quads[CAR_QUADS] __aligned(4);
+static vrx_cars_apart g_cars;
+static volatile bool g_cars_done __uncached;
+static bool g_prepared; /* picture_prepare done, draw_world to come */
+static vrx_view g_view;
 static step_stats g_steps __uncached;
 static vrx_render_scene g_opp_scene[VRX_RACE_MAX_OPPONENTS];
 static vrx_car_spin g_opp_spin[VRX_RACE_MAX_OPPONENTS];
@@ -597,14 +606,25 @@ static bool race_going(const vrx_race *r, int stop, uint32_t end)
     }
 }
 
-/* The job, on the second CPU. */
-static void physics_job_run(void)
+/* The cars, on either CPU. */
+static void cars_draw(void)
 {
-    uint32_t n = g_job.ticks, counts = 0;
+    vrx_cars_apart_draw(&g_cars, &g_view, &g_scene, &g_spin);
+}
+
+/* The job, on the second CPU. */
+static void job_run(void)
+{
+    uint32_t n = g_job.ticks, counts;
+    uint16_t cars_start = sat_time_now();
 #ifdef VRX_PROF_HEADER
     sat_prof_part[1] = VRX_PROF_NONE;
     sat_prof_start[1] = sat_time_now();
 #endif
+    cars_draw();
+    SAT_COMPILER_BARRIER();
+    g_cars_done = true;
+    counts = sat_time_since(cars_start);
     while (n-- > 0 && race_going(&g_race, g_job.stop, g_job.end)) {
         uint16_t start = sat_time_now();
         vrx_sim_input input = g_job.input;
@@ -626,24 +646,6 @@ static void physics_job_run(void)
     (void)vrx_prof_enter(VRX_PROF_NONE);
 #endif
     g_job_counts = counts;
-}
-
-/* Start the next `ticks` on the second CPU: the pad input for all of them,
- * or the test driver with `input` NULL. */
-static void physics_start(uint32_t ticks, const vrx_sim_input *input,
-                          job_stop stop, uint32_t end)
-{
-    g_job.ticks = ticks;
-    g_job.end = end;
-    g_job.stop = (uint8_t)stop;
-    g_job.driver = input == NULL && !g_replaying;
-    g_job.replay = g_replaying;
-    g_job.record = g_recording;
-    if (input != NULL) {
-        g_job.input = *input;
-    }
-    g_job_out = true;
-    sat_slave_start(physics_job_run);
 }
 
 /* Load test: the cars beside the player's, not sorted against the rest. */
@@ -682,22 +684,89 @@ static bool looks_back(void)
     return g_look_back && g_camera_mode == VRX_CAMERA_CHASE;
 }
 
-static void draw_world(void)
+/* What both CPUs need to draw g_shown: the camera, and every car's place and
+ * wheels. */
+static void picture_prepare(void)
 {
-    bool chase = g_replaying || g_camera_mode == VRX_CAMERA_CHASE;
     uint16_t start = sat_time_now();
-    vrx_quad_list *list = sat_video_begin();
-    vrx_view view;
+    int i, n = g_shown.car_count - 1;
 
     vrx_scene_set_car(&g_scene, &g_shown_sim);
     g_scene.car_model = g_car_model;
     g_scene.flat_shading = 1;
     camera_update();
-    vrx_view_set(&view, &g_scene);
-    view.far = camera_is_overview();
-    view.back = looks_back();
-    vrx_road_marks_both_ways(view.back || g_replaying);
-    sat_video_horizon(vrx_view_horizon(&view));
+    vrx_view_set(&g_view, &g_scene);
+    g_view.far = camera_is_overview();
+    g_view.back = looks_back();
+    for (i = 0; i < n; i++) {
+        vrx_scene_set_body(&g_opp_scene[i], vrx_race_body(&g_shown, i + 1),
+                           g_shown_sim.tick);
+        /* Each drawn as its physics number (buggy-6). */
+        g_opp_scene[i].car_model = vrx_race_body(&g_shown, i + 1)->car;
+        g_opp_scene[i].flat_shading = 1;
+        vrx_car_spin_update(&g_opp_spin[i], &g_opp_scene[i]);
+    }
+    vrx_object_quads_set_opponents(g_opp_scene, g_opp_spin, n);
+    vrx_car_spin_update(&g_spin, &g_scene);
+    vrx_quad_list_init(&g_cars.list, g_car_quads, CAR_QUADS);
+    vrx_cars_apart_begin(&g_cars, &g_view, near_segment());
+    g_prepared = true;
+    stage_end(STAGE_OBJECTS, &start);
+}
+
+/* Give the second CPU this picture's cars (g_shown) to draw and the next
+ * `ticks` to run: the pad input for all of them, or the test driver with
+ * `input` NULL. draw_world does the rest of the picture. */
+static void physics_start(uint32_t ticks, const vrx_sim_input *input,
+                          job_stop stop, uint32_t end)
+{
+    g_job.ticks = ticks;
+    g_job.end = end;
+    g_job.stop = (uint8_t)stop;
+    g_job.driver = input == NULL && !g_replaying;
+    g_job.replay = g_replaying;
+    g_job.record = g_recording;
+    if (input != NULL) {
+        g_job.input = *input;
+    }
+    picture_prepare();
+    g_cars_done = false;
+    g_job_out = true;
+    sat_slave_start(job_run);
+}
+
+/* Wait until the second CPU has drawn the cars; then g_cars is this CPU's to
+ * read. */
+static void cars_wait(void)
+{
+    while (!g_cars_done) {
+    }
+    SAT_COMPILER_BARRIER();
+    cpu_cache_area_purge(&g_cars, sizeof g_cars);
+    cpu_cache_area_purge(g_car_quads, g_cars.list.count * sizeof(vrx_quad));
+}
+
+/* The picture of g_shown: road and scenery here, the cars from the job that
+ * physics_start began, or without one here too. */
+static void draw_world(void)
+{
+    bool chase = g_replaying || g_camera_mode == VRX_CAMERA_CHASE;
+    bool cars_here = !g_prepared;
+    vrx_quad_list *list = sat_video_begin();
+    const vrx_view *view = &g_view;
+    uint16_t start;
+
+    if (cars_here) {
+        picture_prepare();
+    }
+    g_prepared = false;
+    start = sat_time_now();
+    if (cars_here) {
+        cars_draw();
+        stage_end(STAGE_OBJECTS, &start);
+    }
+    vrx_road_marks_both_ways(view->back || g_replaying);
+    sat_video_horizon(vrx_view_horizon(view));
     {
         /* Off-road marks go with the road (D-OFFM-1). */
         int n = vrx_track_get()->header.segment_count;
@@ -708,9 +777,9 @@ static void draw_world(void)
                              : camera_is_overview() ? -1
                              : from < 0 ? from + n : from);
     }
-    vrx_road_quads_add(list, &view, near_segment());
+    vrx_road_quads_add(list, view, near_segment());
     if (chase) {
-        vrx_road_marks_quads_add(list, &view, g_shown_sim.track_hint);
+        vrx_road_marks_quads_add(list, view, g_shown_sim.track_hint);
     } else if (!camera_is_overview()) {
         /* Top-down: the road behind the car shows too, so the window of
          * marks starts further back (D-CAMSW-2). From the whole-circuit
@@ -718,37 +787,27 @@ static void draw_world(void)
         int n = vrx_track_get()->header.segment_count;
         int from = g_shown_sim.track_hint - TOP_MARKS_BACK;
 
-        vrx_road_marks_quads_add(list, &view, from < 0 ? from + n : from);
+        vrx_road_marks_quads_add(list, view, from < 0 ? from + n : from);
     }
     stage_end(STAGE_ROAD, &start);
 
-    draw_extra_cars(list, &view);
-    {
-        int i, n = g_shown.car_count - 1;
-
-        for (i = 0; i < n; i++) {
-            vrx_scene_set_body(&g_opp_scene[i], vrx_race_body(&g_shown, i + 1),
-                               g_shown_sim.tick);
-            /* Each drawn as its physics number (buggy-6). */
-            g_opp_scene[i].car_model = vrx_race_body(&g_shown, i + 1)->car;
-            g_opp_scene[i].flat_shading = 1;
-            vrx_car_spin_update(&g_opp_spin[i], &g_opp_scene[i]);
-        }
-        vrx_object_quads_set_opponents(g_opp_scene, g_opp_spin, n);
-    }
-    vrx_car_spin_update(&g_spin, &g_scene);
-    vrx_object_quads_add(list, &view, &g_scene, &g_spin, near_segment());
+    draw_extra_cars(list, view);
+    vrx_object_quads_add(list, view, &g_scene, &g_spin, near_segment());
     if (camera_is_overview()) {
-        player_marker(list, &view);
+        player_marker(list, view);
     }
     stage_end(STAGE_OBJECTS, &start);
+    if (!cars_here) {
+        cars_wait();
+        stage_end(STAGE_PHYSICS, &start);
+    }
 
-    g_stats.quads = list->count;
+    g_stats.quads = list->count + g_cars.list.count;
     g_stats.quads_max =
-        list->count > g_stats.quads_max ? list->count : g_stats.quads_max;
-    g_stats.quads_dropped += list->dropped;
+        g_stats.quads > g_stats.quads_max ? g_stats.quads : g_stats.quads_max;
+    g_stats.quads_dropped += list->dropped + g_cars.list.dropped;
     g_stage_counts[STAGE_VDP1] = sat_video_plot_time();
-    sat_video_draw();
+    g_stats.quads_dropped += sat_video_draw(&g_cars);
     stage_end(STAGE_COMMANDS, &start);
 }
 
@@ -866,7 +925,7 @@ static void clear_picture(void)
     sound_off();
     sat_hud_show(false);
     sat_video_begin();
-    sat_video_draw();
+    (void)sat_video_draw(NULL);
     sat_video_show();
     dbgio_puts("\x1b[H\x1b[2J");
 }

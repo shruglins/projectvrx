@@ -116,22 +116,43 @@ static inline void copy_corners(vdp1_cmdt_t *cmd, const vrx_quad *q)
     to[3] = from[3];
 }
 
-void sat_video_draw(void)
+/* `count` quads into the command table from place `at` on; returns the place
+ * after them. */
+static int put_quads(int at, const vrx_quad *q, int count)
 {
-    static int end; /* where the last list ended */
-    const vrx_quad *q = g_quads;
-    vdp1_cmdt_t *cmd = &g_commands[FIRST_QUAD];
+    vdp1_cmdt_t *cmd = &g_commands[FIRST_QUAD + at];
     int i;
 
-    if (end != 0) {
-        g_commands[end].cmd_ctrl = VDP1_CMDT_POLYGON;
+    if (count > SAT_VIDEO_MAX_QUADS - at) {
+        count = SAT_VIDEO_MAX_QUADS - at;
     }
-    for (i = 0; i < g_list.count; i++, q++, cmd++) {
+    for (i = 0; i < count; i++, q++, cmd++) {
         cmd->cmd_colr = g_colors[VRX_COLOR_BASE(q->color) * VRX_SHADE_LEVELS +
                                  VRX_COLOR_LEVEL(q->color)];
         copy_corners(cmd, q);
     }
-    end = FIRST_QUAD + g_list.count;
+    return at + count;
+}
+
+uint32_t sat_video_draw(const vrx_cars_apart *cars)
+{
+    static int end; /* where the last list ended */
+    int from = 0, at = 0, asked = g_list.count, i;
+
+    if (end != 0) {
+        g_commands[end].cmd_ctrl = VDP1_CMDT_POLYGON;
+    }
+    for (i = 0; cars != NULL && i < cars->gaps; i++) {
+        int first = cars->first[cars->gap[i].car];
+        int count = cars->first[cars->gap[i].car + 1] - first;
+
+        at = put_quads(at, &g_quads[from], cars->gap[i].at - from);
+        from = cars->gap[i].at;
+        at = put_quads(at, &cars->list.quads[first], count);
+        asked += count;
+    }
+    at = put_quads(at, &g_quads[from], g_list.count - from);
+    end = FIRST_QUAD + at;
     vdp1_cmdt_end_set(&g_commands[end]);
 
     vdp1_sync_wait();
@@ -139,6 +160,7 @@ void sat_video_draw(void)
     vdp1_sync_put_wait();
     g_plot_start = sat_time_now();
     vdp1_sync_render();
+    return (uint32_t)(asked - at);
 }
 
 void sat_video_show(void)

@@ -60,12 +60,9 @@ void sat_slave_init(void)
     cpu_dual_slave_set(slave_entry);
 }
 
-/* Keeps the compiler from moving ordinary loads and stores across. */
-#define COMPILER_BARRIER() __asm__ volatile("" ::: "memory")
-
 void sat_slave_start(void (*job)(void))
 {
-    COMPILER_BARRIER(); /* the job's data is in memory before it starts */
+    SAT_COMPILER_BARRIER(); /* the job's data is in memory before it starts */
     g_job = job;
     g_done = 0;
     cpu_dual_slave_notify();
@@ -75,7 +72,7 @@ void sat_slave_wait(void)
 {
     while (g_done == 0) {
     }
-    COMPILER_BARRIER(); /* nothing the job wrote is read before this */
+    SAT_COMPILER_BARRIER(); /* nothing the job wrote is read before this */
 }
 
 uint32_t sat_slave_stack_used(void)

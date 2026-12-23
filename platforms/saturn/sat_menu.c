@@ -232,6 +232,6 @@ int sat_menu_draw(vrx_menu *menu)
     }
     g_text_changes = menu->changes;
     g_text_valid = 1;
-    sat_video_draw();
+    (void)sat_video_draw(NULL);
     return list->count;
 }

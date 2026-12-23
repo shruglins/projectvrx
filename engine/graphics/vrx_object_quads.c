@@ -509,6 +509,9 @@ static post_view g_posts[2][VRX_SCENERY_MAX_POSTS];
 static const vrx_render_scene *g_opp_scene;
 static const vrx_car_spin *g_opp_spin;
 static int g_opp_count;
+static fx32 g_opp_depth[VRX_SCENE_MAX_OPPONENTS];
+static uint8_t g_opp_shows[VRX_SCENE_MAX_OPPONENTS]; /* opponents_find */
+static vrx_cars_apart *g_apart; /* the cars are drawn elsewhere */
 
 void vrx_object_quads_set_opponents(const vrx_render_scene *cars,
                                     const vrx_car_spin *spins, int count)
@@ -520,8 +523,32 @@ void vrx_object_quads_set_opponents(const vrx_render_scene *cars,
                                                     : count;
 }
 
+/* Leave a gap for the car if they are drawn apart. */
+static int leave_gap(const vrx_quad_list *list, int car)
+{
+    if (g_apart == NULL) {
+        return 0;
+    }
+    g_apart->gap[g_apart->gaps].at = list->count;
+    g_apart->gap[g_apart->gaps].car = (uint16_t)car;
+    g_apart->gaps++;
+    return 1;
+}
+
+static void draw_player(vrx_quad_list *list, const vrx_view *view,
+                        const vrx_render_scene *scene,
+                        const vrx_car_spin *spin)
+{
+    if (!leave_gap(list, 0)) {
+        vrx_car_quads_add(list, view, scene, spin);
+    }
+}
+
 static void draw_opponent(vrx_quad_list *list, const vrx_view *view, int k)
 {
+    if (leave_gap(list, k + 1)) {
+        return;
+    }
     vrx_car_quads_add_color(list, view, &g_opp_scene[k], &g_opp_spin[k],
                             (vrx_color)(VRX_COLOR_OPPONENT + k));
 }
@@ -1136,6 +1163,56 @@ static int crest_hides(const vrx_view *view, fx32 x, fx32 top, fx32 z)
     return 0;
 }
 
+/* The opponents in the picture, and how far away they are. */
+static void opponents_find(const vrx_view *view, int near_segment)
+{
+    int i;
+
+    crests_find(view, near_segment);
+    for (i = 0; i < g_opp_count; i++) {
+        const fx32 *p = g_opp_scene[i].car_position;
+
+        g_opp_shows[i] =
+            depth_of(view, p[0], p[2], 3 * VRX_ONE, &g_opp_depth[i]) &&
+            !crest_hides(view, p[0], p[1] + CAR_ROOF, p[2]);
+    }
+}
+
+/* ---- Cars apart ------------------------------------------------------- */
+
+void vrx_cars_apart_begin(vrx_cars_apart *apart, const vrx_view *view,
+                          int near_segment)
+{
+    const vrx_scenery *scn = vrx_scenery_get();
+
+    apart->gaps = 0;
+    g_apart = apart;
+    if (scn != NULL && scn->post_count != 0) {
+        opponents_find(view, near_segment);
+    } else {
+        memset(g_opp_shows, 1, sizeof g_opp_shows); /* nothing to sort */
+    }
+}
+
+void vrx_cars_apart_draw(vrx_cars_apart *apart, const vrx_view *view,
+                         const vrx_render_scene *scene,
+                         const vrx_car_spin *spin)
+{
+    int k;
+
+    apart->first[0] = apart->list.count;
+    vrx_car_quads_add(&apart->list, view, scene, spin);
+    for (k = 0; k < VRX_SCENE_MAX_OPPONENTS; k++) {
+        apart->first[k + 1] = apart->list.count;
+        if (k < g_opp_count && g_opp_shows[k]) {
+            vrx_car_quads_add_color(&apart->list, view, &g_opp_scene[k],
+                                    &g_opp_spin[k],
+                                    (vrx_color)(VRX_COLOR_OPPONENT + k));
+        }
+    }
+    apart->first[VRX_CARS_APART_MAX] = apart->list.count;
+}
+
 /* ---- Raised road ------------------------------------------------------ */
 
 /* The cars on it, far to near; car -1 is the player's. */
@@ -1260,7 +1337,7 @@ static void raised_block_cars(const raised_draw *d, int k)
             continue;
         }
         if (d->cars->at[i].car < 0) {
-            vrx_car_quads_add(d->list, d->view, d->scene, d->spin);
+            draw_player(d->list, d->view, d->scene, d->spin);
         } else {
             draw_opponent(d->list, d->view, d->cars->at[i].car);
         }
@@ -1404,7 +1481,7 @@ static void draw_group(const world_draw *w, int group)
     draw_bucket_list(w->list, w->view, w->scn, w->gantry, w->gantry_length,
                      g_bucket[group][0]);
     if (group == g_car_group) {
-        vrx_car_quads_add(w->list, w->view, w->scene, w->spin);
+        draw_player(w->list, w->view, w->scene, w->spin);
         draw_bucket_list(w->list, w->view, w->scn, w->gantry,
                          w->gantry_length, g_bucket[group][1]);
     }
@@ -1429,11 +1506,14 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
         for (i = 0; i < g_opp_count; i++) {
             draw_opponent(list, view, i);
         }
-        vrx_car_quads_add(list, view, scene, spin);
+        draw_player(list, view, scene, spin);
+        g_apart = NULL;
         return;
     }
     prof = vrx_prof_enter(VRX_PROF_SCENERY);
-    crests_find(view, near_segment);
+    if (g_apart == NULL) {
+        opponents_find(view, near_segment);
+    }
     raised_set(&rv, view);
     /* -1 = empty; without a raised road there is one group. */
     memset(g_bucket, 0xFF, rv.r != NULL ? sizeof g_bucket : sizeof g_bucket[0]);
@@ -1469,11 +1549,9 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
         }
     }
     for (i = 0; i < g_opp_count; i++) {
-        const fx32 *p = g_opp_scene[i].car_position;
-
-        if (depth_of(view, p[0], p[2], 3 * VRX_ONE, &depth) &&
-            !crest_hides(view, p[0], p[1] + CAR_ROOF, p[2])) {
-            block = car_block(&rv, p, &group);
+        if (g_opp_shows[i]) {
+            depth = g_opp_depth[i];
+            block = car_block(&rv, g_opp_scene[i].car_position, &group);
             if (block >= 0) {
                 raised_car_add(&cars, i, block, depth);
             } else {
@@ -1508,6 +1586,7 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
     world.gantry_length = gantry_length;
     if (rv.r == NULL) {
         draw_group(&world, GROUP_BEHIND);
+        g_apart = NULL;
         vrx_prof_leave(prof);
         return;
     }
@@ -1531,5 +1610,6 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
         raised_near_side(&raised, order[i]);
     }
     draw_group(&world, GROUP_FRONT);
+    g_apart = NULL;
     vrx_prof_leave(prof);
 }

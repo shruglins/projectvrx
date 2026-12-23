@@ -14,6 +14,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* Between ordinary loads and stores and a flag the other CPU looks at: keeps
+ * the compiler from moving them across. */
+#define SAT_COMPILER_BARRIER() __asm__ volatile("" ::: "memory")
+
 /* Once, at boot, before the pad (it switches the second CPU off and on
  * through the SMPC). */
 void sat_slave_init(void);

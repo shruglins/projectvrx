@@ -35,6 +35,36 @@ void vrx_car_quads_add_color(vrx_quad_list *list, const vrx_view *view,
 void vrx_object_quads_set_opponents(const vrx_render_scene *cars,
                                     const vrx_car_spin *spins, int count);
 
+/* The cars of one picture drawn on their own, so that another CPU can do it
+ * while this one draws the rest (D-SFD-2). In this order:
+ *   vrx_cars_apart_begin  which cars show; after set_opponents
+ *   vrx_cars_apart_draw   their quads, into `list`. May run beside the next
+ *                         call: it only reads the cars, the view and what
+ *                         begin has worked out
+ *   vrx_object_quads_add  without the cars, noting in `gap` where each one
+ *                         belongs
+ * The whole picture is then the quads of vrx_object_quads_add with, before
+ * number gap[i].at, those of car gap[i].car: first[car] .. first[car + 1] - 1
+ * of `list`. Car 0 is the player's, car k opponent k - 1. A car without a gap
+ * does not show. */
+#define VRX_CARS_APART_MAX (VRX_SCENE_MAX_OPPONENTS + 1)
+
+typedef struct vrx_cars_apart {
+    vrx_quad_list list; /* set up by the caller, empty */
+    uint16_t first[VRX_CARS_APART_MAX + 1];
+    int gaps;
+    struct {
+        uint16_t at, car;
+    } gap[VRX_CARS_APART_MAX];
+} vrx_cars_apart;
+
+/* Until the end of the next vrx_object_quads_add. */
+void vrx_cars_apart_begin(vrx_cars_apart *apart, const vrx_view *view,
+                          int near_segment);
+void vrx_cars_apart_draw(vrx_cars_apart *apart, const vrx_view *view,
+                         const vrx_render_scene *scene,
+                         const vrx_car_spin *spin);
+
 /* The car and the placed scenery (vrx_scenery_get), far to near.
  * near_segment: where the car is (vrx_sim_state track_hint). */
 void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,

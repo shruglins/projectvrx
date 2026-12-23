@@ -7,6 +7,7 @@
 
 #include <stdint.h>
 
+#include "graphics/vrx_object_quads.h"
 #include "graphics/vrx_quads.h"
 
 #define SAT_VIDEO_MAX_QUADS 1400 /* 700 before the whole-circuit view, D-CAMSW-4 */
@@ -21,8 +22,10 @@ vrx_quad_list *sat_video_begin(void);
  * together with the next picture. */
 void sat_video_horizon(int row);
 
-/* Draw the list. Waits for the previous picture to be shown first. */
-void sat_video_draw(void);
+/* Draw the list, with the cars in their gaps if they were drawn apart (else
+ * NULL). Waits for the previous picture to be shown first. Returns how many
+ * quads did not fit (SAT_VIDEO_MAX_QUADS in all). */
+uint32_t sat_video_draw(const vrx_cars_apart *cars);
 
 /* Show the picture at the next vertical blank (or the first one after VDP1
  * is done). */
