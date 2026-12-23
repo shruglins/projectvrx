@@ -1,7 +1,13 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 00:27
-Last session by: claude (Saturn sky merged into local main)
+Last updated: 2026-12-23 02:47
+Last session by: claude (rain)
+RAIN (owner task 2026-12-22, D-RAIN-1..8, decisions/rain.md): branch
+rain-weather from 9c139f5, not merged, not pushed. Grip, colours, menus,
+career draw, replay, sound, PC streaks and the Saturn's rain layer are
+written; all tests pass in a Linux container. NOT built on Windows or for the
+Saturn yet, never seen in Ymir. Local main has the sky and the brake lights
+since: merge main into this branch first, then the grey sky (D-RAIN-4).
 SATURN SKY (owner task 2026-12-22, D-SKY-1..2, decisions/sky.md): branch
 saturn-sky-background (code cb55ea2, 8cbb823), merged into local main by a merge
 commit 2026-12-23 00:27 (owner: "merge"); main NOT pushed. Not built together with
@@ -76,7 +82,7 @@ to github"). Then docs brought up to date (branch docs-s4-s5-status,
 merged and pushed). A git stash holds the dropped car-hiding change
 (D-SW-9); leave it.
 Active profile for next session: owner picks - see AGENTS.md.
-NO ACTIVE TASK.
+ACTIVE TASK: rain.
 
 ## Where we are
 The record of what is done now lives in the docs, not here:
@@ -133,8 +139,9 @@ Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
 ## Next action
-NO ACTIVE TASK. Wait for the owner's directive; the open list above is
-where it will likely come from.
+Rain, on the owner's PC: merge local main into rain-weather, grey sky
+palette (D-RAIN-4), PC build + ctest + quick launch, Saturn disc and a look
+at it in Ymir (-Command 7,3,0,12,1 and ,2; 8,3,8,2). Then the owner looks.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
@@ -144,5 +151,5 @@ profile you are.
    the decisions file the task cites; ROADMAP.md and the S4/S5 task docs
    hold what is done.
 2. Verify reality on main (git log, git status; PC build + ctest).
-3. NO ACTIVE TASK. No merge or push of main without the owner's word;
+3. Active: rain (branch rain-weather, Next action). No merge or push of main without the owner's word;
    no extra tests when merging (D-HUD-2).
