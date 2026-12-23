@@ -45,6 +45,15 @@ ROADMAP.md and docs/physics.md - do not re-litigate them.
 | decisions/pause.md | D-PAU-1 | pause menu in the race: continue, restart, quit (owner task) |
 | decisions/options.md | D-OPT-1..2 | options menu and its save (owner task) (1); high-res Saturn races, 704x480 (2) |
 
+| decisions/reversed.md | D-REV-1..5 | reversed circuits, in the career's second half of a year (owner task) |
+| decisions/records.md | D-REC-1..3 | saved records, name entry, records screen (owner task) |
+| decisions/shadows.md | D-SHD-1.. | blob shadows under cars and trees, PC; Saturn cost estimate (owner task) |
+| decisions/transmission.md | D-TRN-1..5 | manual or automatic gears, PC options save (owner task) |
+| decisions/ghost.md | D-GHO-1..4 | time trial and ghost car (owner task) |
+| decisions/two_players.md | D-TWO-1..3 | two players on a split screen (owner task) |
+| decisions/presentation.md | D-SHOW-1..3 | intro, title, demo, podium (owner task) |
+| decisions/seven_features.md | D-ALL-1..3 | the seven above joined, checks, what the Saturn has |
+
 Reading rule (PROTOCOL.md): read this index, then open only the
 decisions/ file(s) the current task cites. If a code comment cites a D-id
 that is not in the log, reconstruct it and mark RECONSTRUCTED

@@ -1,7 +1,15 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 15:49
-Last session by: claude (arcade HUD merged into local main)
+Last updated: 2026-12-23 16:27
+Last session by: claude (seven features combined, branch seven-features)
+SEVEN FEATURES (owner task 2026-12-23, D-ALL-1..3, decisions/seven_features.md):
+time trial with ghost, records, split screen, reversed circuits in the career,
+manual gears, shadows, intro/demo/podium. Seven branches merged on
+seven-features, from local main 2126889; NOT merged into main, not pushed. PC
+build + all tests + launches green, Saturn build 8,508 bytes of high work RAM
+free, menu and 8 s race seen in Ymir. On the Saturn only the reversed career
+races work; the rest is PC only. PC: .worktrees/seven-features/build/vrx.exe.
+Saturn: C:/Users/admin/tools/saturn-builds/seven-features/vrx.cue.
 ARCADE HUD (owner task 2026-12-23, D-HUD-3, decisions/hud.md): branch
 arcade-hud f90dfef, local main 297e7bd merged in (176b7db), then the large time
 shows 0:00.00, not dashes, before the first timed lap (36afce1). Merged into
@@ -206,6 +214,8 @@ Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
 ## Next action
+The owner tries seven-features on the PC and the Saturn (D-ALL-3); merge into
+main only on the owner's word. Then: which features to bring to the Saturn.
 Arcade HUD is in local main, not pushed; not looked at yet: high-res, career
 damage line, red upshift.
 No active task (the main
