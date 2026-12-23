@@ -1,18 +1,18 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 17:23
+Last updated: 2026-12-23 17:29
 Last session by: claude (all features on the Saturn, branch saturn-features)
 SATURN FEATURES (owner task 2026-12-23, D-LOW-1, D-SFT-1..6,
 decisions/saturn_features.md): all seven features on the Saturn too, on branch
-saturn-features dcad64c (from seven-features 97366a5; same worktree). NOT merged
-into main, not pushed. PC build + 303 tests + launch green, Saturn build 97,544
+saturn-features dcad64c (from seven-features 97366a5; same worktree). Merged
+into local main by fast-forward 2026-12-23 17:29 (owner: "merge to main"); not pushed. PC build + 303 tests + launch green, Saturn build 97,544
 bytes of high work RAM free, every part seen in Ymir; nothing tried with a pad.
 Next: the owner tests; then split screen speed if asked. Saturn:
 C:/Users/admin/tools/saturn-builds/saturn-features/vrx.cue.
 SEVEN FEATURES (owner task 2026-12-23, D-ALL-1..3, decisions/seven_features.md):
 time trial with ghost, records, split screen, reversed circuits in the career,
 manual gears, shadows, intro/demo/podium. Seven branches merged on
-seven-features, from local main 2126889; NOT merged into main, not pushed. PC
+seven-features, from local main 2126889; In main with saturn-features. PC
 build + all tests + launches green, Saturn build 8,508 bytes of high work RAM
 free, menu and 8 s race seen in Ymir. On the Saturn only the reversed career
 races work; the rest is PC only. PC: .worktrees/seven-features/build/vrx.exe.
