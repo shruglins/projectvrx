@@ -843,7 +843,7 @@ void vrx_menu_career_layout(vrx_menu *menu, vrx_menu_builder *b, int w,
         if (menu->manual_works) {
             item[1] = menu->options->manual ? "MANUAL GEARS"
                                             : "AUTOMATIC GEARS";
-            item_note[1] = "TRANSMISSION    MANUAL: E UP, F DOWN";
+            item_note[1] = "MANUAL: E UP, F DOWN. PLAYER 2: O, L";
         }
         heading(&p, "", "OPTIONS", KEYS_BOTH);
         layout_list(&p, OPTION_ITEMS, item, item_note);
