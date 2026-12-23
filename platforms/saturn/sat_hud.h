@@ -9,6 +9,7 @@
 #include <stdbool.h>
 
 #include "graphics/vrx_hud_values.h"
+#include "graphics/vrx_pause.h"
 
 /* Draw the panels; call once, after the display mode is set. */
 void sat_hud_init(void);
@@ -23,5 +24,9 @@ void sat_hud_show(bool on);
  * (career mode). */
 void sat_hud_update(const vrx_hud_values *hud, const vrx_hud_race *race,
                     bool panel);
+
+/* The pause menu in the middle (D-PAU-1), in place of the countdown, while
+ * it is open; writes only what changed. */
+void sat_hud_pause(const vrx_pause *pause);
 
 #endif /* SAT_HUD_H */

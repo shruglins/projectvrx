@@ -18,6 +18,7 @@
 #include "graphics/vrx_camera_top_fx.h"
 #include "graphics/vrx_car_models.h"
 #include "graphics/vrx_overview_fx.h"
+#include "graphics/vrx_pause.h"
 #include "graphics/vrx_hud_values.h"
 #include "graphics/vrx_night.h"
 #include "graphics/vrx_object_quads.h"
@@ -52,13 +53,12 @@
 
 typedef struct pad_state {
     vrx_sim_input input;
-    bool reset; /* pressed since the last frame */
+    bool reset; /* START, pressed since the last frame */
     bool check; /* pressed since the last frame */
     bool times; /* X with L held, pressed since the last frame */
     bool car;   /* Y: next car model, pressed since the last frame */
     bool circuit; /* Y with L held: next circuit, pressed since the last */
     bool look_back; /* R, Z or X held */
-    bool retire;  /* START with L held, pressed since the last frame */
     bool camera;  /* L alone: next camera, released since the last frame */
     vrx_menu_input menu; /* the pre-race menus: D-pad, A/C/START, B */
 } pad_state;
@@ -197,6 +197,7 @@ static int g_line_chars;  /* letters on the top line, for the box behind it */
 static vrx_career g_career;
 static bool g_career_race; /* this race is the career's next one */
 static bool g_prompt;      /* finished: the top line says how to go on */
+static vrx_pause g_pause;  /* D-PAU-1 */
 
 static vrx_sim_state g_extra[MAX_EXTRA_CARS];
 static vrx_car_spin g_extra_spin[MAX_EXTRA_CARS];
@@ -251,14 +252,12 @@ static void pad_read(pad_state *out)
     out->look_back = (right || x) && !pad.pressed.button.l;
     out->reset = start && !was_start;
     out->check = right && !was_right && pad.pressed.button.l;
-    out->retire = out->reset && pad.pressed.button.l;
     out->times = x && !was_x && pad.pressed.button.l;
     /* L on its own (D-CAMSW-1): the next camera when it is let go, unless
-     * another button of the L pairs was pressed while it was held, or in a
-     * career race START (retire). */
+     * another button of the L pairs was pressed while it was held. */
     l = pad.pressed.button.l;
     l_alone = (l && !was_l) || (l_alone && !right);
-    l_alone = l_alone && !x && !y && !(g_career_race && start);
+    l_alone = l_alone && !x && !y;
     out->camera = !l && was_l && l_alone;
     l_alone = l_alone && l;
     was_l = l;
@@ -309,6 +308,7 @@ static void draw_hud(void)
     vrx_hud_race_get(&race, &g_shown);
     /* The stage times (L + X) are text in the same corner. */
     sat_hud_update(&hud, &race, !g_show_times);
+    sat_hud_pause(&g_pause);
     stage_end(STAGE_HUD, &start);
 }
 
@@ -556,6 +556,7 @@ static void game_init(int cars, int laps)
     (void)vrx_car_model_get(0); /* builds the models now, not in a picture */
     g_spin = (vrx_car_spin){ 0 };
     g_prompt = false;
+    g_pause.open = 0;
     camera_prepare();
     dbgio_puts("\x1b[H\x1b[2J");
     g_line_chars = 0;
@@ -1203,9 +1204,41 @@ static void times_toggle(void)
     dbgio_flush();
 }
 
+/* The pause menu of a race that is not over (D-PAU-1): START opens it. While
+ * it is open the race gets no ticks and the pad does nothing else. RESTART
+ * is done here. Returns whether QUIT was picked. Only with no job running. */
+static bool race_paused(pad_state *pad, uint32_t *ticks)
+{
+    int cursor = g_pause.cursor, picked;
+
+    if (!g_pause.open) {
+        if (!pad->reset) {
+            return false;
+        }
+        vrx_pause_open(&g_pause);
+        sound_off();
+        picked = VRX_PAUSE_NONE;
+    } else {
+        picked = vrx_pause_update(&g_pause, &pad->menu);
+        vrx_sound_pause(&g_sound, &g_pause, cursor, picked);
+        sat_sound_update(&g_sound);
+    }
+    pad->check = pad->times = pad->car = pad->circuit = pad->camera = false;
+    pad->look_back = g_look_back;
+    if (picked == VRX_PAUSE_RESTART) {
+        race_begin(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
+        race_driven();
+    }
+    if (g_pause.open) {
+        *ticks = 0;
+        g_ticks_due = 0; /* the rain stands still too */
+    }
+    return picked == VRX_PAUSE_QUIT;
+}
+
 /* The career's next race, from game_init until the player leaves it: START
- * after the finish, or 5 s, or L held + START to retire. Then it is counted and
- * saved. The cars, the circuit and the race itself cannot be changed. */
+ * after the finish, or 5 s, or QUIT in the pause menu, which is last place.
+ * Then it is counted and saved. The cars and the circuit cannot be changed. */
 static void career_race_run(void)
 {
     pad_state pad;
@@ -1221,11 +1254,14 @@ static void career_race_run(void)
         physics_wait();
         /* No job runs from here to physics_start: g_race is this CPU's. */
         finished = g_race.phase == VRX_RACE_FINISHED;
-        if (finished ? pad.reset || vrx_race_over(&g_race) : pad.retire) {
+        if (finished ? pad.reset || vrx_race_over(&g_race)
+                     : race_paused(&pad, &ticks)) {
             break;
         }
         shown_update();
-        sound_race();
+        if (!g_pause.open) {
+            sound_race();
+        }
         if (pad.times) {
             times_toggle();
             prompt_show();
@@ -1249,10 +1285,12 @@ static void career_race_run(void)
     career_store();
 }
 
-/* Arcade: from game_init to START after the finish, or 5 s after it. */
-static void arcade_race_run(void)
+/* Arcade: from game_init to START after the finish, or 5 s after it, or to
+ * QUIT in the pause menu. Returns whether the race was finished. */
+static bool arcade_race_run(void)
 {
     pad_state pad;
+    bool finished;
 
     race_driven();
     while (true) {
@@ -1264,17 +1302,19 @@ static void arcade_race_run(void)
         /* The ticks of the last picture are done: draw them now, while the
          * second CPU runs the ticks of this one. */
         physics_wait();
-        if (g_race.phase == VRX_RACE_FINISHED) {
-            if (pad.reset || vrx_race_over(&g_race)) {
-                break; /* D-CRR-10 */
-            }
-            if (!g_prompt) {
-                g_prompt = true;
-                prompt_show();
-            }
+        finished = g_race.phase == VRX_RACE_FINISHED;
+        if (finished ? pad.reset || vrx_race_over(&g_race) /* D-CRR-10 */
+                     : race_paused(&pad, &ticks)) {
+            break;
+        }
+        if (finished && !g_prompt) {
+            g_prompt = true;
+            prompt_show();
         }
         shown_update();
-        sound_race();
+        if (!g_pause.open) {
+            sound_race();
+        }
         if (pad.check) {
             clear_picture();
             vrx_weather_set(VRX_WEATHER_DRY); /* until game_init */
@@ -1298,11 +1338,6 @@ static void arcade_race_run(void)
         if (pad.times) {
             times_toggle();
         }
-        if (pad.reset) {
-            /* START: back to the grid */
-            race_begin(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
-            race_driven();
-        }
         if (pad.car) {
             car_next();
             race_driven();
@@ -1318,6 +1353,7 @@ static void arcade_race_run(void)
         frame_end();
     }
     race_left();
+    return finished;
 }
 
 /* The last race again from the replay's cameras (D-CRR-13), to its end or to
@@ -1365,8 +1401,7 @@ void sat_game_run(void)
             career_race_run();
             open = MENU_RESULT;
         } else {
-            arcade_race_run();
-            open = MENU_RACE_OVER;
+            open = arcade_race_run() ? MENU_RACE_OVER : MENU_MAIN;
         }
     }
 }

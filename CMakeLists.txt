@@ -82,6 +82,7 @@ add_library(vrx_render
   engine/graphics/vrx_debug_view.c
   engine/graphics/vrx_menu.c
   engine/graphics/vrx_menu_career.c
+  engine/graphics/vrx_pause.c
   engine/graphics/vrx_menu_render.c
 )
 target_include_directories(vrx_render PUBLIC engine)

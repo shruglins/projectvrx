@@ -73,6 +73,7 @@ ENGINE_SRCS := \
 	engine/graphics/vrx_overview_fx.c \
 	engine/graphics/vrx_menu.c \
 	engine/graphics/vrx_menu_career.c \
+	engine/graphics/vrx_pause.c \
 	engine/career/vrx_career.c \
 	engine/audio/vrx_sound.c \
 	engine/audio/vrx_sound_bank.c

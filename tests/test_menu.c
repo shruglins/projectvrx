@@ -6,6 +6,7 @@
 #include "graphics/vrx_menu.h"
 #include "graphics/vrx_menu_render.h"
 #include "graphics/vrx_palette.h"
+#include "graphics/vrx_pause.h"
 #include "graphics/vrx_render.h"
 #include "world/vrx_circuits.h"
 
@@ -308,6 +309,38 @@ VRX_TEST(menu_pc_picture)
               "the selected square is yellow");
 }
 
+static int pause_press(vrx_pause *p, char c)
+{
+    vrx_menu_input in = key(c);
+
+    return vrx_pause_update(p, &in);
+}
+
+VRX_TEST(menu_pause)
+{
+    vrx_pause p = { 0, 0 };
+
+    VRX_ASSERT(pause_press(&p, 'a') == VRX_PAUSE_NONE);
+    vrx_pause_open(&p);
+    VRX_ASSERT(p.open && p.cursor == VRX_PAUSE_CONTINUE);
+    VRX_ASSERT(pause_press(&p, 'u') == VRX_PAUSE_NONE && p.cursor == 0);
+    VRX_ASSERT(pause_press(&p, 'a') == VRX_PAUSE_CONTINUE && !p.open);
+    vrx_pause_open(&p);
+    (void)pause_press(&p, 'd');
+    VRX_ASSERT(pause_press(&p, 'a') == VRX_PAUSE_RESTART && !p.open);
+    vrx_pause_open(&p);
+    VRX_CHECK(p.cursor == VRX_PAUSE_CONTINUE, "always opens on CONTINUE");
+    (void)pause_press(&p, 'd');
+    (void)pause_press(&p, 'd');
+    (void)pause_press(&p, 'd');
+    VRX_ASSERT(p.open && p.cursor == VRX_PAUSE_QUIT);
+    VRX_ASSERT(pause_press(&p, 'a') == VRX_PAUSE_QUIT && !p.open);
+    vrx_pause_open(&p);
+    (void)pause_press(&p, 'd');
+    VRX_CHECK(pause_press(&p, 'b') == VRX_PAUSE_CONTINUE && !p.open,
+              "back goes on with the race");
+}
+
 const vrx_test_case vrx_menu_tests[] = {
     { "menu: car names", menu_names },
     { "menu: main screen", menu_main_screen },
@@ -317,6 +350,7 @@ const vrx_test_case vrx_menu_tests[] = {
     { "menu: layout on the PC and the Saturn", menu_layout_pc_and_saturn },
     { "menu: track lines", menu_track_lines },
     { "menu: PC picture", menu_pc_picture },
+    { "menu: pause", menu_pause },
 };
 const int vrx_menu_count =
     (int)(sizeof vrx_menu_tests / sizeof vrx_menu_tests[0]);

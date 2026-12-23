@@ -15,6 +15,7 @@
 #include "ai/vrx_race.h"
 #include "audio/vrx_sound_bank.h"
 #include "graphics/vrx_menu.h"
+#include "graphics/vrx_pause.h"
 
 enum {
     VRX_VOICE_ENGINE = 0,  /* 4 loops by rpm */
@@ -65,6 +66,11 @@ void vrx_sound_race(vrx_sound *s, const vrx_race *race);
 /* After vrx_menu_update: screen and cursor before it, and its input. */
 void vrx_sound_menu(vrx_sound *s, const vrx_menu *menu, int screen_before,
                     int cursor_before, const vrx_menu_input *input);
+
+/* After vrx_pause_update: the cursor before it and what it returned. Call
+ * vrx_sound_silence when the pause menu opens. */
+void vrx_sound_pause(vrx_sound *s, const vrx_pause *pause, int cursor_before,
+                     int picked);
 
 /* Everything off, at once (pages without a game). */
 void vrx_sound_silence(vrx_sound *s);

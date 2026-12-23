@@ -50,7 +50,7 @@ enum { CLEAR = 0, PANEL, LABEL, VALUE, BEST, BAR, BAR_EMPTY, BAR_RED };
  * scale 10 (5 finished). Here a little larger than half and centred, so
  * with the chase camera they sit under the yellow start gantry, not on it
  * (D-HUD-1). */
-#define MID_H   44 /* scale 6 and its shadow */
+#define MID_H   68 /* the pause menu; scale 6 and its shadow take 44 */
 #define MID_Y   (VRX_QUADS_HEIGHT / 2 - MID_H / 2)
 
 /* A copy of each band's rows in RAM, four pixels per word, so the VRAM is
@@ -100,6 +100,10 @@ static int g_fill, g_fill_color;
 static bool g_race_on, g_damage_on;
 static char g_banner[16];
 static int g_banner_x, g_banner_w; /* columns the middle text covers */
+static int g_pause_shown; /* cursor of the pause menu shown, -1 = none */
+
+#define PAUSE_W 120
+#define PAUSE_X ((320 - PAUSE_W) / 2)
 
 /* Columns x0..x1-1 of one row, a word (four pixels) at a time; pixel 0 of
  * a word is its top four bits. */
@@ -255,7 +259,7 @@ static void set_banner(const vrx_hud_race *race)
     int w = len * VRX_FONT_CELL_W * scale + shadow;
     int from, to;
 
-    if (strcmp(text, g_banner) == 0) {
+    if (g_pause_shown >= 0 || strcmp(text, g_banner) == 0) {
         return;
     }
     snprintf(g_banner, sizeof g_banner, "%s", text);
@@ -283,6 +287,40 @@ static void set_banner(const vrx_hud_race *race)
     if (to > from) {
         copy_out(from, MID_Y, to - from, MID_H);
     }
+}
+
+void sat_hud_pause(const vrx_pause *pause)
+{
+    int cursor = pause->open ? pause->cursor : -1;
+    int i;
+
+    if (cursor == g_pause_shown) {
+        return;
+    }
+    if (g_pause_shown < 0 || cursor < 0) {
+        /* The band changes hands: empty, and the next banner is new. */
+        rect(0, MID_Y, 320, MID_H, CLEAR);
+        g_banner[0] = '\0';
+        g_banner_x = g_banner_w = 0;
+        if (cursor >= 0) {
+            rect(PAUSE_X, MID_Y, PAUSE_W, MID_H, PANEL);
+        }
+        copy_out(0, MID_Y, 320, MID_H);
+    }
+    for (i = 0; i < VRX_PAUSE_ITEMS && cursor >= 0; i++) {
+        const char *name = vrx_pause_name(i);
+        int x = (320 - ((int)strlen(name) * VRX_FONT_CELL_W - 1) * 2) / 2;
+        int y = MID_Y + 7 + i * 20;
+
+        if (g_pause_shown >= 0 && i != cursor && i != g_pause_shown) {
+            continue;
+        }
+        for (; *name != '\0'; name++, x += VRX_FONT_CELL_W * 2) {
+            glyph(x, y, 2, i == cursor ? BAR : VALUE, PANEL, *name);
+        }
+        copy_out(PAUSE_X, y, PAUSE_W, 14);
+    }
+    g_pause_shown = cursor;
 }
 
 void sat_hud_init(void)
@@ -325,6 +363,7 @@ void sat_hud_init(void)
     g_race_on = g_damage_on = false;
     g_banner[0] = '\0';
     g_banner_x = g_banner_w = 0;
+    g_pause_shown = -1;
     rect(LEFT, TOP, LAP_W, HEIGHT, PANEL);
     label(LEFT + 4, TOP + 4, "LAP");
     label(LEFT + 92, TOP + 4, "LAST");

@@ -7,9 +7,9 @@
  * second CPU while this one draws the picture before (D-S5-33).
  *
  * Pad 1: left/right steer, A or C throttle, B brake and, held at a
- * standstill, reverse; R, Z or X held looks back (D-CRR-11); START back to
- * the start line, or after the finish on to the result, which comes by
- * itself after 5 s (D-CRR-10); L alone (on release) the next camera
+ * standstill, reverse; R, Z or X held looks back (D-CRR-11); START the pause
+ * menu (continue, restart, quit, D-PAU-1), or after the finish on to the
+ * result, which comes by itself after 5 s (D-CRR-10); L alone (on release) the next camera
  * (D-CAMSW-1); Y the next car. With L held: Y the next circuit and a new
  * race on it, X the stage times, R or Z the determinism check. */
 
@@ -19,8 +19,8 @@
  * (D-CRR-4) and arcade races go back to the menus after each one. Never
  * returns.
  *
- * In a career race Y, the determinism check and the restart are off;
- * START goes on after the finish, L held + START retires. */
+ * In a career race Y and the determinism check are off; quitting it counts
+ * as last place. */
 void sat_game_run(void);
 
 /* Drive VRX_DETERMINISM_LAPS laps with the shared test driver and report

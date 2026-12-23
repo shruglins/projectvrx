@@ -516,3 +516,13 @@ void vrx_sound_menu(vrx_sound *s, const vrx_menu *menu, int screen_before,
         shot(s, VRX_VOICE_MENU, VRX_SFX_MENU_LOCKED, 0);
     }
 }
+
+void vrx_sound_pause(vrx_sound *s, const vrx_pause *pause, int cursor_before,
+                     int picked)
+{
+    if (picked != VRX_PAUSE_NONE) {
+        shot(s, VRX_VOICE_MENU, VRX_SFX_MENU_SELECT, 0);
+    } else if (pause->cursor != cursor_before) {
+        shot(s, VRX_VOICE_MENU, VRX_SFX_MENU_MOVE, 0);
+    }
+}

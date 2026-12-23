@@ -82,7 +82,7 @@ starts the race. In a career the weather is
 drawn for every race and shown on the career screen. In Ymir's default keys: WASD, J/L (or F/G/H) select, K back.
 
 Race pad: left/right steer, A or C throttle, B brake and, held at a standstill,
-reverse (D-CRR-8), START back to the start line, R, Z or X held looks back
+reverse (D-CRR-8), START the pause menu (continue, restart, quit, D-PAU-1), R, Z or X held looks back
 (D-CRR-11), Y the next car. With L held: Y the next circuit and a new race on
 it, X the stage times on or off, R or Z the determinism check. L alone (when
 let go) the next camera:
@@ -98,11 +98,11 @@ Mountain (D-ASP-1; frame rate not measured yet). Ymir's keyboard bindings are un
 
 CAREER on the main screen (D-CRR-4) uses the same menu buttons. In a career
 race the pad drives as above, L held with X shows the stage times and L alone
-changes the camera, but the next car, next circuit, restart and determinism check are
-off. After the finish START, or five seconds, goes on to the result (after an
+changes the camera, but the next car, next circuit and determinism check are
+off. START opens the pause menu there too; RESTART starts the race again and counts
+nothing, QUIT counts as last place. After the finish START, or five seconds, goes on to the result (after an
 arcade race to the race-over screen, D-CRR-10); both offer WATCH REPLAY
-(D-CRR-13), which START, A, B or C ends. L held with START retires
-from the race, which counts as last place.
+(D-CRR-13), which START, A, B or C ends.
 
 The career is saved in the console's internal backup RAM as the file
 `VRXCAREER01` ("VRX CAREER", 64 bytes) after every race, purchase and repair,
