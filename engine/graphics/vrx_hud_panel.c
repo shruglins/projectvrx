@@ -499,8 +499,11 @@ void vrx_hud_panel_times(const vrx_hud_values *hud)
     if (hud == NULL) {
         return;
     }
+    /* Zeros before the first crossing of the line: large dashes run into the
+     * colon. */
     vrx_hud_format_current(hud, text, (int)sizeof text);
-    set_number(&g_now, VRX_HUD_FONT_TIME, g_shown.now, time_text(text));
+    set_number(&g_now, VRX_HUD_FONT_TIME, g_shown.now,
+               hud->lap_running ? time_text(text) : "0:00.00");
     vrx_hud_format_time(hud->last_ticks, text, (int)sizeof text);
     set_small(TIME_X, LAST_Y, 7, VRX_HUD_WHITE, g_shown.last,
               time_text(text));

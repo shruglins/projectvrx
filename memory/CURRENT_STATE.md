@@ -1,12 +1,13 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 15:23
-Last session by: claude (arcade HUD built, branch arcade-hud)
+Last updated: 2026-12-23 15:28
+Last session by: claude (arcade HUD: zeros before the first timed lap)
 ARCADE HUD (owner task 2026-12-23, D-HUD-3, decisions/hud.md): branch
-arcade-hud f90dfef, local main 297e7bd merged in (176b7db). Not merged into
-main, not pushed. PC build + ctest + 8 s launch green, clean Saturn build
-16,684 bytes of high work RAM free, 8 s race start seen in Ymir at 352x240.
-Not looked at: high-res, career damage line, red upshift, a running lap time.
+arcade-hud f90dfef, local main 297e7bd merged in (176b7db), then the large time
+shows 0:00.00, not dashes, before the first timed lap. Not merged into
+main, not pushed. PC build + all tests + 8 s launch green, Saturn build
+16,588 bytes of high work RAM free, race start seen in Ymir at 352x240.
+Not looked at: high-res, career damage line, red upshift.
 PC: .worktrees/arcade-hud/build/vrx.exe. Saturn:
 C:/Users/admin/tools/saturn-builds/arcade-hud/vrx.cue.
 RED RACE IN HIGH-RES (owner report 2026-12-23, D-OPT-3, decisions/options.md):

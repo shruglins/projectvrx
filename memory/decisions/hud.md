@@ -63,5 +63,8 @@ exist in Saturn. add them in Saturn". Branch saturn-race-hud, worktree
 - Built on the owner's PC (2026-12-23 15:23, by: claude), main 297e7bd merged in, no
   code fixes: ctest 1/1, 8 s launch, clean Saturn build with 16,684 bytes of
   high work RAM free (23,820 with the options menu, D-OPT-2), 8 s race start
-  on Trial Mountain in Ymir. Before the first lap the dashes and the colon of
-  the large time touch and look a little like a plus sign.
+  on Trial Mountain in Ymir.
+- Before the first crossing of the line the large time is 0:00.00: large
+  dashes ran into the colon. LAST and BEST keep their dashes. (2026-12-23 15:28,
+  by: claude; PC build, all 272 tests, 8 s launch, Saturn build with 16,588
+  bytes of high work RAM free, race start in Ymir.)
