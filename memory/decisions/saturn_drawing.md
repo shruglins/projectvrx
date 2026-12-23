@@ -80,3 +80,13 @@ of it turning corners into view space.
   pixel off by rounding, on the circuits with scenery only. Two pictures of
   19,000 differ in more: one quad more or less at the edge of the picture, and
   the order of far things in one map view. Cars drawn apart: the same.
+- On the owner's PC (b92dd17): PC build without warnings, ctest green, 8 s
+  launch on Maple Valley. Saturn disc: text 395,040, 32,556 bytes of high work
+  RAM free; the linker warns "dot moved backwards before sat_lwram".
+- Ymir, Maple Valley at night, six cars, chase, 10 s: 301 pictures, 0 late, 0
+  dropped. First CPU 23.8 ms on average, 28.7 worst (picture 1). Second CPU
+  18.4 / 22.1, stack 2,392 bytes. VDP1 2.5 / 5.1. Pictures right: cars, tail
+  lights, beams on road and grass, barriers, village, stars. The first try
+  stopped at the CD player screen while another Ymir was open; the second
+  booted. Not seen: lamp posts (the run did not reach them), rain, menus,
+  other circuits and cameras with this disc.

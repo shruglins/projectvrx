@@ -1,14 +1,16 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 11:05
+Last updated: 2026-12-23 11:06
 Last session by: claude (faster Saturn drawing combined with main)
 FASTER SATURN DRAWING (owner task 2026-12-22, D-SFD-1..5,
 decisions/saturn_drawing.md): branch saturn-faster-drawing, local main 2373071
 (scenery, night, rain, sky, brake lights) merged into it 2026-12-23. Same
 picture with less work; the second CPU draws the cars, then runs the physics,
 by day and at night. Not in main.
-Next action: PC build + ctest + launch and the Saturn disc of this branch on
-the owner's PC; then the owner's drive, and the merge on the owner's word.
+Built and green on the PC and the Saturn, 10 s of Maple Valley at night in
+Ymir: 0 late (D-SFD-5). PC: .worktrees/saturn-faster-drawing/build/vrx.exe.
+Saturn: C:/Users/admin/tools/saturn-builds/saturn-faster-drawing/vrx.cue.
+Next action: the owner's drive, then the merge on the owner's word.
 Not on GitHub: the push from the container was refused (403).
 LARGE SCENERY (owner task 2026-12-22, D-SCN-1..4, decisions/scenery.md):
 stands on the test circuit, rock and mountains on Trial Mountain, village at
