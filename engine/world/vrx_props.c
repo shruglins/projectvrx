@@ -25,32 +25,64 @@ static void place(const vrx_prop *p, fx32 x, fx32 z, fx32 *across,
     *across = (fx32)((dx * p->front[1] - dz * p->front[0]) >> 14);
 }
 
-/* Are a and b both past the same end of -half .. half? */
-static int same_side(fx32 a, fx32 b, fx32 half)
+/* Past which end of -half .. half is a? -1, 1 or 0 for between them. */
+static int8_t end_of(fx32 a, fx32 half)
 {
-    return (a > half && b > half) || (a < -half && b < -half);
+    return a > half ? 1 : a < -half ? -1 : 0;
+}
+
+void vrx_prop_watch_set(vrx_prop_watch *w, const vrx_prop *p,
+                        const fx32 pos[3])
+{
+    fx32 across, ahead;
+
+    w->x = p->x;
+    w->z = p->z;
+    w->front[0] = p->front[0] * 4;
+    w->front[1] = p->front[1] * 4;
+    w->kind = p->kind;
+    place(p, pos[0], pos[2], &across, &ahead);
+    if (p->kind == VRX_PROP_TUNNEL) {
+        /* The rock beside the road is as thick as half the road. */
+        w->half_width = w->half_depth = p->half_width / 2;
+    } else {
+        w->half_width = p->half_width - EDGE;
+        w->half_depth = p->half_depth - EDGE;
+    }
+    w->across = end_of(across, w->half_width);
+    w->ahead = end_of(ahead, w->half_depth);
+}
+
+int vrx_prop_watch_hides(const vrx_prop_watch *w, fx32 x, fx32 z)
+{
+    int64_t dx = x - w->x, dz = z - w->z;
+    fx32 across;
+
+    if (w->kind == VRX_PROP_BACKDROP) {
+        return 0;
+    }
+    /* One axis after the other: the first settles most of them. */
+    if (w->kind != VRX_PROP_TUNNEL && w->ahead != 0 &&
+        end_of((fx32)((dx * w->front[0] + dz * w->front[1]) >> 16),
+               w->half_depth) == w->ahead) {
+        return 0;
+    }
+    if (w->kind != VRX_PROP_TUNNEL && w->across == 0) {
+        return 1;
+    }
+    across = (fx32)((dx * w->front[1] - dz * w->front[0]) >> 16);
+    if (w->across == 0) { /* camera on the road through the tunnel */
+        return across >= w->half_width || across <= -w->half_width;
+    }
+    return end_of(across, w->half_width) != w->across;
 }
 
 int vrx_prop_hides(const vrx_prop *p, const fx32 pos[3], fx32 x, fx32 z)
 {
-    fx32 cam_across, cam_ahead, across, ahead, half;
+    vrx_prop_watch w;
 
-    if (p->kind == VRX_PROP_BACKDROP) {
-        return 0;
-    }
-    place(p, pos[0], pos[2], &cam_across, &cam_ahead);
-    place(p, x, z, &across, &ahead);
-    if (p->kind == VRX_PROP_TUNNEL) {
-        /* The rock beside the road is as thick as half the road. */
-        half = p->half_width / 2;
-        if (cam_across < half && cam_across > -half && across < half &&
-            across > -half) {
-            return 0;
-        }
-        return !same_side(cam_across, across, half);
-    }
-    return !same_side(cam_ahead, ahead, p->half_depth - EDGE) &&
-           !same_side(cam_across, across, p->half_width - EDGE);
+    vrx_prop_watch_set(&w, p, pos);
+    return vrx_prop_watch_hides(&w, x, z);
 }
 
 int vrx_prop_covers(const vrx_prop *p, fx32 x, fx32 z, fx32 margin)

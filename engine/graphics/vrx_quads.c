@@ -212,28 +212,32 @@ void vrx_frame_point(const vrx_frame *f, fx32 x, fx32 y, fx32 z,
     project(out, r[0], r[1], r[2]);
 }
 
-void vrx_view_mesh_points(const vrx_view *view, const fx32 origin[3],
-                          const int16_t *points, int count,
-                          vrx_view_vertex *out)
+void vrx_frame_set_cm(vrx_frame *f, const vrx_view *view)
 {
     const fx_mat3 R = fx_mat3_identity();
-    vrx_frame f;
     int i;
 
-    vrx_frame_set(&f, view, &R, origin);
-    /* Axes per centimetre, 16 bits finer, so the corners go in as they are. */
+    vrx_frame_set(f, view, &R, view->pos);
+    /* Per centimetre and 16 bits finer, so whole centimetres go in. */
     for (i = 0; i < 12; i++) {
         if (i % 4 != 3) {
-            f.m[i] = (fx32)((int64_t)f.m[i] * 65536 / 100);
+            f->m[i] = (fx32)((int64_t)f->m[i] * 65536 / 100);
         }
     }
-    for (i = 0; i < count; i++, points += 3) {
-        const fx32 p[3] = { points[0], points[1], points[2] };
-        fx32 r[3];
+}
 
-        vrx_fx32_transform(f.m, p, r);
-        project(&out[i], r[0], r[1], r[2]);
-    }
+void vrx_frame_move(vrx_frame *f, const vrx_view *view, fx32 x, fx32 y,
+                    fx32 z)
+{
+    fx32 ahead;
+
+    x -= view->pos[0];
+    y -= view->pos[1];
+    z -= view->pos[2];
+    ahead = mul2(x, view->sin_yaw, z, view->cos_yaw);
+    f->m[3] = mul2(x, view->zoom_cos_yaw, z, -view->zoom_sin_yaw);
+    f->m[7] = mul2(y, view->zoom_cos_pitch, ahead, -view->zoom_sin_pitch);
+    f->m[11] = mul2(y, view->sin_pitch, ahead, view->cos_pitch);
 }
 
 void vrx_quad_list_init(vrx_quad_list *list, vrx_quad *storage,

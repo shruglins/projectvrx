@@ -1270,13 +1270,16 @@ VRX_TEST(quads_mesh_points)
     }
     for (turn = 0; turn < 64; turn++) {
         vrx_view_vertex v[8], want;
+        vrx_frame frame;
         vrx_view view;
 
         scene.camera_yaw = (fx_turn)(turn * 1024);
         scene.camera_zoom = turn & 1 ? 2 * VRX_ONE : 0;
         vrx_view_set(&view, &scene);
-        vrx_view_mesh_points(&view, origin, p[0], 8, v);
+        vrx_frame_set_cm(&frame, &view);
+        vrx_frame_move(&frame, &view, origin[0], origin[1], origin[2]);
         for (i = 0; i < 8; i++) {
+            vrx_frame_point(&frame, p[i][0], p[i][1], p[i][2], &v[i]);
             vrx_view_point(&view, origin[0] + p[i][0] * VRX_ONE / 100,
                            origin[1] + p[i][1] * VRX_ONE / 100,
                            origin[2] + p[i][2] * VRX_ONE / 100, &want);

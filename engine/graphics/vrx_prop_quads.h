@@ -7,8 +7,9 @@
 #include "world/vrx_props.h"
 
 /* Every face of prop `index` that the camera sees, in drawing order. Each
- * corner is projected once, however many faces share it. */
+ * corner is projected once, however many faces share it. `cm`: from
+ * vrx_frame_set_cm for this view; it is moved to the prop. */
 void vrx_prop_quads_add(vrx_quad_list *list, const vrx_view *view,
-                        const vrx_props *props, int index);
+                        vrx_frame *cm, const vrx_props *props, int index);
 
 #endif /* VRX_GRAPHICS_VRX_PROP_QUADS_H */

@@ -80,6 +80,20 @@ int vrx_prop_is_distant(const vrx_prop *p, const fx32 pos[3]);
  * tunnel. Without a depth buffer: 1 = draw the thing before the prop. */
 int vrx_prop_hides(const vrx_prop *p, const fx32 pos[3], fx32 x, fx32 z);
 
+/* The same for many points and one camera (D-SFD-3): what depends on the
+ * camera is worked out once. */
+typedef struct vrx_prop_watch {
+    fx32 x, z;
+    int32_t front[2];            /* 1 = 65536: a shift by 16 is one step */
+    fx32 half_width, half_depth; /* that count */
+    int8_t across, ahead; /* past which end of them the camera is, 0 none */
+    uint8_t kind;
+} vrx_prop_watch;
+
+void vrx_prop_watch_set(vrx_prop_watch *w, const vrx_prop *p,
+                        const fx32 pos[3]);
+int vrx_prop_watch_hides(const vrx_prop_watch *w, fx32 x, fx32 z);
+
 /* Is (x, z) on the prop, or less than `margin` from it? */
 int vrx_prop_covers(const vrx_prop *p, fx32 x, fx32 z, fx32 margin);
 

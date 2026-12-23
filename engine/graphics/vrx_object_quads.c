@@ -576,7 +576,7 @@ static void add_item(int group, int after_car, fx32 depth, int type, int side,
  * as if it stood at its far end; what it can hide and is nearer than that
  * moves behind it. */
 typedef struct seen_prop {
-    const vrx_prop *prop;
+    vrx_prop_watch watch;
     fx32 near_depth, far_depth;
     uint16_t index;
     uint8_t after, group; /* after the player's car */
@@ -587,8 +587,7 @@ static int g_seen_count;
 
 /* Depth at which to draw something at (x, z): behind the props that hide
  * it. *after: whether it comes after the player's car. */
-static fx32 behind_props(const vrx_view *view, fx32 x, fx32 z, fx32 depth,
-                         int *after)
+static fx32 behind_props(fx32 x, fx32 z, fx32 depth, int *after)
 {
     fx32 at = depth;
     int i;
@@ -597,7 +596,7 @@ static fx32 behind_props(const vrx_view *view, fx32 x, fx32 z, fx32 depth,
         const seen_prop *s = &g_seen[i];
 
         if (depth > s->near_depth && at < s->far_depth + VRX_ONE &&
-            vrx_prop_hides(s->prop, view->pos, x, z)) {
+            vrx_prop_watch_hides(&s->watch, x, z)) {
             at = s->far_depth + VRX_ONE;
             *after = *after && s->after;
         }
@@ -825,7 +824,7 @@ static void collect_panel(const vrx_scenery *scn, const vrx_view *view,
         const vrx_scenery_point *pa = &scn->post[side][i];
         const vrx_scenery_point *pb = &scn->post[side][j];
 
-        depth = behind_props(view, (pa->x >> 1) + (pb->x >> 1),
+        depth = behind_props((pa->x >> 1) + (pb->x >> 1),
                              (pa->z >> 1) + (pb->z >> 1), depth, &after);
     }
     add_item(group, after, depth, ITEM_PANEL, side, i, length);
@@ -1034,8 +1033,12 @@ static void draw_bucket_list(vrx_quad_list *list, const vrx_view *view,
                              const vrx_scenery *scn, const vrx_frame *gantry,
                              fx32 gantry_length, const int16_t *bucket)
 {
+    vrx_frame cm;
     int slot, i;
 
+    if (g_seen_count > 0) {
+        vrx_frame_set_cm(&cm, view);
+    }
     for (slot = BUCKETS - 1; slot >= 0; slot--) {
         for (i = bucket[slot]; i >= 0; i = g_items[i].next) {
             const item *it = &g_items[i];
@@ -1049,7 +1052,7 @@ static void draw_bucket_list(vrx_quad_list *list, const vrx_view *view,
                 draw_tree(list, view, &scn->tree[it->index]);
                 break;
             case ITEM_PROP:
-                vrx_prop_quads_add(list, view, scn->props, it->index);
+                vrx_prop_quads_add(list, view, &cm, scn->props, it->index);
                 break;
             case ITEM_CAR:
                 draw_opponent(list, view, it->index);
@@ -1108,7 +1111,7 @@ static void find_props(const vrx_scenery *scn, const vrx_view *view,
                       -p->front[0] * 4, 0, 0);
         reach = fx32_mul(along < 0 ? -along : along, p->half_depth) +
                 fx32_mul(across < 0 ? -across : across, p->half_width);
-        s->prop = p;
+        vrx_prop_watch_set(&s->watch, p, view->pos);
         s->index = (uint16_t)i;
         s->near_depth = depth - reach;
         s->far_depth = depth + reach;
@@ -1122,9 +1125,9 @@ static void find_props(const vrx_scenery *scn, const vrx_view *view,
         }
         s->after = (uint8_t)(s->near_depth < car_depth &&
                              (s->far_depth < car_depth ||
-                              vrx_prop_hides(p, view->pos,
-                                             scene->car_position[0],
-                                             scene->car_position[2])));
+                              vrx_prop_watch_hides(
+                                  &s->watch, scene->car_position[0],
+                                  scene->car_position[2])));
         g_seen_count++;
     }
 }
@@ -1641,8 +1644,7 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
                      &depth)) {
             group = rv.r != NULL ? group_of(&rv, rv.r->tree[i]) : GROUP_BEHIND;
             after = depth < car_depth;
-            depth = behind_props(view, scn->tree[i].x, scn->tree[i].z, depth,
-                                 &after);
+            depth = behind_props(scn->tree[i].x, scn->tree[i].z, depth, &after);
             add_item(group, after, depth, ITEM_TREE, 0, i, 0);
         }
     }
@@ -1654,7 +1656,7 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
                 raised_car_add(&cars, i, block, depth);
             } else {
                 after = depth < car_depth;
-                depth = behind_props(view, g_opp_scene[i].car_position[0],
+                depth = behind_props(g_opp_scene[i].car_position[0],
                                      g_opp_scene[i].car_position[2], depth,
                                      &after);
                 add_item(group, after, depth, ITEM_CAR, 0, i, 0);

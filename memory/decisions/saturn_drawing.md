@@ -38,8 +38,18 @@ of it turning corners into view space.
   19.6 / 10.4. The third number is the second less the cars, without what
   the two CPUs cost each other on the bus.
 
-## D-SFD-3 - Shared corners for scenery (2026-12-23 02:46) - by: claude
+## D-SFD-3 - The large scenery through the fast routine (2026-12-23 02:54) - by: claude
 
-- vrx_view_mesh_points: all corners of a mesh in whole centimetres at once,
-  for the vrx_props meshes of the scenery branch. To be put into its drawing
-  when that branch is ready.
+- asphalt-scenery (b244a2d, D-SCN-1..3) merged into this branch. Its pieces
+  already share corners; vrx_prop_quads.c now takes them through
+  vrx_frame_point, with the axes per centimetre set once for a picture
+  (vrx_frame_set_cm, vrx_frame_move). Only corners of faces that show, as
+  before: a piece has 1 to 4 such faces, so all corners at once would cost
+  more.
+- vrx_prop_watch: what "does this piece hide that point" needs of the camera
+  is worked out once per piece and picture. Same answers.
+- Same quads in the same order as the scenery branch, in the chase and TV
+  views; corners differ by rounding (up to a pixel).
+- Simulator, six cars, first 3 s, first CPU's drawing with the scenery:
+  test 13.5 ms, Maple 20.1, Trial 20.5. Main without the scenery: 22.7, 30.8,
+  30.7.
