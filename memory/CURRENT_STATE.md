@@ -1,7 +1,7 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 18:12
-Last session by: claude (controls list, branch controls-viewer)
+Last updated: 2026-12-23 20:33
+Last session by: claude (backlog note only: cosmetic car damage)
 CONTROLS LIST (owner task 2026-12-23, D-OPT-4, decisions/options.md): CONTROLS
 in the options lists what each key (PC) or button (Saturn) does in a race.
 Branch controls-viewer 6b631e4, local main 0dd05ce merged in; merged into local
@@ -186,6 +186,7 @@ Open (owner decides what is next):
 - S4-9 real Saturn through the SAROO; PAL.
 - S5-6 tuning settings; better placeholder sounds; race modes (D-S5-12); bump system
   (D-S5-25, ask the owner what feels wrong first).
+- Cosmetic car damage: backlog, ideas and open question in the S5 doc.
 - Figure 8 six-car start on the Saturn: 5 late pictures of 448 with the
   off-road marks (D-OFFM-3). Keep, thin its marks, or four cars there.
 - Tunnel lamps (D-OFFM-1) not done.
