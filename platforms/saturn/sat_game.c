@@ -28,6 +28,7 @@
 #include "sat_check.h"
 #include "sat_host.h"
 #include "sat_hud.h"
+#include "sat_lwram.h"
 #include "sat_menu.h"
 #include "sat_rain.h"
 #include "sat_save.h"
@@ -133,7 +134,7 @@ static vrx_race g_race;
 static vrx_race g_shown;
 /* The last race driven with the pad (D-CRR-13). The second CPU writes and
  * reads it tick by tick, this one starts it: uncached, so no purges. */
-static vrx_replay g_replay __uncached;
+static SAT_LWRAM_UNCACHED vrx_replay g_replay;
 static bool g_replay_over __uncached; /* the job came to its end */
 static bool g_recording; /* the pad races, not the runner's */
 static bool g_replaying;

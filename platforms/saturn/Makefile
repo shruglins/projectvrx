@@ -84,6 +84,7 @@ SH_SRCS := \
 	sat_game.c \
 	sat_host.c \
 	sat_hud.c \
+	sat_lwram.c \
 	sat_menu.c \
 	sat_rain.c \
 	sat_save.c \
@@ -97,7 +98,12 @@ SH_SRCS := \
 SH_CFLAGS += -O2 -Werror -I. -I$(ROOT)/engine \
 	-ffunction-sections -fdata-sections \
 	-DVRX_TRACK_MAX_CONTROL_POINTS=64 \
-	-DVRX_FX32_DIV_HEADER='"sat_div.h"'
+	-DVRX_FX32_DIV_HEADER='"sat_div.h"' \
+	-DVRX_SLOW_RAM_HEADER='"sat_lwram.h"'
+
+# Low work RAM, and the same past the cache (sat_lwram.h).
+SH_LDFLAGS += -Wl,--section-start=sat_lwram=0x00200000 \
+	-Wl,--section-start=sat_lwram_uncached=0x20280000
 
 # The 352x240 screen and 28.64 MHz CPUs (D-S5-34); VRX_WIDE=0 for 320x224.
 VRX_WIDE ?= 1

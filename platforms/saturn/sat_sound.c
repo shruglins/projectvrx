@@ -5,6 +5,7 @@
 #include <yaul.h>
 
 #include "sat_cd.h"
+#include "sat_lwram.h"
 #include "sat_time.h"
 
 /* Cache-through addresses. 16-bit accesses only: the SCSP is behind a
@@ -49,7 +50,7 @@ static sat_sound_load g_load;
 /* The sample file of the disc to sound RAM, one sector at a time. */
 static bool load_bank(void)
 {
-    static uint16_t sector[SAT_CD_SECTOR_WORDS];
+    static VRX_SLOW_RAM uint16_t sector[SAT_CD_SECTOR_WORDS];
     uint32_t lba, bytes, words, i;
 
     g_load.bytes = 0;

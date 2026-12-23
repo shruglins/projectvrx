@@ -5,6 +5,7 @@
 #include <yaul.h>
 
 #include "sat_cd.h"
+#include "sat_lwram.h"
 #include "world/vrx_weather.h"
 
 /* Banks 1 and 2 whole. Bank 0 is the HUD's, bank 3 has the back screen and
@@ -29,7 +30,7 @@ static uint16_t g_clear[COLORS]; /* the picture's colours as painted */
 
 static bool load_picture(void)
 {
-    static uint16_t sector[SAT_CD_SECTOR_WORDS];
+    static VRX_SLOW_RAM uint16_t sector[SAT_CD_SECTOR_WORDS];
     uint32_t lba, bytes, i;
 
     g_load.bytes = 0;

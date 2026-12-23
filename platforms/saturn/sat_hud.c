@@ -10,6 +10,7 @@
 #include "graphics/vrx_font.h"
 #include "graphics/vrx_quads.h" /* screen size */
 #include "physics/vrx_drivetrain.h"
+#include "sat_lwram.h"
 
 /* Bank 0 holds the bitmap: 512x256 pixels, 4 bits each. */
 #define BITMAP       VDP2_VRAM_ADDR(0, 0)
@@ -53,10 +54,11 @@ enum { CLEAR = 0, PANEL, LABEL, VALUE, BEST, BAR, BAR_EMPTY, BAR_RED };
 #define MID_Y   (VRX_QUADS_HEIGHT / 2 - MID_H / 2)
 
 /* A copy of each band's rows in RAM, four pixels per word, so the VRAM is
- * only written, in 16-bit words. */
-static uint16_t g_bottom[HEIGHT][COLUMNS];
-static uint16_t g_top[RACE_H][COLUMNS];
-static uint16_t g_mid[MID_H][COLUMNS];
+ * only written, in 16-bit words. They change with the figures on them, a few
+ * at a time, so they can be in the slow RAM. */
+static VRX_SLOW_RAM uint16_t g_bottom[HEIGHT][COLUMNS];
+static VRX_SLOW_RAM uint16_t g_top[RACE_H][COLUMNS];
+static VRX_SLOW_RAM uint16_t g_mid[MID_H][COLUMNS];
 
 static uint16_t *row_words(int y)
 {

@@ -5,6 +5,7 @@
 #include "sat_check.h"
 #include "sat_game.h"
 #include "sat_host.h"
+#include "sat_lwram.h"
 #include "sat_sky.h"
 #include "sat_slave.h"
 #include "sat_sound.h"
@@ -81,6 +82,7 @@ int main(void)
 
 void user_init(void)
 {
+    sat_lwram_init();
     /* 352x240 also sets the CPUs to 28.64 MHz (D-S5-34), before the second
      * CPU starts. */
 #ifdef VRX_SCREEN_WIDE
