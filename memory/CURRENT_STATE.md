@@ -1,13 +1,14 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 02:47
+Last updated: 2026-12-23 10:16
 Last session by: claude (rain)
 RAIN (owner task 2026-12-22, D-RAIN-1..8, decisions/rain.md): branch
 rain-weather from 9c139f5, not merged, not pushed. Grip, colours, menus,
 career draw, replay, sound, PC streaks and the Saturn's rain layer are
-written; all tests pass in a Linux container. NOT built on Windows or for the
-Saturn yet, never seen in Ymir. Local main
-f36d662 (sky, brake lights) is merged into it; the sky is grey in rain.
+written. Built and green on the PC and the Saturn (95,908 bytes free), seen in
+Ymir; waiting for the owner's look. Local main f36d662 (sky, brake lights) is
+in it; the sky is grey in rain. PC: .worktrees/rain-weather/build/vrx.exe.
+Saturn: C:/Users/admin/tools/saturn-builds/rain-weather/vrx.cue.
 SATURN SKY (owner task 2026-12-22, D-SKY-1..2, decisions/sky.md): branch
 saturn-sky-background (code cb55ea2, 8cbb823), merged into local main by a merge
 commit 2026-12-23 00:27 (owner: "merge"); main NOT pushed. Not built together with
@@ -139,9 +140,8 @@ Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
 ## Next action
-Rain, on the owner's PC: merge local main into rain-weather, grey sky
-palette (D-RAIN-4), PC build + ctest + quick launch, Saturn disc and a look
-at it in Ymir (-Command 7,3,0,12,1 and ,2; 8,3,8,2). Then the owner looks.
+The owner tries the rain (branch rain-weather, PC and Saturn paths above; what
+is not checked yet: D-RAIN-8). Merge and push only on the owner's word.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
@@ -151,5 +151,6 @@ profile you are.
    the decisions file the task cites; ROADMAP.md and the S4/S5 task docs
    hold what is done.
 2. Verify reality on main (git log, git status; PC build + ctest).
-3. Active: rain (branch rain-weather, Next action). No merge or push of main without the owner's word;
+3. Active: rain (branch rain-weather), built; the owner tries it. Merge and
+   push only on the owner's word;
    no extra tests when merging (D-HUD-2).

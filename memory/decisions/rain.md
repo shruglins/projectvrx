@@ -66,11 +66,18 @@
   its own voice, number 13 (16 and up are the CD's). 5 dB softer in rain than
   in heavy rain. Pure synthesis like the others; nobody has listened yet.
 
-## D-RAIN-8 - Checked so far (2026-12-23 02:47) - by: claude
+## D-RAIN-8 - What was checked (2026-12-23 10:16) - by: claude
 
 - Linux container: 256 tests, 0 failures, dry hashes unchanged; PC pictures
   of the three weathers and both menu screens looked at. The Saturn tiles were
   decoded from a copy of video RAM and are the streaks of the sheet.
-- Not done: Windows build, Saturn build, Ymir.
+- Owner's PC, no code fixes needed: PC build without warnings, 258 tests with
+  0 failures, 8 s launch (maple rain); Saturn build, 95,908 bytes free.
+- Ymir, Maple Valley, 12 s with six cars: 4 / 4 / 5 late pictures of 359 in
+  dry / rain / heavy rain. The rain falls over the race and behind the HUD,
+  the road is darker, the sky grey; dry looks as before.
+- Not checked: flicker (still pictures only), the lean and the rain at speed
+  (at most about 40 km/h seen), the sound, the weather menu, career and
+  replay on screen, the other circuits, a real Saturn.
 - Runner: weather as the last number of commands 7 and 8.
 - Known: it also rains inside the short tunnel of the off-road figure 8.
