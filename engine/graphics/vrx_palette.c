@@ -52,6 +52,49 @@ const uint8_t vrx_palette[VRX_COLOR_COUNT][3] = {
     { 182, 145, 102 }, /* dirt, packed tops */
     { 172, 152, 112 }, /* gravel, loose stones */
     { 255,  70,  50 }, /* brake lights */
+    { 214,  96,  40 }, /* autumn leaves, orange */
+    { 196,  58,  42 }, /* autumn leaves, red */
+    { 228, 164,  52 }, /* autumn leaves, gold */
+    { 150, 128,  52 }, /* autumn leaves, olive */
+    { 222, 122,  44 }, /* autumn leaves, copper */
+    { 171,  76,  32 }, /* the same, dark side */
+    { 156,  46,  33 }, /* the same, dark side */
+    { 182, 131,  41 }, /* the same, dark side */
+    { 120, 102,  41 }, /* the same, dark side */
+    { 177,  97,  35 }, /* the same, dark side */
+    /* large scenery, tools/gen_props.py */
+    { 150, 150, 145 }, /* wall */
+    {  70,  80, 100 }, /* roof */
+    { 224, 226, 226 }, /* fascia */
+    { 110, 115, 125 }, /* steel */
+    { 190,  55,  50 }, /* seat r */
+    {  45,  85, 170 }, /* seat b */
+    { 225, 185,  60 }, /* seat y */
+    { 215, 215, 210 }, /* seat w */
+    { 255, 250, 215 }, /* lamp */
+    {  30,  32,  40 }, /* board */
+    { 236, 188,  64 }, /* board t */
+    { 150, 138, 120 }, /* rock */
+    { 128, 118, 106 }, /* rockdark */
+    {  98, 122,  72 }, /* moss */
+    {  70, 112,  62 }, /* hill */
+    { 140, 134, 128 }, /* peak */
+    {  74,  68,  62 }, /* dark */
+    { 228, 214, 184 }, /* cream */
+    { 160,  84,  66 }, /* brick */
+    { 228, 228, 222 }, /* white */
+    { 132, 158, 180 }, /* blue */
+    {  84,  88,  98 }, /* slate */
+    { 150,  70,  50 }, /* tile */
+    { 112,  76,  52 }, /* brown */
+    { 150,  42,  36 }, /* barn */
+    {  58,  76,  98 }, /* glass */
+    {  84,  54,  38 }, /* door */
+    { 172, 178, 184 }, /* metal */
+    {  74, 110,  86 }, /* green */
+    { 196,  62,  52 }, /* awn r */
+    {  70, 120,  90 }, /* awn g */
+    { 222, 170,  70 }, /* awn y */
     { 255, 222, 150 }, /* street lamp */
     { 150, 155, 180 }, /* star */
     {   8,  10,  32 }  /* night sky */

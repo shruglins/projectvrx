@@ -69,7 +69,7 @@ static void check_layout(int circuit, fx32 lap_lo, fx32 lap_hi, fx32 top)
     for (i = 0; i < scn->post_count; i++) {
         posts += scn->post_ok[0][i] + scn->post_ok[1][i];
     }
-    VRX_CHECK(posts > scn->post_count * 3 / 2, "barriers on both sides");
+    VRX_CHECK(posts + scn->posts_replaced > scn->post_count * 3 / 2, "barriers on both sides");
     marks = vrx_road_marks_init_circuit(vrx_circuit_get(circuit)->road_marks,
                                         NULL, 0);
     printf("    %d road marks, %d of %d posts\n", marks, posts,
@@ -165,7 +165,70 @@ VRX_TEST(asphalt_race_starts_match)
     vrx_circuit_load(VRX_CIRCUIT_TEST);
 }
 
+/* The large scenery (D-SCN-1): tables within bounds, and nothing in the way
+ * of the cars: at road level only tunnels come inside the barriers. */
+static void check_props(int circuit)
+{
+    const vrx_track_segment *segs;
+    const vrx_scenery *scn;
+    const vrx_props *props;
+    int n = vrx_circuit_load(circuit), i, j, k, bad = 0, inside = 0;
+
+    segs = vrx_track_segments();
+    scn = vrx_scenery_get();
+    VRX_CHECK(scn != NULL && scn->props != NULL, "has large scenery");
+    props = scn->props;
+    VRX_CHECK(props->count <= VRX_PROPS_MAX, "room for every prop");
+    for (i = 0; i < props->count; i++) {
+        const vrx_prop *p = &props->prop[i];
+        const vrx_prop_point *point = &props->point[p->first_point];
+
+        bad += p->points > VRX_PROPS_MAX_POINTS;
+        for (j = 0; j < p->faces; j++) {
+            const vrx_prop_face *f = &props->face[p->first_face + j];
+
+            for (k = 0; k < 4; k++) {
+                bad += f->v[k] >= p->points;
+            }
+            bad += VRX_COLOR_BASE(f->color) >= VRX_COLOR_COUNT;
+            bad += (f->flags & (VRX_PROP_NEAR | VRX_PROP_DISTANT)) == 0;
+        }
+        for (j = 0; j < p->points && p->kind != VRX_PROP_TUNNEL; j++) {
+            fx32 x = p->x + (fx32)((int64_t)point[j].x * 65536 / 100);
+            fx32 z = p->z + (fx32)((int64_t)point[j].z * 65536 / 100);
+
+            for (k = 0; k < n && point[j].y < 300; k++) {
+                int64_t dx = (int64_t)x - segs[k].center[0];
+                int64_t dz = (int64_t)z - segs[k].center[2];
+                int64_t lim = (int64_t)(segs[k].width >> 1) +
+                              segs[k].barrier - FXM(0.5);
+
+                if (dx * dx + dz * dz < lim * lim) {
+                    inside++;
+                    break;
+                }
+            }
+        }
+    }
+    printf("    %s: %d props, %d barrier posts and %d trees replaced\n",
+           vrx_circuit_get(circuit)->name, props->count, scn->posts_replaced,
+           props->trees);
+    VRX_CHECK(bad == 0, "faces, corners and colours exist");
+    VRX_CHECK(inside == 0, "nothing on the road side of the barriers");
+}
+
+VRX_TEST(asphalt_large_scenery)
+{
+    check_props(VRX_CIRCUIT_TRIAL_MOUNTAIN);
+    check_props(VRX_CIRCUIT_MAPLE_VALLEY);
+    check_props(VRX_CIRCUIT_TEST);
+    vrx_circuit_load(VRX_CIRCUIT_OFFROAD_8);
+    VRX_CHECK(vrx_scenery_get()->props == NULL, "none on the dirt circuits");
+    vrx_circuit_load(VRX_CIRCUIT_TEST);
+}
+
 const vrx_test_case vrx_asphalt_tests[] = {
+    { "asphalt: large scenery", asphalt_large_scenery },
     { "asphalt: Maple Valley layout", maple_valley_layout },
     { "asphalt: Trial Mountain layout", trial_mountain_layout },
     { "asphalt: one lap, six cars", asphalt_one_lap },

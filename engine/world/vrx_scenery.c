@@ -212,6 +212,36 @@ int vrx_scenery_init(void)
     return 1;
 }
 
+void vrx_scenery_add_props(const vrx_props *props)
+{
+    int i, k, kept = 0, next = 0;
+
+    if (!g_ready) {
+        return;
+    }
+    g_scenery.props = props;
+    for (k = 0; k < props->gaps; k++) {
+        const vrx_props_gap *g = &props->gap[k];
+
+        for (i = g->first; i <= g->last && i < g_scenery.post_count; i++) {
+            g_scenery.posts_replaced += g_scenery.post_ok[g->side][i];
+            g_scenery.post_ok[g->side][i] = 0;
+        }
+    }
+    for (i = 0; i < g_scenery.tree_count; i++) {
+        vrx_scenery_tree t = g_scenery.tree[i];
+
+        if (next < props->trees && props->tree[next] == i) {
+            next++;
+            continue;
+        }
+        t.autumn = props->autumn ? (uint8_t)(1 + (i * 7 + (i >> 2)) % 5) : 0;
+        g_scenery.tree[kept++] = t;
+    }
+    g_scenery.tree_count = (uint16_t)kept;
+    vrx_raised_init(&g_scenery); /* the trees have moved up */
+}
+
 const vrx_scenery *vrx_scenery_get(void)
 {
     return g_ready ? &g_scenery : NULL;

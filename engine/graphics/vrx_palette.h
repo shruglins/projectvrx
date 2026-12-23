@@ -7,6 +7,8 @@
 
 #include <stdint.h>
 
+#define VRX_AUTUMN_COLORS 5
+
 typedef enum vrx_color {
     VRX_COLOR_ROAD = 0, /* + vrx_surface: dry, wet, grass, gravel, kerbs
                          * (dirt: VRX_COLOR_DIRT, vrx_surface_color) */
@@ -52,6 +54,42 @@ typedef enum vrx_color {
     VRX_COLOR_DIRT_LIGHT,   /* dry, packed tops of bumps and jump lips */
     VRX_COLOR_GRAVEL_LIGHT, /* loose stones on gravel */
     VRX_COLOR_BRAKE_LIGHT,  /* tail lights while braking (D-BRK-1) */
+    /* Trees in autumn (D-SCN-1): 5 leaf colours, then their dark sides. */
+    VRX_COLOR_AUTUMN,
+    VRX_COLOR_AUTUMN_DARK = VRX_COLOR_AUTUMN + VRX_AUTUMN_COLORS,
+    /* Large scenery (D-SCN-1), from tools/gen_props.py. */
+    VRX_COLOR_SCN_WALL = VRX_COLOR_AUTUMN_DARK + VRX_AUTUMN_COLORS,
+    VRX_COLOR_SCN_ROOF,
+    VRX_COLOR_SCN_FASCIA,
+    VRX_COLOR_SCN_STEEL,
+    VRX_COLOR_SCN_SEAT_R,
+    VRX_COLOR_SCN_SEAT_B,
+    VRX_COLOR_SCN_SEAT_Y,
+    VRX_COLOR_SCN_SEAT_W,
+    VRX_COLOR_SCN_LAMP,
+    VRX_COLOR_SCN_BOARD,
+    VRX_COLOR_SCN_BOARD_T,
+    VRX_COLOR_SCN_ROCK,
+    VRX_COLOR_SCN_ROCKDARK,
+    VRX_COLOR_SCN_MOSS,
+    VRX_COLOR_SCN_HILL,
+    VRX_COLOR_SCN_PEAK,
+    VRX_COLOR_SCN_DARK,
+    VRX_COLOR_SCN_CREAM,
+    VRX_COLOR_SCN_BRICK,
+    VRX_COLOR_SCN_WHITE,
+    VRX_COLOR_SCN_BLUE,
+    VRX_COLOR_SCN_SLATE,
+    VRX_COLOR_SCN_TILE,
+    VRX_COLOR_SCN_BROWN,
+    VRX_COLOR_SCN_BARN,
+    VRX_COLOR_SCN_GLASS,
+    VRX_COLOR_SCN_DOOR,
+    VRX_COLOR_SCN_METAL,
+    VRX_COLOR_SCN_GREEN,
+    VRX_COLOR_SCN_AWN_R,
+    VRX_COLOR_SCN_AWN_G,
+    VRX_COLOR_SCN_AWN_Y,
     /* Night races (vrx_night.h, D-NGT-2): these keep their colour, and stay
      * last (vrx_night_glows). */
     VRX_COLOR_LAMP,         /* street lamps */

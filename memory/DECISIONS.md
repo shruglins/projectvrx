@@ -37,6 +37,7 @@ ROADMAP.md and docs/physics.md - do not re-litigate them.
 | decisions/career.md | D-CRR-1..14 | career mode (owner task): rules and first balance (1), upgrades in the physics (2), car damage (3), screens and flow (4), the save (5), built and checked on the PC (6), owner's six points: overview (7), reverse (8), brakes upgrade (9), auto-continue (10), look back (11), music (12), replay (13), merged (14) |
 | decisions/rain.md | D-RAIN-1..9 | rain and heavy rain (owner task): what was agreed (1), wet grip (2), opponents (3), colours (4), the falling rain on NBG2 (5), arcade choice and career draw (6), sound (7), what was checked (8), merged (9) |
 | decisions/brake_lights.md | D-BRK-1..2 | brake lights on all cars, PC and Saturn (owner task) |
+| decisions/scenery.md | D-SCN-1..3 | large scenery on the asphalt circuits (owner task): stands, rock walls and mountains, village; generator and format (1), drawing order (2), checks (3) |
 | decisions/music.md | D-MUS-1 | race songs in assets/music: files, sample licence credit (1); played since D-CRR-12 |
 | decisions/night.md | D-NGT-1..7 | night races on the asphalt circuits: what and how dark (1), shared light, PC per pixel (2), Saturn Gouraud (3), lamps and stars (4), menu and arguments (5), drawing made cheaper on the Saturn (6), combined with rain, sky and brake lights (7) |
 | decisions/sky.md | D-SKY-1..2 | sky picture with clouds on the Saturn's VDP2 behind the race, box behind the top line (owner task) (1); merged (2) |

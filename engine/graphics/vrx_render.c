@@ -166,19 +166,24 @@ static uint16_t g_track_tri_seg[VRX_TRACK_MAX_SEGMENTS * 2];
 /* S5-8: raised road sides (verge + embankment, 2 quads per side) on up to
  * VRX_SCN_MAX_BANK_SEGS segments of a circuit with relief. */
 #define VRX_SCN_MAX_BANK_SEGS 1024
+/* Large scenery (D-SCN-1): faces of a picture, each clipped to at most 9
+ * corners. */
+#define VRX_SCN_PROP_FACES 640
+#define VRX_SCN_PROP_VERTS (VRX_SCN_PROP_FACES * 9)
+#define VRX_SCN_PROP_TRIS  (VRX_SCN_PROP_FACES * 7)
 #define VRX_SCN_MAX_VERTS (2 * VRX_SCENERY_MAX_POSTS * 2 + \
                            VRX_SCENERY_MAX_TREES * 11 + 8 * 8 + \
                            VRX_SCN_MAX_BANK_SEGS * 2 * 8 + \
-                           VRX_NIGHT_MAX_LAMPS * 2 * 8)
+                           VRX_NIGHT_MAX_LAMPS * 2 * 8 + VRX_SCN_PROP_VERTS)
 #define VRX_SCN_MAX_TRIS  (2 * VRX_SCENERY_MAX_POSTS * 2 + \
                            VRX_SCENERY_MAX_TREES * 10 + 8 * 12 + \
                            VRX_SCN_MAX_BANK_SEGS * 2 * 4 + \
-                           VRX_NIGHT_MAX_LAMPS * 2 * 12)
+                           VRX_NIGHT_MAX_LAMPS * 2 * 12 + VRX_SCN_PROP_TRIS)
 #define VRX_SCN_BASE_M (-0.25f) /* below the dropped ground: no gap */
 
 static S3L_Unit g_scn_verts[VRX_SCN_MAX_VERTS * 3];
 static S3L_Index g_scn_tris[VRX_SCN_MAX_TRIS * 3];
-static uint8_t g_scn_color[VRX_SCN_MAX_TRIS]; /* vrx_color per triangle */
+static uint16_t g_scn_color[VRX_SCN_MAX_TRIS]; /* colour word per triangle */
 static int g_start_line; /* paint the finish segment white this frame */
 
 /* Road marks (D-MARK-1): each mark cut into up to 8 pieces, rebuilt per
@@ -696,7 +701,7 @@ static int pixel_glows(const S3L_PixelInfo *p)
     int m = (int)p->modelIndex;
 
     if (m == VRX_MODEL_SCENERY) {
-        return vrx_night_glows((vrx_color)g_scn_color[p->triangleIndex]);
+        return vrx_night_glows(VRX_COLOR_BASE(g_scn_color[p->triangleIndex]));
     }
     if (m == VRX_MODEL_CAR) {
         return g_car_glow[0][p->triangleIndex];
@@ -751,8 +756,8 @@ static void vrx_render_pixel(S3L_PixelInfo *p)
         break;
     }
     case VRX_MODEL_SCENERY:
-        color = g_scn_color[p->triangleIndex];
-        break;
+        vrx_color_word_rgb(g_scn_color[p->triangleIndex], &g_fb[off]);
+        return;
     case VRX_MODEL_MARKS:
         color = g_mark_color[p->triangleIndex];
         break;
@@ -1022,7 +1027,7 @@ static void scn_tri(int *nt, int a, int b, int c, int color)
     t[0] = (S3L_Index)a;
     t[1] = (S3L_Index)b;
     t[2] = (S3L_Index)c;
-    g_scn_color[*nt] = (uint8_t)color;
+    g_scn_color[*nt] = (uint16_t)color;
     (*nt)++;
 }
 
@@ -1208,6 +1213,10 @@ static int vrx_render_scenery_build(void)
         static const float quad[4][2] = {
             { -1.0f, -1.0f }, { 1.0f, -1.0f }, { 1.0f, 1.0f }, { -1.0f, 1.0f }
         };
+        int autumn = scn->tree[i].autumn;
+        int leaf = autumn ? VRX_COLOR_AUTUMN + autumn - 1 : VRX_COLOR_LEAF;
+        int dark = autumn ? VRX_COLOR_AUTUMN_DARK + autumn - 1
+                          : VRX_COLOR_LEAF_DARK;
         float x = fx32_to_float(scn->tree[i].x);
         float z = fx32_to_float(scn->tree[i].z);
         float h = fx32_to_float(scn->tree[i].height);
@@ -1232,7 +1241,7 @@ static int vrx_render_scenery_build(void)
         scn_vert(&nv, x, h, z);
         for (k = 0; k < 4; k++) {
             scn_tri(&nt, base + k, base + (k + 1) % 4, base + 4,
-                    (k & 1) ? VRX_COLOR_LEAF_DARK : VRX_COLOR_LEAF);
+                    (k & 1) ? dark : leaf);
         }
     }
 
@@ -1338,6 +1347,109 @@ static void vrx_render_scenery_cull(void)
         g_scn_color[out++] = g_scn_color[in];
     }
     m->triangleCount = (S3L_Index)out;
+}
+
+/* One plane of the view: near (0) or a side, four times as wide as the
+ * picture. Positive inside. */
+static float prop_plane(const float p[3], int plane)
+{
+    switch (plane) {
+    case 0: return p[2] - (float)S3L_NEAR;
+    case 1: return 4.0f * p[2] - p[0];
+    case 2: return 4.0f * p[2] + p[0];
+    default: return 4.0f * p[2] - (plane == 3 ? p[1] : -p[1]);
+    }
+}
+
+/* Clip a face to those planes: the library drops or wraps such large ones
+ * (see VRX_SCN_MAX_SLOPE). Returns the corners left. */
+static int prop_clip(float poly[10][3], int n)
+{
+    float in[10][3];
+    int plane, i, k, m;
+
+    for (plane = 0; plane < 5 && n > 0; plane++) {
+        memcpy(in, poly, sizeof in);
+        m = 0;
+        for (i = 0; i < n; i++) {
+            const float *a = in[i], *b = in[(i + 1) % n];
+            float da = prop_plane(a, plane), db = prop_plane(b, plane);
+
+            if (da >= 0.0f) {
+                memcpy(poly[m++], a, sizeof in[0]);
+            }
+            if ((da >= 0.0f) != (db >= 0.0f)) {
+                for (k = 0; k < 3; k++) {
+                    poly[m][k] = a[k] + (b[k] - a[k]) * da / (da - db);
+                }
+                m++;
+            }
+        }
+        n = m;
+    }
+    return n;
+}
+
+/* Append the large scenery (D-SCN-1) to the scenery mesh, which is in view
+ * space by now: the faces that vrx_prop_quads.c draws on the Saturn. */
+static void vrx_render_props_add(const render_view *view, const fx32 pos[3],
+                                 int steep)
+{
+    const vrx_scenery *scn = vrx_scenery_get();
+    const vrx_props *props = scn != NULL ? scn->props : NULL;
+    S3L_Model3D *m = &g_models[VRX_MODEL_SCENERY];
+    int nv = m->vertexCount, nt = m->triangleCount, faces = 0, i, j, k;
+
+    for (i = 0; props != NULL && i < props->count; i++) {
+        const vrx_prop *p = &props->prop[i];
+        const vrx_prop_point *point = &props->point[p->first_point];
+        int want = vrx_prop_is_distant(p, pos) ? VRX_PROP_DISTANT
+                                               : VRX_PROP_NEAR;
+        int32_t eye[3];
+
+        if (p->kind == VRX_PROP_TUNNEL && steep) {
+            continue; /* seen from above it would hide its road */
+        }
+        vrx_prop_eye(p, pos, eye);
+        for (j = 0; j < p->faces && faces < VRX_SCN_PROP_FACES; j++) {
+            const vrx_prop_face *f = &props->face[p->first_face + j];
+            float poly[10][3];
+            int n = f->v[3] == f->v[2] ? 3 : 4;
+
+            if (!(f->flags & want) || !vrx_prop_faces(f, point, eye)) {
+                continue;
+            }
+            for (k = 0; k < n; k++) {
+                const vrx_prop_point *c = &point[f->v[k]];
+                float y = c->y != 0 ? (float)c->y / 100.0f : VRX_SCN_BASE_M;
+                S3L_Unit u[3];
+                int q;
+
+                view_point(view, (float)p->x / 128.0f + (float)c->x * 5.12f,
+                           y * 512.0f,
+                           (float)p->z / 128.0f + (float)c->z * 5.12f, u);
+                for (q = 0; q < 3; q++) {
+                    poly[k][q] = (float)u[q];
+                }
+            }
+            n = prop_clip(poly, n);
+            if (n < 3) {
+                continue;
+            }
+            faces++;
+            for (k = 0; k < n; k++) {
+                g_scn_verts[(nv + k) * 3] = (S3L_Unit)poly[k][0];
+                g_scn_verts[(nv + k) * 3 + 1] = (S3L_Unit)poly[k][1];
+                g_scn_verts[(nv + k) * 3 + 2] = (S3L_Unit)poly[k][2];
+            }
+            for (k = 1; k + 1 < n; k++) {
+                scn_tri(&nt, nv, nv + k, nv + k + 1, f->color);
+            }
+            nv += n;
+        }
+    }
+    m->vertexCount = (S3L_Index)nv;
+    m->triangleCount = (S3L_Index)nt;
 }
 
 /* The same for the road mesh, on circuits with relief only (S5-8): from
@@ -1642,6 +1754,7 @@ void vrx_render_frame(const vrx_render_scene *scene,
                 view_mesh(&view, g_scn_verts, g_scn_verts,
                           g_models[VRX_MODEL_SCENERY].vertexCount, 0);
                 vrx_render_scenery_cull();
+                vrx_render_props_add(&view, cam_pos, steep);
             }
         }
 

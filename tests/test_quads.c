@@ -496,18 +496,53 @@ VRX_TEST(quads_road_matches_the_track)
 
 static uint8_t g_pc[VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT *
                     VRX_RENDER_BYTES_PER_PIXEL];
-static uint8_t g_pic[VRX_QUADS_HEIGHT][VRX_QUADS_WIDTH]; /* vrx_color */
+static uint16_t g_pic[VRX_QUADS_HEIGHT][VRX_QUADS_WIDTH]; /* color_of */
 
-static int pc_color(int x, int y)
+/* The colour word of an RGB value: every palette colour, and the shades of
+ * the large scenery (D-SCN-1). -1 = none of them. */
+static int color_of(const uint8_t rgb[3])
 {
-    const uint8_t *p = &g_pc[(y * VRX_RENDER_WIDTH + x) * 3];
-    int c;
-    for (c = 0; c < VRX_COLOR_COUNT; c++) {
-        if (memcmp(p, vrx_palette[c], 3) == 0) {
-            return c;
+    static int16_t slot[4096]; /* word + 1, by a hash of its RGB */
+    static int filled;
+    uint8_t c[3];
+    unsigned at;
+    int pass, base, level, word;
+
+    /* The first pass fills the table, once. */
+    for (pass = filled; pass < 1; pass++) {
+        for (level = 0; level < VRX_SHADE_LEVELS; level++) {
+            for (base = level ? VRX_COLOR_AUTUMN : 0; base < VRX_COLOR_COUNT;
+                 base++) {
+                word = VRX_COLOR_WORD(base, level);
+                vrx_color_word_rgb((uint16_t)word, c);
+                at = (c[0] * 961u + c[1] * 31u + c[2]) & 4095u;
+                while (slot[at] != 0) {
+                    uint8_t other[3];
+
+                    vrx_color_word_rgb((uint16_t)(slot[at] - 1), other);
+                    if (memcmp(other, c, 3) == 0) {
+                        break; /* the same colour under another name */
+                    }
+                    at = (at + 1) & 4095u;
+                }
+                slot[at] = slot[at] != 0 ? slot[at] : (int16_t)(word + 1);
+            }
+        }
+        filled = 1;
+    }
+    at = (rgb[0] * 961u + rgb[1] * 31u + rgb[2]) & 4095u;
+    for (; slot[at] != 0; at = (at + 1) & 4095u) {
+        vrx_color_word_rgb((uint16_t)(slot[at] - 1), c);
+        if (memcmp(rgb, c, 3) == 0) {
+            return slot[at] - 1;
         }
     }
     return -1;
+}
+
+static int pc_color(int x, int y)
+{
+    return color_of(&g_pc[(y * VRX_RENDER_WIDTH + x) * 3]);
 }
 
 /* The PC picture is twice the size and 16 rows taller at each end. Returns
@@ -531,10 +566,19 @@ static void paint(const vrx_quad_list *list)
 {
     int i, k, x, y;
 
-    memset(g_pic, VRX_COLOR_SKY, sizeof g_pic);
+    for (y = 0; y < VRX_QUADS_HEIGHT; y++) {
+        for (x = 0; x < VRX_QUADS_WIDTH; x++) {
+            g_pic[y][x] = VRX_COLOR_SKY;
+        }
+    }
     for (i = 0; i < list->count; i++) {
         const vrx_quad *q = &list->quads[i];
-        int x0 = 9999, x1 = -9999, y0 = 9999, y1 = -9999;
+        int x0 = 9999, x1 = -9999, y0 = 9999, y1 = -9999, word;
+        uint8_t rgb[3];
+
+        vrx_color_word_rgb(q->color, rgb);
+        word = color_of(rgb);
+        word = word < 0 ? (int)VRX_COLOR_BASE(q->color) : word; /* cars */
         for (k = 0; k < 4; k++) {
             x0 = q->v[k][0] < x0 ? q->v[k][0] : x0;
             x1 = q->v[k][0] > x1 ? q->v[k][0] : x1;
@@ -544,7 +588,7 @@ static void paint(const vrx_quad_list *list)
         for (y = y0 < 0 ? 0 : y0; y <= y1 && y < VRX_QUADS_HEIGHT; y++) {
             for (x = x0 < 0 ? 0 : x0; x <= x1 && x < VRX_QUADS_WIDTH; x++) {
                 if (covers(q, (float)x, (float)y)) {
-                    g_pic[y][x] = (uint8_t)q->color;
+                    g_pic[y][x] = (uint16_t)word;
                 }
             }
         }
@@ -1385,7 +1429,7 @@ static void race_pictures(int circuit, int every, race_picture_result *res)
                 if (want != got && !(ground_kind(want) && ground_kind(got)) &&
                     !(is_car(want) && is_car(got)) &&
                     !(is_barrier(want) && barrier_foot(x, y))) {
-                    pair[want][got]++;
+                    pair[VRX_COLOR_BASE(want)][VRX_COLOR_BASE(got)]++;
                     bad++;
                     on_car += is_car(want);
                 }
@@ -1468,11 +1512,18 @@ VRX_TEST(quads_sidewinder_matches_the_pc_renderer)
  * 2026-12-22: up to 793 and 871 quads (the Saturn has room for 1400), under
  * 0.07 % of pixels wrong, 1.3 and 0.9 % at the edges of marks. Two pictures
  * on each are spoiled, every wrong pixel in them a car the PC's library
- * wraps over the picture (see above). */
+ * wraps over the picture (see above). With the large scenery (D-SCN-1),
+ * 2026-12-23, which these pictures check too, shades included: up to 832
+ * and 800 quads, 0.08 and 0.11 % wrong; the test circuit up to 410 and
+ * 0.02 %. */
 VRX_TEST(quads_asphalt_circuits_match_the_pc_renderer)
 {
     race_picture_result r;
 
+    race_pictures(VRX_CIRCUIT_TEST, 90, &r);
+    VRX_CHECK(r.dropped == 0 && r.most <= 700, "lists large enough");
+    VRX_CHECK(r.spoiled == 0 && r.wrong * 500 < r.samples,
+              "test circuit: same picture as the PC");
     race_pictures(VRX_CIRCUIT_MAPLE_VALLEY, 90, &r);
     VRX_CHECK(r.dropped == 0 && r.most <= 950, "lists large enough");
     VRX_CHECK(r.spoiled <= 2 && r.wrong * 500 < r.samples,

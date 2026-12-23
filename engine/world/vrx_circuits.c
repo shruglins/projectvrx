@@ -6,6 +6,14 @@
 
 #include <stddef.h>
 
+#ifndef VRX_NO_PROPS /* tools/track_geom.c: the tables are made from it */
+#include "world/props_maple_valley.h"
+#include "world/props_test_circuit.h"
+#include "world/props_trial_mountain.h"
+#define PROPS(name) (&vrx_props_##name)
+#else
+#define PROPS(name) NULL
+#endif
 #include "world/track_big_dukes.h"
 #include "world/track_circuit_v1.h"
 #include "world/track_maple_valley.h"
@@ -16,20 +24,20 @@
 
 static const vrx_circuit g_circuits[VRX_CIRCUIT_COUNT] = {
     { "test circuit", vrx_track_circuit_v1, NULL,
-      VRX_TRACK_CIRCUIT_V1_COUNT, 1, NULL, 0 },
+      VRX_TRACK_CIRCUIT_V1_COUNT, 1, NULL, 0, PROPS(test_circuit) },
     { "off-road figure 8", vrx_track_offroad_8, vrx_track_offroad_8_ext,
-      VRX_TRACK_OFFROAD_8_COUNT, 2, NULL, 0 },
+      VRX_TRACK_OFFROAD_8_COUNT, 2, NULL, 0, NULL },
     { "sidewinder", vrx_track_sidewinder, vrx_track_sidewinder_ext,
       VRX_TRACK_SIDEWINDER_COUNT, 2, vrx_track_sidewinder_features,
-      VRX_TRACK_SIDEWINDER_FEATURES },
+      VRX_TRACK_SIDEWINDER_FEATURES, NULL },
     { "maple valley", vrx_track_maple_valley, vrx_track_maple_valley_ext,
-      VRX_TRACK_MAPLE_VALLEY_COUNT, 1, NULL, 0 },
+      VRX_TRACK_MAPLE_VALLEY_COUNT, 1, NULL, 0, PROPS(maple_valley) },
     { "trial mountain", vrx_track_trial_mountain,
       vrx_track_trial_mountain_ext, VRX_TRACK_TRIAL_MOUNTAIN_COUNT, 1, NULL,
-      0 },
+      0, PROPS(trial_mountain) },
     { "big dukes", vrx_track_big_dukes, vrx_track_big_dukes_ext,
       VRX_TRACK_BIG_DUKES_COUNT, 2, vrx_track_big_dukes_features,
-      VRX_TRACK_BIG_DUKES_FEATURES },
+      VRX_TRACK_BIG_DUKES_FEATURES, NULL },
 };
 
 const vrx_circuit *vrx_circuit_get(int id)
@@ -51,7 +59,9 @@ uint16_t vrx_circuit_load(int id)
     n = vrx_track_init_features(c->cps, c->ext, c->cp_count, c->features,
                                 c->feature_count);
     if (n != 0) {
-        vrx_scenery_init();
+        if (vrx_scenery_init() && c->props != NULL) {
+            vrx_scenery_add_props(c->props);
+        }
     }
     return n;
 }
