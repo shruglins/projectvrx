@@ -2,6 +2,8 @@
 
 #include "graphics/vrx_palette.h"
 
+#include "world/vrx_weather.h"
+
 const uint8_t vrx_palette[VRX_COLOR_COUNT][3] = {
     {  90,  90,  90 }, /* dry asphalt */
     {  55,  55,  62 }, /* wet asphalt */
@@ -49,10 +51,52 @@ const uint8_t vrx_palette[VRX_COLOR_COUNT][3] = {
     {  58,  41,  27 }, /* ruts in mud */
     { 182, 145, 102 }, /* dirt, packed tops */
     { 172, 152, 112 }, /* gravel, loose stones */
+    { 255,  70,  50 }, /* brake lights */
     { 255, 222, 150 }, /* street lamp */
     { 150, 155, 180 }, /* star */
     {   8,  10,  32 }  /* night sky */
 };
+
+/* What water changes. Everything else keeps its dry colour. */
+static const struct {
+    uint8_t color, rgb[3];
+} g_wet[] = {
+    { VRX_COLOR_ROAD,         {  58,  66,  82 } },
+    { VRX_COLOR_ROAD + 1,     {  52,  60,  76 } }, /* wet in the dry too */
+    { VRX_COLOR_ROAD + 2,     {  50,  92,  48 } }, /* grass */
+    { VRX_COLOR_ROAD + 3,     { 104,  88,  62 } }, /* gravel */
+    { VRX_COLOR_ROAD + 4,     { 160,  56,  52 } }, /* kerbs */
+    { VRX_COLOR_DIRT,         { 106,  78,  56 } },
+    { VRX_COLOR_EARTH,        {  84,  66,  46 } },
+    { VRX_COLOR_MUD,          {  62,  47,  36 } },
+    { VRX_COLOR_SKY,          { 150, 158, 170 } },
+    { VRX_COLOR_GROUND,       {   0,  72,  10 } },
+    { VRX_COLOR_ROAD_LINE,    { 204, 210, 218 } },
+    { VRX_COLOR_SKID,         {  40,  46,  58 } },
+    { VRX_COLOR_PATCH_LIGHT,  {  74,  82,  98 } },
+    { VRX_COLOR_PATCH_DARK,   {  46,  53,  67 } },
+    { VRX_COLOR_RUT,          {  80,  60,  44 } },
+    { VRX_COLOR_MUD_RUT,      {  42,  31,  24 } },
+    { VRX_COLOR_DIRT_LIGHT,   { 130, 104,  78 } },
+    { VRX_COLOR_GRAVEL_LIGHT, { 132, 118,  92 } }
+};
+
+const uint8_t *vrx_palette_rgb(unsigned color)
+{
+    unsigned i;
+
+    if (color >= VRX_COLOR_COUNT) {
+        color = VRX_COLOR_ROAD;
+    }
+    if (vrx_weather_get() != VRX_WEATHER_DRY) {
+        for (i = 0; i < sizeof g_wet / sizeof g_wet[0]; i++) {
+            if (g_wet[i].color == color) {
+                return g_wet[i].rgb;
+            }
+        }
+    }
+    return vrx_palette[color];
+}
 
 vrx_color vrx_surface_color(unsigned surface)
 {
@@ -70,13 +114,15 @@ void vrx_color_word_rgb(uint16_t word, uint8_t out[3])
 {
     unsigned base = VRX_COLOR_BASE(word);
     unsigned keep = 256u - VRX_COLOR_LEVEL(word) * VRX_SHADE_STEP;
+    const uint8_t *rgb;
     int i;
 
     if (base >= VRX_COLOR_COUNT) {
         out[0] = out[1] = out[2] = 0;
         return;
     }
+    rgb = vrx_palette_rgb(base);
     for (i = 0; i < 3; i++) {
-        out[i] = (uint8_t)((vrx_palette[base][i] * keep) >> 8);
+        out[i] = (uint8_t)((rgb[i] * keep) >> 8);
     }
 }

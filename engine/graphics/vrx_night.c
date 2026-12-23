@@ -695,7 +695,8 @@ void vrx_night_stars_add(vrx_quad_list *list, const vrx_view *view)
 int vrx_night_glows(vrx_color color)
 {
     return color == VRX_COLOR_TAIL_LIGHT || color == VRX_COLOR_HEAD_LIGHT ||
-           color >= VRX_COLOR_LAMP || color == VRX_COLOR_MENU_YELLOW;
+           color == VRX_COLOR_BRAKE_LIGHT || color >= VRX_COLOR_LAMP ||
+           color == VRX_COLOR_MENU_YELLOW;
 }
 
 void vrx_night_rgb(uint16_t word, unsigned light, uint8_t out[3])

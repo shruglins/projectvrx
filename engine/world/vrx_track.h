@@ -36,8 +36,8 @@ typedef enum vrx_surface {
     VRX_SURFACE_COUNT       = 7
 } vrx_surface;
 
-/* Effective grip multipliers (Q16.16), docs/track_format.md section 6.
- * Defined in vrx_track.c. */
+/* Grip multipliers in the dry (Q16.16), docs/track_format.md section 6.
+ * Defined in vrx_track.c; rain has its own (vrx_weather_grip). */
 extern const fx32 vrx_surface_friction[VRX_SURFACE_COUNT];
 
 /* Editable source layer: one control point of a closed-circuit spline

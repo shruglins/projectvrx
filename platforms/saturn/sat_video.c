@@ -33,7 +33,8 @@ static uint16_t g_colors[VRX_COLOR_COUNT * VRX_SHADE_LEVELS];
 static uint16_t g_night_mid[VRX_COLOR_COUNT * VRX_SHADE_LEVELS];
 static uint16_t g_night_gouraud[VRX_COLOR_COUNT * VRX_SHADE_LEVELS]
                                [VRX_NIGHT_LEVELS];
-static int g_night = -1; /* what the back screen shows: -1 = day, or the
+#define BACK_UNKNOWN (-2)
+static int g_night = BACK_UNKNOWN; /* what the back screen shows: -1 = day, or the
                           * light level of the ground */
 
 /* Back screen: one colour per row. The table in VRAM has a screen of sky, then
@@ -125,6 +126,24 @@ static void on_plot_done(void)
     g_plot_counts = (uint16_t)(sat_time_now() - g_plot_start);
 }
 
+void sat_video_colors(void)
+{
+    int i;
+
+    for (i = 0; i < VRX_COLOR_COUNT * VRX_SHADE_LEVELS; i++) {
+        uint8_t c[3];
+
+        vrx_color_word_rgb(VRX_COLOR_WORD(i / VRX_SHADE_LEVELS,
+                                          i % VRX_SHADE_LEVELS),
+                           c);
+        g_colors[i] = RGB1555(1, c[0] >> 3, c[1] >> 3, c[2] >> 3).raw;
+    }
+
+    night_colors_init();
+    g_night = BACK_UNKNOWN;
+    night_update(); /* the back screen in these colours */
+}
+
 void sat_video_init(void)
 {
     static const int16_vec2_t clip =
@@ -140,18 +159,7 @@ void sat_video_init(void)
     vdp1_env_t env;
     int i;
 
-    for (i = 0; i < VRX_COLOR_COUNT * VRX_SHADE_LEVELS; i++) {
-        uint8_t c[3];
-
-        vrx_color_word_rgb(VRX_COLOR_WORD(i / VRX_SHADE_LEVELS,
-                                          i % VRX_SHADE_LEVELS),
-                           c);
-        g_colors[i] = RGB1555(1, c[0] >> 3, c[1] >> 3, c[2] >> 3).raw;
-    }
-
-    night_colors_init();
-    back_screen_write(g_colors[color_index(VRX_COLOR_SKY)],
-                      g_colors[color_index(VRX_COLOR_GROUND)]);
+    sat_video_colors();
     sat_video_horizon(0);
 
     vdp1_cmdt_system_clip_coord_set(&g_commands[0]);

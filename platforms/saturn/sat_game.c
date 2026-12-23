@@ -29,7 +29,9 @@
 #include "sat_host.h"
 #include "sat_hud.h"
 #include "sat_menu.h"
+#include "sat_rain.h"
 #include "sat_save.h"
+#include "sat_sky.h"
 #include "sat_slave.h"
 #include "sat_sound.h"
 #include "sat_time.h"
@@ -38,6 +40,7 @@
 #include "world/vrx_lap.h"
 #include "world/vrx_scenery.h"
 #include "world/vrx_track.h"
+#include "world/vrx_weather.h"
 
 #define BLANKS_PER_FRAME 2u
 #define MAX_TICKS        8u         /* per picture, as on the PC; beyond it
@@ -175,7 +178,9 @@ static bool g_show_times;
 static int g_car_model;   /* the player's vrx_car_model_id */
 static int g_circuit;     /* vrx_circuit_id, the test circuit at boot */
 static int g_night;       /* picked last; game_init applies it (D-NGT-5) */
+static int g_weather;     /* vrx_weather of the arcade races, D-RAIN-6 */
 static int g_name_frames; /* pictures the name stays on screen */
+static int g_line_chars;  /* letters on the top line, for the box behind it */
 
 /* Career mode (D-CRR-4). Only the first CPU uses it. */
 static vrx_career g_career;
@@ -190,6 +195,7 @@ static void on_blank_in(void *work)
 {
     (void)work;
     g_blanks++;
+    sat_rain_blank();
 }
 
 static volatile bool g_pad_hold; /* no pad requests: career_store */
@@ -492,6 +498,24 @@ static void stats_clear(void)
 #endif
 }
 
+static int night_next(void)
+{
+    return g_night && vrx_night_circuit(g_circuit);
+}
+
+/* The weather of the next race: the replay's, the career's, or the one
+ * picked (dry for the runner, unless its command says otherwise). Night races
+ * are dry (D-NGT-7). */
+static int weather_next(void)
+{
+    if (g_replaying) {
+        return g_replay.weather;
+    }
+    return g_career_race   ? vrx_career_weather(&g_career, g_career.races)
+           : night_next() ? VRX_WEATHER_DRY
+                          : g_weather;
+}
+
 /* The circuit and the race on it, a new one or the replay's; everything a
  * picture needs. Loads g_circuit too: the determinism check leaves another
  * one. */
@@ -499,7 +523,11 @@ static void game_init(int cars, int laps)
 {
     physics_wait();
     sound_ready();
+    vrx_weather_set(weather_next()); /* the road takes its grip from it */
     vrx_circuit_load(g_circuit);
+    vrx_night_set(night_next()); /* before the colours */
+    sat_video_colors();
+    sat_sky_colors();
     if (g_replaying) {
         vrx_replay_rewind(&g_replay, &g_race);
         memset(g_opp_spin, 0, sizeof g_opp_spin);
@@ -510,7 +538,6 @@ static void game_init(int cars, int laps)
     memset(g_overview_fit, 0, sizeof g_overview_fit); /* fit again */
     shown_update();
     vrx_night_init(g_circuit);
-    vrx_night_set(g_night && vrx_night_circuit(g_circuit));
     vrx_road_quads_init();
     vrx_road_marks_init_circuit(vrx_circuit_get(g_circuit)->road_marks,
                                 vrx_circuit_get(g_circuit)->features,
@@ -520,10 +547,12 @@ static void game_init(int cars, int laps)
     g_prompt = false;
     camera_prepare();
     dbgio_puts("\x1b[H\x1b[2J");
+    g_line_chars = 0;
     dbgio_flush();
     sat_hud_init();
     draw_hud();
     sat_hud_show(!g_replaying);
+    sat_rain_start();
     stats_clear();
     vdp_sync_vblank_in_set(on_blank_in, NULL);
     vdp_sync_vblank_out_set(on_blank_out, NULL);
@@ -686,6 +715,23 @@ static bool looks_back(void)
     return g_look_back && g_camera_mode == VRX_CAMERA_CHASE;
 }
 
+/* A dark box behind the text of the top line, which clouds would hide
+ * (D-SKY-1). VDP1, just under the text layer; added last. */
+static void line_box(vrx_quad_list *list)
+{
+    static const vrx_view_vertex zero;
+    vrx_view_vertex a = zero, b = zero, c = zero, d = zero;
+
+    if (g_line_chars == 0 || g_show_times) {
+        return;
+    }
+    /* The text starts in the second column; 8 pixels a letter. */
+    a.sx = d.sx = 4;
+    b.sx = c.sx = (int16_t)(8 + 8 * g_line_chars + 3);
+    c.sy = d.sy = 9;
+    (void)vrx_quad_add(list, &a, &b, &c, &d, (uint16_t)VRX_COLOR_MENU_BLACK);
+}
+
 static void draw_world(void)
 {
     bool chase = g_replaying || g_camera_mode == VRX_CAMERA_CHASE;
@@ -713,6 +759,12 @@ static void draw_world(void)
         vrx_night_stars_add(list, &view);
     }
     sat_video_horizon(vrx_view_horizon(&view));
+    sat_rain_view(&view, g_shown_sim.vehicle.velocity, g_ticks_due);
+    if (vrx_night_on) {
+        sat_sky_hide(); /* the night has its own sky and stars (D-NGT-7) */
+    } else {
+        sat_sky_view(&view);
+    }
     {
         /* Off-road marks go with the road (D-OFFM-1). */
         int n = vrx_track_get()->header.segment_count;
@@ -747,6 +799,7 @@ static void draw_world(void)
             /* Each drawn as its physics number (buggy-6). */
             g_opp_scene[i].car_model = vrx_race_body(&g_shown, i + 1)->car;
             g_opp_scene[i].flat_shading = 1;
+            g_opp_scene[i].car_braking = vrx_race_braking(&g_shown, i + 1);
             vrx_car_spin_update(&g_opp_spin[i], &g_opp_scene[i]);
         }
         vrx_object_quads_set_opponents(g_opp_scene, g_opp_spin, n);
@@ -756,6 +809,7 @@ static void draw_world(void)
     if (camera_is_overview()) {
         player_marker(list, &view);
     }
+    line_box(list);
     stage_end(STAGE_OBJECTS, &start);
 
     g_stats.quads = list->count;
@@ -800,8 +854,11 @@ static void show_times(void)
 /* The top line without a name: empty, or how to leave a finished race. The stage times have the line to themselves. */
 static void prompt_show(void)
 {
+    const char *text = g_prompt ? "START: CONTINUE" : "";
+
+    g_line_chars = (int)strlen(text);
     if (!g_show_times) {
-        dbgio_printf("\x1b[H %-20s\n", g_prompt ? "START: CONTINUE" : "");
+        dbgio_printf("\x1b[H %-20s\n", text);
         dbgio_flush();
     }
 }
@@ -810,6 +867,7 @@ static void prompt_show(void)
 static void name_show(const char *name)
 {
     g_name_frames = 60;
+    g_line_chars = (int)strlen(name);
     if (!g_show_times) {
         dbgio_printf("\x1b[H %-20s\n", name);
         dbgio_flush();
@@ -880,10 +938,13 @@ static void clear_picture(void)
 {
     sound_off();
     sat_hud_show(false);
+    sat_rain_hide();
+    sat_sky_hide();
     sat_video_begin();
     sat_video_draw();
     sat_video_show();
     dbgio_puts("\x1b[H\x1b[2J");
+    g_line_chars = 0;
 }
 
 static void frame_end(void)
@@ -980,6 +1041,7 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
     vrx_night_set(0);
     vrx_menu_init(&menu, g_car_model, g_circuit);
     menu.night = g_night;
+    vrx_menu_set_weather(&menu, g_weather);
     if (script == NULL) {
         career_ready();
         vrx_menu_set_career(&menu, &g_career);
@@ -993,7 +1055,10 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
     saved = menu.career_changes;
     (void)vrx_car_model_get(0); /* builds the models now, not in a picture */
     sat_hud_show(false);
+    sat_rain_hide();
+    sat_sky_hide();
     dbgio_puts("\x1b[H\x1b[2J");
+    g_line_chars = 0;
     dbgio_flush();
     sat_menu_init();
     vdp_sync_vblank_in_set(on_blank_in, NULL);
@@ -1067,6 +1132,7 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
     }
     g_car_model = menu.car;
     g_circuit = menu.circuit;
+    g_weather = menu.weather;
     g_career_race = script == NULL && menu.career_race != 0;
     g_night = menu.night;
 }
@@ -1076,6 +1142,7 @@ static void times_toggle(void)
 {
     g_show_times = !g_show_times;
     dbgio_puts("\x1b[H\x1b[2J");
+    g_line_chars = 0;
     dbgio_flush();
 }
 
@@ -1153,6 +1220,7 @@ static void arcade_race_run(void)
         sound_race();
         if (pad.check) {
             clear_picture();
+            vrx_weather_set(VRX_WEATHER_DRY); /* until game_init */
             sat_check_run();
             dbgio_puts("\n START: back to the game\n");
             dbgio_flush();
@@ -1204,6 +1272,7 @@ static void replay_run(void)
     g_replay_over = false;
     g_show_times = false;
     dbgio_puts("\x1b[H REPLAY   START: SKIP\n");
+    g_line_chars = (int)strlen("REPLAY   START: SKIP");
     dbgio_flush();
     while (true) {
         uint32_t ticks = frame_begin();
@@ -1457,6 +1526,13 @@ static void race_measure(uint32_t end)
                     (unsigned long)sat_sound_loaded()->ms,
                     sat_sound_loaded()->tries,
                     (unsigned long)sat_sound_checksum());
+    sat_host_printf("sky: %lu of %lu bytes from the disc in %lu ms, "
+                    "tries %d, %lu bad words\n",
+                    (unsigned long)sat_sky_loaded()->bytes,
+                    (unsigned long)SAT_SKY_BYTES,
+                    (unsigned long)sat_sky_loaded()->ms,
+                    sat_sky_loaded()->tries,
+                    (unsigned long)sat_sky_loaded()->errors);
     report_parts();
 }
 
@@ -1469,6 +1545,12 @@ static void race_check(uint32_t want)
                     (unsigned long)want);
     sat_host_printf(hash == want ? "RESULT: SAME AS THE PC\n"
                                  : "RESULT: DIFFERENT\n");
+}
+
+void sat_game_set_weather(int weather)
+{
+    g_weather = weather > 0 && weather < VRX_WEATHER_COUNT ? weather
+                                                           : VRX_WEATHER_DRY;
 }
 
 void sat_game_run_race(int circuit, unsigned seconds)
@@ -1486,9 +1568,9 @@ void sat_game_run_race(int circuit, unsigned seconds)
     race_measure(end);
     sat_cd_begin(500);
     sat_host_printf("music: track %d playing\n", sat_cd_playing());
-    if (end != VRX_DETERMINISM_RACE_TICKS) {
+    if (end != VRX_DETERMINISM_RACE_TICKS || vrx_weather_get() != VRX_WEATHER_DRY) {
         sat_host_printf("race %08lx\nRESULT: DONE, no PC result for this "
-                        "length\n", (unsigned long)vrx_race_hash(&g_race));
+                        "length or weather\n", (unsigned long)vrx_race_hash(&g_race));
         return;
     }
     race_check(circuit == VRX_CIRCUIT_OFFROAD_8
@@ -1521,7 +1603,7 @@ void sat_game_run_offroad_lap(int cars)
 
 void sat_game_run_menu(int screen, int car, int circuit)
 {
-    static char script[16];
+    static char script[20];
     menu_times times = { 0, 0, 0, 0, 0 };
     int n = 0, i;
 
@@ -1540,10 +1622,11 @@ void sat_game_run_menu(int screen, int car, int circuit)
         }
     }
     if (screen >= 3) {
-        script[n++] = 'a'; /* the circuit: the race starts, */
+        script[n++] = 'a'; /* the circuit */
         if (vrx_night_circuit(circuit)) {
-            script[n++] = 'a'; /* or by day */
+            script[n++] = 'a'; /* by day */
         }
+        script[n++] = 'a'; /* dry weather: the race starts */
     }
     script[n] = '\0';
     g_car_model = 0;

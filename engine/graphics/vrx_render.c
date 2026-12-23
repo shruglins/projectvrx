@@ -569,8 +569,14 @@ static void vrx_car_colors(const vrx_render_scene *scene, vrx_color body,
                               : VRX_COLOR_TYRE;
         unsigned level = 0;
 
+        int lit = t < m->body_tris &&
+                  vrx_car_role_lit(m->role[t], scene->car_braking);
+
+        if (lit) {
+            color = VRX_COLOR_BRAKE_LIGHT; /* glows: no shading */
+        }
         glow[t] = vrx_night_on && vrx_night_glows(color);
-        if (scene->flat_shading && !glow[t]) {
+        if (scene->flat_shading && !lit && !glow[t]) {
             float nb[3], nw[3];
 
             if (t < m->body_tris) {
@@ -762,7 +768,8 @@ static void vrx_render_pixel(S3L_PixelInfo *p)
         break;
     }
     if (color < VRX_COLOR_COUNT) {
-        memcpy(&g_fb[off], vrx_palette[color], VRX_RENDER_BYTES_PER_PIXEL);
+        memcpy(&g_fb[off], vrx_palette_rgb((unsigned)color),
+               VRX_RENDER_BYTES_PER_PIXEL);
     } else {
         memset(&g_fb[off], 0, VRX_RENDER_BYTES_PER_PIXEL);
     }
@@ -1411,9 +1418,9 @@ static void vrx_render_backdrop(uint8_t *fb, const render_view *view,
     for (y = 0; y < VRX_RENDER_HEIGHT; y++) {
         uint8_t *dst = fb + (size_t)y * row;
         if (y == 0 || y == horizon) {
-            const uint8_t *col = vrx_palette[
+            const uint8_t *col = vrx_palette_rgb(
                 y >= horizon   ? VRX_COLOR_GROUND
-                : vrx_night_on ? VRX_COLOR_NIGHT_SKY : VRX_COLOR_SKY];
+                : vrx_night_on ? VRX_COLOR_NIGHT_SKY : VRX_COLOR_SKY);
             for (i = 0; i < row; i++) {
                 dst[i] = col[i % VRX_RENDER_BYTES_PER_PIXEL];
             }

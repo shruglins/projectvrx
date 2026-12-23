@@ -36,6 +36,11 @@ void vrx_menu_init(vrx_menu *menu, int car, int circuit)
         circuit >= 0 && circuit < VRX_CIRCUIT_COUNT ? circuit : 0;
 }
 
+void vrx_menu_set_weather(vrx_menu *menu, int weather)
+{
+    menu->weather = weather > 0 && weather < VRX_WEATHER_COUNT ? weather : 0;
+}
+
 int vrx_menu_slot_car(int slot)
 {
     return slot >= 0 && slot < VRX_CAR_MODEL_COUNT ? slot : -1;
@@ -129,6 +134,11 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
     int step = 0;
 
     menu->frames++;
+    menu->clock++;
+    if (in->up || in->down || in->left || in->right || in->confirm ||
+        in->back) {
+        menu->chance = (menu->chance ^ menu->clock) * 16777619u;
+    }
     menu->accepted = 0;
     if (menu->screen == VRX_MENU_START) {
         return 1;
@@ -176,12 +186,16 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
                 break;
             }
             menu->night = 0;
-            vrx_menu_go(menu, VRX_MENU_START, 0);
-            return 1;
+            vrx_menu_go(menu, VRX_MENU_WEATHER, menu->weather);
+            break;
         case VRX_MENU_TIME:
             menu->night = menu->cursor;
-            vrx_menu_go(menu, VRX_MENU_START, 0);
-            return 1;
+            if (menu->night) { /* night races are dry (D-NGT-7) */
+                vrx_menu_go(menu, VRX_MENU_START, 0);
+                return 1;
+            }
+            vrx_menu_go(menu, VRX_MENU_WEATHER, menu->weather);
+            break;
         default:
             break;
         }

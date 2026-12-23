@@ -137,6 +137,7 @@ typedef struct car_draw {
     int id; /* vrx_car_model_id, for vrx_car_model_wheel */
     vrx_color body;
     int shading;
+    int braking;   /* tail lights lit */
     fx32 light[3]; /* vrx_light_dir in body space */
     int no_wheels; /* a car far away at night */
 } car_draw;
@@ -151,6 +152,15 @@ static uint16_t shade(const car_draw *c, vrx_color color, fx32 nx, fx32 ny,
     return VRX_COLOR_WORD(color, vrx_shade_level(dot3(
                                      nx, c->light[0], ny, c->light[1], nz,
                                      c->light[2])));
+}
+
+/* Colour word of a face or decal of a car part. */
+static uint16_t role_shade(const car_draw *c, int role, const fx_vec3 *n)
+{
+    if (vrx_car_role_lit(role, c->braking)) {
+        return (uint16_t)VRX_COLOR_BRAKE_LIGHT;
+    }
+    return shade(c, vrx_car_role_color(role, c->body), n->x, n->y, n->z);
 }
 
 void vrx_car_spin_update(vrx_car_spin *spin, const vrx_render_scene *scene)
@@ -318,8 +328,7 @@ static void add_part(vrx_quad_list *list, const car_draw *c, int index)
         }
         vrx_quad_add(list, &v[face->v[0]], &v[face->v[1]], &v[face->v[2]],
                      &v[face->v[3]],
-                     shade(c, vrx_car_role_color(face->role, c->body),
-                           face->n.x, face->n.y, face->n.z));
+                     role_shade(c, face->role, &face->n));
         for (k = 0; k < face->decal_count; k++) {
             const vrx_car_decal *d = &c->model->decal[face->decal_first + k];
             vrx_view_vertex dv[4];
@@ -329,8 +338,7 @@ static void add_part(vrx_quad_list *list, const car_draw *c, int index)
                 frame_point(c->f, d->p[m].x, d->p[m].y, d->p[m].z, &dv[m]);
             }
             vrx_quad_add(list, &dv[0], &dv[1], &dv[2], &dv[3],
-                         shade(c, vrx_car_role_color(d->role, c->body),
-                               face->n.x, face->n.y, face->n.z));
+                         role_shade(c, d->role, &face->n));
         }
     }
 }
@@ -530,6 +538,7 @@ static void car_quads(vrx_quad_list *list, const vrx_view *view,
     c.id = scene->car_model;
     c.body = color;
     c.shading = scene->flat_shading;
+    c.braking = scene->car_braking;
     for (i = 0; i < 3; i++) {
         c.light[i] = dot3(R.m[0][i], L->x, R.m[1][i], L->y, R.m[2][i], L->z);
     }

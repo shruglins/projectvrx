@@ -8,6 +8,7 @@
 #include "math/fx_trig.h"
 #include "physics/vrx_car_params.h"
 #include "physics/vrx_drivetrain.h"
+#include "world/vrx_weather.h"
 
 #define FX(x) ((fx32)((x) * 65536))
 #define DB(x) ((int)((x) * 8 / 3)) /* 0.375 dB steps */
@@ -449,6 +450,20 @@ static void race_events(vrx_sound *s, const vrx_race *race, int first)
     s->best_ticks = best;
 }
 
+/* All around, the same everywhere: it only says that it rains (D-RAIN-7). */
+static void rain(vrx_sound *s)
+{
+    int weather = vrx_weather_get();
+
+    if (weather != VRX_WEATHER_DRY) {
+        loop(s, VRX_VOICE_RAIN, VRX_SFX_RAIN,
+             weather == VRX_WEATHER_HEAVY ? 0 : DB(5),
+             vrx_sound_samples[VRX_SFX_RAIN].inc);
+    } else {
+        s->voice[VRX_VOICE_RAIN].atten = VRX_SOUND_SILENT;
+    }
+}
+
 void vrx_sound_race(vrx_sound *s, const vrx_race *race)
 {
     const vrx_vehicle_state *v = &race->player.vehicle;
@@ -478,6 +493,7 @@ void vrx_sound_race(vrx_sound *s, const vrx_race *race)
     engine_opponents(s, race);
     body(s, race, ticks);
     surfaces(s, &race->player, ticks);
+    rain(s);
     memcpy(s->velocity, v->velocity, sizeof s->velocity);
     s->tick = race->player.tick;
     s->valid = 1;

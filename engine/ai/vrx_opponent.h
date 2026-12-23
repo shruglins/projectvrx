@@ -28,6 +28,8 @@
 /* Motion limits (D-S5-14). Tune by driving. */
 #define VRX_OPP_ACCEL      ((fx32)229376)  /* 3.5 m/s^2 */
 #define VRX_OPP_BRAKE      ((fx32)458752)  /* 7.0 m/s^2, as the line */
+#define VRX_OPP_WET_BRAKE  ((fx32)589824)  /* 9.0 m/s^2 times the grip of a wet
+                                           * road, at most (D-RAIN-3) */
 #define VRX_OPP_GRIP_MARGIN ((fx32)85197) /* 1.3: steering grip / a_lat */
 #define VRX_OPP_YAW_ACCEL  ((fx32)393216)  /* 6.0 rad/s^2 */
 #define VRX_OPP_PIVOT_YAW  ((fx32)45875)   /* 0.7 rad/s turning at rest */
@@ -56,6 +58,12 @@
  * of this many segments, at most this many times. */
 #define VRX_OPP_BRAKE_STEP  4
 #define VRX_OPP_BRAKE_LOOKS 16
+
+/* Brake lights: a tick that slows the car by more than LIGHT_DECEL counts
+ * 2 up, any other 1 down; on from LIGHT_ON, off at 0. */
+#define VRX_OPP_LIGHT_DECEL ((fx32)196608) /* 3 m/s^2 */
+#define VRX_OPP_LIGHT_ON    8
+#define VRX_OPP_LIGHT_MAX   16
 
 typedef struct vrx_opponent {
     vrx_vehicle_state body;
@@ -88,6 +96,11 @@ typedef struct vrx_opponent {
      * of the acceleration, of the grip and of the braking. */
     uint16_t tuned;
     fx32 k_top, k_corner, k_accel, k_grip, k_brake;
+    /* Brake lights (D-BRK-1), looks only. body.brake flickers from tick to
+     * tick while the car follows the line's falling speed, so the lights
+     * follow the slowing down itself, evened out over some ticks. */
+    uint8_t brake_light; /* 1 = on */
+    uint8_t brake_count; /* 0..VRX_OPP_LIGHT_MAX */
 } vrx_opponent;
 
 /* Where a car is on the track, for the others to see (D-S5-16): nearest

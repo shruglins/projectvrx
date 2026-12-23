@@ -1,14 +1,33 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 09:41
-Last session by: claude (night races)
-NIGHT RACES (owner task 2026-12-23, D-NGT-1..6, decisions/night.md): branch
-night-races-headlights from main 9c139f5, not merged, not pushed (the cloud
-container may not push). First version (bda8f82): PC build, ctest and 8 s
-launch fine on the owner's PC; Saturn disc 64,170 bytes free, same as the PC,
-but 48.4 ms a picture (259 of 311 late). Then made cheaper (D-NGT-6): checked
-in the cloud only (test suite, clang on Linux; Saturn files compile for SH).
-NOT done for D-NGT-6: PC build, ctest and launch, Saturn disc and timing.
+Last updated: 2026-12-23 10:28
+Last session by: claude (night races combined with main)
+NIGHT RACES (owner task 2026-12-23, D-NGT-1..7, decisions/night.md): branch
+night-races-headlights with main de7ac3a (rain, sky picture, brake lights)
+merged in, for local main by fast-forward (owner: "great then merge to main").
+main NOT pushed. Night races are dry. Checks and Saturn times: D-NGT-7.
+PC: .worktrees/night-races/build/vrx.exe. Saturn (37,612 bytes free):
+C:/Users/admin/tools/saturn-builds/night-races/vrx.cue.
+RAIN (owner task 2026-12-22, D-RAIN-1..9, decisions/rain.md): branch
+rain-weather, merged into local main by fast-forward 2026-12-23 10:18 (owner:
+"merge"); main NOT pushed. Grip, colours, menus,
+career draw, replay, sound, PC streaks and the Saturn's rain layer are
+written. Built and green on the PC and the Saturn (95,908 bytes free), seen in
+Ymir. The sky is grey in rain. PC: .worktrees/rain-weather/build/vrx.exe.
+Saturn: C:/Users/admin/tools/saturn-builds/rain-weather/vrx.cue.
+SATURN SKY (owner task 2026-12-22, D-SKY-1..2, decisions/sky.md): branch
+saturn-sky-background (code cb55ea2, 8cbb823), merged into local main by a merge
+commit 2026-12-23 00:27 (owner: "merge"); main NOT pushed. Not built together with
+the brake lights yet. A sky picture with clouds behind the race on the VDP2; the PC keeps the
+plain sky. 105,566 bytes free on the branch. Seen in Ymir, not on a real Saturn.
+Saturn: C:/Users/admin/tools/saturn-builds/saturn-sky/vrx.cue.
+PC: .worktrees/saturn-sky/build/vrx.exe.
+BRAKE LIGHTS (owner task 2026-12-23, D-BRK-1..2, decisions/brake_lights.md):
+branch brake-lights f6812ce, merged into local main by fast-forward
+2026-12-23 00:26 (owner: "merge"); main NOT pushed. PC build + ctest + 8 s
+launch and Saturn build green before the merge; lights not checked on screen
+by an agent, disc not run. PC: .worktrees/brake-lights/build/vrx.exe. Saturn
+(108,554 bytes free): C:/Users/admin/tools/saturn-builds/brake-lights/vrx.cue.
 CAREER FEEDBACK (owner task 2026-12-22, D-CRR-7..13): branch career-feedback
 on top of career-mode c739b74, merged into local main by fast-forward
 2026-12-22 23:54 (owner: "it's great, merge to main"); main pushed 2026-12-23 00:00. Reverse,
@@ -70,7 +89,7 @@ to github"). Then docs brought up to date (branch docs-s4-s5-status,
 merged and pushed). A git stash holds the dropped car-hiding change
 (D-SW-9); leave it.
 Active profile for next session: owner picks - see AGENTS.md.
-ACTIVE TASK: night races, see Next action.
+NO ACTIVE TASK.
 
 ## Where we are
 The record of what is done now lives in the docs, not here:
@@ -119,16 +138,16 @@ Open (owner decides what is next):
 - Saturn: docs/saturn_build.md (build in WSL, then tools\saturn_run.ps1).
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes);
   arguments offroad / sidewinder / maple / trial / bigdukes pick a circuit, --no-menu skips the menus.
-Last recorded green: career-feedback, PC build + all tests + 8 s launch,
+Last recorded green: brake-lights f6812ce, PC build + ctest + 8 s launch,
+Saturn build, 2026-12-23 00:18. Before that: career-feedback, PC build + all tests + 8 s launch,
 Saturn build, menu, runner 8,3,12, 2026-12-22 23:43. Before that: main 8a9ee4a, PC build + ctest + 8 s launch, Saturn
 build + runner 7,3,0, 2026-12-22 21:56. Before that: offroad-road-marks 6598c1f, PC build + ctest (D-SW-9);
 Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
 ## Next action
-Night races: PC build + ctest + 8 s launch of D-NGT-6 (vrx.exe --no-menu --night maple),
-Saturn disc and runner 7,3,0,15,1, then a pull request. After that wait for the owner's directive; the open list above is
-where it will likely come from.
+NO ACTIVE TASK. Night races and rain are for local main; not checked yet:
+D-NGT-7, D-RAIN-8. Push main only on the owner's word.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
@@ -138,5 +157,5 @@ profile you are.
    the decisions file the task cites; ROADMAP.md and the S4/S5 task docs
    hold what is done.
 2. Verify reality on main (git log, git status; PC build + ctest).
-3. Finish the night races (Next action). No merge or push of main without the owner's word;
+3. NO ACTIVE TASK. No merge or push of main without the owner's word;
    no extra tests when merging (D-HUD-2).

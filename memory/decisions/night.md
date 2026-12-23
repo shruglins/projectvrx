@@ -68,3 +68,21 @@ saturn following your proposals in the choices/questions you mention".
 - Now 0.68 M instructions by night, 0.67 M by day. Leaving the patches out
   also cured a beam that went missing under a patch as wide as the road.
 - To be timed on the Saturn again.
+
+## D-NGT-7 - Combined with rain, the sky picture and brake lights (2026-12-23 10:28) - by: claude
+
+- Local main de7ac3a merged into the branch. Night races are dry: NIGHT starts
+  the race, DAY goes on to the weather, and back from the weather goes to the
+  time screen on asphalt. The weather picked for day races is kept.
+- The Saturn's sky picture is hidden at night (its own sky colour and stars).
+  Brake lights glow at night like tail lights. LAMP, STAR and NIGHT_SKY stay
+  the last palette colours. The back screen is written again at every start.
+- Saturn runner: 7,C,M,S,N,W - night is number 4, the weather moved to 5.
+- Checked on the owner's PC: PC build, ctest, 8 s launch at night (Maple
+  Valley); Saturn disc 994,580 of 1,032,192 bytes, 37,612 free.
+- Ymir, Maple Valley, first 15 s, six cars, same result as the PC both times:
+  night 26.9 ms a picture, at most 33.8, 0 late of 451 (first version: 48.4,
+  259 of 311 late); day 22.8 ms, at most 31.0, 0 late of 451.
+- Not checked: the test circuit and Trial Mountain at night on the Saturn, the
+  menus and a night replay on screen, brake lights at night on screen, a real
+  Saturn.

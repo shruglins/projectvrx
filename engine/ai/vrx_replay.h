@@ -22,6 +22,7 @@
 typedef struct vrx_replay {
     vrx_race start;     /* on the grid */
     uint8_t circuit;    /* vrx_circuit_id */
+    uint8_t weather;    /* vrx_weather of the race */
     uint8_t recording;  /* 0 = nothing more goes in */
     uint16_t runs;      /* used */
     uint32_t ticks;     /* recorded */
@@ -38,7 +39,8 @@ void vrx_replay_begin(vrx_replay *r, const vrx_race *race, int circuit);
  * fit any more the recording ends there, and so will the replay. */
 void vrx_replay_record(vrx_replay *r, const vrx_sim_input *input);
 
-/* Put the start back into *race. The circuit has to be loaded. */
+/* Put the start back into *race. The circuit has to be loaded, in the
+ * weather of the recording. */
 void vrx_replay_rewind(vrx_replay *r, vrx_race *race);
 
 /* The input of the next tick; 0 at the end of the recording. */

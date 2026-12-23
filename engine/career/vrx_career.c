@@ -18,6 +18,10 @@ static const uint8_t g_level_cost[VRX_TUNE_LEVELS] = { 3, 5, 7, 9, 12 };
 static const uint8_t g_rival_levels[VRX_CAREER_CARS] = { 0, 11, 13, 16, 17,
                                                          20 };
 
+/* Percent of the races in rain and in heavy rain (D-RAIN-6). */
+#define RAIN_PERCENT  20
+#define HEAVY_PERCENT 10
+
 static const uint8_t g_circuits[VRX_CAREER_CATEGORIES][VRX_CAREER_CIRCUITS] = {
     { VRX_CIRCUIT_TEST, VRX_CIRCUIT_MAPLE_VALLEY,
       VRX_CIRCUIT_TRIAL_MOUNTAIN },
@@ -52,6 +56,25 @@ void vrx_career_new(vrx_career *c, int category, int car, int damage_on)
     for (i = 0; i < VRX_CAREER_CARS; i++) {
         c->last_order[i] = (uint8_t)i;
     }
+}
+
+void vrx_career_set_weather_seed(vrx_career *c, uint32_t seed)
+{
+    c->weather_seed = seed;
+}
+
+int vrx_career_weather(const vrx_career *c, int race)
+{
+    /* Every bit of the seed and the race number moves the draw. */
+    uint32_t h = c->weather_seed + (uint32_t)(race + 1) * 0x9E3779B9u;
+    uint32_t draw;
+
+    h = (h ^ h >> 16) * 0x85EBCA6Bu;
+    h = (h ^ h >> 13) * 0xC2B2AE35u;
+    draw = (h ^ h >> 16) % 100u;
+    return draw < HEAVY_PERCENT                  ? VRX_WEATHER_HEAVY
+           : draw < HEAVY_PERCENT + RAIN_PERCENT ? VRX_WEATHER_RAIN
+                                                 : VRX_WEATHER_DRY;
 }
 
 int vrx_career_circuit(int category, int race)
@@ -225,9 +248,9 @@ const char *vrx_career_driver(int car)
 /* ---- The save ----------------------------------------------------------
  * "VRXC", version, the fields one by one (16 and 32 bits big endian), zeros,
  * and an FNV-1a checksum in the last four bytes. Version 1 had no brakes:
- * one level byte less (D-CRR-9). */
+ * one level byte less (D-CRR-9). Version 2 had no weather (D-RAIN-6). */
 
-#define SAVE_VERSION 2
+#define SAVE_VERSION 3
 #define SAVE_AREAS_1 3 /* levels in a version 1 save */
 #define SAVE_CHECK   (VRX_CAREER_SAVE_BYTES - 4)
 
@@ -286,7 +309,9 @@ void vrx_career_save(const vrx_career *c, uint8_t out[VRX_CAREER_SAVE_BYTES])
         p = put16(p, c->total_points[i]);
     }
     p = put16(p, (uint32_t)c->damage >> 16);
-    (void)put16(p, (uint32_t)c->damage & 0xFFFFu);
+    p = put16(p, (uint32_t)c->damage & 0xFFFFu);
+    p = put16(p, c->weather_seed >> 16);
+    (void)put16(p, c->weather_seed & 0xFFFFu);
     h = checksum(out);
     p = put16(out + SAVE_CHECK, h >> 16);
     (void)put16(p, h & 0xFFFFu);
@@ -336,6 +361,8 @@ int vrx_career_load(vrx_career *c, const uint8_t in[VRX_CAREER_SAVE_BYTES])
         s.total_points[i] = (uint16_t)get16(p);
     }
     s.damage = (fx32)((uint32_t)get16(p) << 16 | get16(p + 2));
+    p = version < 3 ? check : p + 4;
+    s.weather_seed = (uint32_t)get16(p) << 16 | get16(p + 2);
     if (seen != (1u << VRX_CAREER_CARS) - 1u ||
         s.category >= VRX_CAREER_CATEGORIES || s.races > VRX_CAREER_RACES ||
         !vrx_career_allows_car(s.category, s.car) || s.damage < 0 ||

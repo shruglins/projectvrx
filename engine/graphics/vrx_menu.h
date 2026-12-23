@@ -2,7 +2,7 @@
 #define VRX_GRAPHICS_VRX_MENU_H
 
 /* Pre-race menus (owner task 2026-12-20, D-MENU-1..3): main screen, car
- * selection, circuit selection, then the race.
+ * selection, circuit selection, weather, then the race.
  *
  * Shared by every backend: the state machine and the layout live here, as a
  * list of draw items for any screen size. The PC (640x480) and the Saturn
@@ -31,7 +31,8 @@ typedef enum vrx_menu_screen {
     VRX_MENU_CAREER_RESULT,   /* after a race */
     VRX_MENU_CAREER_YEAR,     /* after the last race of a year */
     VRX_MENU_CAREER_END,      /* after the last race of the career */
-    VRX_MENU_RACE_OVER        /* after an arcade race (D-CRR-10) */
+    VRX_MENU_RACE_OVER,       /* after an arcade race (D-CRR-10) */
+    VRX_MENU_WEATHER          /* arcade, after the circuit (D-RAIN-6) */
 } vrx_menu_screen;
 
 enum {
@@ -59,6 +60,8 @@ typedef struct vrx_menu {
     int circuit;  /* vrx_circuit_id picked */
     int night;    /* 1 = race in the dark; 0 in the career and off-road. The
                    * backend sets it to the last race's after vrx_menu_init */
+    int weather;  /* vrx_weather picked, for arcade by day; a career race has
+                   * its own (vrx_career_weather), a night race is dry */
     uint32_t frames; /* updates since the start: turns the selected car */
     uint32_t changes; /* counts every change of screen or cursor, so a
                        * backend can redraw what is static only then */
@@ -69,6 +72,8 @@ typedef struct vrx_menu {
                            * car and circuit are set to it */
     uint32_t career_changes; /* counts changes of *career: save it then */
     uint8_t new_category, new_car; /* of the career being created */
+    uint32_t clock, chance; /* updates so far, and a number made of when the
+                             * buttons were pressed: a new career's weather */
     /* After a race (D-CRR-10, D-CRR-13). */
     uint8_t place, cars;  /* the player's place, of so many */
     uint8_t has_replay;   /* WATCH REPLAY is offered */
@@ -85,12 +90,15 @@ void vrx_menu_init(vrx_menu *menu, int car, int circuit);
  * *career, which stays the backend's. */
 void vrx_menu_set_career(vrx_menu *menu, vrx_career *career);
 
+/* The weather shown first, after vrx_menu_init (which starts with dry). */
+void vrx_menu_set_weather(vrx_menu *menu, int weather);
+
 /* Open on the result of the career race just counted
  * (vrx_career_race_end), instead of on the main screen. */
 void vrx_menu_career_result(vrx_menu *menu);
 
-/* Open on the screen after an arcade race: race again with the same car and
- * circuit, or the main menu. */
+/* Open on the screen after an arcade race: race again with the same car,
+ * circuit and weather, or the main menu. */
 void vrx_menu_race_over(vrx_menu *menu, int place, int cars);
 
 /* Offer WATCH REPLAY on these two screens. */
