@@ -49,5 +49,7 @@
   circuit views 417 to 773, of 1400.
 - Tables and code add about 52 KB to the Saturn program (measured with
   another SH compiler), of about 105 KB free.
-- NOT done: PC build, ctest and launch on Windows, Saturn disc (the owner's
-  PC was off). NOT checked: Saturn frame times with it.
+- Built on the owner's PC 2026-12-23 (b244a2d): PC build without warnings,
+  ctest, 8 s launch of Trial Mountain; Saturn disc boots to the menu in Ymir,
+  52,254 bytes free (979,938 of 1,032,192 used; 109,054 free before).
+  NOT checked: a race on the Saturn, its frame times.

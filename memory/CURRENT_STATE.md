@@ -1,13 +1,14 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 02:51
+Last updated: 2026-12-23 09:26
 Last session by: claude (large scenery)
 LARGE SCENERY (owner task 2026-12-22, D-SCN-1..3, decisions/scenery.md):
 branch asphalt-scenery from main 9c139f5, code 94129fa. Not merged. Stands on
 the test circuit, rock and mountains on Trial Mountain, village at Maple
-Valley, PC and Saturn. Tests green in a Linux container only.
-Next action: PC build + ctest + launch, then the Saturn disc, on the owner's
-PC; then the owner's look at it. Branch saturn-faster-drawing will take this
+Valley, PC and Saturn. PC: .worktrees/asphalt-scenery/build/vrx.exe.
+Saturn (52,254 bytes free):
+C:/Users/admin/tools/saturn-builds/asphalt-scenery/vrx.cue.
+Next action: the owner's drive. Branch saturn-faster-drawing will take this
 branch in and draw the props with its faster corner routine.
 CAREER FEEDBACK (owner task 2026-12-22, D-CRR-7..13): branch career-feedback
 on top of career-mode c739b74, merged into local main by fast-forward
