@@ -1,7 +1,13 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 11:10
-Last session by: claude (faster Saturn drawing merged to main)
+Last updated: 2026-12-23 11:17
+Last session by: claude (fresh PC and Saturn builds from main)
+BUILDS FROM MAIN fbfb1e9 (2026-12-23 11:17, owner: fresh builds + push), everything
+merged so far, no code fixes needed. Clean PC build + ctest + 8 s launch green;
+clean Saturn build, 32,556 bytes of high work RAM free, disc not run.
+PC: .worktrees/_menu_base/build/vrx.exe (SDL2d.dll beside it). Saturn:
+C:/Users/admin/tools/saturn-builds/main-fbfb1e9/vrx.cue (needs vrx.iso and
+audio-tracks beside it).
 FASTER SATURN DRAWING (owner task 2026-12-22, D-SFD-1..6,
 decisions/saturn_drawing.md): branch saturn-faster-drawing, local main 2373071
 (scenery, night, rain, sky, brake lights) merged into it 2026-12-23. Same
@@ -109,7 +115,7 @@ to github"). Then docs brought up to date (branch docs-s4-s5-status,
 merged and pushed). A git stash holds the dropped car-hiding change
 (D-SW-9); leave it.
 Active profile for next session: owner picks - see AGENTS.md.
-ACTIVE TASK: faster Saturn drawing, see the top.
+NO ACTIVE TASK.
 
 ## Where we are
 The record of what is done now lives in the docs, not here:
@@ -158,7 +164,8 @@ Open (owner decides what is next):
 - Saturn: docs/saturn_build.md (build in WSL, then tools\saturn_run.ps1).
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes);
   arguments offroad / sidewinder / maple / trial / bigdukes pick a circuit, --no-menu skips the menus.
-Last recorded green: asphalt-scenery-on-main 30b6ce3, PC build + ctest +
+Last recorded green: main fbfb1e9, clean PC build + ctest + 8 s launch, Saturn
+build, 2026-12-23 11:17. Before that: asphalt-scenery-on-main 30b6ce3, PC build + ctest +
 8 s launches, Saturn menu and race start, 2026-12-23 10:55. Before that: brake-lights f6812ce, PC build + ctest + 8 s launch,
 Saturn build, 2026-12-23 00:18. Before that: career-feedback, PC build + all tests + 8 s launch,
 Saturn build, menu, runner 8,3,12, 2026-12-22 23:43. Before that: main 8a9ee4a, PC build + ctest + 8 s launch, Saturn
