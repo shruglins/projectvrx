@@ -9,6 +9,7 @@
 #include <stdint.h>
 
 #include "math/fx32.h"
+#include "world/vrx_props.h"
 #include "world/vrx_track.h"
 
 /* Distances beyond the road edge (width/2), m Q16.16. The barrier is
@@ -46,6 +47,7 @@ typedef struct vrx_scenery_group {
 typedef struct vrx_scenery_tree {
     fx32 x, z;   /* m, world */
     fx32 height; /* m */
+    uint8_t autumn; /* 0 = green, 1 .. 5 = leaf colour (D-SCN-1) */
 } vrx_scenery_tree;
 
 typedef struct vrx_scenery {
@@ -65,12 +67,20 @@ typedef struct vrx_scenery {
 
     int has_gantry;
     vrx_scenery_point gantry[2]; /* left and right leg */
+
+    /* Large scenery (D-SCN-1), NULL = none. */
+    const vrx_props *props;
+    uint16_t posts_replaced; /* barrier posts that rock stands in for */
 } vrx_scenery;
 
 /* Place the scenery for the current track singleton. Call after every
  * vrx_track_init. Returns 1 on success, 0 (and no scenery) without a
  * track. */
 int vrx_scenery_init(void);
+
+/* Add a circuit's large scenery after vrx_scenery_init: drops the posts and
+ * trees it replaces and colours the trees. */
+void vrx_scenery_add_props(const vrx_props *props);
 
 /* The placed scenery; NULL until a successful vrx_scenery_init. */
 const vrx_scenery *vrx_scenery_get(void);

@@ -7,6 +7,7 @@
 
 #include "core/vrx_prof.h"
 #include "graphics/vrx_car_models.h"
+#include "graphics/vrx_prop_quads.h"
 #include "graphics/vrx_road_quads.h"
 #include "math/fx_mat3.h"
 #include "math/fx_trig.h"
@@ -478,7 +479,7 @@ void vrx_car_quads_add_color(vrx_quad_list *list, const vrx_view *view,
 
 /* ---- Depth sorting --------------------------------------------------- */
 
-enum { ITEM_PANEL, ITEM_TREE, ITEM_GANTRY, ITEM_CAR };
+enum { ITEM_PANEL, ITEM_TREE, ITEM_GANTRY, ITEM_CAR, ITEM_PROP };
 
 typedef struct item {
     int16_t next;
@@ -489,7 +490,7 @@ typedef struct item {
 
 #define MAX_ITEMS \
     (2 * VRX_SCENERY_MAX_POSTS + VRX_SCENERY_MAX_TREES + 8 + \
-     VRX_SCENE_MAX_OPPONENTS)
+     VRX_SCENE_MAX_OPPONENTS + VRX_PROPS_MAX)
 #define BUCKETS   256 /* 1 m of depth each; the rest shares the last one */
 
 typedef struct post_view {
@@ -567,6 +568,41 @@ static void add_item(int group, int after_car, fx32 depth, int type, int side,
     it->index = (uint16_t)index;
     it->next = bucket[slot];
     bucket[slot] = (int16_t)g_item_count++;
+}
+
+/* ---- Large scenery (vrx_props.h, D-SCN-1) ----------------------------- */
+
+/* A prop is long, so its depth alone does not say what it hides. It is drawn
+ * as if it stood at its far end; what it can hide and is nearer than that
+ * moves behind it. */
+typedef struct seen_prop {
+    const vrx_prop *prop;
+    fx32 near_depth, far_depth;
+    uint16_t index;
+    uint8_t after, group; /* after the player's car */
+} seen_prop;
+
+static seen_prop g_seen[VRX_PROPS_MAX];
+static int g_seen_count;
+
+/* Depth at which to draw something at (x, z): behind the props that hide
+ * it. *after: whether it comes after the player's car. */
+static fx32 behind_props(const vrx_view *view, fx32 x, fx32 z, fx32 depth,
+                         int *after)
+{
+    fx32 at = depth;
+    int i;
+
+    for (i = 0; i < g_seen_count; i++) {
+        const seen_prop *s = &g_seen[i];
+
+        if (depth > s->near_depth && at < s->far_depth + VRX_ONE &&
+            vrx_prop_hides(s->prop, view->pos, x, z)) {
+            at = s->far_depth + VRX_ONE;
+            *after = *after && s->after;
+        }
+    }
+    return at;
 }
 
 /* ---- Scenery (shapes: vrx_render.c, D-S3-47) ------------------------- */
@@ -785,6 +821,13 @@ static void collect_panel(const vrx_scenery *scn, const vrx_view *view,
                         scene->car_position[2]) !=
                 side_of(pa, pb, view->pos[0], view->pos[2]);
     }
+    if (g_seen_count > 0) {
+        const vrx_scenery_point *pa = &scn->post[side][i];
+        const vrx_scenery_point *pb = &scn->post[side][j];
+
+        depth = behind_props(view, (pa->x >> 1) + (pb->x >> 1),
+                             (pa->z >> 1) + (pb->z >> 1), depth, &after);
+    }
     add_item(group, after, depth, ITEM_PANEL, side, i, length);
 }
 
@@ -907,6 +950,9 @@ static void draw_tree(vrx_quad_list *list, const vrx_view *view,
     fx32 h = t->height;
     fx32 low = h * 3 / 10, high = h - low;
     vrx_view_vertex v[4], apex, trunk[4];
+    int leaf = t->autumn ? VRX_COLOR_AUTUMN + t->autumn - 1 : VRX_COLOR_LEAF;
+    int dark = t->autumn ? VRX_COLOR_AUTUMN_DARK + t->autumn - 1
+                         : VRX_COLOR_LEAF_DARK;
     int k;
 
     if (view->far) {
@@ -915,7 +961,8 @@ static void draw_tree(vrx_quad_list *list, const vrx_view *view,
             vrx_view_point(view, t->x + corner[k][0] * r, h / 2,
                            t->z + corner[k][1] * r, &v[k]);
         }
-        vrx_quad_add(list, &v[0], &v[1], &v[2], &v[3], VRX_COLOR_LEAF);
+        vrx_quad_add(list, &v[0], &v[1], &v[2], &v[3],
+                     (uint16_t)leaf);
         return;
     }
     vrx_view_point(view, t->x, 0, t->z, &trunk[0]);
@@ -942,7 +989,7 @@ static void draw_tree(vrx_quad_list *list, const vrx_view *view,
         if ((int64_t)(out - r) * high + (int64_t)(view->pos[1] - low) * r >
             0) {
             vrx_quad_add(list, &v[k], &v[(k + 1) & 3], &apex, &apex,
-                         k & 1 ? VRX_COLOR_LEAF_DARK : VRX_COLOR_LEAF);
+                         (uint16_t)(k & 1 ? dark : leaf));
         }
     }
 }
@@ -1001,6 +1048,9 @@ static void draw_bucket_list(vrx_quad_list *list, const vrx_view *view,
             case ITEM_TREE:
                 draw_tree(list, view, &scn->tree[it->index]);
                 break;
+            case ITEM_PROP:
+                vrx_prop_quads_add(list, view, scn->props, it->index);
+                break;
             case ITEM_CAR:
                 draw_opponent(list, view, it->index);
                 break;
@@ -1033,6 +1083,50 @@ static int depth_of(const vrx_view *view, fx32 x, fx32 z, fx32 reach,
     side = side < 0 ? -side : side;
     /* 90 degree view: side <= depth, with the camera pitched a little. */
     return ahead > -reach && side - reach * 2 < ahead + (ahead >> 4);
+}
+
+/* The props that can be in view. */
+static void find_props(const vrx_scenery *scn, const vrx_view *view,
+                       const vrx_render_scene *scene, fx32 car_depth,
+                       const raised_view *rv)
+{
+    int i;
+
+    g_seen_count = 0;
+    for (i = 0; scn->props != NULL && i < scn->props->count; i++) {
+        const vrx_prop *p = &scn->props->prop[i];
+        seen_prop *s = &g_seen[g_seen_count];
+        fx32 depth, along, across, reach;
+
+        if ((p->kind == VRX_PROP_TUNNEL && view->steep) ||
+            !depth_of(view, p->x, p->z, p->reach, &depth)) {
+            continue; /* seen from above a tunnel would hide its road */
+        }
+        along = dot3(view->sin_yaw, p->front[0] * 4, view->cos_yaw,
+                     p->front[1] * 4, 0, 0);
+        across = dot3(view->sin_yaw, p->front[1] * 4, view->cos_yaw,
+                      -p->front[0] * 4, 0, 0);
+        reach = fx32_mul(along < 0 ? -along : along, p->half_depth) +
+                fx32_mul(across < 0 ? -across : across, p->half_width);
+        s->prop = p;
+        s->index = (uint16_t)i;
+        s->near_depth = depth - reach;
+        s->far_depth = depth + reach;
+        s->group = GROUP_BEHIND;
+        if (p->kind == VRX_PROP_BACKDROP) {
+            s->near_depth = s->far_depth = BUCKETS * VRX_ONE;
+        } else if (rv->r != NULL) {
+            vrx_raised_place(rv->r, p->x, p->z, &along, &across);
+            s->group = (uint8_t)group_of(
+                rv, vrx_raised_sides(rv->r, along, across));
+        }
+        s->after = (uint8_t)(s->near_depth < car_depth &&
+                             (s->far_depth < car_depth ||
+                              vrx_prop_hides(p, view->pos,
+                                             scene->car_position[0],
+                                             scene->car_position[2])));
+        g_seen_count++;
+    }
 }
 
 /* ---- Hill crests (D-SW-8) --------------------------------------------- */
@@ -1500,7 +1594,7 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
     vrx_frame gantry;
     fx32 car_depth, depth, gantry_length = 0;
     uint8_t order[VRX_RAISED_MAX_BLOCKS];
-    int i, prof, group, block, under_first, under_at;
+    int i, prof, group, block, after, under_first, under_at;
 
     if (scn == NULL || trk == NULL || scn->post_count == 0) {
         for (i = 0; i < g_opp_count; i++) {
@@ -1527,6 +1621,7 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
         raised_car_add(&cars, -1, block, car_depth);
     }
 
+    find_props(scn, view, scene, car_depth, &rv);
     vrx_prof_enter(VRX_PROF_POSTS);
     if (rv.r != NULL) {
         raised.list = list;
@@ -1545,7 +1640,10 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
         if (depth_of(view, scn->tree[i].x, scn->tree[i].z, 2 * VRX_ONE,
                      &depth)) {
             group = rv.r != NULL ? group_of(&rv, rv.r->tree[i]) : GROUP_BEHIND;
-            add_item(group, depth < car_depth, depth, ITEM_TREE, 0, i, 0);
+            after = depth < car_depth;
+            depth = behind_props(view, scn->tree[i].x, scn->tree[i].z, depth,
+                                 &after);
+            add_item(group, after, depth, ITEM_TREE, 0, i, 0);
         }
     }
     for (i = 0; i < g_opp_count; i++) {
@@ -1555,9 +1653,19 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
             if (block >= 0) {
                 raised_car_add(&cars, i, block, depth);
             } else {
-                add_item(group, depth < car_depth, depth, ITEM_CAR, 0, i, 0);
+                after = depth < car_depth;
+                depth = behind_props(view, g_opp_scene[i].car_position[0],
+                                     g_opp_scene[i].car_position[2], depth,
+                                     &after);
+                add_item(group, after, depth, ITEM_CAR, 0, i, 0);
             }
         }
+    }
+    /* The last to come into the furthest bucket are drawn first: the
+     * mountains behind everything. */
+    for (i = 0; i < g_seen_count; i++) {
+        add_item(g_seen[i].group, g_seen[i].after, g_seen[i].far_depth,
+                 ITEM_PROP, 0, g_seen[i].index, 0);
     }
     if (scn->has_gantry && gantry_frame(scn, view, &gantry, &gantry_length)) {
         for (i = 0; i < GANTRY_PARTS; i++) {

@@ -10,6 +10,13 @@ every circuit and camera. NOT yet: PC build + launch on this PC, Saturn disc
 (sat_*.c only compiled against stand-in YAUL headers), nothing run on a Saturn
 or in Ymir. Next action: those builds, then the merge with the scenery branch
 asphalt-scenery, its corners through vrx_view_mesh_points. Not merged to main.
+LARGE SCENERY (owner task 2026-12-22, D-SCN-1..3, decisions/scenery.md):
+branch asphalt-scenery from main 9c139f5, code 94129fa. Not merged. Stands on
+the test circuit, rock and mountains on Trial Mountain, village at Maple
+Valley, PC and Saturn. Tests green in a Linux container only.
+Next action: PC build + ctest + launch, then the Saturn disc, on the owner's
+PC; then the owner's look at it. Branch saturn-faster-drawing will take this
+branch in and draw the props with its faster corner routine.
 CAREER FEEDBACK (owner task 2026-12-22, D-CRR-7..13): branch career-feedback
 on top of career-mode c739b74, merged into local main by fast-forward
 2026-12-22 23:54 (owner: "it's great, merge to main"); main pushed 2026-12-23 00:00. Reverse,

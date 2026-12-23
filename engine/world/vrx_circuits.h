@@ -8,6 +8,7 @@
 
 #include <stdint.h>
 
+#include "world/vrx_props.h"
 #include "world/vrx_track.h"
 
 typedef enum vrx_circuit_id {
@@ -30,6 +31,7 @@ typedef struct vrx_circuit {
                      * and bridge (D-OFFM-1) */
     const vrx_track_feature *features; /* terrain (D-SW-2), NULL = none */
     uint16_t feature_count;
+    const vrx_props *props; /* large scenery (D-SCN-1), NULL = none */
 } vrx_circuit;
 
 /* Circuit `id`, NULL outside 0..VRX_CIRCUIT_COUNT-1. */
