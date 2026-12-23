@@ -186,3 +186,6 @@ as it is if it needs a lot of changes"). Branch car-models-flat-shading.
 - Race quads hash re-pinned to 0xa1d89dc6. Figure 8 lists up to 747 quads,
   asphalt circuits up to 944 (test drive on the PC).
 - Not measured: Saturn frame times. All six cars of a race are now finer.
+- Merged into local main 2026-12-23 23:53 by merge commit 4b94596 (owner: "merge it to main").
+  PC build + ctest + launch green on the owner's PC, Saturn build 93,288 bytes
+  of high work RAM free, disc not run.
