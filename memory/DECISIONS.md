@@ -42,6 +42,7 @@ ROADMAP.md and docs/physics.md - do not re-litigate them.
 | decisions/saturn_drawing.md | D-SFD-1..6 | faster Saturn drawing (owner task): same picture with less work (1), cars on the second SH-2 before the physics (2), the large scenery through the fast routine (3), built and run in Ymir (4), combined with night, rain and sky (5), merged; backlog for 30 pictures a second: road, fences, trees as shared-corner meshes (6) |
 | decisions/night.md | D-NGT-1..7 | night races on the asphalt circuits: what and how dark (1), shared light, PC per pixel (2), Saturn Gouraud (3), lamps and stars (4), menu and arguments (5), drawing made cheaper on the Saturn (6), combined with rain, sky and brake lights (7) |
 | decisions/sky.md | D-SKY-1..2 | sky picture with clouds on the Saturn's VDP2 behind the race, box behind the top line (owner task) (1); merged (2) |
+| decisions/pause.md | D-PAU-1 | pause menu in the race: continue, restart, quit (owner task) |
 
 Reading rule (PROTOCOL.md): read this index, then open only the
 decisions/ file(s) the current task cites. If a code comment cites a D-id

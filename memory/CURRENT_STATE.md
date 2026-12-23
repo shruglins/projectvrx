@@ -1,7 +1,14 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 11:17
-Last session by: claude (fresh PC and Saturn builds from main)
+Last updated: 2026-12-23 11:33
+Last session by: claude (pause menu, branch pause-menu)
+PAUSE MENU (owner task 2026-12-23, D-PAU-1, decisions/pause.md): branch
+pause-menu 177793f from local main c566780, NOT merged (owner's word needed).
+START / Enter in a race: continue, restart, quit; quit in the career = last
+place. PC build + ctest + 8 s launch and clean Saturn build green, 30,300
+bytes of high work RAM free; the menu itself not seen on a screen yet.
+The main checkout is on this branch. PC: build/vrx.exe. Saturn:
+C:/Users/admin/tools/saturn-builds/pause-menu/vrx.cue.
 BUILDS FROM MAIN fbfb1e9 (2026-12-23 11:17, owner: fresh builds + push), everything
 merged so far, no code fixes needed. Clean PC build + ctest + 8 s launch green;
 clean Saturn build, 32,556 bytes of high work RAM free, disc not run.
@@ -174,6 +181,7 @@ Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
 ## Next action
+The owner tries the pause menu (D-PAU-1), then merge pause-menu on their word.
 The owner's drive of the scenery. Not checked yet: D-SCN-4, D-NGT-7, D-RAIN-8.
 Push main again only on the owner's word.
 
