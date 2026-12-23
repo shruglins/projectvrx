@@ -53,3 +53,15 @@ of it turning corners into view space.
 - Simulator, six cars, first 3 s, first CPU's drawing with the scenery:
   test 13.5 ms, Maple 20.1, Trial 20.5. Main without the scenery: 22.7, 30.8,
   30.7.
+
+## D-SFD-4 - Built and run on the owner's PC (2026-12-23 09:25) - by: claude
+
+- d734879: PC build and ctest green, 8 s launch. Saturn disc
+  C:/Users/admin/tools/saturn-builds/saturn-faster-drawing/vrx.cue, text
+  385,366, bss 613,280, about 33,400 bytes free (scenery branch 52,200, career
+  build 109,000): the next large addition needs room made first.
+- Ymir, six cars, Trial Mountain with the scenery, 10 s, chase, twice: 301
+  pictures, 0 late, 0 quads dropped. First CPU 20.0 ms on average, 27.6 worst
+  (picture 1). Second CPU 18.9 / 19.7. VDP1 3.3 / 5.8. Its stack 2,376 bytes.
+  Pictures right: cars, road, fences, mountains. Not run: other circuits,
+  menus, replay and other cameras with this disc.

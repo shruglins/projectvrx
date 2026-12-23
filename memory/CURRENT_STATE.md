@@ -1,16 +1,16 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 02:54
+Last updated: 2026-12-23 09:25
 Last session by: claude (faster Saturn drawing)
 FASTER SATURN DRAWING (owner task 2026-12-22, D-SFD-1..3,
 decisions/saturn_drawing.md): branch saturn-faster-drawing from main 9c139f5.
 Same picture with less work; the second CPU draws the cars, then runs the
 physics. Checked in a Linux container: all tests, same quad lists as main on
-every circuit and camera. NOT yet: PC build + launch on this PC, Saturn disc
-(sat_*.c only compiled against stand-in YAUL headers), nothing run on a Saturn
-or in Ymir. The scenery branch asphalt-scenery is merged into it (D-SFD-3).
-Next action: PC build + ctest + launch and the Saturn disc on the owner's PC,
-of this branch; it covers both tasks. Not merged to main.
+every circuit and camera; PC build, ctest, launch, Saturn disc and a 10 s
+race on Trial Mountain in Ymir, 0 late (D-SFD-4). The scenery branch
+asphalt-scenery is merged into it (D-SFD-3). About 33 KB of Saturn memory free.
+Next action: the owner's drive, then the merge on the owner's word. Not on
+GitHub yet: the push from the container was refused (403).
 LARGE SCENERY (owner task 2026-12-22, D-SCN-1..3, decisions/scenery.md):
 branch asphalt-scenery from main 9c139f5, code 94129fa. Not merged. Stands on
 the test circuit, rock and mountains on Trial Mountain, village at Maple
