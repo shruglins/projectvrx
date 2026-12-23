@@ -9,6 +9,7 @@
 #include "physics/vrx_car_params.h"
 #include <stdio.h>
 #include "graphics/vrx_hud.h"
+#include "graphics/vrx_hud_panel.h"
 #include "graphics/vrx_overlay.h"
 #include "world/track_circuit_v1.h"
 #include "world/vrx_track.h"
@@ -130,7 +131,7 @@ VRX_TEST(hud_time_format)
     VRX_CHECK(strcmp(t, "0:00.01") == 0, "one tick truncates to 0.01");
 }
 
-VRX_TEST(hud_draws_in_bottom_strip)
+VRX_TEST(hud_draws_in_its_bands)
 {
     vrx_sim_state sim;
     vrx_lap_state lap;
@@ -139,11 +140,12 @@ VRX_TEST(hud_draws_in_bottom_strip)
     vrx_lap_init(&lap);
     clear_fb();
     vrx_hud_draw(fb, &sim, &lap);
-    VRX_CHECK(count_lit(0, 0, VRX_RENDER_WIDTH, VRX_HUD_TOP) == 0,
-              "nothing above the strip");
-    VRX_CHECK(count_lit(0, VRX_HUD_TOP, 320, VRX_RENDER_HEIGHT) > 1000 &&
+    VRX_CHECK(count_lit(0, 0, 320, VRX_RENDER_HEIGHT) == 0 &&
+              count_lit(320, VRX_HUD_RACE_BOTTOM, 640, VRX_HUD_TOP) == 0,
+              "nothing on the left or in the middle");
+    VRX_CHECK(count_lit(320, 0, 640, VRX_HUD_RACE_BOTTOM) > 1000 &&
               count_lit(320, VRX_HUD_TOP, 640, VRX_RENDER_HEIGHT) > 1000,
-              "both panels drawn");
+              "times and speed drawn");
     memcpy(fb_ref, fb, FB_SIZE);
 
     sim.vehicle.velocity[2] = fx32_from_int(30);
@@ -168,6 +170,66 @@ VRX_TEST(hud_draws_in_bottom_strip)
     clear_fb();
     vrx_hud_draw(fb, &sim, &lap);
     VRX_CHECK(guards_intact(), "extreme values never write out of bounds");
+}
+
+/* Only what changed is drawn: after any run of values the bands must be the
+ * same as when the last values are drawn on empty ones, and every change must
+ * have been reported (the Saturn copies just that). */
+static vrx_hud_band g_hud_copy[VRX_HUD_BANDS], g_hud_fresh[VRX_HUD_BANDS];
+
+static void hud_copy(int band, int word, int row, int words, int rows)
+{
+    int y;
+
+    for (y = row; y < row + rows; y++) {
+        memcpy(&g_hud_copy[band][y][word], &vrx_hud_bands[band][y][word],
+               (size_t)words * sizeof(uint16_t));
+    }
+}
+
+VRX_TEST(hud_panel_draws_changes)
+{
+    uint32_t seed = 1;
+    int i, bad = 0, missed = 0;
+
+    vrx_hud_panel_init(hud_copy);
+    for (i = 0; i < 400; i++) {
+        vrx_hud_values v = { 0 };
+        vrx_hud_race r = { 0 };
+        const vrx_hud_values *times;
+
+        seed = seed * 1103515245u + 12345u;
+        v.kmh = i < 200 ? i / 3 : (int)(seed >> 8 & 255);
+        v.gear = (int)(seed >> 16 & 7) - 1;
+        v.rpm = (int)(seed >> 12 & 8191);
+        v.upshift = v.rpm >= 5500;
+        v.lap_running = i > 5;
+        v.current_ticks = i < 200 ? 590u + (uint32_t)i : seed >> 14;
+        v.last_ticks = (uint32_t)(i / 50) * 777u;
+        v.best_ticks = (uint32_t)(i / 90) * 555u;
+        r.shown = i % 97 != 0;
+        r.place = 1 + (int)(seed >> 20 & 1023) % 6;
+        r.cars = 6;
+        r.lap = 1 + i / 30;
+        r.laps = 20;
+        r.damage = i < 100 ? -1 : i / 4;
+        times = i % 83 != 0 ? &v : NULL;
+        vrx_hud_panel_drive(&v);
+        vrx_hud_panel_times(times);
+        vrx_hud_panel_race(&r);
+        missed += memcmp(g_hud_copy, vrx_hud_bands, sizeof g_hud_copy) != 0;
+        if (i % 7 == 0) {
+            memcpy(g_hud_fresh, vrx_hud_bands, sizeof g_hud_fresh);
+            vrx_hud_panel_init(hud_copy);
+            vrx_hud_panel_drive(&v);
+            vrx_hud_panel_times(times);
+            vrx_hud_panel_race(&r);
+            bad += memcmp(g_hud_fresh, vrx_hud_bands, sizeof g_hud_fresh) != 0;
+        }
+    }
+    VRX_CHECK(missed == 0, "every change is reported");
+    VRX_CHECK(bad == 0, "the same as drawn on empty bands");
+    vrx_hud_panel_init(NULL);
 }
 
 /* --- Chase camera ---------------------------------------------------- */
@@ -517,7 +579,8 @@ const vrx_test_case vrx_hud_tests[] = {
     { "overlay: width and case", overlay_width_and_case },
     { "overlay: clipping", overlay_clipping },
     { "hud: time format", hud_time_format },
-    { "hud: draws in the bottom strip", hud_draws_in_bottom_strip },
+    { "hud: draws in its bands", hud_draws_in_its_bands },
+    { "hud: draws only what changed", hud_panel_draws_changes },
     { "camera: starts behind, holds between ticks",
       camera_starts_behind_and_holds_between_ticks },
     { "camera: turns without steps", camera_turns_without_steps },

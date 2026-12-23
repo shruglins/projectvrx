@@ -78,6 +78,8 @@ add_library(vrx_render
   engine/graphics/vrx_overview_fx.c
   engine/graphics/vrx_overview_camera.c
   engine/graphics/vrx_hud.c
+  engine/graphics/vrx_hud_panel.c
+  engine/graphics/vrx_hud_digits.c
   engine/graphics/vrx_font.c
   engine/graphics/vrx_hud_values.c
   engine/graphics/vrx_debug_view.c
