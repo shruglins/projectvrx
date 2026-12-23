@@ -118,6 +118,10 @@ uint32_t vrx_race_tick(const vrx_race *r);
 /* Body of car 0..car_count-1; NULL outside that range. */
 const vrx_vehicle_state *vrx_race_body(const vrx_race *r, int car);
 
+/* 1 = car's brake lights are on (D-BRK-1): the player's while the brake is
+ * applied, an opponent's while it slows down, everyone's on the grid. */
+int vrx_race_braking(const vrx_race *r, int car);
+
 /* Nearest segment of a car (its track hint). */
 int vrx_race_segment(const vrx_race *r, int car);
 

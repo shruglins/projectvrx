@@ -44,6 +44,7 @@ ENGINE_SRCS := \
 	engine/world/track_trial_mountain.c \
 	engine/world/track_big_dukes.c \
 	engine/world/vrx_circuits.c \
+	engine/world/vrx_weather.c \
 	engine/world/props_maple_valley.c \
 	engine/world/props_test_circuit.c \
 	engine/world/props_trial_mountain.c \
@@ -56,6 +57,8 @@ ENGINE_SRCS := \
 	engine/graphics/vrx_font.c \
 	engine/graphics/vrx_hud_values.c \
 	engine/graphics/vrx_palette.c \
+	engine/graphics/vrx_night.c \
+	engine/graphics/vrx_rain.c \
 	engine/graphics/vrx_quads.c \
 	engine/graphics/vrx_road_quads.c \
 	engine/graphics/vrx_road_marks.c \
@@ -81,8 +84,11 @@ SH_SRCS := \
 	sat_game.c \
 	sat_host.c \
 	sat_hud.c \
+	sat_lwram.c \
 	sat_menu.c \
+	sat_rain.c \
 	sat_save.c \
+	sat_sky.c \
 	sat_slave.c \
 	sat_sound.c \
 	sat_video.c \
@@ -92,7 +98,12 @@ SH_SRCS := \
 SH_CFLAGS += -O2 -Werror -I. -I$(ROOT)/engine \
 	-ffunction-sections -fdata-sections \
 	-DVRX_TRACK_MAX_CONTROL_POINTS=64 \
-	-DVRX_FX32_DIV_HEADER='"sat_div.h"'
+	-DVRX_FX32_DIV_HEADER='"sat_div.h"' \
+	-DVRX_SLOW_RAM_HEADER='"sat_lwram.h"'
+
+# Low work RAM, and the same past the cache (sat_lwram.h).
+SH_LDFLAGS += -Wl,--section-start=sat_lwram=0x00200000 \
+	-Wl,--section-start=sat_lwram_uncached=0x20280000
 
 # The 352x240 screen and 28.64 MHz CPUs (D-S5-34); VRX_WIDE=0 for 320x224.
 VRX_WIDE ?= 1
@@ -141,3 +152,14 @@ $(SOUND_BIN): $(ROOT)/engine/audio/vrx_sound_data.c \
 		echo "SOUND.BIN: $$got bytes, vrx_sound_bank.h says $$want"; exit 1; \
 	fi
 	$(ECHO)cp $(SOUND_OBJ).bin $@
+
+# The sky picture, a file on the disc too (D-SKY-1). Made by tools/gen_sky.py.
+SKY_SRC := $(ROOT)/assets/sky/saturn/sky.bin
+SKY_BIN := $(IMAGE_DIRECTORY)/SKY.BIN
+
+$(SH_OUTPUT_PATH)/$(SH_PROGRAM).iso: $(SKY_BIN)
+
+$(SKY_BIN): $(SKY_SRC)
+	@printf -- "$(@F)\n"
+	$(ECHO)mkdir -p $(@D)
+	$(ECHO)cp $< $@

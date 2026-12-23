@@ -339,7 +339,8 @@ VRX_TEST(memory_accounting_adds_up)
     VRX_CHECK(m.total == m.framebuffer + m.z_buffer + m.meshes + m.world,
               "total is the sum");
     /* Budget alarm: raise it deliberately, not by accident. */
-    VRX_CHECK(m.total < 3u * 1024u * 1024u, "render path below 3 MB");
+    VRX_CHECK(m.total < 4u * 1024u * 1024u,
+              "render path below 4 MB (3 before the night's distances)");
     vrx_render_memory_get(NULL);
 }
 

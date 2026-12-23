@@ -12,13 +12,15 @@
  * B held looks back, Esc/Q quit) while the simulation runs in real time against the wall
  * clock. With a window the pre-race menus come first (D-MENU-1..3): arrows
  * or WASD move, Enter or Space select, Backspace back; they pick the car and
- * the circuit, and "--no-menu" skips them. CAREER in the menus is the career
+ * the circuit, then day or night on asphalt (D-NGT-5),
+ * and "--no-menu" skips them ("--night" then races in the dark). CAREER in the menus is the career
  * mode (D-CRR-1..5): there R, C and M are off and Backspace twice gives the
  * race up. After the finish Enter, or 5 seconds, goes on to the result
  * (D-CRR-10); without the menus the race just goes on. The brake held at a
  * standstill selects reverse (D-CRR-8). WATCH REPLAY on the result shows the
  * race again from cameras round the circuit; Enter or Backspace ends it
- * (D-CRR-13). The accumulator-based
+ * (D-CRR-13). The menus also pick the weather; the arguments "rain" and
+ * "heavy" start in it (D-RAIN-6). The accumulator-based
  * fixed-timestep loop is unchanged (spec section 7):
  * ticks_due = floor(elapsed_us * 3 / 50000), catch-up
  * capped at MAX_TICKS_PER_FRAME per iteration so one slow frame cannot
@@ -48,10 +50,13 @@
 #include "graphics/vrx_camera_mode.h"
 #include "graphics/vrx_car_models.h"
 #include "graphics/vrx_menu.h"
+#include "graphics/vrx_night.h"
+#include "math/fx_trig.h"
 #include "world/vrx_circuits.h"
 #include "world/vrx_lap.h"
 #include "world/vrx_scenery.h"
 #include "world/vrx_track.h"
+#include "world/vrx_weather.h"
 
 #ifdef _WIN32
 #include "graphics/vrx_camera.h"
@@ -61,6 +66,8 @@
 #include "graphics/vrx_overview_camera.h"
 #include "graphics/vrx_hud.h"
 #include "graphics/vrx_menu_render.h"
+#include "graphics/vrx_quads.h" /* vrx_view: the camera's heading */
+#include "graphics/vrx_rain.h"
 #include "graphics/vrx_road_marks.h"
 #include "graphics/vrx_tv_camera.h"
 #include "audio/vrx_sound.h"
@@ -431,6 +438,7 @@ static void opponents_from_race(const vrx_race *race, int keep_previous)
                            vrx_race_tick(race));
         g_opp_now[i - 1].car_model = vrx_race_body(race, i)->car;
         g_opp_now[i - 1].flat_shading = 1;
+        g_opp_now[i - 1].car_braking = vrx_race_braking(race, i);
         if (!keep_previous) {
             g_opp_prev[i - 1] = g_opp_now[i - 1];
         }
@@ -572,6 +580,25 @@ static int circuit_from_args(int argc, char **argv)
     return VRX_CIRCUIT_TEST;
 }
 
+/* Weather of the next race without the career: from the command line,
+ * "rain" or "heavy", then from the menus (D-RAIN-6). */
+static int g_weather;
+
+static int weather_from_args(int argc, char **argv)
+{
+    int i;
+
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "rain") == 0) {
+            return VRX_WEATHER_RAIN;
+        }
+        if (strcmp(argv[i], "heavy") == 0) {
+            return VRX_WEATHER_HEAVY;
+        }
+    }
+    return VRX_WEATHER_DRY;
+}
+
 /* Car model from the command line: "bmw", "focus", "mx5" or --car=0..2;
  * "buggy" or --car=3 shows the dune buggy (buggy-4: looks only, on the
  * saloon physics until the buggy physics lands, so it rides low). */
@@ -625,6 +652,21 @@ static int menu_from_args(int argc, char **argv)
     return 1;
 }
 
+/* "--night" (D-NGT-5): a night race where the circuit has them. */
+static int night_from_args(int argc, char **argv)
+{
+    int i;
+
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--night") == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int g_night; /* picked last; load_circuit applies it */
+
 #ifdef _WIN32
 /* Career mode (D-CRR-4): the saved career, and whether the race being
  * driven is its next one. */
@@ -656,7 +698,10 @@ static int run_menu(int *car, int *circuit, int open)
     int64_t next = pc_now_us();
 
     pc_music_stop();
+    vrx_night_set(0);
     vrx_menu_init(&menu, *car, *circuit);
+    menu.night = g_night;
+    vrx_menu_set_weather(&menu, g_weather);
     vrx_menu_set_career(&menu, &g_career);
     if (open == MENU_RESULT) {
         vrx_menu_career_result(&menu);
@@ -701,9 +746,31 @@ static int run_menu(int *car, int *circuit, int open)
         *car = menu.car;
         *circuit = menu.circuit;
         g_career_race = menu.career_race;
+        g_night = menu.night;
+        g_weather = menu.weather;
     }
     music_start();
     return 1;
+}
+
+/* The rain in front of the picture and the grey light on it, `ticks` later
+ * than the picture before (D-RAIN-5). */
+static void rain_draw(const vrx_render_scene *scene, const vrx_race *race,
+                      int ticks)
+{
+    static vrx_rain rain;
+    const fx32 *v = race->player.vehicle.velocity;
+    vrx_view view;
+
+    if (vrx_weather_get() == VRX_WEATHER_DRY) {
+        return;
+    }
+    vrx_view_set(&view, scene);
+    vrx_rain_update(&rain, (uint32_t)ticks,
+                    fx_atan2(view.sin_yaw, view.cos_yaw),
+                    vrx_rain_speed(v));
+    vrx_rain_draw(g_render_fb, VRX_RENDER_WIDTH, VRX_RENDER_HEIGHT, &rain,
+                  vrx_weather_get());
 }
 
 static void replay_prompt_draw(void)
@@ -732,19 +799,35 @@ static void race_prompt_draw(const vrx_race *race, int retiring)
 }
 #endif
 
+/* The circuit in the weather of its next race: the replay's, the career's, or
+ * the one picked. */
 static void load_circuit(int id)
 {
-    uint16_t segs = vrx_circuit_load(id);
+    int night = g_night && vrx_night_circuit(id);
+    int weather = night ? VRX_WEATHER_DRY : g_weather; /* D-NGT-7 */
+    uint16_t segs;
 
+#ifdef _WIN32
+    if (g_replaying) {
+        weather = g_replay.weather;
+    } else if (g_career_race) {
+        weather = vrx_career_weather(&g_career, g_career.races);
+    }
+#endif
+    vrx_weather_set(weather);
+    segs = vrx_circuit_load(id);
     vrx_road_marks_init_circuit(vrx_circuit_get(id)->road_marks,
                                 vrx_circuit_get(id)->features,
                                 vrx_circuit_get(id)->feature_count);
+    vrx_night_init(id);
+    vrx_night_set(night);
 #ifdef _WIN32
     overview_refit(); /* the whole-circuit view fits each circuit */
 #endif
 
-    printf("track: %s -> %u segments (C = next circuit)\n",
-           vrx_circuit_get(id)->name, (unsigned)segs);
+    printf("track: %s%s -> %u segments (C = next circuit), weather: %s\n",
+           vrx_circuit_get(id)->name, vrx_night_on ? " at night" : "",
+           (unsigned)segs, vrx_weather_name(weather));
 }
 
 /* A new race on the loaded circuit: the career's next one, or six cars
@@ -816,6 +899,7 @@ int main(int argc, char **argv)
     /* S5-8: the circuit table loads the track and places the scenery
      * (S3d, drawn on Windows). */
     g_car_model = car_from_args(argc, argv);
+    g_weather = weather_from_args(argc, argv);
     g_view = view_from_args(argc, argv);
     printf("camera: %s (V = next camera)\n", vrx_camera_mode_name(g_view));
 #ifdef _WIN32
@@ -853,6 +937,9 @@ int main(int argc, char **argv)
     }
     g_perf_start_us = pc_now_us();
 #endif
+    if (night_from_args(argc, argv)) {
+        g_night = 1;
+    }
     load_circuit(circuit);
     /* buggy-5 (D-BUG-5): a car the circuit allows (Sidewinder: buggy) */
     g_car_model = vrx_circuit_car_for(circuit, g_car_model,
@@ -1069,7 +1156,10 @@ int main(int argc, char **argv)
                                       &g_opp_draw[k]);
             }
             vrx_render_set_opponents(g_opp_draw, race->car_count - 1);
+            vrx_night_cars(&scene, g_opp_draw, race->car_count - 1,
+                           view_is_overview() && !g_replaying);
             vrx_render_frame(&scene, g_render_fb, &g_render_timings);
+            rain_draw(&scene, race, (int)want);
             if (g_replaying) {
                 replay_prompt_draw();
             } else {

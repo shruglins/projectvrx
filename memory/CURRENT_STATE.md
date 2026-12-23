@@ -1,23 +1,50 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 09:25
-Last session by: claude (faster Saturn drawing)
-FASTER SATURN DRAWING (owner task 2026-12-22, D-SFD-1..3,
-decisions/saturn_drawing.md): branch saturn-faster-drawing from main 9c139f5.
-Same picture with less work; the second CPU draws the cars, then runs the
-physics. Checked in a Linux container: all tests, same quad lists as main on
-every circuit and camera; PC build, ctest, launch, Saturn disc and a 10 s
-race on Trial Mountain in Ymir, 0 late (D-SFD-4). The scenery branch
-asphalt-scenery is merged into it (D-SFD-3). About 33 KB of Saturn memory free.
-Next action: the owner's drive, then the merge on the owner's word. Not on
-GitHub yet: the push from the container was refused (403).
-LARGE SCENERY (owner task 2026-12-22, D-SCN-1..3, decisions/scenery.md):
-branch asphalt-scenery from main 9c139f5, code 94129fa. Not merged. Stands on
-the test circuit, rock and mountains on Trial Mountain, village at Maple
-Valley, PC and Saturn. Tests green in a Linux container only.
-Next action: PC build + ctest + launch, then the Saturn disc, on the owner's
-PC; then the owner's look at it. Branch saturn-faster-drawing will take this
-branch in and draw the props with its faster corner routine.
+Last updated: 2026-12-23 11:05
+Last session by: claude (faster Saturn drawing combined with main)
+FASTER SATURN DRAWING (owner task 2026-12-22, D-SFD-1..5,
+decisions/saturn_drawing.md): branch saturn-faster-drawing, local main 2373071
+(scenery, night, rain, sky, brake lights) merged into it 2026-12-23. Same
+picture with less work; the second CPU draws the cars, then runs the physics,
+by day and at night. Not in main.
+Next action: PC build + ctest + launch and the Saturn disc of this branch on
+the owner's PC; then the owner's drive, and the merge on the owner's word.
+Not on GitHub: the push from the container was refused (403).
+LARGE SCENERY (owner task 2026-12-22, D-SCN-1..4, decisions/scenery.md):
+stands on the test circuit, rock and mountains on Trial Mountain, village at
+Maple Valley, PC and Saturn. Branch asphalt-scenery combined with main b9a6fa3
+on asphalt-scenery-on-main, merged into local main by fast-forward
+2026-12-23 10:55 (owner: "merge"); main NOT pushed since 2026-12-23 10:44.
+Some Saturn tables moved to low work RAM: 42,256 bytes of high work RAM free.
+PC: .worktrees/asphalt-scenery-on-main/build/vrx.exe. Saturn:
+C:/Users/admin/tools/saturn-builds/asphalt-scenery-on-main/vrx.cue.
+Not checked: Saturn frame times with it (D-SCN-4).
+NIGHT RACES (owner task 2026-12-23, D-NGT-1..7, decisions/night.md): branch
+night-races-headlights with main de7ac3a (rain, sky picture, brake lights)
+merged in, merged into local main by fast-forward (owner: "great then merge to main").
+main pushed 2026-12-23 10:44. Night races are dry. Checks and Saturn times: D-NGT-7.
+PC: .worktrees/night-races/build/vrx.exe. Saturn (37,612 bytes free):
+C:/Users/admin/tools/saturn-builds/night-races/vrx.cue.
+RAIN (owner task 2026-12-22, D-RAIN-1..9, decisions/rain.md): branch
+rain-weather, merged into local main by fast-forward 2026-12-23 10:18 (owner:
+"merge"); main pushed 2026-12-23 10:44. Grip, colours, menus,
+career draw, replay, sound, PC streaks and the Saturn's rain layer are
+written. Built and green on the PC and the Saturn (95,908 bytes free), seen in
+Ymir. The sky is grey in rain. PC: .worktrees/rain-weather/build/vrx.exe.
+Saturn: C:/Users/admin/tools/saturn-builds/rain-weather/vrx.cue.
+SATURN SKY (owner task 2026-12-22, D-SKY-1..2, decisions/sky.md): branch
+saturn-sky-background (code cb55ea2, 8cbb823), merged into local main by a merge
+commit 2026-12-23 00:27 (owner: "merge"); main pushed 2026-12-23 10:44. Not built together with
+the brake lights yet. A sky picture with clouds behind the race on the VDP2; the PC keeps the
+plain sky. 105,566 bytes free on the branch. Seen in Ymir, not on a real Saturn.
+Saturn: C:/Users/admin/tools/saturn-builds/saturn-sky/vrx.cue.
+PC: .worktrees/saturn-sky/build/vrx.exe.
+BRAKE LIGHTS (owner task 2026-12-23, D-BRK-1..2, decisions/brake_lights.md):
+branch brake-lights f6812ce, merged into local main by fast-forward
+2026-12-23 00:26 (owner: "merge"); main pushed 2026-12-23 10:44. PC build + ctest + 8 s
+launch and Saturn build green before the merge; lights not checked on screen
+by an agent, disc not run. PC: .worktrees/brake-lights/build/vrx.exe. Saturn
+(108,554 bytes free): C:/Users/admin/tools/saturn-builds/brake-lights/vrx.cue.
 CAREER FEEDBACK (owner task 2026-12-22, D-CRR-7..13): branch career-feedback
 on top of career-mode c739b74, merged into local main by fast-forward
 2026-12-22 23:54 (owner: "it's great, merge to main"); main pushed 2026-12-23 00:00. Reverse,
@@ -128,15 +155,17 @@ Open (owner decides what is next):
 - Saturn: docs/saturn_build.md (build in WSL, then tools\saturn_run.ps1).
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes);
   arguments offroad / sidewinder / maple / trial / bigdukes pick a circuit, --no-menu skips the menus.
-Last recorded green: career-feedback, PC build + all tests + 8 s launch,
+Last recorded green: asphalt-scenery-on-main 30b6ce3, PC build + ctest +
+8 s launches, Saturn menu and race start, 2026-12-23 10:55. Before that: brake-lights f6812ce, PC build + ctest + 8 s launch,
+Saturn build, 2026-12-23 00:18. Before that: career-feedback, PC build + all tests + 8 s launch,
 Saturn build, menu, runner 8,3,12, 2026-12-22 23:43. Before that: main 8a9ee4a, PC build + ctest + 8 s launch, Saturn
 build + runner 7,3,0, 2026-12-22 21:56. Before that: offroad-road-marks 6598c1f, PC build + ctest (D-SW-9);
 Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
 ## Next action
-NO ACTIVE TASK. Wait for the owner's directive; the open list above is
-where it will likely come from.
+The owner's drive of the scenery. Not checked yet: D-SCN-4, D-NGT-7, D-RAIN-8.
+Push main again only on the owner's word.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record

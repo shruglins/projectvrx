@@ -420,3 +420,8 @@ vrx_color vrx_car_role_color(int role, vrx_color body_color)
         return body_color;
     }
 }
+
+int vrx_car_role_lit(int role, int braking)
+{
+    return braking && role == VRX_CAR_ROLE_TAIL;
+}

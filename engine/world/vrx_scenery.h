@@ -32,18 +32,6 @@ typedef struct vrx_scenery_point {
     fx32 y;    /* m, ground height there (S5-8; 0 on a flat circuit) */
 } vrx_scenery_point;
 
-/* Barrier posts in groups (D-SFD-1), so that the drawing can leave out most of
- * the circuit with a few tests: group g of a side is posts
- * g * VRX_SCENERY_GROUP_POSTS on, and the first post of the next group. */
-#define VRX_SCENERY_GROUP_POSTS 16
-#define VRX_SCENERY_POST_GROUPS \
-    (VRX_SCENERY_MAX_POSTS / VRX_SCENERY_GROUP_POSTS)
-
-typedef struct vrx_scenery_group {
-    fx32 x, z;  /* m, world */
-    fx32 reach; /* no post is further from there, seen from above */
-} vrx_scenery_group;
-
 typedef struct vrx_scenery_tree {
     fx32 x, z;   /* m, world */
     fx32 height; /* m */
@@ -60,7 +48,6 @@ typedef struct vrx_scenery {
     /* S5-8: a post under a higher road (the tunnel under a bridge) is a
      * wall up to post_top (m, world height); 0 = an ordinary barrier. */
     fx32 post_top[2][VRX_SCENERY_MAX_POSTS];
-    vrx_scenery_group post_group[2][VRX_SCENERY_POST_GROUPS];
 
     uint16_t tree_count;
     vrx_scenery_tree tree[VRX_SCENERY_MAX_TREES];

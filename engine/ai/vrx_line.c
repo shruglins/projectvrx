@@ -4,15 +4,16 @@
 
 #include <stddef.h>
 
+#include "core/vrx_slow_ram.h"
 #include "math/fx_trig.h"
 #include "math/fx_vec3.h"
 #include "world/vrx_track.h"
 
-static fx32 g_offset[VRX_LINE_COUNT][VRX_TRACK_MAX_SEGMENTS];
-static fx32 g_speed[VRX_LINE_COUNT][VRX_TRACK_MAX_SEGMENTS];
-static fx32 g_right[VRX_TRACK_MAX_SEGMENTS][2];
-static fx32 g_limit[VRX_TRACK_MAX_SEGMENTS]; /* largest |offset| */
-static fx32 g_work[VRX_TRACK_MAX_SEGMENTS];
+static VRX_SLOW_RAM fx32 g_offset[VRX_LINE_COUNT][VRX_TRACK_MAX_SEGMENTS];
+static VRX_SLOW_RAM fx32 g_speed[VRX_LINE_COUNT][VRX_TRACK_MAX_SEGMENTS];
+static VRX_SLOW_RAM fx32 g_right[VRX_TRACK_MAX_SEGMENTS][2];
+static VRX_SLOW_RAM fx32 g_limit[VRX_TRACK_MAX_SEGMENTS]; /* largest |offset| */
+static VRX_SLOW_RAM fx32 g_work[VRX_TRACK_MAX_SEGMENTS];
 static uint16_t g_count;
 static fx32 g_seg_len;
 

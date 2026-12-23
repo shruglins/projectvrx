@@ -5,6 +5,8 @@
 #include "sat_check.h"
 #include "sat_game.h"
 #include "sat_host.h"
+#include "sat_lwram.h"
+#include "sat_sky.h"
 #include "sat_slave.h"
 #include "sat_sound.h"
 #include "sat_time.h"
@@ -20,8 +22,9 @@ enum {
     COMMAND_OFFROAD_RACE = 4,
     COMMAND_OFFROAD_LAP = 5,
     COMMAND_MENU = 6,
-    COMMAND_CAMERA_RACE = 7, /* circuit, camera, seconds (D-CAMSW-4) */
-    COMMAND_REPLAY = 8       /* circuit, seconds (D-CRR-13) */
+    COMMAND_CAMERA_RACE = 7, /* circuit, camera, seconds, night, weather
+                              * (D-CAMSW-4, D-NGT-5, D-NGT-7) */
+    COMMAND_REPLAY = 8       /* circuit, seconds, weather (D-CRR-13) */
 };
 
 int main(void)
@@ -32,6 +35,7 @@ int main(void)
     sat_time_init();
     sat_slave_init(); /* the physics runs there (D-S5-33) */
     sat_sound_init();
+    sat_sky_init();
     sat_host_init();
     smpc_peripheral_init();
 
@@ -53,10 +57,12 @@ int main(void)
                           sat_host_command(3));
         break;
     case COMMAND_CAMERA_RACE:
+        sat_game_set_weather(sat_host_command(5));
         sat_game_run_race_camera(sat_host_command(1), sat_host_command(2),
-                                 sat_host_command(3));
+                                 sat_host_command(3), sat_host_command(4));
         break;
     case COMMAND_REPLAY:
+        sat_game_set_weather(sat_host_command(3));
         sat_game_run_replay(sat_host_command(1), sat_host_command(2));
         break;
     case COMMAND_OFFROAD_LAP:
@@ -76,6 +82,7 @@ int main(void)
 
 void user_init(void)
 {
+    sat_lwram_init();
     /* 352x240 also sets the CPUs to 28.64 MHz (D-S5-34), before the second
      * CPU starts. */
 #ifdef VRX_SCREEN_WIDE

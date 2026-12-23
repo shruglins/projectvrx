@@ -159,4 +159,8 @@ unsigned vrx_shade_level(fx32 n_dot_l);
 /* Palette entry of a role, body_color for the body. */
 vrx_color vrx_car_role_color(int role, vrx_color body_color);
 
+/* 1 = this role glows: a tail light while braking. It is drawn in
+ * VRX_COLOR_BRAKE_LIGHT, never shaded (D-BRK-1). */
+int vrx_car_role_lit(int role, int braking);
+
 #endif /* VRX_GRAPHICS_VRX_CAR_MODELS_H */

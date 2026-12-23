@@ -34,4 +34,5 @@
     ".incbin \"" VRX_SOUND_DIR "/menu_move.pcm\"\n" \
     ".incbin \"" VRX_SOUND_DIR "/menu_select.pcm\"\n" \
     ".incbin \"" VRX_SOUND_DIR "/menu_back.pcm\"\n" \
-    ".incbin \"" VRX_SOUND_DIR "/menu_locked.pcm\"\n"
+    ".incbin \"" VRX_SOUND_DIR "/menu_locked.pcm\"\n" \
+    ".incbin \"" VRX_SOUND_DIR "/rain.pcm\"\n"

@@ -5,6 +5,7 @@
 
 #include <stddef.h>
 
+#include "graphics/vrx_night.h"
 #include "graphics/vrx_palette.h"
 #include "math/fx_trig.h"
 #include "world/vrx_raised.h"
@@ -532,6 +533,50 @@ void vrx_road_marks_quads_add(vrx_quad_list *list, const vrx_view *view,
     }
 }
 
+/* At night a mark that starts in light and ends in the dark, or the other way
+ * round, goes in three pieces: the road under it is lit in short ones, and
+ * over its whole length the mark would shine where the road is dark
+ * (D-NGT-3). 0 = it needs none of that. */
+#define LIGHT_PIECES 3
+#define LIGHT_STEP   4 /* levels */
+
+static int light_differs(const vrx_quad_list *list, const vrx_view_vertex *a,
+                         const vrx_view_vertex *b)
+{
+    int d = (int)vrx_view_light(list, a) - (int)vrx_view_light(list, b);
+
+    return d > LIGHT_STEP || d < -LIGHT_STEP;
+}
+
+static int add_lit(vrx_quad_list *list, const vrx_view_vertex *const v[4],
+                   uint16_t color)
+{
+    vrx_view_vertex row[2][2];
+    int i, k;
+
+    if (!light_differs(list, v[0], v[3]) &&
+        !light_differs(list, v[1], v[2])) {
+        return 0;
+    }
+    row[0][0] = *v[0];
+    row[0][1] = *v[1];
+    for (i = 1; i <= LIGHT_PIECES; i++) {
+        vrx_view_vertex *from = row[(i - 1) & 1], *to = row[i & 1];
+
+        for (k = 0; k < 2; k++) {
+            const vrx_view_vertex *a = v[k], *b = v[3 - k];
+            fx32 q = i * (VRX_ONE / LIGHT_PIECES);
+
+            to[k].x = a->x + fx32_mul(b->x - a->x, q);
+            to[k].y = a->y + fx32_mul(b->y - a->y, q);
+            to[k].z = a->z + fx32_mul(b->z - a->z, q);
+            vrx_view_project(&to[k]);
+        }
+        vrx_quad_add(list, &from[0], &from[1], &to[1], &to[0], color);
+    }
+    return 1;
+}
+
 /* One mark of vrx_road_marks_quads_add, unless it is outside the window or
  * the picture. */
 static void add_one(vrx_quad_list *list, const vrx_view *view,
@@ -581,6 +626,22 @@ static void add_one(vrx_quad_list *list, const vrx_view *view,
                fx_abs(side) > ahead + m->radius + m->radius / 2) {
         return;
     }
+    if (vrx_night_on && vrx_night_unlit == 0 &&
+        m->color != VRX_COLOR_ROAD_LINE) {
+        /* Skid marks do not show on a road in the dark. Patches are left
+         * out: one as wide as the road is lit at its corners only and would
+         * cover the beam in the middle. */
+        fx32 r = m->radius + 2 * VRX_ONE;
+        fx32 x = view->zoom > 0 ? fx32_mul(side, view->zoom) : side;
+        fx32 rx = view->zoom > 0 ? fx32_mul(r, view->zoom) : r;
+
+        if (m->color == VRX_COLOR_PATCH_LIGHT ||
+            m->color == VRX_COLOR_PATCH_DARK ||
+            !vrx_night_reach(list, x - rx, x + rx, ahead - r, ahead + r,
+                             VRX_NIGHT_NOBODY)) {
+            return;
+        }
+    }
     for (k = 0; k < 4; k++) {
         int p = m->v[k];
 
@@ -591,7 +652,11 @@ static void add_one(vrx_quad_list *list, const vrx_view *view,
         }
         v[k] = &g_view[p];
     }
-    vrx_quad_add(list, v[0], v[1], v[2], v[3], m->color);
+    if (!vrx_night_on ||
+        !vrx_night_reach_quad(list, v[0], v[1], v[2], v[3], 0) ||
+        !add_lit(list, v, m->color)) {
+        vrx_quad_add(list, v[0], v[1], v[2], v[3], m->color);
+    }
 }
 
 /* ---- Off-road marks (D-OFFM-1) --------------------------------------- */
@@ -1143,30 +1208,22 @@ int vrx_road_marks_with_road(void)
     return g_offroad && g_count > 0;
 }
 
-int vrx_road_marks_in_window(int first, int length)
-{
-    int d;
-
-    if (g_window < 0 || length <= 0) {
-        return 0;
-    }
-    d = wrap(first - g_window + g_behind);
-    if (d <= g_behind + g_reach_max) {
-        return 1;
-    }
-    /* Beyond its end; but does the piece reach round to its start? */
-    return g_both_ways
-               ? d + length + g_span_max >= g_segments - g_reach_max
-               : d + length >= g_segments;
-}
-
 void vrx_road_marks_range(vrx_quad_list *list, const vrx_view *view,
                           int first, int length)
 {
-    int k, i;
+    int d, k, i;
 
-    if (!vrx_road_marks_in_window(first, length)) {
+    if (g_window < 0 || length <= 0) {
         return;
+    }
+    d = wrap(first - g_window + g_behind);
+    if (g_both_ways) {
+        if (d > g_behind + g_reach_max &&
+            d + length + g_span_max < g_segments - g_reach_max) {
+            return;
+        }
+    } else if (d > g_behind + g_reach_max && d + length < g_segments) {
+        return; /* all of it beyond the window */
     }
     for (k = 0; k < length; k++) {
         int s = wrap(first + k);

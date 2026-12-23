@@ -28,6 +28,9 @@ void sat_game_run(void);
  * adds fully simulated and drawn cars as a load test (S4-8). */
 void sat_game_run_laps(int extra_cars, bool show_times_page);
 
+/* The weather (vrx_weather) of the runner's races after this; dry at boot. */
+void sat_game_set_weather(int weather);
+
 /* The start of the real six-car race on `circuit` (vrx_circuits.h), when the cars are packed together:
  * `seconds` (0 = 15) from the release, the test driver as the player. The
  * report has the stage times, the parts inside the engine on a "profile"
@@ -41,13 +44,14 @@ void sat_game_run_offroad_lap(int cars);
 
 /* The pre-race menus driven by a script (D-MENU-3): screen 0 main, 1 car
  * (car `car` selected), 2 circuit (`circuit` selected) shown for 20 s; 3
- * picks both and runs the first 15 s of that race like sat_game_run_race,
+ * picks both, dry weather, and runs the first 15 s of that race like sat_game_run_race,
  * with its check against the PC. Reports the menu's picture times. */
 void sat_game_run_menu(int screen, int car, int circuit);
 
-/* sat_game_run_race with camera `mode` (vrx_camera_mode.h) instead of the
+/* sat_game_run_race, at night if `night` (D-NGT-5), with camera `mode` (vrx_camera_mode.h) instead of the
  * chase camera, and the time the camera's setup takes (D-CAMSW-4). */
-void sat_game_run_race_camera(int circuit, int mode, unsigned seconds);
+void sat_game_run_race_camera(int circuit, int mode, unsigned seconds,
+                              int night);
 
 /* The replay (D-CRR-13): `seconds` of a race with the pedals and the wheel
  * worked by a clock instead of the pad, then its replay from the trackside

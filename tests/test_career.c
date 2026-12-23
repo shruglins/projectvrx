@@ -184,12 +184,14 @@ VRX_TEST(career_save)
     vrx_career_new(&c, VRX_CAREER_ASPHALT, 2, 1);
     finish(&c, "210345", 12345);
     c.points = 700;
+    vrx_career_set_weather_seed(&c, 0x89ABCDEFu);
     c.level[1] = 4;
     vrx_career_save(&c, bytes);
     memset(&d, 0, sizeof d);
     VRX_ASSERT(vrx_career_load(&d, bytes));
     VRX_ASSERT(d.active && d.car == 2 && d.damage_on && d.races == 1 &&
                d.points == 700 && d.level[1] == 4 && d.damage == 12345 &&
+               d.weather_seed == 0x89ABCDEFu &&
                memcmp(d.last_order, c.last_order, 6) == 0 &&
                memcmp(d.year_points, c.year_points,
                       sizeof c.year_points) == 0 &&
@@ -240,6 +242,48 @@ VRX_TEST(career_save_version_1)
                   memcmp(d.total_points, c.total_points,
                          sizeof c.total_points) == 0,
               "everything else as it was");
+}
+
+/* D-RAIN-6: mostly dry, another draw for every career, and the same again
+ * after a reload; a save from before the rain gets a draw that stays. */
+VRX_TEST(career_weather)
+{
+    uint8_t bytes[VRX_CAREER_SAVE_BYTES];
+    int count[VRX_WEATHER_COUNT] = { 0, 0, 0 }, other = 0, i, r;
+    uint32_t h = 0x811C9DC5u;
+    vrx_career c, d;
+
+    vrx_career_new(&c, VRX_CAREER_ASPHALT, 0, 0);
+    d = c;
+    for (i = 0; i < 1000; i++) {
+        vrx_career_set_weather_seed(&c, (uint32_t)i);
+        vrx_career_set_weather_seed(&d, (uint32_t)i + 1u);
+        for (r = 0; r < VRX_CAREER_RACES; r++) {
+            count[vrx_career_weather(&c, r)]++;
+            other += vrx_career_weather(&c, r) != vrx_career_weather(&d, r);
+        }
+    }
+    VRX_CHECK(count[VRX_WEATHER_DRY] > 12300 &&
+                  count[VRX_WEATHER_DRY] < 12900 &&
+                  count[VRX_WEATHER_RAIN] > 3400 &&
+                  count[VRX_WEATHER_RAIN] < 3800,
+              "70 % dry, 20 % rain, 10 % heavy rain");
+    VRX_CHECK(other > 7000, "neighbouring seeds have nothing in common");
+
+    /* Version 2: the seed's four bytes were zeros. */
+    vrx_career_save(&c, bytes);
+    bytes[4] = 2;
+    memset(bytes + 50, 0, 4);
+    for (i = 0; i < 60; i++) {
+        h = (h ^ bytes[i]) * 16777619u;
+    }
+    for (i = 0; i < 4; i++) {
+        bytes[60 + i] = (uint8_t)(h >> (24 - 8 * i));
+    }
+    VRX_ASSERT(vrx_career_load(&d, bytes));
+    VRX_ASSERT(d.weather_seed == h && d.car == c.car);
+    vrx_career_save(&d, bytes);
+    VRX_ASSERT(vrx_career_load(&c, bytes) && c.weather_seed == h);
 }
 
 /* ---- Screens ------------------------------------------------------------ */
@@ -421,6 +465,7 @@ const vrx_test_case vrx_career_tests[] = {
     { "career: on after 5 seconds", career_race_goes_on_by_itself },
     { "career: save", career_save },
     { "career: save of version 1", career_save_version_1 },
+    { "career: weather", career_weather },
     { "career: screens", career_screens },
 };
 const int vrx_career_count =

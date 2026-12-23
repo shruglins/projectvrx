@@ -1,4 +1,5 @@
-/* The career mode screens (D-CRR-4). See vrx_menu.h. */
+/* The career mode screens (D-CRR-4), and the arcade's weather and race over
+ * screens. See vrx_menu.h. */
 
 #include <stddef.h>
 #include <stdio.h>
@@ -6,6 +7,7 @@
 
 #include "graphics/vrx_car_models.h"
 #include "graphics/vrx_menu_build.h"
+#include "graphics/vrx_night.h"
 #include "graphics/vrx_palette.h"
 
 /* Rows of the hub. */
@@ -79,6 +81,8 @@ static int item_count(const vrx_menu *menu)
         return 1 + menu->has_replay; /* CONTINUE, WATCH REPLAY */
     case VRX_MENU_RACE_OVER:
         return OVER_ITEMS;
+    case VRX_MENU_WEATHER:
+        return VRX_WEATHER_COUNT;
     default:
         return 1;
     }
@@ -102,6 +106,7 @@ static int hub_confirm(vrx_menu *menu)
     if (menu->cursor == HUB_RACE) {
         menu->accepted = 1;
         menu->career_race = 1;
+        menu->night = 0; /* the career races by day */
         vrx_menu_go(menu, VRX_MENU_START, 0);
         return 1;
     }
@@ -154,6 +159,12 @@ static int confirm(vrx_menu *menu)
     if (menu->screen == VRX_MENU_RACE_OVER) {
         return race_over_confirm(menu);
     }
+    if (menu->screen == VRX_MENU_WEATHER) {
+        menu->accepted = 1;
+        menu->weather = menu->cursor;
+        vrx_menu_go(menu, VRX_MENU_START, 0);
+        return 1;
+    }
     if (menu->screen == VRX_MENU_CAREER_RESULT && menu->cursor == 1) {
         return start_replay(menu);
     }
@@ -186,6 +197,7 @@ static int confirm(vrx_menu *menu)
     case VRX_MENU_CAREER_DAMAGE:
         /* Only here is the old career replaced. */
         vrx_career_new(c, menu->new_category, menu->new_car, menu->cursor);
+        vrx_career_set_weather_seed(c, menu->chance);
         menu->career_changes++;
         open_hub(menu);
         break;
@@ -235,6 +247,14 @@ static void back(vrx_menu *menu)
     case VRX_MENU_CAREER_RESULT:
     case VRX_MENU_CAREER_YEAR:
         break; /* confirm goes on; nothing to go back to */
+    case VRX_MENU_WEATHER:
+        menu->weather = menu->cursor;
+        if (vrx_night_circuit(menu->circuit)) {
+            vrx_menu_go(menu, VRX_MENU_TIME, 0); /* day or night */
+        } else {
+            vrx_menu_go(menu, VRX_MENU_CIRCUIT, menu->circuit);
+        }
+        break;
     case VRX_MENU_RACE_OVER:
         vrx_menu_go(menu, VRX_MENU_MAIN, VRX_MENU_ARCADE);
         break;
@@ -478,7 +498,7 @@ static void layout_hub(page *p)
     int u = p->u, y = p->h * 20 / 100, side = p->w * 31 / 100;
     int x = p->w * 4 / 100, rx = p->w * 39 / 100, rw = p->w * 57 / 100;
     int circuit = vrx_career_circuit(c->category, c->races), row;
-    int rows_y = y;
+    int rows_y = y, weather;
     char *s = words(p);
 
     snprintf(s, WORDS_SIZE, "YEAR %d - RACE %d OF %d",
@@ -493,9 +513,14 @@ static void layout_hub(page *p)
     vrx_menu_frame(p->b, VRX_COLOR_MENU_BLACK, x, y, side, side, 2 * u);
     vrx_menu_text(p->b, x + side / 2, y + side + 5 * u, u,
                   VRX_COLOR_MENU_TEXT, vrx_menu_circuit_label(circuit));
+    weather = vrx_career_weather(c, c->races);
+    vrx_menu_text(p->b, x + side / 2, y + side + 16 * u, u,
+                  weather == VRX_WEATHER_DRY ? VRX_COLOR_MENU_DIM
+                                             : VRX_COLOR_MENU_YELLOW,
+                  vrx_weather_name(weather));
     s = words(p);
     snprintf(s, WORDS_SIZE, "%d POINTS", (int)c->points);
-    vrx_menu_text(p->b, x + side / 2, y + side + 20 * u, 2 * u,
+    vrx_menu_text(p->b, x + side / 2, y + side + 29 * u, 2 * u,
                   VRX_COLOR_MENU_YELLOW, s);
 
     for (row = 0; row < HUB_ROWS; row++) {
@@ -585,6 +610,32 @@ static void layout_race_over(page *p)
             button(p, i, (p->w - bw) / 2, y, bw, bh, 2 * u, label[i]);
             y += bh + 8 * u;
         }
+    }
+}
+
+/* The circuit picked, and the three weathers (D-RAIN-6). */
+static void layout_weather(page *p)
+{
+    static const char *const note[VRX_WEATHER_COUNT] = {
+        "FULL GRIP", "SLIPPERY, LONGER BRAKING", "VERY SLIPPERY"
+    };
+    int u = p->u, y = p->h * 28 / 100, side = p->w * 31 / 100, i;
+    int x = p->w * 6 / 100, bx = p->w * 43 / 100, bw = p->w * 51 / 100;
+
+    heading(p, "ARCADE", "SELECT WEATHER", KEYS_BOTH);
+    vrx_menu_add(p->b, VRX_MENU_FILL, VRX_COLOR_MENU_PANEL, x, y, side, side);
+    track_view(p, p->menu->circuit, VRX_COLOR_MENU_TRACK, x + side / 8,
+               y + side / 8, side * 3 / 4, side * 3 / 4);
+    vrx_menu_frame(p->b, VRX_COLOR_MENU_BLACK, x, y, side, side, 2 * u);
+    vrx_menu_text(p->b, x + side / 2, y + side + 5 * u, u,
+                  VRX_COLOR_MENU_TEXT,
+                  vrx_menu_circuit_label(p->menu->circuit));
+    for (i = 0; i < VRX_WEATHER_COUNT; i++) {
+        int by = y + i * 40 * u;
+
+        button(p, i, bx, by, bw, 22 * u, 2 * u, vrx_weather_name(i));
+        vrx_menu_text(p->b, bx + bw / 2, by + 26 * u, u, VRX_COLOR_MENU_DIM,
+                      note[i]);
     }
 }
 
@@ -706,6 +757,9 @@ void vrx_menu_career_layout(vrx_menu *menu, vrx_menu_builder *b, int w,
         break;
     case VRX_MENU_RACE_OVER:
         layout_race_over(&p);
+        break;
+    case VRX_MENU_WEATHER:
+        layout_weather(&p);
         break;
     default:
         layout_standings(&p);

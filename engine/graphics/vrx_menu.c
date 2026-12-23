@@ -9,6 +9,7 @@
 #include "graphics/vrx_car_models.h"
 #include "graphics/vrx_font.h"
 #include "graphics/vrx_menu_build.h"
+#include "graphics/vrx_night.h"
 #include "graphics/vrx_palette.h"
 #include "graphics/vrx_scene.h"
 #include "math/fx_trig.h"
@@ -35,6 +36,11 @@ void vrx_menu_init(vrx_menu *menu, int car, int circuit)
         circuit >= 0 && circuit < VRX_CIRCUIT_COUNT ? circuit : 0;
 }
 
+void vrx_menu_set_weather(vrx_menu *menu, int weather)
+{
+    menu->weather = weather > 0 && weather < VRX_WEATHER_COUNT ? weather : 0;
+}
+
 int vrx_menu_slot_car(int slot)
 {
     return slot >= 0 && slot < VRX_CAR_MODEL_COUNT ? slot : -1;
@@ -54,14 +60,17 @@ int vrx_menu_enabled(int screen, int index)
         return vrx_menu_slot_car(index) >= 0;
     case VRX_MENU_CIRCUIT:
         return vrx_menu_slot_circuit(index) >= 0;
+    case VRX_MENU_TIME:
+        return index >= 0 && index < VRX_MENU_TIMES;
     default:
         return 0;
     }
 }
 
-/* Items of the main, car and circuit screens. */
-static const int g_item_count[3] = { VRX_MENU_MAIN_ITEMS, VRX_MENU_CAR_SLOTS,
-                                     VRX_MENU_SLOTS };
+/* Items of the main, car, circuit and time screens. */
+static const int g_item_count[VRX_MENU_START] = {
+    VRX_MENU_MAIN_ITEMS, VRX_MENU_CAR_SLOTS, VRX_MENU_SLOTS, VRX_MENU_TIMES
+};
 
 /* Enabled, and on the circuit screen raceable by the picked car (buggy-5,
  * D-BUG-5: circuits the car cannot race are greyed out). */
@@ -80,7 +89,7 @@ static int can_pick(const vrx_menu *menu, int screen, int index)
 static int next_enabled(const vrx_menu *menu, int screen, int cursor,
                         int step)
 {
-    int count = screen >= 0 && screen < 3 ? g_item_count[screen] : 0;
+    int count = screen >= 0 && screen < VRX_MENU_START ? g_item_count[screen] : 0;
     int i;
 
     for (i = cursor + step; i >= 0 && i < count; i += step) {
@@ -125,6 +134,11 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
     int step = 0;
 
     menu->frames++;
+    menu->clock++;
+    if (in->up || in->down || in->left || in->right || in->confirm ||
+        in->back) {
+        menu->chance = (menu->chance ^ menu->clock) * 16777619u;
+    }
     menu->accepted = 0;
     if (menu->screen == VRX_MENU_START) {
         return 1;
@@ -167,8 +181,21 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
             break;
         case VRX_MENU_CIRCUIT:
             menu->circuit = vrx_menu_slot_circuit(menu->cursor);
-            vrx_menu_go(menu, VRX_MENU_START, 0);
-            return 1;
+            if (vrx_night_circuit(menu->circuit)) {
+                vrx_menu_go(menu, VRX_MENU_TIME, menu->night != 0);
+                break;
+            }
+            menu->night = 0;
+            vrx_menu_go(menu, VRX_MENU_WEATHER, menu->weather);
+            break;
+        case VRX_MENU_TIME:
+            menu->night = menu->cursor;
+            if (menu->night) { /* night races are dry (D-NGT-7) */
+                vrx_menu_go(menu, VRX_MENU_START, 0);
+                return 1;
+            }
+            vrx_menu_go(menu, VRX_MENU_WEATHER, menu->weather);
+            break;
         default:
             break;
         }
@@ -178,6 +205,8 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
             vrx_menu_go(menu, VRX_MENU_MAIN, VRX_MENU_ARCADE);
         } else if (menu->screen == VRX_MENU_CIRCUIT) {
             vrx_menu_go(menu, VRX_MENU_CAR, menu->car);
+        } else if (menu->screen == VRX_MENU_TIME) {
+            vrx_menu_go(menu, VRX_MENU_CIRCUIT, menu->circuit);
         }
         menu->frames = 0;
     }
@@ -351,6 +380,55 @@ static void layout_slots(const vrx_menu *menu, builder *b, int w, int h,
          "A / ENTER: SELECT    B / BACKSPACE: BACK");
 }
 
+/* Day or night: the circuit under each sky (D-NGT-5). */
+static void layout_time(const vrx_menu *menu, builder *b, int w, int h,
+                        int u)
+{
+    static const char *const label[VRX_MENU_TIMES] = { "DAY", "NIGHT" };
+    static const uint8_t star[][2] = { { 12, 18 }, { 27, 8 },  { 45, 14 },
+                                       { 63, 6 },  { 78, 20 }, { 90, 10 } };
+    int side = h * 2 / 5, gap = w / 10, top = h * 28 / 100;
+    int thick = side / 32 < 2 ? 2 : side / 32;
+    int inner = side - 2 * thick, sky = inner / 3, i, k;
+
+    vrx_menu_text(b, w / 2, h * 10 / 100, 2 * u, VRX_COLOR_MENU_TEXT,
+                  "SELECT TIME");
+    vrx_menu_text(b, w / 2, h * 10 / 100 - 10 * u, u, VRX_COLOR_MENU_DIM,
+                  g_circuit_label[menu->circuit]);
+    for (i = 0; i < VRX_MENU_TIMES; i++) {
+        int x = (w - gap) / 2 - side + i * (side + gap);
+        int color = i == menu->cursor ? VRX_COLOR_MENU_YELLOW
+                                      : VRX_COLOR_MENU_BLACK;
+        vrx_menu_draw *d;
+
+        vrx_menu_add(b, VRX_MENU_FILL,
+                     i == 0 ? VRX_COLOR_SKY : VRX_COLOR_NIGHT_SKY, x + thick,
+                     top + thick, inner, sky);
+        vrx_menu_add(b, VRX_MENU_FILL,
+                     i == 0 ? VRX_COLOR_GROUND : VRX_COLOR_MENU_BLACK,
+                     x + thick, top + thick + sky, inner, inner - sky);
+        for (k = 0; i == 1 && k < (int)(sizeof star / sizeof star[0]); k++) {
+            vrx_menu_add(b, VRX_MENU_FILL, VRX_COLOR_STAR,
+                         x + thick + inner * star[k][0] / 100,
+                         top + thick + inner * star[k][1] / 100, u, u);
+        }
+        d = vrx_menu_add(b, VRX_MENU_TRACK, VRX_COLOR_MENU_TRACK,
+                         x + thick + side / 8, top + thick + side / 8,
+                         inner - side / 4, inner - side / 4);
+        if (d != NULL) {
+            d->id = (int16_t)menu->circuit;
+            d->thick = (uint8_t)(u < 2 ? 2 : u + 1);
+        }
+        vrx_menu_frame(b, color, x, top, side, side, thick);
+        vrx_menu_text(b, x + side / 2, top + side + 6 * u, 2 * u,
+                      i == menu->cursor ? VRX_COLOR_MENU_YELLOW
+                                        : VRX_COLOR_MENU_TEXT,
+                      label[i]);
+    }
+    vrx_menu_text(b, w / 2, h - 16 * u, u, VRX_COLOR_MENU_DIM,
+                  "A / ENTER: SELECT    B / BACKSPACE: BACK");
+}
+
 int vrx_menu_layout(vrx_menu *menu, int width, int height,
                     vrx_menu_draw *out)
 {
@@ -365,6 +443,9 @@ int vrx_menu_layout(vrx_menu *menu, int width, int height,
     case VRX_MENU_CAR:
     case VRX_MENU_CIRCUIT:
         layout_slots(menu, &b, width, height, u);
+        break;
+    case VRX_MENU_TIME:
+        layout_time(menu, &b, width, height, u);
         break;
     default:
         if (menu->screen > VRX_MENU_START) {

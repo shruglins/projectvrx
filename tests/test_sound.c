@@ -137,12 +137,41 @@ VRX_TEST(sound_menu)
     VRX_ASSERT(g_sound.voice[VRX_VOICE_MENU].sample == VRX_SFX_MENU_LOCKED);
 }
 
+/* D-RAIN-7: heard in rain only, louder in heavy rain, and it never starts
+ * again while it runs. */
+VRX_TEST(sound_rain)
+{
+    vrx_sim_input in = { VRX_ZERO, VRX_ZERO, VRX_ZERO };
+    const vrx_voice *v = &g_sound.voice[VRX_VOICE_RAIN];
+    int w, i, level[VRX_WEATHER_COUNT];
+
+    for (w = 0; w < VRX_WEATHER_COUNT; w++) {
+        vrx_weather_set(w);
+        vrx_circuit_load(VRX_CIRCUIT_TEST);
+        vrx_race_start(&g_race, 6, 5, 3);
+        vrx_sound_init(&g_sound);
+        for (i = 0; i < 60; i++) {
+            vrx_race_step(&g_race, &in);
+            vrx_sound_race(&g_sound, &g_race);
+        }
+        level[w] = v->atten;
+        VRX_ASSERT(w == VRX_WEATHER_DRY
+                       ? v->sample == VRX_SOUND_NONE
+                       : v->sample == VRX_SFX_RAIN && v->start == 1);
+    }
+    VRX_ASSERT(level[0] == VRX_SOUND_SILENT && level[2] < level[1] &&
+               level[1] < VRX_SOUND_SILENT);
+    vrx_weather_set(VRX_WEATHER_DRY);
+    vrx_circuit_load(VRX_CIRCUIT_TEST);
+}
+
 const vrx_test_case vrx_sound_tests[] = {
     { "sound: sample table", sound_bank_table },
     { "sound: SCSP pitch", sound_scsp_pitch },
     { "sound: race start", sound_race_start },
     { "sound: Doppler and side", sound_doppler },
     { "sound: menu", sound_menu },
+    { "sound: rain", sound_rain },
 };
 const int vrx_sound_count =
     (int)(sizeof vrx_sound_tests / sizeof vrx_sound_tests[0]);

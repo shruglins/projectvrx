@@ -53,6 +53,7 @@ typedef enum vrx_color {
     VRX_COLOR_MUD_RUT,      /* the same in mud */
     VRX_COLOR_DIRT_LIGHT,   /* dry, packed tops of bumps and jump lips */
     VRX_COLOR_GRAVEL_LIGHT, /* loose stones on gravel */
+    VRX_COLOR_BRAKE_LIGHT,  /* tail lights while braking (D-BRK-1) */
     /* Trees in autumn (D-SCN-1): 5 leaf colours, then their dark sides. */
     VRX_COLOR_AUTUMN,
     VRX_COLOR_AUTUMN_DARK = VRX_COLOR_AUTUMN + VRX_AUTUMN_COLORS,
@@ -89,6 +90,11 @@ typedef enum vrx_color {
     VRX_COLOR_SCN_AWN_R,
     VRX_COLOR_SCN_AWN_G,
     VRX_COLOR_SCN_AWN_Y,
+    /* Night races (vrx_night.h, D-NGT-2): these keep their colour, and stay
+     * last (vrx_night_glows). */
+    VRX_COLOR_LAMP,         /* street lamps */
+    VRX_COLOR_STAR,
+    VRX_COLOR_NIGHT_SKY,
     VRX_COLOR_COUNT
 } vrx_color;
 
@@ -96,7 +102,11 @@ typedef enum vrx_color {
  * first five, VRX_COLOR_DIRT for dirt, VRX_COLOR_MUD for mud. */
 vrx_color vrx_surface_color(unsigned surface);
 
-extern const uint8_t vrx_palette[VRX_COLOR_COUNT][3]; /* R, G, B */
+extern const uint8_t vrx_palette[VRX_COLOR_COUNT][3]; /* R, G, B, dry */
+
+/* A colour in the weather set (vrx_weather.h, D-RAIN-4): in rain the road
+ * and the ground are darker and the sky is grey. */
+const uint8_t *vrx_palette_rgb(unsigned color);
 
 /* Flat shading (one light level per polygon). A colour word is a vrx_color
  * in the low byte and a shade level in the next bits: level 0 is the
@@ -111,7 +121,7 @@ extern const uint8_t vrx_palette[VRX_COLOR_COUNT][3]; /* R, G, B */
 #define VRX_COLOR_BASE(word)  ((vrx_color)((word) & 0xFFu))
 #define VRX_COLOR_LEVEL(word) (((unsigned)(word) >> VRX_SHADE_SHIFT) & 7u)
 
-/* RGB of a colour word. */
+/* RGB of a colour word, in the weather set. */
 void vrx_color_word_rgb(uint16_t word, uint8_t out[3]);
 
 #endif /* VRX_GRAPHICS_VRX_PALETTE_H */

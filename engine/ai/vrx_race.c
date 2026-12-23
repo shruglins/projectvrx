@@ -355,6 +355,17 @@ const vrx_vehicle_state *vrx_race_body(const vrx_race *r, int car)
     return NULL;
 }
 
+int vrx_race_braking(const vrx_race *r, int car)
+{
+    if (car == 0) {
+        return r->player.vehicle.brake > VRX_ZERO;
+    }
+    if (car > 0 && car < r->car_count) {
+        return r->opponent[car - 1].held || r->opponent[car - 1].brake_light;
+    }
+    return 0;
+}
+
 int vrx_race_segment(const vrx_race *r, int car)
 {
     if (car == 0) {

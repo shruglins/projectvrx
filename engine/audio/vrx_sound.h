@@ -27,6 +27,7 @@ enum {
     VRX_VOICE_SHIFT,
     VRX_VOICE_RACE,        /* countdown, finish, best lap */
     VRX_VOICE_MENU,
+    VRX_VOICE_RAIN,        /* D-RAIN-7 */
     VRX_VOICE_COUNT        /* under 16: SCSP slots 16 and 17 set the CD level */
 };
 #define VRX_VOICE_OPPONENTS 2

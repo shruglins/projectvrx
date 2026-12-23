@@ -15,6 +15,9 @@
 /* Call from user_init, before the display is switched on. */
 void sat_video_init(void);
 
+/* Take the colours again, in the weather set now (D-RAIN-4). */
+void sat_video_colors(void);
+
 /* The quad list to fill for the next picture, empty. */
 vrx_quad_list *sat_video_begin(void);
 

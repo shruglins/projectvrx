@@ -17,6 +17,8 @@
 #include "graphics/vrx_render.h"
 
 #include "graphics/vrx_car_models.h"
+#include "graphics/vrx_night.h"
+#include "graphics/vrx_night_pixels.h"
 #include "graphics/vrx_palette.h"
 #include "graphics/vrx_road_marks.h"
 
@@ -172,11 +174,11 @@ static uint16_t g_track_tri_seg[VRX_TRACK_MAX_SEGMENTS * 2];
 #define VRX_SCN_MAX_VERTS (2 * VRX_SCENERY_MAX_POSTS * 2 + \
                            VRX_SCENERY_MAX_TREES * 11 + 8 * 8 + \
                            VRX_SCN_MAX_BANK_SEGS * 2 * 8 + \
-                           VRX_SCN_PROP_VERTS)
+                           VRX_NIGHT_MAX_LAMPS * 2 * 8 + VRX_SCN_PROP_VERTS)
 #define VRX_SCN_MAX_TRIS  (2 * VRX_SCENERY_MAX_POSTS * 2 + \
                            VRX_SCENERY_MAX_TREES * 10 + 8 * 12 + \
                            VRX_SCN_MAX_BANK_SEGS * 2 * 4 + \
-                           VRX_SCN_PROP_TRIS)
+                           VRX_NIGHT_MAX_LAMPS * 2 * 12 + VRX_SCN_PROP_TRIS)
 #define VRX_SCN_BASE_M (-0.25f) /* below the dropped ground: no gap */
 
 static S3L_Unit g_scn_verts[VRX_SCN_MAX_VERTS * 3];
@@ -193,6 +195,16 @@ static uint8_t g_mark_color[VRX_ROAD_MARKS_MAX * VRX_MARK_MAX_PIECES * 2];
 
 /* Framebuffer target for the current frame (set in vrx_render_frame). */
 static uint8_t *g_fb;
+
+/* Night races (D-NGT-2): the distance of every pixel, for the light. Not
+ * from the depth buffer, which is not perspective correct: from the plane of
+ * the triangle, n . p = d in view space (metres). */
+static uint16_t g_night_depth[VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT];
+static uint8_t g_car_glow[VRX_CAR_DRAWN][VRX_CAR_TRI_COUNT];
+static struct {
+    int model, triangle;
+    float n[3], d;
+} g_plane;
 
 static vrx_render_clock_fn g_clock;
 
@@ -543,7 +555,7 @@ static void vrx_car_dynamic_build(const vrx_render_scene *scene)
  * g_car_verts: palette colours, or one shade per triangle from the light
  * when the scene asks for flat shading. */
 static void vrx_car_colors(const vrx_render_scene *scene, vrx_color body,
-                           uint8_t (*rgb)[3])
+                           uint8_t (*rgb)[3], uint8_t *glow)
 {
     int id = scene->car_model >= 0 && scene->car_model < VRX_CAR_MODEL_COUNT
                  ? scene->car_model
@@ -562,7 +574,14 @@ static void vrx_car_colors(const vrx_render_scene *scene, vrx_color body,
                               : VRX_COLOR_TYRE;
         unsigned level = 0;
 
-        if (scene->flat_shading) {
+        int lit = t < m->body_tris &&
+                  vrx_car_role_lit(m->role[t], scene->car_braking);
+
+        if (lit) {
+            color = VRX_COLOR_BRAKE_LIGHT; /* glows: no shading */
+        }
+        glow[t] = vrx_night_on && vrx_night_glows(color);
+        if (scene->flat_shading && !lit && !glow[t]) {
             float nb[3], nw[3];
 
             if (t < m->body_tris) {
@@ -631,6 +650,67 @@ static void vrx_ground_mesh_build(void)
     g_ground_verts[9] = -e; g_ground_verts[10] = 0; g_ground_verts[11] = e;
 }
 
+static void plane_set(int model, int triangle)
+{
+    const S3L_Model3D *m = &g_models[model];
+    const S3L_Index *t = &m->triangles[triangle * 3];
+    const S3L_Unit *a = &m->vertices[t[0] * 3];
+    float e[2][3];
+    int i, k;
+
+    g_plane.model = model;
+    g_plane.triangle = triangle;
+    for (i = 0; i < 2; i++) {
+        const S3L_Unit *b = &m->vertices[t[i + 1] * 3];
+
+        for (k = 0; k < 3; k++) {
+            e[i][k] = (float)(b[k] - a[k]) / 512.0f;
+        }
+    }
+    g_plane.d = 0.0f;
+    for (k = 0; k < 3; k++) {
+        int u = (k + 1) % 3, w = (k + 2) % 3;
+
+        g_plane.n[k] = e[0][u] * e[1][w] - e[0][w] * e[1][u];
+        g_plane.d += g_plane.n[k] * (float)a[k] / 512.0f;
+    }
+}
+
+/* Distance of the pixel on its triangle, for vrx_night_pixels. */
+static uint16_t pixel_distance(const S3L_PixelInfo *p)
+{
+    const float step = 2.0f / VRX_RENDER_WIDTH;
+    float across, w;
+
+    if (p->modelIndex != g_plane.model ||
+        p->triangleIndex != g_plane.triangle) {
+        plane_set((int)p->modelIndex, (int)p->triangleIndex);
+    }
+    across = g_plane.n[0] * (float)(p->x - VRX_RENDER_WIDTH / 2) * step +
+             g_plane.n[1] * (float)(VRX_RENDER_HEIGHT / 2 - p->y) * step +
+             g_plane.n[2];
+    w = g_plane.d != 0.0f ? across / g_plane.d : 0.0f;
+    /* Seen edge on, a pixel may lie just off its plane. */
+    w = w > 0.0f ? w : 512.0f / (float)(p->depth + 256);
+    w *= VRX_NIGHT_NEAR;
+    return (uint16_t)(w < 1.0f ? 1.0f : w > 65534.0f ? 65534.0f : w);
+}
+
+static int pixel_glows(const S3L_PixelInfo *p)
+{
+    int m = (int)p->modelIndex;
+
+    if (m == VRX_MODEL_SCENERY) {
+        return vrx_night_glows(VRX_COLOR_BASE(g_scn_color[p->triangleIndex]));
+    }
+    if (m == VRX_MODEL_CAR) {
+        return g_car_glow[0][p->triangleIndex];
+    }
+    return m >= VRX_MODEL_OPPONENT &&
+           m < VRX_MODEL_OPPONENT + VRX_RENDER_MAX_OPPONENTS &&
+           g_car_glow[1 + m - VRX_MODEL_OPPONENT][p->triangleIndex];
+}
+
 static void vrx_render_pixel(S3L_PixelInfo *p)
 {
     /* Defensive: the library clips to the viewport, but a bad index or
@@ -643,6 +723,11 @@ static void vrx_render_pixel(S3L_PixelInfo *p)
      * ground = green, track = per-segment surface palette (D-S3-18). */
     size_t off = ((size_t)p->y * VRX_RENDER_WIDTH + p->x) * VRX_RENDER_BYTES_PER_PIXEL;
     int color = VRX_COLOR_COUNT;
+
+    if (vrx_night_on) {
+        g_night_depth[p->y * VRX_RENDER_WIDTH + p->x] =
+            pixel_glows(p) ? VRX_NIGHT_GLOW : pixel_distance(p);
+    }
     switch ((int)p->modelIndex) {
     case VRX_MODEL_CAR:
         /* Per-triangle colours of this frame (vrx_car_colors). Body and
@@ -688,7 +773,8 @@ static void vrx_render_pixel(S3L_PixelInfo *p)
         break;
     }
     if (color < VRX_COLOR_COUNT) {
-        memcpy(&g_fb[off], vrx_palette[color], VRX_RENDER_BYTES_PER_PIXEL);
+        memcpy(&g_fb[off], vrx_palette_rgb((unsigned)color),
+               VRX_RENDER_BYTES_PER_PIXEL);
     } else {
         memset(&g_fb[off], 0, VRX_RENDER_BYTES_PER_PIXEL);
     }
@@ -1183,6 +1269,24 @@ static int vrx_render_scenery_build(void)
         }
     }
 
+    { /* street lamps (D-NGT-4) */
+        const vrx_night_lamp *l;
+        int n = vrx_night_lamps(&l);
+
+        for (i = 0; i < n; i++, l++) {
+            float x = fx32_to_float(l->foot[0]), z = fx32_to_float(l->foot[2]);
+            float hx = fx32_to_float(l->head[0]);
+            float hz = fx32_to_float(l->head[1]);
+            float y = fx32_to_float(l->foot[1]);
+            float top = y + fx32_to_float(VRX_NIGHT_POST_M);
+
+            scn_beam(&nv, &nt, x - 0.08f, z, x + 0.08f, z,
+                     y + VRX_SCN_BASE_M, top, 0.08f, VRX_COLOR_GANTRY);
+            scn_beam(&nv, &nt, x, z, hx, hz, top - 0.2f, top, 0.15f,
+                     VRX_COLOR_LAMP);
+        }
+    }
+
     S3L_model3DInit(g_scn_verts, (S3L_Index)nv, g_scn_tris, (S3L_Index)nt,
                     &g_models[VRX_MODEL_SCENERY]);
     g_models[VRX_MODEL_SCENERY].config.backfaceCulling = 0;
@@ -1426,8 +1530,9 @@ static void vrx_render_backdrop(uint8_t *fb, const render_view *view,
     for (y = 0; y < VRX_RENDER_HEIGHT; y++) {
         uint8_t *dst = fb + (size_t)y * row;
         if (y == 0 || y == horizon) {
-            const uint8_t *col = vrx_palette[y < horizon ? VRX_COLOR_SKY
-                                                        : VRX_COLOR_GROUND];
+            const uint8_t *col = vrx_palette_rgb(
+                y >= horizon   ? VRX_COLOR_GROUND
+                : vrx_night_on ? VRX_COLOR_NIGHT_SKY : VRX_COLOR_SKY);
             for (i = 0; i < row; i++) {
                 dst[i] = col[i % VRX_RENDER_BYTES_PER_PIXEL];
             }
@@ -1452,7 +1557,8 @@ void vrx_render_memory_get(vrx_render_memory *out)
                              sizeof g_track_mesh_fx + sizeof g_track_verts +
                              sizeof g_track_tris + sizeof g_track_tri_seg +
                              sizeof g_scn_verts +
-                             sizeof g_scn_tris + sizeof g_scn_color);
+                             sizeof g_scn_tris + sizeof g_scn_color +
+                             sizeof g_night_depth + sizeof g_car_glow);
     /* The track singleton's storage is fixed by D-S3-16. */
     out->world = (uint32_t)(sizeof(vrx_track) +
                             sizeof(vrx_track_segment) *
@@ -1618,7 +1724,7 @@ void vrx_render_frame(const vrx_render_scene *scene,
                 vrx_car_spin_build(o, g_opp_spin[i], &g_opp_tick[i]);
                 view_car(&view, o, g_opp_view[i], m->vertexCount);
                 vrx_car_colors(o, (vrx_color)(VRX_COLOR_OPPONENT + i),
-                               g_car_rgb[1 + i]);
+                               g_car_rgb[1 + i], g_car_glow[1 + i]);
             }
         }
         /* The player's car last: its wheels (D-S3-28) are integrated here
@@ -1627,7 +1733,7 @@ void vrx_render_frame(const vrx_render_scene *scene,
         vrx_car_dynamic_build(scene);
         view_car(&view, scene, g_car_view,
                  g_models[VRX_MODEL_CAR].vertexCount);
-        vrx_car_colors(scene, VRX_COLOR_CAR, g_car_rgb[0]);
+        vrx_car_colors(scene, VRX_COLOR_CAR, g_car_rgb[0], g_car_glow[0]);
         view_mesh(&view, g_ground_verts, g_ground_view, 4,
                   track_on ? -VRX_GROUND_DROP_UNITS : 0);
         if (track_on) {
@@ -1664,6 +1770,10 @@ void vrx_render_frame(const vrx_render_scene *scene,
                 g_models[i].config.visible = i == VRX_MODEL_GROUND &&
                                              visible[i];
             }
+            if (vrx_night_on) {
+                memset(g_night_depth, 0, sizeof g_night_depth);
+                g_plane.model = -1;
+            }
             S3L_newFrame();
             S3L_drawScene(s3l_scene);
             for (i = 0; i < VRX_MODEL_COUNT; i++) {
@@ -1674,6 +1784,21 @@ void vrx_render_frame(const vrx_render_scene *scene,
             S3L_drawScene(s3l_scene);
             g_models[VRX_MODEL_GROUND].config.visible =
                 visible[VRX_MODEL_GROUND];
+        }
+        if (vrx_night_on) {
+            vrx_night_camera c;
+
+            for (i = 0; i < 3; i++) {
+                c.pos[i] = view.pos[i] / 512.0f;
+            }
+            c.sin_yaw = view.sin_yaw;
+            c.cos_yaw = view.cos_yaw;
+            c.sin_pitch = view.sin_pitch;
+            c.cos_pitch = view.cos_pitch;
+            c.zoom = view.zoom;
+            c.ground = track_on ? -VRX_GROUND_DROP_UNITS / 512.0f : 0.0f;
+            vrx_night_pixels(framebuffer_rgb, g_night_depth,
+                             VRX_RENDER_WIDTH, VRX_RENDER_HEIGHT, &c);
         }
     }
 

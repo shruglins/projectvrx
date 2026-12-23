@@ -41,6 +41,7 @@
 
 typedef struct vrx_view {
     fx32 pos[3];
+    fx_turn yaw; /* + = toward +X; for the sky picture (D-SKY-1) */
     fx32 sin_yaw, cos_yaw;
     fx32 sin_pitch, cos_pitch;
     int steep; /* looks more than 44 degrees down (the top-down cameras,
@@ -62,7 +63,11 @@ typedef struct vrx_view_vertex {
     fx32 x, y, z;
     int16_t sx, sy;
     uint16_t code; /* VRX_CODE_* */
+    uint16_t light; /* at night (vrx_night.h): its level once worked out,
+                     * VRX_LIGHT_UNKNOWN before */
 } vrx_view_vertex;
+
+#define VRX_LIGHT_UNKNOWN 0xFFFF
 
 enum {
     VRX_CODE_LEFT = 1, VRX_CODE_RIGHT = 2, VRX_CODE_ABOVE = 4,
@@ -76,8 +81,8 @@ enum {
 typedef struct vrx_quad {
     int16_t v[4][2]; /* x, y */
     uint16_t color;  /* colour word: vrx_color and shade (vrx_palette.h) */
-    uint16_t unused; /* keeps the size a multiple of 4: the Saturn copies the
-                      * corners as four 32-bit words */
+    uint16_t light;  /* only at night: light at the corners, 0..15, four
+                      * bits each, v[0] in the lowest */
 } vrx_quad;
 
 typedef struct vrx_quad_list {
@@ -85,7 +90,14 @@ typedef struct vrx_quad_list {
     uint16_t capacity;
     uint16_t count;
     uint16_t dropped; /* quads that did not fit */
+    uint16_t lights;  /* night: those in reach of what is added next, one bit
+                       * each (vrx_night_reach); 0 by day. Here and not in
+                       * vrx_night.c because two CPUs may fill a list each */
 } vrx_quad_list;
+
+/* Light at a corner at night, 0..15, worked out once (vrx_night_view). */
+unsigned vrx_view_light(const vrx_quad_list *list,
+                        const vrx_view_vertex *vertex);
 
 /* Camera of a scene with camera_follow == 0 (the chase camera's output). */
 void vrx_view_set(vrx_view *view, const vrx_render_scene *scene);

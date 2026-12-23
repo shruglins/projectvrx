@@ -65,3 +65,18 @@ of it turning corners into view space.
   (picture 1). Second CPU 18.9 / 19.7. VDP1 3.3 / 5.8. Its stack 2,376 bytes.
   Pictures right: cars, road, fences, mountains. Not run: other circuits,
   menus, replay and other cameras with this disc.
+
+## D-SFD-5 - Combined with night, rain and sky (2026-12-23 11:05) - by: claude
+
+- Main 2373071 merged in. Main had meanwhile got its own test for road
+  stretches and fences out of view (D-NGT-6): that one is kept, the stretches
+  and fence groups of D-SFD-1 are gone.
+- Which lights reach what is drawn next was one global; with two CPUs drawing
+  at once each needs its own, so it is now a bit mask in the quad list
+  (vrx_quad_list lights). The lights themselves are worked out before the
+  second CPU starts (sat_game.c picture_prepare) and only read after that.
+- Compared with main 2373071 in a container: six circuits, 40 s, seven
+  cameras, day and night. Same colours and same light; corners at most one
+  pixel off by rounding, on the circuits with scenery only. Two pictures of
+  19,000 differ in more: one quad more or less at the edge of the picture, and
+  the order of far things in one map view. Cars drawn apart: the same.

@@ -7,6 +7,7 @@
 
 #include "core/vrx_prof.h"
 #include "graphics/vrx_car_models.h"
+#include "graphics/vrx_night.h"
 #include "graphics/vrx_prop_quads.h"
 #include "graphics/vrx_road_quads.h"
 #include "math/fx_mat3.h"
@@ -66,8 +67,38 @@ typedef struct car_draw {
     int id; /* vrx_car_model_id, for vrx_car_model_wheel */
     vrx_color body;
     int shading;
+    int braking;   /* tail lights lit */
     fx32 light[3]; /* vrx_light_dir in body space */
+    int no_wheels; /* a car far away at night */
+    int lit;       /* night: use level[], see car_light */
+    uint16_t level[4];
 } car_draw;
+
+/* Point of the car -> view space and screen. */
+static inline void car_point(const car_draw *c, fx32 x, fx32 y, fx32 z,
+                             vrx_view_vertex *out)
+{
+    vrx_frame_point(c->f, x, y, z, out);
+    if (c->lit) {
+        out->light = c->level[(x > 0) + 2 * (z > 0)];
+    }
+}
+
+/* A car in the light of another takes it at its four corners, not at every
+ * point: it is all lower than where the light fades (VRX_NIGHT_LOW_M). */
+static void car_light(const vrx_quad_list *list, car_draw *c)
+{
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        vrx_view_vertex v;
+
+        vrx_frame_point(c->f, i & 1 ? CM(80) : -CM(80), 0,
+                        i & 2 ? CM(200) : -CM(200), &v);
+        c->level[i] = (uint16_t)vrx_night_level(list->lights, &v);
+    }
+    c->lit = 1;
+}
 
 /* Colour word of a face with unit normal (nx, ny, nz), body space. */
 static uint16_t shade(const car_draw *c, vrx_color color, fx32 nx, fx32 ny,
@@ -79,6 +110,15 @@ static uint16_t shade(const car_draw *c, vrx_color color, fx32 nx, fx32 ny,
     return VRX_COLOR_WORD(color, vrx_shade_level(dot3(
                                      nx, c->light[0], ny, c->light[1], nz,
                                      c->light[2])));
+}
+
+/* Colour word of a face or decal of a car part. */
+static uint16_t role_shade(const car_draw *c, int role, const fx_vec3 *n)
+{
+    if (vrx_car_role_lit(role, c->braking)) {
+        return (uint16_t)VRX_COLOR_BRAKE_LIGHT;
+    }
+    return shade(c, vrx_car_role_color(role, c->body), n->x, n->y, n->z);
 }
 
 void vrx_car_spin_update(vrx_car_spin *spin, const vrx_render_scene *scene)
@@ -139,6 +179,9 @@ static void add_wheel(vrx_quad_list *list, const car_draw *c,
     fx_vec3 mount;
     int k, s;
 
+    if (c->no_wheels) {
+        return;
+    }
     vrx_car_model_wheel(c->id, w, &g);
     mount = g.mount;
     r = g.radius;
@@ -195,10 +238,10 @@ static void add_wheel(vrx_quad_list *list, const car_draw *c,
         }
         for (k = 0; k < 6; k++) {
             if (need & 1u << k) {
-                vrx_frame_point(f, mount.x + dot3(lx, cs, rz[k], sn, 0, 0),
-                                cy + ry[k],
-                                mount.z + dot3(rz[k], cs, lx, -sn, 0, 0),
-                                &v[s][k]);
+                car_point(c, mount.x + dot3(lx, cs, rz[k], sn, 0, 0),
+                          cy + ry[k],
+                          mount.z + dot3(rz[k], cs, lx, -sn, 0, 0),
+                          &v[s][k]);
             }
         }
     }
@@ -223,6 +266,15 @@ static void add_wheel(vrx_quad_list *list, const car_draw *c,
     }
 }
 
+/* Night: the lights that reach something around this point (view space). */
+static int reach_around(vrx_quad_list *list, const vrx_view *view, fx32 x,
+                        fx32 z, fx32 r, int owner)
+{
+    fx32 rx = view->zoom > 0 ? fx32_mul(r, view->zoom) : r;
+
+    return vrx_night_reach(list, x - rx, x + rx, z - r, z + r, owner);
+}
+
 /* The faces of one convex part that face the camera, with their decals.
  * Only the corners of those faces are projected. */
 static void add_part(vrx_quad_list *list, const car_draw *c, int index)
@@ -245,26 +297,23 @@ static void add_part(vrx_quad_list *list, const car_draw *c, int index)
             unsigned j = face->v[k];
 
             if (!(done & (1u << j))) {
-                vrx_frame_point(c->f, p->vert[j].x, p->vert[j].y, p->vert[j].z,
-                            &v[j]);
+                car_point(c, p->vert[j].x, p->vert[j].y, p->vert[j].z, &v[j]);
                 done |= 1u << j;
             }
         }
         vrx_quad_add(list, &v[face->v[0]], &v[face->v[1]], &v[face->v[2]],
                      &v[face->v[3]],
-                     shade(c, vrx_car_role_color(face->role, c->body),
-                           face->n.x, face->n.y, face->n.z));
+                     role_shade(c, face->role, &face->n));
         for (k = 0; k < face->decal_count; k++) {
             const vrx_car_decal *d = &c->model->decal[face->decal_first + k];
             vrx_view_vertex dv[4];
             int m;
 
             for (m = 0; m < 4; m++) {
-                vrx_frame_point(c->f, d->p[m].x, d->p[m].y, d->p[m].z, &dv[m]);
+                car_point(c, d->p[m].x, d->p[m].y, d->p[m].z, &dv[m]);
             }
             vrx_quad_add(list, &dv[0], &dv[1], &dv[2], &dv[3],
-                         shade(c, vrx_car_role_color(d->role, c->body),
-                               face->n.x, face->n.y, face->n.z));
+                         role_shade(c, d->role, &face->n));
         }
     }
 }
@@ -426,6 +475,10 @@ static void car_far(vrx_quad_list *list, const vrx_view *view,
     vrx_quad_add(list, &v[0], &v[1], &v[2], &v[3], color);
 }
 
+/* Night: black wheels on a nearly black road from here on. */
+#define DARK_WHEELS ((fx32)(12 * 65536))
+#define LIT_WHEELS  ((fx32)(24 * 65536))
+
 static void car_quads(vrx_quad_list *list, const vrx_view *view,
                       const vrx_render_scene *scene,
                       const vrx_car_spin *spin, vrx_color color)
@@ -442,10 +495,26 @@ static void car_quads(vrx_quad_list *list, const vrx_view *view,
         return; /* behind the camera */
     }
     c.f = &f;
+    c.no_wheels = 0;
+    c.lit = 0;
+    if (vrx_night_on) {
+        int lights = reach_around(
+            list, view, f.m[3], f.m[11], 3 * VRX_ONE,
+            color >= VRX_COLOR_OPPONENT &&
+                    color < VRX_COLOR_OPPONENT + VRX_SCENE_MAX_OPPONENTS
+                ? (int)(color - VRX_COLOR_OPPONENT) + 1
+                : 0);
+
+        c.no_wheels = f.m[11] > (lights == 0 ? DARK_WHEELS : LIT_WHEELS);
+        if (lights != 0) {
+            car_light(list, &c);
+        }
+    }
     c.model = vrx_car_model_get(scene->car_model);
     c.id = scene->car_model;
     c.body = color;
     c.shading = scene->flat_shading;
+    c.braking = scene->car_braking;
     for (i = 0; i < 3; i++) {
         c.light[i] = dot3(R.m[0][i], L->x, R.m[1][i], L->y, R.m[2][i], L->z);
     }
@@ -470,6 +539,7 @@ void vrx_car_quads_add_color(vrx_quad_list *list, const vrx_view *view,
     int prof = vrx_prof_enter(VRX_PROF_CARS);
 
     if (view->far) {
+        vrx_night_reach_all(list);
         car_far(list, view, scene, color);
     } else {
         car_quads(list, view, scene, spin, color);
@@ -479,7 +549,7 @@ void vrx_car_quads_add_color(vrx_quad_list *list, const vrx_view *view,
 
 /* ---- Depth sorting --------------------------------------------------- */
 
-enum { ITEM_PANEL, ITEM_TREE, ITEM_GANTRY, ITEM_CAR, ITEM_PROP };
+enum { ITEM_PANEL, ITEM_TREE, ITEM_PROP, ITEM_GANTRY, ITEM_CAR, ITEM_LAMP };
 
 typedef struct item {
     int16_t next;
@@ -490,7 +560,7 @@ typedef struct item {
 
 #define MAX_ITEMS \
     (2 * VRX_SCENERY_MAX_POSTS + VRX_SCENERY_MAX_TREES + 8 + \
-     VRX_SCENE_MAX_OPPONENTS + VRX_PROPS_MAX)
+     VRX_SCENE_MAX_OPPONENTS + VRX_NIGHT_MAX_LAMPS + VRX_PROPS_MAX)
 #define BUCKETS   256 /* 1 m of depth each; the rest shares the last one */
 
 typedef struct post_view {
@@ -505,6 +575,7 @@ enum { GROUP_BEHIND, GROUP_UNDER, GROUP_FRONT, GROUP_COUNT };
 static int g_car_group; /* the player's car; -1 = on the raised road */
 /* Per group: [0] is drawn before the car, [1] after it. */
 static int16_t g_bucket[GROUP_COUNT][2][BUCKETS];
+static uint8_t g_bucket_top[GROUP_COUNT][2]; /* highest one in use */
 static post_view g_posts[2][VRX_SCENERY_MAX_POSTS];
 
 static const vrx_render_scene *g_opp_scene;
@@ -557,11 +628,15 @@ static void draw_opponent(vrx_quad_list *list, const vrx_view *view, int k)
 static void add_item(int group, int after_car, fx32 depth, int type, int side,
                      int index, int length)
 {
-    int16_t *bucket = g_bucket[group][after_car && group == g_car_group];
+    int after = after_car && group == g_car_group;
+    int16_t *bucket = g_bucket[group][after];
     int slot = depth < 0 ? 0 : depth >> 16;
     item *it = &g_items[g_item_count];
 
     slot = slot < BUCKETS ? slot : BUCKETS - 1;
+    if (slot > g_bucket_top[group][after]) {
+        g_bucket_top[group][after] = (uint8_t)slot;
+    }
     it->type = (uint8_t)type;
     it->side = (uint8_t)side;
     it->length = (uint8_t)length;
@@ -621,11 +696,12 @@ typedef struct post_setup {
     int64_t y_cos, y_sin; /* camera height, turned by the pitch */
     fx32 top_y, top_z;    /* foot to top of a post */
     fx32 slack;           /* more than height and pitch can move depth by */
+    fx32 far;             /* not drawn from here on (vrx_night_far) */
     int can_be_behind;
     int relief;           /* posts at their own height, some are walls */
 } post_setup;
 
-enum { POST_LEFT = 1, POST_RIGHT = 2, POST_BEHIND = 4 };
+enum { POST_LEFT = 1, POST_RIGHT = 2, POST_BEHIND = 4, POST_FAR = 8 };
 
 static void posts_setup(const vrx_view *view, post_setup *s,
                         const vrx_raised *raised)
@@ -638,6 +714,7 @@ static void posts_setup(const vrx_view *view, post_setup *s,
     s->top_y = fx32_mul(PANEL_HEIGHT, view->zoom_cos_pitch);
     s->top_z = fx32_mul(PANEL_HEIGHT, view->sin_pitch);
     s->slack = (y < 0 ? -y : y) + VRX_ONE;
+    s->far = view->steep ? INT32_MAX : vrx_night_far();
     s->relief = vrx_track_has_relief();
     if (s->relief) {
         s->slack += raised != NULL ? raised->highest : 8 * VRX_ONE;
@@ -659,22 +736,8 @@ static int post_turn(const vrx_view *view, const post_setup *s,
     out->foot.x = side;
     out->foot.z = ahead;
     return (side < -reach ? POST_LEFT : side > reach ? POST_RIGHT : 0) |
-           (ahead < -s->slack && s->can_be_behind ? POST_BEHIND : 0);
-}
-
-/* Is every post of the group, and with them every panel, certainly outside
- * one of post_turn's planes? */
-static int group_outside(const vrx_view *view, const post_setup *s,
-                         const vrx_scenery_group *g)
-{
-    fx32 x = g->x - view->pos[0], z = g->z - view->pos[2];
-    fx32 side = dot3(x, view->zoom_cos_yaw, z, -view->zoom_sin_yaw, 0, 0);
-    fx32 ahead = dot3(x, view->sin_yaw, z, view->cos_yaw, 0, 0) + g->reach;
-    fx32 depth = (ahead > 0 ? ahead : 0) + s->slack; /* at most */
-    fx32 reach = view->zoom > 0 ? fx32_mul(g->reach, view->zoom) : g->reach;
-
-    return side + reach < -depth || side - reach > depth ||
-           (ahead < -s->slack && s->can_be_behind);
+           (ahead < -s->slack && s->can_be_behind ? POST_BEHIND : 0) |
+           (ahead > s->far ? POST_FAR : 0);
 }
 
 /* Second step. */
@@ -806,7 +869,8 @@ static void collect_panel(const vrx_scenery *scn, const vrx_view *view,
     fx32 depth = (za >> 1) + (zb >> 1);
     int after = depth < car_depth;
 
-    if (a->foot.code & a->top.code & b->foot.code & b->top.code) {
+    if ((a->foot.code & a->top.code & b->foot.code & b->top.code) ||
+        vrx_night_hides(za < zb ? za : zb)) {
         return;
     }
     /* Beside the car the depth of a long panel says little. It hides the car
@@ -836,28 +900,30 @@ static void collect_barrier(const vrx_scenery *scn, const vrx_view *view,
 {
     static uint8_t outside[VRX_SCENERY_MAX_POSTS]; /* planes */
     static uint8_t done[VRX_SCENERY_MAX_POSTS];
-    uint8_t skip[VRX_SCENERY_POST_GROUPS];
     post_setup setup;
     int n = scn->post_count;
     int side, i, d;
+    /* Can the two panels from post i on be in the picture, going by the road
+     * there? Most of the circuit is told apart by this alone. */
+    static uint8_t maybe[VRX_SCENERY_MAX_POSTS];
+    const uint8_t *seen = vrx_road_quads_seen(view);
+    int segments = vrx_track_get()->header.segment_count;
+    int per_post = segments / n;
 
     posts_setup(view, &setup, rv->r);
+    for (i = 0; i < n; i += 2) {
+        int from = i * per_post, to = from + 2 * per_post;
+
+        to = i + 2 < n ? to : segments - 1;
+        maybe[i] = seen[from / VRX_ROAD_CHUNK] | seen[to / VRX_ROAD_CHUNK];
+    }
     for (side = 0; side < 2; side++) {
         const uint8_t *ok = scn->post_ok[side];
         const uint8_t *sides = rv->r != NULL ? rv->r->panel[side] : NULL;
         const fx32 *top = scn->post_top[side];
 
-        for (i = 0; i < n; i += VRX_SCENERY_GROUP_POSTS) {
-            int g = i / VRX_SCENERY_GROUP_POSTS;
-
-            skip[g] = (uint8_t)group_outside(view, &setup,
-                                             &scn->post_group[side][g]);
-        }
         for (i = 0; i < n; i += 2) {
-            /* The first post of a group is also the end of the one before. */
-            if (skip[i / VRX_SCENERY_GROUP_POSTS] &&
-                (i % VRX_SCENERY_GROUP_POSTS != 0 ||
-                 skip[(i > 0 ? i - 1 : n - 1) / VRX_SCENERY_GROUP_POSTS])) {
+            if (!maybe[i] && !maybe[i > 0 ? i - 2 : (n - 1) & ~1]) {
                 continue;
             }
             outside[i] = (uint8_t)post_turn(view, &setup,
@@ -871,7 +937,7 @@ static void collect_barrier(const vrx_scenery *scn, const vrx_view *view,
             int end = i + 2 < n ? i + 2 : 0;
             int group = GROUP_BEHIND, group2 = GROUP_BEHIND, pair;
 
-            if (skip[i / VRX_SCENERY_GROUP_POSTS]) {
+            if (!maybe[i]) {
                 continue;
             }
             if (sides != NULL) {
@@ -927,6 +993,9 @@ static void draw_panel(vrx_quad_list *list, const vrx_scenery *scn,
     const post_view *a = &g_posts[side][i];
     const post_view *b = &g_posts[side][j];
 
+    if (vrx_night_on) {
+        vrx_night_reach_quad(list, &a->foot, &b->foot, &b->top, &a->top, 0);
+    }
     vrx_quad_add(list, &a->foot, &b->foot, &b->top, &a->top,
                  scn->post_top[side][i] != 0 || scn->post_top[side][j] != 0
                      ? VRX_COLOR_CONCRETE
@@ -954,6 +1023,11 @@ static void draw_tree(vrx_quad_list *list, const vrx_view *view,
                          : VRX_COLOR_LEAF_DARK;
     int k;
 
+    if (vrx_night_on) {
+        vrx_view_point(view, t->x, 0, t->z, &v[0]);
+        reach_around(list, view, v[0].x, v[0].z, 4 * VRX_ONE,
+                     VRX_NIGHT_NOBODY);
+    }
     if (view->far) {
         /* Far away (D-CAMSW-4): the crown as one square, from above. */
         for (k = 0; k < 4; k++) {
@@ -993,6 +1067,42 @@ static void draw_tree(vrx_quad_list *list, const vrx_view *view,
     }
 }
 
+/* Street lamp (night races, D-NGT-4): the post turned to the camera, and the
+ * arm over the road, all of it bright. */
+static void draw_lamp(vrx_quad_list *list, const vrx_view *view, int index)
+{
+    const vrx_night_lamp *l;
+    fx32 half = view->zoom > 0 ? fx32_mul(CM(10), view->zoom) : CM(10);
+    vrx_view_vertex v[4];
+    int i;
+
+    (void)vrx_night_lamps(&l);
+    l += index;
+    vrx_view_point(view, l->foot[0], l->foot[1], l->foot[2], &v[0]);
+    vrx_view_point(view, l->foot[0], l->foot[1] + VRX_NIGHT_POST_M,
+                   l->foot[2], &v[3]);
+    v[1] = v[0];
+    v[2] = v[3];
+    v[0].x -= half;
+    v[3].x -= half;
+    v[1].x += half;
+    v[2].x += half;
+    for (i = 0; i < 4; i++) {
+        vrx_view_project(&v[i]);
+    }
+    vrx_quad_add(list, &v[0], &v[1], &v[2], &v[3], VRX_COLOR_GANTRY);
+    for (i = 0; i < 4; i++) {
+        fx32 y = l->foot[1] + VRX_NIGHT_POST_M - (i < 2 ? CM(25) : 0);
+
+        if (i == 0 || i == 3) {
+            vrx_view_point(view, l->foot[0], y, l->foot[2], &v[i]);
+        } else {
+            vrx_view_point(view, l->head[0], y, l->head[1], &v[i]);
+        }
+    }
+    vrx_quad_add(list, &v[0], &v[1], &v[2], &v[3], VRX_COLOR_LAMP);
+}
+
 /* The gantry's own frame: x from the left leg to the right one. */
 static int gantry_frame(const vrx_scenery *scn, const vrx_view *view,
                         vrx_frame *f, fx32 *length)
@@ -1029,21 +1139,36 @@ static void gantry_box(int part, fx32 length, box *b)
                         : length / 3 * (part - 1);
 }
 
+/* Night: the lights that reach a prop. Mountains and most of the others are
+ * out of every light, and then their corners cost nothing. */
+static void reach_prop(vrx_quad_list *list, const vrx_view *view,
+                       const vrx_prop *p)
+{
+    vrx_view_vertex middle;
+
+    vrx_view_point(view, p->x, 0, p->z, &middle);
+    reach_around(list, view, middle.x, middle.z, p->reach, VRX_NIGHT_NOBODY);
+}
+
 static void draw_bucket_list(vrx_quad_list *list, const vrx_view *view,
                              const vrx_scenery *scn, const vrx_frame *gantry,
-                             fx32 gantry_length, const int16_t *bucket)
+                             fx32 gantry_length, int group, int after)
 {
+    const int16_t *bucket = g_bucket[group][after];
     vrx_frame cm;
     int slot, i;
 
     if (g_seen_count > 0) {
         vrx_frame_set_cm(&cm, view);
     }
-    for (slot = BUCKETS - 1; slot >= 0; slot--) {
+    for (slot = g_bucket_top[group][after]; slot >= 0; slot--) {
         for (i = bucket[slot]; i >= 0; i = g_items[i].next) {
             const item *it = &g_items[i];
             box b;
 
+            if (vrx_night_on && it->type >= ITEM_GANTRY) {
+                vrx_night_reach_all(list); /* the others choose their own */
+            }
             switch (it->type) {
             case ITEM_PANEL:
                 draw_panel(list, scn, it->side, it->index, it->length);
@@ -1052,10 +1177,16 @@ static void draw_bucket_list(vrx_quad_list *list, const vrx_view *view,
                 draw_tree(list, view, &scn->tree[it->index]);
                 break;
             case ITEM_PROP:
+                if (vrx_night_on) {
+                    reach_prop(list, view, &scn->props->prop[it->index]);
+                }
                 vrx_prop_quads_add(list, view, &cm, scn->props, it->index);
                 break;
             case ITEM_CAR:
                 draw_opponent(list, view, it->index);
+                break;
+            case ITEM_LAMP:
+                draw_lamp(list, view, it->index);
                 break;
             default:
                 gantry_box(it->index, gantry_length, &b);
@@ -1422,6 +1553,7 @@ static void raised_deck(const raised_draw *d, int k)
         { &g_posts[1][a].foot, &g_posts[1][b].foot }
     };
 
+    vrx_night_reach_all(d->list);
     vrx_road_quads_block(d->list, d->view, a * 2, barrier);
 }
 
@@ -1464,6 +1596,9 @@ static void raised_bank(const raised_draw *d, int from, int to, int side,
     }
     vrx_view_point(d->view, pa->x, 0, pa->z, &va);
     vrx_view_point(d->view, x, 0, z, &vb);
+    if (vrx_night_on) {
+        vrx_night_reach_quad(d->list, ta, tb, &vb, &va, 0);
+    }
     vrx_quad_add(d->list, ta, tb, &vb, &va, VRX_COLOR_EARTH);
 }
 
@@ -1576,11 +1711,11 @@ typedef struct world_draw {
 static void draw_group(const world_draw *w, int group)
 {
     draw_bucket_list(w->list, w->view, w->scn, w->gantry, w->gantry_length,
-                     g_bucket[group][0]);
+                     group, 0);
     if (group == g_car_group) {
         draw_player(w->list, w->view, w->scene, w->spin);
         draw_bucket_list(w->list, w->view, w->scn, w->gantry,
-                         w->gantry_length, g_bucket[group][1]);
+                         w->gantry_length, group, 1);
     }
 }
 
@@ -1608,12 +1743,14 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
         return;
     }
     prof = vrx_prof_enter(VRX_PROF_SCENERY);
+    vrx_night_reach_all(list);
     if (g_apart == NULL) {
         opponents_find(view, near_segment);
     }
     raised_set(&rv, view);
     /* -1 = empty; without a raised road there is one group. */
     memset(g_bucket, 0xFF, rv.r != NULL ? sizeof g_bucket : sizeof g_bucket[0]);
+    memset(g_bucket_top, 0, sizeof g_bucket_top);
     g_item_count = 0;
     cars.count = 0;
     depth_of(view, scene->car_position[0], scene->car_position[2], 0,
@@ -1641,7 +1778,7 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
     vrx_prof_enter(VRX_PROF_SCENERY);
     for (i = 0; i < scn->tree_count; i++) {
         if (depth_of(view, scn->tree[i].x, scn->tree[i].z, 2 * VRX_ONE,
-                     &depth)) {
+                     &depth) && !vrx_night_hides(depth)) {
             group = rv.r != NULL ? group_of(&rv, rv.r->tree[i]) : GROUP_BEHIND;
             after = depth < car_depth;
             depth = behind_props(scn->tree[i].x, scn->tree[i].z, depth, &after);
@@ -1683,6 +1820,22 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
                                 &group);
                 add_item(group, mid.z < car_depth, mid.z, ITEM_GANTRY, 0, i,
                          0);
+            }
+        }
+    }
+
+    if (!view->far) { /* from high up a lamp is less than a pixel */
+        const vrx_night_lamp *lamps;
+        int n = vrx_night_lamps(&lamps);
+
+        for (i = 0; i < n; i++) {
+            if (depth_of(view, lamps[i].foot[0], lamps[i].foot[2],
+                         3 * VRX_ONE, &depth)) {
+                (void)car_block(&rv, lamps[i].foot, &group);
+                after = depth < car_depth;
+                depth = behind_props(lamps[i].foot[0], lamps[i].foot[2], depth,
+                                     &after);
+                add_item(group, after, depth, ITEM_LAMP, 0, i, 0);
             }
         }
     }

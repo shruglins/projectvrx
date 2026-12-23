@@ -42,4 +42,7 @@ done
 rm -f build-saturn/vrx.cue # YAUL does not renew it by itself
 make -C platforms/saturn 2>&1 | tee build-saturn/build.log
 "$YAUL_INSTALL_ROOT/bin/$YAUL_ARCH_SH_PREFIX-size" build-saturn/obj/vrx.elf
+# The sizes above count low work RAM (sat_lwram.h) as bss too.
+end=$(awk '$3 == "___end" { print $1 }' build-saturn/obj/vrx.sym)
+echo "high work RAM free: $((0x06100000 - (0x$end & 0x0FFFFFFF))) bytes"
 ls -l build-saturn/vrx.iso build-saturn/vrx.cue

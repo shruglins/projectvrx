@@ -2,6 +2,7 @@
 
 #include "graphics/vrx_quads.h"
 
+#include "graphics/vrx_night.h"
 #include "math/fx_trig.h"
 
 #define MAX_CORNERS 9 /* 4 + one per clip plane */
@@ -29,6 +30,7 @@ void vrx_view_set(vrx_view *view, const vrx_render_scene *scene)
         pitch = fx_atan2(scene->camera_target[1] - view->pos[1],
                          fx_vec3_len(d));
     }
+    view->yaw = yaw;
     view->sin_yaw = fx_sin(yaw);
     view->cos_yaw = fx_cos(yaw);
     view->sin_pitch = fx_sin(pitch);
@@ -116,13 +118,12 @@ static void place(vrx_view_vertex *v)
  * from those that need the nine tests one by one. */
 static inline void project(vrx_view_vertex *v, fx32 x, fx32 y, fx32 z)
 {
-    /* Half the screen height over the row focal length, rounded up to a sum
-     * of shifts: 0.7031 for 112 / 160 (wide: 0.7305 for 120 / 165). */
+    /* Half the screen height over the row focal length, rounded up: 0.7031
+     * for 112 / 160 (wide: 0.7305 for 120 / 165). */
 #ifdef VRX_SCREEN_WIDE
-    fx32 half = (z >> 1) + (z >> 3) + (z >> 4) + (z >> 5) + (z >> 7) +
-                (z >> 8);
+    fx32 half = (fx32)(((int64_t)z * 47872) >> 16);
 #else
-    fx32 half = (z >> 1) + (z >> 3) + (z >> 4) + (z >> 6);
+    fx32 half = (fx32)(((int64_t)z * 46080) >> 16);
 #endif
     fx32 ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
     int32_t started = 0;
@@ -148,6 +149,7 @@ static inline void project(vrx_view_vertex *v, fx32 x, fx32 y, fx32 z)
         code |= y < -guard ? VRX_CODE_GUARD_BELOW : 0;
     }
     v->code = (uint16_t)code;
+    v->light = VRX_LIGHT_UNKNOWN;
     if (!(code & VRX_CODE_CLIP)) {
         put(v, x, y, vrx_fx32_divide_end(started));
     }
@@ -247,6 +249,19 @@ void vrx_quad_list_init(vrx_quad_list *list, vrx_quad *storage,
     list->capacity = capacity;
     list->count = 0;
     list->dropped = 0;
+    list->lights = 0;
+}
+
+/* Light at a corner. Most corners belong to several quads: worked out for the
+ * first and kept in the corner, which is why the const goes. Every corner is
+ * a variable of the caller's (vrx_view_project wrote to it). */
+unsigned vrx_view_light(const vrx_quad_list *list, const vrx_view_vertex *v)
+{
+    if (v->light == VRX_LIGHT_UNKNOWN) {
+        ((vrx_view_vertex *)v)->light =
+            (uint16_t)vrx_night_level(list->lights, v);
+    }
+    return v->light;
 }
 
 static int emit(vrx_quad_list *list, const vrx_view_vertex *a,
@@ -269,6 +284,14 @@ static int emit(vrx_quad_list *list, const vrx_view_vertex *a,
     q->v[3][0] = d->sx;
     q->v[3][1] = d->sy;
     q->color = (uint16_t)color;
+    if (list->lights == 0) {
+        q->light = vrx_night_unlit; /* by day too */
+    } else {
+        q->light = (uint16_t)(vrx_view_light(list, a) |
+                              vrx_view_light(list, b) << 4 |
+                              vrx_view_light(list, c) << 8 |
+                              vrx_view_light(list, d) << 12);
+    }
     return 1;
 }
 
@@ -300,6 +323,7 @@ static void cross(const vrx_view_vertex *in, fx32 di,
     r->x = in->x + (fx32)(((int64_t)(out->x - in->x) * t) >> 16);
     r->y = in->y + (fx32)(((int64_t)(out->y - in->y) * t) >> 16);
     r->z = in->z + (fx32)(((int64_t)(out->z - in->z) * t) >> 16);
+    r->light = VRX_LIGHT_UNKNOWN;
 }
 
 /* Sutherland-Hodgman against one plane; returns the new corner count. */

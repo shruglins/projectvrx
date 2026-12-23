@@ -12,6 +12,7 @@
 #include "ai/vrx_race.h"
 #include "math/fx32.h"
 #include "physics/vrx_car_tune.h"
+#include "world/vrx_weather.h"
 
 #define VRX_CAREER_YEARS         3
 #define VRX_CAREER_CIRCUITS      3 /* per category */
@@ -50,10 +51,18 @@ typedef struct vrx_career {
                           * race is raced */
     uint16_t total_points[VRX_CAREER_CARS]; /* whole career */
     fx32 damage;       /* 0..VRX_ONE */
+    uint32_t weather_seed; /* the weather of every race (D-RAIN-6) */
 } vrx_career;
 
 /* A new career. A car the category does not allow becomes its first. */
 void vrx_career_new(vrx_career *c, int category, int car, int damage_on);
+
+/* The weather comes from this number, which is saved: a career loaded again
+ * has the same. Any number; a new career starts with 0. */
+void vrx_career_set_weather_seed(vrx_career *c, uint32_t seed);
+
+/* The vrx_weather of race `race`: 70 % dry, 20 % rain, 10 % heavy rain. */
+int vrx_career_weather(const vrx_career *c, int race);
 
 /* Can `car` be picked for the category? Asphalt: the saloons; off-road: the
  * buggy. */
@@ -80,7 +89,8 @@ int vrx_career_repair(vrx_career *c);
 void vrx_career_rival_levels(int car, int races,
                              uint8_t level[VRX_CAREER_AREAS]);
 
-/* The next race on the loaded circuit (vrx_career_circuit): grid, cars,
+/* The next race on the circuit (vrx_career_circuit) loaded in the race's
+ * weather (vrx_career_weather): grid, cars,
  * everyone's upgrades and the player's damage. */
 void vrx_career_race_start(const vrx_career *c, vrx_race *race);
 
@@ -98,7 +108,8 @@ const char *vrx_career_driver(int car);
 
 /* The save: a fixed number of bytes, the same on every machine, with a
  * version and a checksum. A version 1 save, from before the brakes, loads
- * with none bought. Load returns 0 and leaves *c alone when the bytes
+ * with none bought; one from before the rain (version 2) gets its weather
+ * from its checksum. Load returns 0 and leaves *c alone when the bytes
  * are not a good save. */
 #define VRX_CAREER_SAVE_BYTES 64
 void vrx_career_save(const vrx_career *c, uint8_t out[VRX_CAREER_SAVE_BYTES]);
