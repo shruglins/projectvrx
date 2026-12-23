@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "core/vrx_slow_ram.h"
 #include "math/fx_vec3.h"
 #include "world/vrx_track.h"
 
@@ -88,7 +89,7 @@ static int sides_at(const vrx_raised *r, fx32 x, fx32 z)
     return vrx_raised_sides(r, along, across);
 }
 
-void vrx_raised_init(const vrx_scenery *scn)
+VRX_SLOW_CODE void vrx_raised_init(const vrx_scenery *scn)
 {
     const vrx_track *trk = vrx_track_get();
     const vrx_track_segment *segs = vrx_track_segments();

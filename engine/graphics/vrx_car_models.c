@@ -12,6 +12,7 @@
 
 #include "graphics/vrx_car_models.h"
 
+#include "core/vrx_slow_ram.h"
 #include "physics/vrx_physics.h"
 
 #include <stddef.h>
@@ -302,7 +303,7 @@ static void build_decal(const decal_def *d, vrx_car_model *m,
     }
 }
 
-static void build_all(void)
+VRX_SLOW_CODE static void build_all(void)
 {
     int id, i;
 

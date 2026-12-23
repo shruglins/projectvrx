@@ -10,6 +10,7 @@
 
 #include "world/vrx_track.h"
 #include "core/vrx_prof.h"
+#include "core/vrx_slow_ram.h"
 #include "math/fx_trig.h"
 #include "math/fx_vec3.h"
 #include "world/vrx_weather.h"
@@ -367,7 +368,7 @@ static void reverse_segments(uint16_t count)
     }
 }
 
-static uint16_t generate(const vrx_track_cp *cps, const vrx_track_cp_ext *ext,
+VRX_SLOW_CODE static uint16_t generate(const vrx_track_cp *cps, const vrx_track_cp_ext *ext,
                          uint16_t cp_count, const vrx_track_feature *features,
                          uint16_t feature_count, int reversed)
 {

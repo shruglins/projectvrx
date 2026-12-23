@@ -4,6 +4,7 @@
 
 #include <string.h>
 
+#include "core/vrx_slow_ram.h"
 #include "math/fx_vec3.h"
 #include "world/vrx_raised.h"
 #include "world/vrx_track.h"
@@ -137,7 +138,7 @@ static uint32_t scatter(uint32_t n)
     return n ^ (n >> 15);
 }
 
-int vrx_scenery_init(void)
+VRX_SLOW_CODE int vrx_scenery_init(void)
 {
     const vrx_track *trk = vrx_track_get();
     const vrx_track_segment *segs = vrx_track_segments();
@@ -214,14 +215,55 @@ int vrx_scenery_init(void)
     return 1;
 }
 
-void vrx_scenery_add_props(const vrx_props *props)
+#ifdef VRX_SLOW_RAM_HEADER
+/* The tables of all circuits are in the slow memory (D-LOW-1): a copy of the
+ * loaded circuit's, which every picture reads. Room for Trial Mountain, the
+ * largest. */
+#define FAST_PROPS  125
+#define FAST_POINTS 1052
+#define FAST_FACES  709
+
+static VRX_SLOW_CODE const vrx_props *fast_props(const vrx_props *props)
+{
+    static vrx_prop prop[FAST_PROPS];
+    static vrx_prop_point point[FAST_POINTS];
+    static vrx_prop_face face[FAST_FACES];
+    static vrx_props copy;
+    int points = 0, faces = 0, i;
+
+    for (i = 0; i < props->count; i++) {
+        const vrx_prop *p = &props->prop[i];
+        int last_point = p->first_point + p->points;
+        int last_face = p->first_face + p->faces;
+
+        points = last_point > points ? last_point : points;
+        faces = last_face > faces ? last_face : faces;
+    }
+    if (props->count > FAST_PROPS || points > FAST_POINTS ||
+        faces > FAST_FACES) {
+        return props; /* slower, but right */
+    }
+    memcpy(prop, props->prop, (size_t)props->count * sizeof *prop);
+    memcpy(point, props->point, (size_t)points * sizeof *point);
+    memcpy(face, props->face, (size_t)faces * sizeof *face);
+    copy = *props;
+    copy.prop = prop;
+    copy.point = point;
+    copy.face = face;
+    return &copy;
+}
+#else
+#define fast_props(props) (props)
+#endif
+
+VRX_SLOW_CODE void vrx_scenery_add_props(const vrx_props *props)
 {
     int i, k, kept = 0, next = 0;
 
     if (!g_ready) {
         return;
     }
-    g_scenery.props = props;
+    g_scenery.props = fast_props(props);
     for (k = 0; k < props->gaps; k++) {
         const vrx_props_gap *g = &props->gap[k];
 

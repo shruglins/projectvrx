@@ -5,6 +5,7 @@
 #include "sat_check.h"
 #include "sat_game.h"
 #include "sat_host.h"
+#include "sat_low.h"
 #include "sat_lwram.h"
 #include "sat_sky.h"
 #include "sat_slave.h"
@@ -28,6 +29,17 @@ enum {
                               * (D-CRR-13) */
 };
 
+/* Without its second part the program cannot go on (D-LOW-1). */
+static void low_failed(void)
+{
+    dbgio_puts("\n CANNOT READ THE DISC\n\n Please clean it and start again.\n");
+    dbgio_flush();
+    while (true) {
+        vdp2_sync();
+        vdp2_sync_wait();
+    }
+}
+
 int main(void)
 {
     dbgio_init();
@@ -35,6 +47,9 @@ int main(void)
     dbgio_dev_font_load();
     sat_time_init();
     sat_slave_init(); /* the physics runs there (D-S5-33) */
+    if (!sat_low_load()) {
+        low_failed();
+    }
     sat_sound_init();
     sat_sky_init();
     sat_host_init();

@@ -2,6 +2,7 @@
 
 #include "world/vrx_circuits.h"
 
+#include "core/vrx_slow_ram.h"
 #include "physics/vrx_car_params.h"
 
 #include <stddef.h>
@@ -53,7 +54,7 @@ uint16_t vrx_circuit_load(int id)
     return vrx_circuit_load_direction(id, 0);
 }
 
-uint16_t vrx_circuit_load_direction(int id, int reversed)
+VRX_SLOW_CODE uint16_t vrx_circuit_load_direction(int id, int reversed)
 {
     const vrx_circuit *c = vrx_circuit_get(id);
     uint16_t n;
