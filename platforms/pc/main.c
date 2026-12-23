@@ -437,6 +437,21 @@ static vrx_render_scene g_opp_prev[VRX_RACE_MAX_OPPONENTS];
 static vrx_render_scene g_opp_now[VRX_RACE_MAX_OPPONENTS];
 static vrx_render_scene g_opp_draw[VRX_RACE_MAX_OPPONENTS];
 
+static vrx_shadow g_shadow[VRX_RACE_MAX_CARS]; /* D-SHD-1 */
+
+/* The shadows of the cars as drawn: *player and g_opp_draw. */
+static void shadows_from_race(const vrx_race *race,
+                              const vrx_render_scene *player)
+{
+    int i;
+
+    for (i = 0; i < race->car_count; i++) {
+        vrx_shadow_car(&g_shadow[i], i == 0 ? player : &g_opp_draw[i - 1],
+                       vrx_race_segment(race, i));
+    }
+    vrx_render_set_shadows(g_shadow, race->car_count);
+}
+
 static void opponents_from_race(const vrx_race *race, int keep_previous)
 {
     int i;
@@ -1328,6 +1343,7 @@ int main(int argc, char **argv)
                                       &g_opp_draw[k]);
             }
             vrx_render_set_opponents(g_opp_draw, race->car_count - 1);
+            shadows_from_race(race, &scene);
             vrx_night_cars(&scene, g_opp_draw, race->car_count - 1,
                            view_is_overview() && !g_replaying);
             vrx_render_frame(&scene, g_render_fb, &g_render_timings);
