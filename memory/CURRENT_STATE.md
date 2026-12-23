@@ -1,7 +1,15 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 17:29
-Last session by: claude (all features on the Saturn, branch saturn-features)
+Last updated: 2026-12-23 17:46
+Last session by: claude (controls list, branch controls-viewer)
+CONTROLS LIST (owner task 2026-12-23, D-OPT-4, decisions/options.md): CONTROLS
+in the options lists what each key (PC) or button (Saturn) does in a race.
+Branch controls-viewer 6b631e4, local main 0dd05ce merged in; merged into local
+main by fast-forward 2026-12-23 17:46 (owner: "you can merge it to main once you
+finish"); not pushed. PC build + 303 tests + 8 s launch green, Saturn build
+97,544 bytes of high work RAM free, both screens seen in Ymir.
+PC: .worktrees/controls-viewer/build/vrx.exe. Saturn:
+C:/Users/admin/tools/saturn-builds/controls-viewer/vrx.cue.
 SATURN FEATURES (owner task 2026-12-23, D-LOW-1, D-SFT-1..6,
 decisions/saturn_features.md): all seven features on the Saturn too, on branch
 saturn-features dcad64c (from seven-features 97366a5; same worktree). Merged

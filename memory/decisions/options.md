@@ -81,3 +81,7 @@ Branch options-menu, on top of pause-menu 3233851 (not merged itself).
 - Two players: the PC's keys are split (W A S D and arrows); on the Saturn each
   has a pad. The camera, car, circuit and times buttons do nothing there.
 - OPTIONS has four rows now, so the shared list closes up above the key line.
+- Checked (2026-12-23 17:46, 6b631e4, with main 0dd05ce merged in): PC build, all 303 tests (run in
+  parallel parts, not through ctest), 8 s launch; clean Saturn build, 97,544
+  bytes of high work RAM free. Seen: OPTIONS and CONTROLS in Ymir at 352x240,
+  and both of the PC drawn by vrx_menu_render. Not tried with a pad or keys.
