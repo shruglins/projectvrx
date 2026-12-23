@@ -662,7 +662,7 @@ static void layout_weather(page *p)
     int u = p->u, y = p->h * 28 / 100, side = p->w * 31 / 100, i;
     int x = p->w * 6 / 100, bx = p->w * 43 / 100, bw = p->w * 51 / 100;
 
-    heading(p, "ARCADE", "SELECT WEATHER", KEYS_BOTH);
+    heading(p, vrx_menu_mode_label(p->menu), "SELECT WEATHER", KEYS_BOTH);
     vrx_menu_add(p->b, VRX_MENU_FILL, VRX_COLOR_MENU_PANEL, x, y, side, side);
     track_view(p, p->menu->circuit, VRX_COLOR_MENU_TRACK, x + side / 8,
                y + side / 8, side * 3 / 4, side * 3 / 4);

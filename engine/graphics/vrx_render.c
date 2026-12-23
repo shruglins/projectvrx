@@ -132,6 +132,15 @@ static uint32_t g_opp_tick[VRX_RENDER_MAX_OPPONENTS];
 static const vrx_render_scene *g_opp_scene;
 static int g_opp_count;
 
+/* The ghost (D-GHO-3): drawn last, with the depth of the finished picture,
+ * mixed with what was there before it (so its own faces do not add up). */
+#define GHOST_SLOT (VRX_RENDER_MAX_OPPONENTS - 1)
+static const vrx_render_scene *g_ghost;
+static int g_ghost_part; /* of 256 */
+static int g_ghost_pass; /* drawing it now */
+static uint8_t g_ghost_behind[VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT *
+                              VRX_RENDER_BYTES_PER_PIXEL];
+
 /* Visual wheel-spin phase (radians) + the sim tick it was last integrated
  * to (D-S3-28). Float-only, render-core-local: touches no fx32 sim state,
  * so vrx_sim_step determinism is untouched. Reset in vrx_render_init and
@@ -639,6 +648,29 @@ void vrx_render_set_opponents(const vrx_render_scene *cars, int count)
                                                      : count;
 }
 
+void vrx_render_set_ghost(const vrx_render_scene *car, float strength)
+{
+    g_ghost = car;
+    g_ghost_part = strength <= 0.0f ? 0
+                   : strength >= 1.0f ? 256 : (int)(strength * 256.0f);
+}
+
+static void ghost_pixel(size_t off, uint32_t triangle)
+{
+    static const uint8_t tint[3] = { 70, 125, 160 };
+    const uint8_t *own = g_car_rgb[1 + GHOST_SLOT][triangle];
+    int light = (own[0] + own[1] + own[2]) / 6; /* 0..127 */
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        int c = tint[k] + light > 255 ? 255 : tint[k] + light;
+
+        g_fb[off + k] = (uint8_t)((g_ghost_behind[off + k] *
+                                       (256 - g_ghost_part) +
+                                   c * g_ghost_part) >> 8);
+    }
+}
+
 static void vrx_ground_mesh_build(void)
 {
     /* Quad at y=0, x/z in [-192, 192] m (98304 units): large enough that
@@ -724,6 +756,10 @@ static void vrx_render_pixel(S3L_PixelInfo *p)
     size_t off = ((size_t)p->y * VRX_RENDER_WIDTH + p->x) * VRX_RENDER_BYTES_PER_PIXEL;
     int color = VRX_COLOR_COUNT;
 
+    if (g_ghost_pass) {
+        ghost_pixel(off, (uint32_t)p->triangleIndex);
+        return;
+    }
     if (vrx_night_on) {
         g_night_depth[p->y * VRX_RENDER_WIDTH + p->x] =
             pixel_glows(p) ? VRX_NIGHT_GLOW : pixel_distance(p);
@@ -800,6 +836,7 @@ void vrx_render_init(vrx_render_clock_fn now_us)
     memset(g_opp_tick, 0, sizeof g_opp_tick);
     g_opp_scene = NULL;
     g_opp_count = 0;
+    g_ghost = NULL;
 
     /* NOTE: S3L_model3DInit counts are VERTEX and TRIANGLE counts (the
      * library multiplies by 3 internally); passing component counts made
@@ -1576,6 +1613,46 @@ static int car_outside(const render_view *view, float dx, float dz,
     return view->zoom > 1.0f && (side - 4.0f) * view->zoom > depth + 4.0f;
 }
 
+/* The ghost over the finished picture, after the night's light: it is always
+ * seen. The depth buffer is still that of the picture. */
+static void ghost_draw(const render_view *view, const fx32 cam_pos[3],
+                       S3L_Scene s3l_scene)
+{
+    S3L_Model3D *m = &g_models[VRX_MODEL_OPPONENT + GHOST_SLOT];
+    int8_t visible[VRX_MODEL_COUNT];
+    float dx, dy, dz, ahead;
+    int i;
+
+    if (g_ghost == NULL || g_ghost_part == 0 || g_opp_count > GHOST_SLOT) {
+        return;
+    }
+    dx = fx32_to_float(g_ghost->car_position[0] - cam_pos[0]);
+    dy = fx32_to_float(g_ghost->car_position[1] - cam_pos[1]);
+    dz = fx32_to_float(g_ghost->car_position[2] - cam_pos[2]);
+    ahead = view->cos_pitch * (view->sin_yaw * dx + view->cos_yaw * dz) +
+            view->sin_pitch * dy;
+    if (ahead <= -4.0f || car_outside(view, dx, dz, ahead)) {
+        return;
+    }
+    vrx_car_load(g_ghost->car_model, m, g_opp_view[GHOST_SLOT]);
+    vrx_car_spin_build(g_ghost, g_opp_spin[GHOST_SLOT],
+                       &g_opp_tick[GHOST_SLOT]);
+    view_car(view, g_ghost, g_opp_view[GHOST_SLOT], m->vertexCount);
+    vrx_car_colors(g_ghost, VRX_COLOR_CAR, g_car_rgb[1 + GHOST_SLOT],
+                   g_car_glow[1 + GHOST_SLOT]);
+    memcpy(g_ghost_behind, g_fb, sizeof g_ghost_behind);
+    for (i = 0; i < VRX_MODEL_COUNT; i++) {
+        visible[i] = g_models[i].config.visible;
+        g_models[i].config.visible = i == VRX_MODEL_OPPONENT + GHOST_SLOT;
+    }
+    g_ghost_pass = 1;
+    S3L_drawScene(s3l_scene); /* no S3L_newFrame: it clears the depth */
+    g_ghost_pass = 0;
+    for (i = 0; i < VRX_MODEL_COUNT; i++) {
+        g_models[i].config.visible = visible[i];
+    }
+}
+
 void vrx_render_frame(const vrx_render_scene *scene,
                       uint8_t *framebuffer_rgb,
                       vrx_render_timings *timings)
@@ -1800,6 +1877,7 @@ void vrx_render_frame(const vrx_render_scene *scene,
             vrx_night_pixels(framebuffer_rgb, g_night_depth,
                              VRX_RENDER_WIDTH, VRX_RENDER_HEIGHT, &c);
         }
+        ghost_draw(&view, cam_pos, s3l_scene);
     }
 
     t3 = now_us_or_zero();

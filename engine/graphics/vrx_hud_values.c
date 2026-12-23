@@ -76,8 +76,8 @@ void vrx_hud_race_get(vrx_hud_race *out, const struct vrx_race *race)
     out->cars = race->car_count;
     out->laps = race->laps;
     out->lap = race->crossings[0] < 1 ? 1
-               : race->crossings[0] > race->laps ? race->laps
-                                                 : race->crossings[0];
+               : race->laps != 0 && race->crossings[0] > race->laps
+                   ? race->laps : race->crossings[0];
     if (vrx_race_damage_on(race)) {
         out->damage = (int)((vrx_race_damage(race) * (int64_t)100 + 65535) >>
                             16);

@@ -518,6 +518,14 @@ static void set_place(int place, int cars)
     static const char *const ending[] = { "TH", "ST", "ND", "RD" };
     char a[SHOWN], b[SHOWN];
 
+    if (cars < 2) { /* alone: no place */
+        if (g_shown.place[0] != '\0') {
+            rect(9, 80, 10, 40, VRX_HUD_CLEAR);
+            changed(9, 80, 10, 40);
+            g_shown.place[0] = g_shown.cars[0] = '\0';
+        }
+        return;
+    }
     snprintf(a, sizeof a, "%d", place);
     snprintf(b, sizeof b, "/%d", cars);
     if (strcmp(a, g_shown.place) == 0 && strcmp(b, g_shown.cars) == 0) {
@@ -556,7 +564,12 @@ void vrx_hud_panel_race(const vrx_hud_race *race)
         return;
     }
     set_place(race->place, race->cars);
-    snprintf(text, sizeof text, "%d/%d", race->lap % 100, race->laps % 100);
+    if (race->laps == 0) {
+        snprintf(text, sizeof text, "%d", race->lap % 1000);
+    } else {
+        snprintf(text, sizeof text, "%d/%d", race->lap % 100,
+                 race->laps % 100);
+    }
     set_number(&g_lap, VRX_HUD_FONT_LAP, g_shown.lap, text);
     text[0] = '\0';
     if (race->damage >= 0) {

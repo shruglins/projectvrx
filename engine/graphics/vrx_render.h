@@ -66,6 +66,14 @@ void vrx_render_resize(uint32_t width, uint32_t height);
  * VRX_COLOR_OPPONENT + index. */
 #define VRX_RENDER_MAX_OPPONENTS VRX_SCENE_MAX_OPPONENTS
 void vrx_render_set_opponents(const vrx_render_scene *cars, int count);
+
+/* A ghost car (D-GHO-3) drawn over every following frame, translucent and
+ * pale blue, hidden by what stands before it: 0 = nothing of it to 1 = solid.
+ * Of the scene only the car fields and sim_tick are read; it belongs to the
+ * caller and must stay valid. NULL draws none (the default). It takes the
+ * place of the last opponent: not with VRX_RENDER_MAX_OPPONENTS of them. */
+void vrx_render_set_ghost(const vrx_render_scene *car, float strength);
+
 void vrx_render_shutdown(void);
 
 /* Render one frame into framebuffer_rgb: VRX_RENDER_WIDTH *
