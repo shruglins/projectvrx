@@ -346,6 +346,21 @@ static void add_lower(vrx_quad_list *list, const car_draw *c,
     }
 }
 
+/* The door mirrors: before the cabin, but the one on the camera's own side
+ * of its plane after it. */
+static void add_mirrors(vrx_quad_list *list, const car_draw *c, int near_side)
+{
+    int first = c->model->mirror_part, side;
+
+    for (side = 0; first != 0 && side < 2; side++) {
+        fx32 out = side ? c->f->eye.x : -c->f->eye.x;
+
+        if ((out > VRX_CAR_MIRROR_PLANE) == near_side) {
+            add_part(list, c, first + side);
+        }
+    }
+}
+
 /* Upper body and the top parts: plane y = belt_y, and between two top
  * parts the plane z = top_split_z. */
 static void add_upper(vrx_quad_list *list, const car_draw *c)
@@ -354,18 +369,21 @@ static void add_upper(vrx_quad_list *list, const car_draw *c)
     const fx_vec3 *eye = &c->f->eye;
     int above = eye->y > m->belt_y;
     int far_top = VRX_CAR_PART_TOP, near_top = VRX_CAR_PART_TOP + 1;
+    int two_tops = (m->mirror_part ? m->mirror_part : m->part_count) > 3;
 
-    if (m->part_count > 3 && eye->z < m->top_split_z) {
+    if (two_tops && eye->z < m->top_split_z) {
         far_top = VRX_CAR_PART_TOP + 1;
         near_top = VRX_CAR_PART_TOP;
     }
     if (above) {
         add_part(list, c, VRX_CAR_PART_UPPER);
     }
+    add_mirrors(list, c, 0);
     add_part(list, c, far_top);
-    if (m->part_count > 3) {
+    if (two_tops) {
         add_part(list, c, near_top);
     }
+    add_mirrors(list, c, 1);
     if (!above) {
         add_part(list, c, VRX_CAR_PART_UPPER);
     }

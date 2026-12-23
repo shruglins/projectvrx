@@ -20,7 +20,11 @@
  *   - one or two top parts above belt_y (cabin; or windshield and roll bar,
  *     split by the plane z = top_split_z).
  * Decals (lights, grille, cockpit) lie on one face of a part, drawn right
- * after it, 2 cm out (the PC depth buffer needs that much). */
+ * after it, 2 cm out (the PC depth buffer needs that much).
+ *
+ * The saloons are finer meshes (D-CAR-9/10, vrx_car_mesh.h) by the same rules,
+ * with two door mirrors above the belt, outside the planes
+ * x = +-VRX_CAR_MIRROR_PLANE. */
 
 #include <stdint.h>
 
@@ -79,15 +83,18 @@ enum {
     VRX_CAR_PART_UPPER = 1,
     VRX_CAR_PART_TOP = 2, /* first top part: the one with z < top_split_z */
     VRX_CAR_MAX_PARTS = 8,
-    VRX_CAR_MAX_PART_VERTS = 16,
-    VRX_CAR_MAX_PART_FACES = 16,
-    VRX_CAR_MAX_DECALS = 8
+    VRX_CAR_MAX_PART_VERTS = 32, /* at most 32: a bit each in add_part */
+    VRX_CAR_MAX_PART_FACES = 28,
+    VRX_CAR_MAX_DECALS = 16
 };
 
 /* Lower body half width limit (D-CAR-8, owner): the body side, as wide as
  * the upper body. The wheels (0.65-0.85 m out) stand 5 cm out of it; the
  * Saturn draws the wheels on the camera's side cut at this plane. */
 #define VRX_CAR_LOWER_HALF_WIDTH ((fx32)(80 * 65536 / 100))
+
+/* Between the cabin and a door mirror. */
+#define VRX_CAR_MIRROR_PLANE ((fx32)(75 * 65536 / 100))
 
 typedef struct vrx_car_face {
     uint8_t v[4];  /* part vertices, in order round the face; a triangle
@@ -101,8 +108,8 @@ typedef struct vrx_car_face {
 
 typedef struct vrx_car_part {
     uint8_t vert_count, face_count;
-    fx_vec3 vert[VRX_CAR_MAX_PART_VERTS];
-    vrx_car_face face[VRX_CAR_MAX_PART_FACES];
+    const fx_vec3 *vert;
+    const vrx_car_face *face;
 } vrx_car_part;
 
 typedef struct vrx_car_decal {
@@ -113,12 +120,14 @@ typedef struct vrx_car_decal {
 typedef struct vrx_car_model {
     const char *name;
     uint8_t layout;     /* VRX_CAR_LAYOUT_* */
-    uint8_t part_count; /* saloon: 3 or 4; buggy: 7 */
+    uint8_t part_count; /* saloon: 3 or 4, and the mirrors; buggy: 7 */
+    uint8_t mirror_part; /* the left door mirror, the right one follows it;
+                          * 0 = none */
     uint8_t decal_count;
     fx32 fender_y;      /* top of the lower body and wheels, bottom of the
                          * upper body */
     fx32 belt_y;        /* top of the upper body, bottom of the top parts */
-    fx32 top_split_z;   /* between the two top parts (4 parts only) */
+    fx32 top_split_z;   /* between the two top parts (if there are two) */
     fx32 side_x, bumper_z, axle_z; /* buggy planes (see above) */
     fx32 cg_height;     /* centre of mass above the ground at static ride */
     vrx_car_part part[VRX_CAR_MAX_PARTS];
