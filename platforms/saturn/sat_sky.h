@@ -25,6 +25,10 @@ typedef struct sat_sky_load {
 /* SKY.BIN of the disc to video RAM, once, at boot. Needs sat_time_init. */
 void sat_sky_init(void);
 
+/* The picture's colours for the weather that is set: as painted, or a closed
+ * grey sky with little contrast (D-RAIN-4). */
+void sat_sky_colors(void);
+
 /* The part of the sky this view sees, or no sky. Both show together with the
  * next picture. */
 void sat_sky_view(const vrx_view *view);

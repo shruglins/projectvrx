@@ -30,8 +30,8 @@
   ground, marks, grey sky). The table vrx_palette stays the dry one.
 - Grey light: vrx_rain_light, subtracted from the whole picture but not from
   the HUD. On the Saturn the VDP2's colour offset A.
-- The sky picture (D-SKY-1) has to be grey as well: it is on main, not on
-  the commit this branch starts from; done after the merge.
+- The sky picture (D-SKY-1) becomes a closed grey sky by its 256 colours
+  alone (sat_sky_colors): the clouds stay, with little contrast.
 
 ## D-RAIN-5 - The falling rain (2026-12-23 02:47) - by: claude
 

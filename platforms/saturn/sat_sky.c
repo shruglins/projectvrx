@@ -5,6 +5,7 @@
 #include <yaul.h>
 
 #include "sat_cd.h"
+#include "world/vrx_weather.h"
 
 /* Banks 1 and 2 whole. Bank 0 is the HUD's, bank 3 has the back screen and
  * the debug text. */
@@ -24,6 +25,7 @@
 
 static sat_sky_load g_load;
 static bool g_loaded;
+static uint16_t g_clear[COLORS]; /* the picture's colours as painted */
 
 static bool load_picture(void)
 {
@@ -53,6 +55,11 @@ static bool load_picture(void)
         }
         for (i = 0; i < words; i++) {
             g_load.errors += to[i] != sector[i];
+        }
+        if (colors) {
+            for (i = 0; i < COLORS; i++) {
+                g_clear[i] = sector[i];
+            }
         }
         g_load.bytes += SAT_CD_SECTOR_BYTES;
     }
@@ -85,6 +92,30 @@ void sat_sky_init(void)
         g_loaded = load_picture();
     }
     g_load.ms = sat_cd_ms();
+}
+
+void sat_sky_colors(void)
+{
+    volatile uint16_t *cram = (volatile uint16_t *)PALETTE;
+    bool wet = vrx_weather_get() != VRX_WEATHER_DRY;
+    uint32_t i;
+
+    if (!g_loaded) {
+        return;
+    }
+    for (i = 0; i < COLORS; i++) {
+        uint16_t c = g_clear[i];
+
+        if (wet && i != 0) { /* colour 0 is the see-through one */
+            unsigned light = ((c & 31u) * 2u + (c >> 5 & 31u) * 5u +
+                              (c >> 10 & 31u)) / 8u;
+            unsigned grey = 9u + light * 13u / 31u;
+
+            c = (uint16_t)(0x8000u | (grey + 2u) << 10 | (grey + 1u) << 5 |
+                           grey);
+        }
+        cram[i] = c;
+    }
 }
 
 void sat_sky_view(const vrx_view *view)

@@ -6,8 +6,8 @@ RAIN (owner task 2026-12-22, D-RAIN-1..8, decisions/rain.md): branch
 rain-weather from 9c139f5, not merged, not pushed. Grip, colours, menus,
 career draw, replay, sound, PC streaks and the Saturn's rain layer are
 written; all tests pass in a Linux container. NOT built on Windows or for the
-Saturn yet, never seen in Ymir. Local main has the sky and the brake lights
-since: merge main into this branch first, then the grey sky (D-RAIN-4).
+Saturn yet, never seen in Ymir. Local main
+f36d662 (sky, brake lights) is merged into it; the sky is grey in rain.
 SATURN SKY (owner task 2026-12-22, D-SKY-1..2, decisions/sky.md): branch
 saturn-sky-background (code cb55ea2, 8cbb823), merged into local main by a merge
 commit 2026-12-23 00:27 (owner: "merge"); main NOT pushed. Not built together with

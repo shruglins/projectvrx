@@ -517,6 +517,7 @@ static void game_init(int cars, int laps)
     vrx_weather_set(weather_next()); /* the road takes its grip from it */
     vrx_circuit_load(g_circuit);
     sat_video_colors();
+    sat_sky_colors();
     if (g_replaying) {
         vrx_replay_rewind(&g_replay, &g_race);
         memset(g_opp_spin, 0, sizeof g_opp_spin);
@@ -736,8 +737,8 @@ static void draw_world(void)
     view.back = looks_back();
     vrx_road_marks_both_ways(view.back || g_replaying);
     sat_video_horizon(vrx_view_horizon(&view));
-    sat_sky_view(&view);
     sat_rain_view(&view, g_shown_sim.vehicle.velocity, g_ticks_due);
+    sat_sky_view(&view);
     {
         /* Off-road marks go with the road (D-OFFM-1). */
         int n = vrx_track_get()->header.segment_count;
@@ -911,8 +912,8 @@ static void clear_picture(void)
 {
     sound_off();
     sat_hud_show(false);
-    sat_sky_hide();
     sat_rain_hide();
+    sat_sky_hide();
     sat_video_begin();
     sat_video_draw();
     sat_video_show();
@@ -1026,8 +1027,8 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
     saved = menu.career_changes;
     (void)vrx_car_model_get(0); /* builds the models now, not in a picture */
     sat_hud_show(false);
-    sat_sky_hide();
     sat_rain_hide();
+    sat_sky_hide();
     dbgio_puts("\x1b[H\x1b[2J");
     g_line_chars = 0;
     dbgio_flush();
