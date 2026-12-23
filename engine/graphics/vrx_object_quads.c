@@ -10,6 +10,7 @@
 #include "graphics/vrx_night.h"
 #include "graphics/vrx_prop_quads.h"
 #include "graphics/vrx_road_quads.h"
+#include "graphics/vrx_shadow.h"
 #include "math/fx_mat3.h"
 #include "math/fx_trig.h"
 #include "physics/vrx_physics.h"
@@ -479,9 +480,10 @@ static void car_far(vrx_quad_list *list, const vrx_view *view,
 #define DARK_WHEELS ((fx32)(12 * 65536))
 #define LIT_WHEELS  ((fx32)(24 * 65536))
 
+/* owner: the number of the car, whose own headlights do not light it. */
 static void car_quads(vrx_quad_list *list, const vrx_view *view,
                       const vrx_render_scene *scene,
-                      const vrx_car_spin *spin, vrx_color color)
+                      const vrx_car_spin *spin, vrx_color color, int owner)
 {
     fx_mat3 R = fx_mat3_from_euler(scene->car_yaw, scene->car_pitch,
                                    scene->car_roll);
@@ -498,12 +500,8 @@ static void car_quads(vrx_quad_list *list, const vrx_view *view,
     c.no_wheels = 0;
     c.lit = 0;
     if (vrx_night_on) {
-        int lights = reach_around(
-            list, view, f.m[3], f.m[11], 3 * VRX_ONE,
-            color >= VRX_COLOR_OPPONENT &&
-                    color < VRX_COLOR_OPPONENT + VRX_SCENE_MAX_OPPONENTS
-                ? (int)(color - VRX_COLOR_OPPONENT) + 1
-                : 0);
+        int lights = reach_around(list, view, f.m[3], f.m[11], 3 * VRX_ONE,
+                                  owner);
 
         c.no_wheels = f.m[11] > (lights == 0 ? DARK_WHEELS : LIT_WHEELS);
         if (lights != 0) {
@@ -532,9 +530,9 @@ static void car_quads(vrx_quad_list *list, const vrx_view *view,
     }
 }
 
-void vrx_car_quads_add_color(vrx_quad_list *list, const vrx_view *view,
-                             const vrx_render_scene *scene,
-                             const vrx_car_spin *spin, vrx_color color)
+static void car_add(vrx_quad_list *list, const vrx_view *view,
+                    const vrx_render_scene *scene, const vrx_car_spin *spin,
+                    vrx_color color, int owner)
 {
     int prof = vrx_prof_enter(VRX_PROF_CARS);
 
@@ -542,9 +540,86 @@ void vrx_car_quads_add_color(vrx_quad_list *list, const vrx_view *view,
         vrx_night_reach_all(list);
         car_far(list, view, scene, color);
     } else {
-        car_quads(list, view, scene, spin, color);
+        car_quads(list, view, scene, spin, color, owner);
     }
     vrx_prof_leave(prof);
+}
+
+void vrx_car_quads_add_color(vrx_quad_list *list, const vrx_view *view,
+                             const vrx_render_scene *scene,
+                             const vrx_car_spin *spin, vrx_color color)
+{
+    car_add(list, view, scene, spin, color,
+            color >= VRX_COLOR_OPPONENT &&
+                    color < VRX_COLOR_OPPONENT + VRX_SCENE_MAX_OPPONENTS
+                ? (int)(color - VRX_COLOR_OPPONENT) + 1
+                : 0);
+}
+
+static const vrx_car_looks *g_looks;
+
+void vrx_object_quads_set_looks(const vrx_car_looks *looks)
+{
+    g_looks = looks;
+}
+
+/* The shadow (vrx_shadow.h) goes right before its car: with the car's place
+ * in the order it is over the road, a raised one too. From SHADOW_FAR on
+ * only the middle one of its three quads. */
+#define SHADOW_FAR ((fx32)(20 * 65536))
+
+static void shadow_add(vrx_quad_list *list, const vrx_view *view,
+                       const vrx_render_scene *scene, int segment)
+{
+    static const uint8_t face[3][4] = {
+        { 7, 2, 3, 6 }, { 0, 1, 2, 7 }, { 6, 3, 4, 5 }
+    };
+    fx32 corner[VRX_SHADOW_CORNERS][3];
+    vrx_view_vertex v[VRX_SHADOW_CORNERS];
+    vrx_shadow shadow;
+    int i, faces;
+
+    vrx_view_point(view, scene->car_position[0], scene->car_position[1],
+                   scene->car_position[2], &v[0]);
+    if (v[0].z < -4 * VRX_ONE) {
+        return;
+    }
+    faces = v[0].z > SHADOW_FAR ? 1 : 3;
+    vrx_shadow_car(&shadow, scene, segment);
+    vrx_shadow_corners(&shadow, corner);
+    for (i = 0; i < VRX_SHADOW_CORNERS; i++) {
+        if (faces == 3 || i == 7 || i == 2 || i == 3 || i == 6) {
+            vrx_view_point(view, corner[i][0], corner[i][1], corner[i][2],
+                           &v[i]);
+        }
+    }
+    for (i = 0; i < faces; i++) {
+        vrx_quad_add(list, &v[face[i][0]], &v[face[i][1]], &v[face[i][2]],
+                     &v[face[i][3]],
+                     (uint16_t)(VRX_COLOR_MENU_BLACK | VRX_COLOR_MESH));
+    }
+}
+
+/* Car k of the picture: 0 = the scene's. */
+static void car_look(vrx_quad_list *list, const vrx_view *view,
+                     const vrx_render_scene *scene, const vrx_car_spin *spin,
+                     int k)
+{
+    unsigned color = g_looks != NULL ? g_looks->color[k]
+                     : k == 0        ? VRX_COLOR_CAR
+                                     : VRX_COLOR_OPPONENT + (unsigned)k - 1u;
+    int first;
+
+    /* The road is as good as black at night. */
+    if (g_looks != NULL && g_looks->segment[k] >= 0 && !view->far &&
+        !vrx_night_on) {
+        shadow_add(list, view, scene, g_looks->segment[k]);
+    }
+    first = list->count;
+    car_add(list, view, scene, spin, VRX_COLOR_BASE(color), k);
+    for (; (color & VRX_COLOR_MESH) != 0 && first < list->count; first++) {
+        list->quads[first].color |= VRX_COLOR_MESH;
+    }
 }
 
 /* ---- Depth sorting --------------------------------------------------- */
@@ -612,7 +687,7 @@ static void draw_player(vrx_quad_list *list, const vrx_view *view,
                         const vrx_car_spin *spin)
 {
     if (!leave_gap(list, 0)) {
-        vrx_car_quads_add(list, view, scene, spin);
+        car_look(list, view, scene, spin, 0);
     }
 }
 
@@ -621,8 +696,7 @@ static void draw_opponent(vrx_quad_list *list, const vrx_view *view, int k)
     if (leave_gap(list, k + 1)) {
         return;
     }
-    vrx_car_quads_add_color(list, view, &g_opp_scene[k], &g_opp_spin[k],
-                            (vrx_color)(VRX_COLOR_OPPONENT + k));
+    car_look(list, view, &g_opp_scene[k], &g_opp_spin[k], k + 1);
 }
 
 static void add_item(int group, int after_car, fx32 depth, int type, int side,
@@ -1429,13 +1503,12 @@ void vrx_cars_apart_draw(vrx_cars_apart *apart, const vrx_view *view,
     int k;
 
     apart->first[0] = apart->list.count;
-    vrx_car_quads_add(&apart->list, view, scene, spin);
+    car_look(&apart->list, view, scene, spin, 0);
     for (k = 0; k < VRX_SCENE_MAX_OPPONENTS; k++) {
         apart->first[k + 1] = apart->list.count;
         if (k < g_opp_count && g_opp_shows[k]) {
-            vrx_car_quads_add_color(&apart->list, view, &g_opp_scene[k],
-                                    &g_opp_spin[k],
-                                    (vrx_color)(VRX_COLOR_OPPONENT + k));
+            car_look(&apart->list, view, &g_opp_scene[k], &g_opp_spin[k],
+                     k + 1);
         }
     }
     apart->first[VRX_CARS_APART_MAX] = apart->list.count;

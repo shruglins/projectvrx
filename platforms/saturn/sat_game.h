@@ -11,11 +11,13 @@
  * menu (continue, restart, quit, D-PAU-1), or after the finish on to the
  * result, which comes by itself after 5 s (D-CRR-10); L alone (on release) the next camera
  * (D-CAMSW-1); Y the next car. With L held: Y the next circuit and a new
- * race on it, X the stage times, R or Z the determinism check. */
+ * race on it, X the stage times, R or Z the determinism check. With MANUAL
+ * in the options the D-pad's up and down shift the gears (D-SFT-1). Pad 2 is
+ * the second player's (D-SFT-4), and works the menus too. */
 
 #include <stdbool.h>
 
-/* The pre-race menus (D-MENU-1..3), then drive with the pad. Career races
+/* The intro and the title (D-SHOW-1), the pre-race menus (D-MENU-1..3), then drive with the pad. Career races
  * (D-CRR-4) and arcade races go back to the menus after each one. Never
  * returns.
  *
@@ -60,5 +62,16 @@ void sat_game_run_race_camera(int circuit, int mode, unsigned seconds,
  * worked by a clock instead of the pad, then its replay from the trackside
  * cameras, and whether both ended the same. */
 void sat_game_run_replay(int circuit, unsigned seconds);
+
+/* The newer parts for pictures and times (D-SFT-5), without a pad and
+ * without the saves: a race of two players, a time trial (both `seconds`
+ * long, 0 = 15, with the test driver), the intro (then the title and the
+ * demo in turns, without an end), the title, a demo, the podium. */
+enum { SAT_FEATURE_TWO, SAT_FEATURE_TIME_TRIAL, SAT_FEATURE_INTRO,
+       SAT_FEATURE_TITLE, SAT_FEATURE_DEMO, SAT_FEATURE_PODIUM,
+       /* A time trial of 10 s or more, then its ghost and the records
+        * saved and loaded (in the runner's own copy of the saves). */
+       SAT_FEATURE_SAVES };
+void sat_game_run_feature(int kind, int circuit, unsigned seconds, int night);
 
 #endif /* VRX_SAT_GAME_H */

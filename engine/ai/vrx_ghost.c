@@ -42,6 +42,19 @@ void vrx_ghost_run_begin(vrx_ghost_run *run)
     }
 }
 
+/* A copy without the samples that are not used: a whole one takes too long
+ * for a picture on the Saturn. */
+static void copy(vrx_ghost *to, const vrx_ghost *from)
+{
+    to->ticks = from->ticks;
+    to->track_hash = from->track_hash;
+    to->segments = from->segments;
+    to->count = from->count;
+    memcpy(to->reached, from->reached,
+           from->segments * sizeof from->reached[0]);
+    memcpy(to->sample, from->sample, from->count * sizeof from->sample[0]);
+}
+
 static void add_sample(vrx_ghost *g, const vrx_vehicle_state *body)
 {
     vrx_ghost_sample *s = &g->sample[g->count++];
@@ -77,7 +90,7 @@ static int lap_done(vrx_ghost_run *run, uint32_t ticks,
         run->lap.reached[run->progress] = (uint16_t)ticks;
     }
     run->lap.ticks = ticks;
-    run->best = run->lap;
+    copy(&run->best, &run->lap);
     run->lap.ticks = 0;
     run->improved = 1;
     return 1;
@@ -299,6 +312,289 @@ int vrx_ghost_load(vrx_ghost *g, uint32_t key, const uint8_t *in,
             s->suspension[k] = *p++;
         }
     }
+    g->ticks = ticks;
+    return 1;
+}
+
+/* ---- The small save (D-SFT-3) -------------------------------------------
+ *
+ * Five poses a second. A position is what is left when the car would have
+ * gone on as in the step before; the same rounded values go into the next
+ * guess here and there, so errors do not add up. */
+
+#define PACK_MAGIC  0x56525850u /* "VRXP" */
+#define PACK_HEADER 60u
+#define PACK_STEP   3 /* samples */
+#define PACK_BYTES  6u
+#define PACK_TICKS  ((uint32_t)(PACK_STEP * VRX_GHOST_EVERY))
+
+/* Units of a position: 1/32 m, height 1/64 m. */
+static const uint8_t g_unit[3] = { 11, 10, 11 };
+
+typedef struct pack_state {
+    int32_t at[3], step[3];
+    int32_t yaw, turn; /* 1024 = one turn */
+} pack_state;
+
+static int32_t wrap(int32_t yaw)
+{
+    return ((yaw + 512) & 1023) - 512;
+}
+
+static int32_t limit(int32_t x)
+{
+    return x < -127 ? -127 : x > 127 ? 127 : x;
+}
+
+static void pack_start(pack_state *s, const vrx_ghost_sample *a)
+{
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        s->at[k] = a->position[k] >> g_unit[k];
+        s->step[k] = 0;
+    }
+    s->yaw = a->rotation[0] >> 6;
+    s->turn = 0;
+}
+
+/* On by one step: rest[0..2] of the position, rest[3] of the yaw. */
+static void pack_next(pack_state *s, const int8_t rest[4])
+{
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        s->step[k] += rest[k];
+        s->at[k] += s->step[k];
+    }
+    s->turn = wrap(s->turn + rest[3]);
+    s->yaw = (s->yaw + s->turn) & 1023;
+}
+
+static uint8_t *put_pose(uint8_t *p, const vrx_ghost_sample *s)
+{
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        p = put32(p, (uint32_t)s->position[k]);
+    }
+    for (k = 0; k < 3; k++) {
+        p = put16(p, s->rotation[k]);
+    }
+    return p;
+}
+
+static void get_pose(const uint8_t **p, vrx_ghost_sample *s)
+{
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        s->position[k] = (fx32)get32(p);
+    }
+    for (k = 0; k < 3; k++) {
+        s->rotation[k] = (fx_turn)get16(p);
+    }
+}
+
+uint32_t vrx_ghost_pack(const vrx_ghost *g, uint32_t key, uint32_t serial,
+                        uint8_t out[VRX_GHOST_PACK_MAX])
+{
+    uint32_t steps, i;
+    uint8_t *p = out;
+    pack_state s;
+    int k;
+
+    if (g->ticks == 0) {
+        return 0;
+    }
+    steps = (g->ticks - 1u) / PACK_TICKS;
+    if (PACK_HEADER + PACK_BYTES * steps + 4u > VRX_GHOST_PACK_MAX) {
+        return 0;
+    }
+    p = put32(p, PACK_MAGIC);
+    p = put32(p, SAVE_VERSION << 24 | (key & 0xFFFFFFu));
+    p = put32(p, serial);
+    p = put32(p, g->track_hash);
+    p = put32(p, g->ticks);
+    for (k = 0; k < 4; k++) {
+        *p++ = g->sample[0].suspension[k];
+    }
+    p = put_pose(p, &g->sample[0]);
+    p = put_pose(p, &g->sample[g->count - 1]);
+    pack_start(&s, &g->sample[0]);
+    for (i = 1; i <= steps; i++) {
+        const vrx_ghost_sample *a = &g->sample[i * PACK_STEP];
+        int8_t rest[4];
+
+        for (k = 0; k < 3; k++) {
+            rest[k] = (int8_t)limit((a->position[k] >> g_unit[k]) - s.at[k] -
+                                    s.step[k]);
+        }
+        rest[3] = (int8_t)limit(wrap((a->rotation[0] >> 6) - s.yaw - s.turn));
+        pack_next(&s, rest);
+        for (k = 0; k < 4; k++) {
+            *p++ = (uint8_t)rest[k];
+        }
+        for (k = 1; k < 3; k++) {
+            *p++ = (uint8_t)limit((int16_t)a->rotation[k] >> 7);
+        }
+    }
+    p = put32(p, checksum(out, (uint32_t)(p - out)));
+    return (uint32_t)(p - out);
+}
+
+int vrx_ghost_packed(const uint8_t *in, uint32_t size, uint32_t *key,
+                     uint32_t *serial)
+{
+    const uint8_t *p = in, *check = in + size - 4;
+    uint32_t version;
+
+    if (size < PACK_HEADER + 4u || size > VRX_GHOST_PACK_MAX ||
+        get32(&p) != PACK_MAGIC) {
+        return 0;
+    }
+    version = get32(&p);
+    if (version >> 24 != SAVE_VERSION ||
+        get32(&check) != checksum(in, size - 4u)) {
+        return 0;
+    }
+    *key = version & 0xFFFFFFu;
+    *serial = get32(&p);
+    return 1;
+}
+
+/* A sample `num` of `den` of the way from a to b. */
+static void mix(vrx_ghost_sample *to, const vrx_ghost_sample *a,
+                const vrx_ghost_sample *b, int num, int den)
+{
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        int turn = (int16_t)(fx_turn)(b->rotation[k] - a->rotation[k]);
+
+        to->position[k] = between(a->position[k], b->position[k], num, den);
+        to->rotation[k] = (fx_turn)(a->rotation[k] + turn * num / den);
+    }
+}
+
+/* The two samples between b and c on a smooth line through a, b, c, d. */
+static void smooth(vrx_ghost_sample *to, const vrx_ghost_sample *a,
+                   const vrx_ghost_sample *b, const vrx_ghost_sample *c,
+                   const vrx_ghost_sample *d)
+{
+    int k;
+
+    mix(&to[0], b, c, 1, 3);
+    mix(&to[1], b, c, 2, 3);
+    for (k = 0; k < 3; k++) {
+        int64_t pa = a->position[k], pb = b->position[k];
+        int64_t pc = c->position[k], pd = d->position[k];
+
+        to[0].position[k] = (fx32)((-4 * pa + 42 * pb + 18 * pc - 2 * pd) /
+                                   54);
+        to[1].position[k] = (fx32)((-2 * pa + 18 * pb + 42 * pc - 4 * pd) /
+                                   54);
+    }
+}
+
+/* When the poses pass each segment. */
+static void find_reached(vrx_ghost *g, const vrx_track *trk)
+{
+    int n = g->segments, hint = -1, progress = 0, i;
+    uint32_t before = 0;
+
+    g->reached[0] = 0;
+    for (i = 0; i < g->count; i++) {
+        uint32_t t = i + 1 < g->count ? (uint32_t)i * VRX_GHOST_EVERY
+                                      : g->ticks;
+        vrx_track_hit hit;
+        int along, steps, k;
+
+        if (!vrx_track_detect(g->sample[i].position, hint, &hit)) {
+            break;
+        }
+        hint = hit.segment;
+        along = (hint - trk->checkpoints[0] + n) % n;
+        steps = along - progress;
+        if (steps > 0 && steps <= n / 8) {
+            for (k = 1; k <= steps; k++) {
+                g->reached[progress + k] =
+                    (uint16_t)(before + (t - before) * (uint32_t)k /
+                                            (uint32_t)steps);
+            }
+            progress = along;
+            before = t;
+        }
+    }
+    while (++progress < n) {
+        g->reached[progress] = (uint16_t)g->ticks;
+    }
+}
+
+int vrx_ghost_unpack(vrx_ghost *g, uint32_t key, const uint8_t *in,
+                     uint32_t size)
+{
+    const vrx_track *trk = vrx_track_get();
+    const uint8_t *p = in + 12;
+    uint32_t found, serial, ticks, steps, i;
+    vrx_ghost_sample *at = g->sample, *end;
+    pack_state s;
+    int k;
+
+    g->ticks = 0;
+    if (trk == NULL || !vrx_ghost_packed(in, size, &found, &serial) ||
+        found != (key & 0xFFFFFFu) || get32(&p) != track_hash(trk)) {
+        return 0;
+    }
+    ticks = get32(&p);
+    steps = ticks == 0 ? 0 : (ticks - 1u) / PACK_TICKS;
+    if (ticks == 0 || ticks > VRX_GHOST_MAX_TICKS ||
+        size != PACK_HEADER + PACK_BYTES * steps + 4u) {
+        return 0;
+    }
+    g->track_hash = track_hash(trk);
+    g->segments = trk->header.segment_count;
+    g->count = (uint16_t)((ticks + VRX_GHOST_EVERY - 1u) / VRX_GHOST_EVERY +
+                          1u);
+    end = &at[g->count - 1];
+    for (i = 0; i < g->count; i++) {
+        at[i].steering = 0;
+        for (k = 0; k < 4; k++) {
+            at[i].suspension[k] = p[k];
+        }
+    }
+    p += 4;
+    get_pose(&p, &at[0]);
+    get_pose(&p, end);
+    pack_start(&s, &at[0]);
+    for (i = 1; i <= steps; i++) {
+        vrx_ghost_sample *to = &at[i * PACK_STEP];
+        int8_t rest[4];
+
+        for (k = 0; k < 4; k++) {
+            rest[k] = (int8_t)*p++;
+        }
+        pack_next(&s, rest);
+        for (k = 0; k < 3; k++) {
+            to->position[k] = (fx32)((uint32_t)s.at[k] << g_unit[k]);
+        }
+        to->rotation[0] = (fx_turn)(s.yaw << 6);
+        for (k = 1; k < 3; k++) {
+            to->rotation[k] = (fx_turn)((int8_t)*p++ * 128);
+        }
+    }
+    for (i = 0; i < steps; i++) {
+        vrx_ghost_sample *b = &at[i * PACK_STEP], *c = b + PACK_STEP;
+
+        smooth(b + 1, i > 0 ? b - PACK_STEP : b, b, c,
+               i + 2 <= steps ? c + PACK_STEP : c);
+    }
+    for (i = steps * PACK_STEP + 1; i + 1 < g->count; i++) {
+        mix(&at[i], &at[steps * PACK_STEP], end,
+            (int)(i * VRX_GHOST_EVERY - steps * PACK_TICKS),
+            (int)(ticks - steps * PACK_TICKS));
+    }
+    find_reached(g, trk);
     g->ticks = ticks;
     return 1;
 }

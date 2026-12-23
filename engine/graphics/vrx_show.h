@@ -4,7 +4,7 @@
 /* Presentation (D-SHOW-1..3): the parts of the intro, the title screen, the
  * demo and the podium that are not a window or a clock. Integers only, no
  * heap, no I/O, no buffers of its own. The PC uses it (platforms/pc/
- * pc_show.c); the Saturn does not build it yet. */
+ * pc_show.c) and so does the Saturn. */
 
 #include <stdint.h>
 

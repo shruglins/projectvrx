@@ -64,6 +64,7 @@ ENGINE_SRCS := \
 	engine/graphics/vrx_tv_camera.c \
 	engine/graphics/vrx_overview_fx.c \
 	engine/graphics/vrx_pause.c \
+	engine/graphics/vrx_shadow.c \
 	engine/graphics/vrx_hud_panel.c \
 	engine/graphics/vrx_hud_digits.c \
 	engine/audio/vrx_sound.c \
@@ -74,6 +75,7 @@ ENGINE_SRCS := \
 LOW_SRCS := \
 	sat_menu.c \
 	sat_save.c \
+	sat_text.c \
 	$(ROOT)/engine/world/track_circuit_v1.c \
 	$(ROOT)/engine/world/track_offroad_8.c \
 	$(ROOT)/engine/world/track_sidewinder.c \
@@ -88,7 +90,10 @@ LOW_SRCS := \
 	$(ROOT)/engine/graphics/vrx_menu_records.c \
 	$(ROOT)/engine/graphics/vrx_menu_two.c \
 	$(ROOT)/engine/career/vrx_career.c \
-	$(ROOT)/engine/career/vrx_records.c
+	$(ROOT)/engine/career/vrx_records.c \
+	$(ROOT)/engine/ai/vrx_ghost.c \
+	$(ROOT)/engine/ai/vrx_two.c \
+	$(ROOT)/engine/graphics/vrx_show.c
 
 SH_SRCS := \
 	main.c \

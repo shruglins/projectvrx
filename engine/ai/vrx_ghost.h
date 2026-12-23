@@ -5,7 +5,7 @@
  * several a second, and the tick it reached every segment of the track. It
  * is not a simulation: it touches nothing, and an old ghost stays right when
  * the physics change. Integer only, no heap, no I/O. The structs are large
- * and the caller's; only the PC builds this file so far. */
+ * and the caller's. */
 
 #include <stdint.h>
 
@@ -72,6 +72,20 @@ int vrx_ghost_pose(const vrx_ghost *ghost, uint32_t tick,
 uint32_t vrx_ghost_save(const vrx_ghost *ghost, uint32_t key, uint8_t *out);
 int vrx_ghost_load(vrx_ghost *ghost, uint32_t key, const uint8_t *in,
                    uint32_t size);
+
+/* The same for the Saturn's small backup RAM (D-SFT-3): five poses a second,
+ * 30 bytes a second in all, without the steering. `serial` tells newer saves
+ * from older ones. Pack returns 0 without a ghost or for a lap too long,
+ * over 134 s. Unpack needs the ghost's circuit loaded, and works out when
+ * the ghost reached each segment. */
+#define VRX_GHOST_PACK_MAX 4096
+uint32_t vrx_ghost_pack(const vrx_ghost *ghost, uint32_t key, uint32_t serial,
+                        uint8_t out[VRX_GHOST_PACK_MAX]);
+int vrx_ghost_unpack(vrx_ghost *ghost, uint32_t key, const uint8_t *in,
+                     uint32_t size);
+/* Is it a good save, and of what? */
+int vrx_ghost_packed(const uint8_t *in, uint32_t size, uint32_t *key,
+                     uint32_t *serial);
 
 /* Where records and ghosts of a circuit are kept: the reversed circuits come
  * after the others. */

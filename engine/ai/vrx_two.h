@@ -1,10 +1,9 @@
 #ifndef VRX_AI_VRX_TWO_H
 #define VRX_AI_VRX_TWO_H
 
-/* A race of two people against each other and four opponents (D-TWO-1).
+/* A race of two people against each other and opponents (D-TWO-1).
  * Person 0 is the race's player, person 1 drives car 1; both have the full
- * physics. The caller keeps the state (large: PC only so far). No heap, no
- * I/O. */
+ * physics. The caller keeps the state. No heap, no I/O. */
 
 #include <stdint.h>
 
@@ -23,6 +22,9 @@ typedef struct vrx_two {
 /* On the grid of the loaded circuit `circuit`, both at the back. A car the
  * circuit does not allow becomes the next one it does. */
 void vrx_two_start(vrx_two *t, int circuit, int car1, int car2);
+/* The same with `count` cars instead of six (the Saturn's four, D-SFT-4). */
+void vrx_two_start_cars(vrx_two *t, int circuit, int car1, int car2,
+                        int count);
 
 void vrx_two_step(vrx_two *t, const vrx_sim_input input[2]);
 

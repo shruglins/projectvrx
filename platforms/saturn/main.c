@@ -25,8 +25,9 @@ enum {
     COMMAND_MENU = 6,
     COMMAND_CAMERA_RACE = 7, /* circuit, camera, seconds, night, weather,
                               * high-res (D-CAMSW-4, D-NGT-5, D-NGT-7) */
-    COMMAND_REPLAY = 8       /* circuit, seconds, weather, high-res
+    COMMAND_REPLAY = 8,      /* circuit, seconds, weather, high-res
                               * (D-CRR-13) */
+    COMMAND_FEATURE = 9      /* SAT_FEATURE_*, circuit, seconds, night */
 };
 
 /* Without its second part the program cannot go on (D-LOW-1). */
@@ -82,6 +83,10 @@ int main(void)
         sat_game_set_high_res(sat_host_command(4) != 0);
         sat_game_set_weather(sat_host_command(3));
         sat_game_run_replay(sat_host_command(1), sat_host_command(2));
+        break;
+    case COMMAND_FEATURE:
+        sat_game_run_feature(sat_host_command(1), sat_host_command(2),
+                             sat_host_command(3), sat_host_command(4));
         break;
     case COMMAND_OFFROAD_LAP:
         sat_game_run_offroad_lap(sat_host_command(1));

@@ -156,6 +156,116 @@ static void set_banner(const vrx_hud_race *race)
     }
 }
 
+/* ---- Plain text -------------------------------------------------------
+ *
+ * Letters twice as large with a dark shadow, 12 pixels each: three words of
+ * the bitmap a row. Only letters that changed are written. */
+#define LETTER_W 12
+#define LETTER_H 15 /* the shadow's last row included */
+#define FIELD    12 /* letters at most */
+
+typedef struct field {
+    char text[FIELD + 1]; /* on the screen; rest 0 */
+    uint8_t color;
+} field;
+
+enum { HALF_PLACE, HALF_LAP, HALF_TIME, HALF_SPEED, HALF_GEAR, HALF_BANNER,
+       HALF_FIELDS };
+static field g_half[2][HALF_FIELDS];
+static field g_trial;
+
+/* x: a multiple of four. */
+static void letter(int x, int y, int color, char c)
+{
+    const uint8_t *columns = vrx_font_glyph(c);
+    volatile uint16_t *to =
+        (volatile uint16_t *)BITMAP + y * BITMAP_WORDS + OFFSET + x / 4;
+    int row, col, pass;
+
+    for (row = 0; row < LETTER_H; row++, to += BITMAP_WORDS) {
+        uint16_t words[LETTER_W / 4] = { 0, 0, 0 };
+
+        for (pass = 0; pass < 2; pass++) { /* the shadow, the letter */
+            int line = row - (pass == 0);
+
+            if (line < 0 || line >= 14) {
+                continue;
+            }
+            for (col = 0; col < 5; col++) {
+                if (columns[col] & (1u << line / 2)) {
+                    int left = col * 2 + (pass == 0);
+
+                    vrx_hud_span(words, left, left + 2,
+                                 pass == 0 ? VRX_HUD_INK : color);
+                }
+            }
+        }
+        to[0] = words[0];
+        to[1] = words[1];
+        to[2] = words[2];
+    }
+}
+
+/* `text` in a field of `letters` from column x on; `centred` in it. */
+static void field_set(field *f, int x, int y, int letters, bool centred,
+                      int color, const char *text)
+{
+    int len = (int)strlen(text);
+    int first = centred && len < letters ? (letters - len) / 2 : 0;
+    int i;
+
+    for (i = 0; i < letters; i++) {
+        char c = i >= first && i - first < len ? text[i - first] : ' ';
+
+        if (c == (f->text[i] == '\0' ? ' ' : f->text[i]) &&
+            (color == f->color || c == ' ')) {
+            continue;
+        }
+        f->text[i] = c;
+        letter(x + i * LETTER_W, y, color, c);
+    }
+    f->color = (uint8_t)color;
+}
+
+void sat_hud_trial(const char *text, int color)
+{
+    /* Between the top band and the middle one. */
+    field_set(&g_trial, 160 - 5 * LETTER_W, 69, 10, true, color, text);
+}
+
+void sat_hud_half(int half, const vrx_hud_values *hud,
+                  const vrx_hud_race *race)
+{
+    field *f = g_half[half];
+    int top = half * (VRX_QUADS_HEIGHT / 2) + 4;
+    int bottom = (half + 1) * (VRX_QUADS_HEIGHT / 2) - 12;
+    char text[32];
+
+    if (g_pause_shown >= 0) {
+        return;
+    }
+    snprintf(text, sizeof text, "P%d  %d/%d", half + 1, race->place,
+             race->cars);
+    field_set(&f[HALF_PLACE], LEFT, top + 4, 8, false, VRX_HUD_GOLD_2, text);
+    snprintf(text, sizeof text, "LAP %d/%d", race->lap, race->laps);
+    field_set(&f[HALF_LAP], LEFT, top + 20, 8, false, VRX_HUD_WHITE, text);
+    if (hud->lap_running) {
+        vrx_hud_format_current(hud, text, sizeof text);
+    } else {
+        snprintf(text, sizeof text, "0:00.00");
+    }
+    field_set(&f[HALF_TIME], 320 - LEFT - 7 * LETTER_W, top + 4, 7, false,
+              VRX_HUD_WHITE, text);
+    snprintf(text, sizeof text, "%3d KM/H", hud->kmh);
+    field_set(&f[HALF_SPEED], 320 - LEFT - 8 * LETTER_W, bottom - 16, 8,
+              false, VRX_HUD_WHITE, text);
+    snprintf(text, sizeof text, "GEAR %s", vrx_hud_gear_text(hud->gear));
+    field_set(&f[HALF_GEAR], LEFT, bottom - 16, 6, false,
+              hud->upshift ? VRX_HUD_RED : VRX_HUD_WHITE, text);
+    field_set(&f[HALF_BANNER], 160 - 6 * LETTER_W, top + 40, 12, true,
+              VRX_HUD_GOLD_2, race->shown ? race->banner_text : "");
+}
+
 void sat_hud_pause(const vrx_pause *pause)
 {
     int cursor = pause->open ? pause->cursor : -1;
@@ -173,6 +283,9 @@ void sat_hud_pause(const vrx_pause *pause)
             rect(PAUSE_X, MID_Y, PAUSE_W, MID_H, VRX_HUD_INK);
         }
         copy_out(0, MID_Y, 320, MID_H);
+        /* Fields in that band are gone too: write them all again. */
+        memset(g_half, 0, sizeof g_half);
+        memset(&g_trial, 0, sizeof g_trial);
     }
     for (i = 0; i < VRX_PAUSE_ITEMS && cursor >= 0; i++) {
         const char *name = vrx_pause_name(i);
@@ -191,7 +304,7 @@ void sat_hud_pause(const vrx_pause *pause)
     g_pause_shown = cursor;
 }
 
-void sat_hud_init(void)
+void sat_hud_init(bool panel)
 {
     static const vdp2_scrn_bitmap_format_t format = {
         .scroll_screen = VDP2_SCRN_NBG0,
@@ -223,7 +336,11 @@ void sat_hud_init(void)
     g_banner[0] = '\0';
     g_banner_x = g_banner_w = 0;
     g_pause_shown = -1;
-    vrx_hud_panel_init(band_out);
+    memset(g_half, 0, sizeof g_half);
+    memset(&g_trial, 0, sizeof g_trial);
+    if (panel) {
+        vrx_hud_panel_init(band_out);
+    }
 }
 
 void sat_hud_show(bool on)

@@ -25,6 +25,10 @@ void sat_sound_init(void);
  * first CPU, with no VDP transfer running. */
 void sat_sound_update(const vrx_sound *sound);
 
+/* The second player's sounds (D-SFT-4), beside the first's; without the
+ * rain, which is the same for both. */
+void sat_sound_update_second(const vrx_sound *sound);
+
 /* The music of a race: song 0 or 1, tracks 2 and 3 of the disc, over and over
  * until the stop (D-CRR-12). A disc without them is silent. */
 #define SAT_SONGS 2

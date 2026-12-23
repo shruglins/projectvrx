@@ -35,6 +35,17 @@ void vrx_car_quads_add_color(vrx_quad_list *list, const vrx_view *view,
 void vrx_object_quads_set_opponents(const vrx_render_scene *cars,
                                     const vrx_car_spin *spins, int count);
 
+/* How the cars of every following picture look (D-SFT-2, D-SFT-4); car 0 is
+ * the scene's, car k opponent k - 1. The caller's; NULL = as said above. */
+#define VRX_CAR_NO_SHADOW (-1)
+typedef struct vrx_car_looks {
+    uint16_t color[VRX_SCENE_MAX_OPPONENTS + 1];  /* vrx_color; and
+                                                   * VRX_COLOR_MESH */
+    int16_t segment[VRX_SCENE_MAX_OPPONENTS + 1]; /* of the road its shadow
+                                                   * is on; VRX_CAR_NO_SHADOW */
+} vrx_car_looks;
+void vrx_object_quads_set_looks(const vrx_car_looks *looks);
+
 /* The cars of one picture drawn on their own, so that another CPU can do it
  * while this one draws the rest (D-SFD-2). In this order:
  *   vrx_cars_apart_begin  which cars show; after set_opponents

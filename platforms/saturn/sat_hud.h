@@ -10,8 +10,9 @@
 #include "graphics/vrx_hud_values.h"
 #include "graphics/vrx_pause.h"
 
-/* Draw what never changes; call once, after the display mode is set. */
-void sat_hud_init(void);
+/* Draw what never changes; call once, after the display mode is set. Without
+ * `panel` the layer is empty, for sat_hud_half. */
+void sat_hud_init(bool panel);
 
 /* Show or hide the layer, from the next vdp2_sync on. */
 void sat_hud_show(bool on);
@@ -26,6 +27,15 @@ void sat_hud_line(const char *text, bool alone);
  * race has them. */
 void sat_hud_update(const vrx_hud_values *hud, const vrx_hud_race *race,
                     bool panel);
+
+/* A few letters (10) of a time trial under the top band (D-SFT-3), "" = none:
+ * the difference to the ghost. color: VRX_HUD_* of vrx_hud_panel.h. */
+void sat_hud_trial(const char *text, int color);
+
+/* The split screen (D-SFT-4): everything of player `half` (0, 1) as plain
+ * text in their half. Not while the pause menu is open. */
+void sat_hud_half(int half, const vrx_hud_values *hud,
+                  const vrx_hud_race *race);
 
 /* The pause menu in the middle (D-PAU-1), in place of the countdown, while
  * it is open; writes only what changed. */

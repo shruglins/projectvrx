@@ -47,6 +47,15 @@ void sat_video_horizon(int row);
  * quads did not fit (SAT_VIDEO_MAX_QUADS in all). */
 uint32_t sat_video_draw(const vrx_cars_apart *cars);
 
+/* The split screen (D-SFT-4), 352x240 only: the quads before number `second`
+ * of the list and the cars of a in the upper half, the rest and b in the
+ * lower one. Each half shows SAT_VIDEO_HALF rows of its picture, from row
+ * SAT_VIDEO_CROP on. */
+#define SAT_VIDEO_HALF (VRX_QUADS_HEIGHT / 2)
+#define SAT_VIDEO_CROP 77
+uint32_t sat_video_draw_halves(int second, const vrx_cars_apart *a,
+                               const vrx_cars_apart *b);
+
 /* Show the picture at the next vertical blank (or the first one after VDP1
  * is done). */
 void sat_video_show(void);

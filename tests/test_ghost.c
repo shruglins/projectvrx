@@ -4,6 +4,7 @@
 
 #include "ai/vrx_ghost.h"
 #include "ai/vrx_race.h"
+#include "core/vrx_determinism.h"
 #include "graphics/vrx_hud_values.h"
 #include "graphics/vrx_render.h"
 #include "graphics/vrx_scene.h"
@@ -194,12 +195,78 @@ VRX_TEST(ghost_picture)
     vrx_render_set_ghost(NULL, 0.0f);
 }
 
+
+/* The Saturn's small save (D-SFT-3), of a real lap: the test driver's. */
+VRX_TEST(ghost_pack)
+{
+    static vrx_race race;
+    static vrx_ghost back;
+    static uint8_t small[VRX_GHOST_PACK_MAX];
+    uint8_t cars[VRX_RACE_MAX_CARS] = { 0 };
+    uint32_t size, key, serial, t;
+    fx32 worst = 0;
+    int i, late = 0;
+
+    vrx_weather_set(VRX_WEATHER_DRY);
+    vrx_circuit_load(VRX_CIRCUIT_MAPLE_VALLEY);
+    vrx_race_start_cars(&race, 1, 0, 1, cars);
+    vrx_race_set_endless(&race);
+    memset(&g_run, 0, sizeof g_run);
+    vrx_ghost_run_begin(&g_run);
+    for (t = 0; t < 20000u; t++) {
+        vrx_sim_input input;
+
+        vrx_determinism_drive(&race.player, &input);
+        vrx_race_step(&race, &input);
+        if (vrx_ghost_run_tick(&g_run, &race.lap[0], race.last_event[0],
+                               vrx_race_body(&race, 0))) {
+            break;
+        }
+    }
+    VRX_CHECK(g_run.best.ticks > 0, "small save");
+    size = vrx_ghost_pack(&g_run.best, 0x010203u, 7u, small);
+    VRX_CHECK(size > 0 && size < 40u + g_run.best.ticks / 60u * 31u + 60u, "small save");
+    VRX_CHECK(vrx_ghost_packed(small, size, &key, &serial), "small save");
+    VRX_CHECK((int)key == 0x010203, "key");
+    VRX_CHECK((int)serial == 7, "serial");
+    VRX_CHECK(!vrx_ghost_unpack(&back, 0x010204u, small, size), "small save");
+    VRX_CHECK(vrx_ghost_unpack(&back, 0x010203u, small, size), "small save");
+    VRX_CHECK((int)back.ticks == (int)g_run.best.ticks, "back.ticks");
+    VRX_CHECK(back.count == g_run.best.count, "back.count");
+    for (t = 0; t < back.ticks; t++) {
+        vrx_vehicle_state a, b;
+
+        VRX_CHECK(vrx_ghost_pose(&g_run.best, t, &a), "small save");
+        VRX_CHECK(vrx_ghost_pose(&back, t, &b), "small save");
+        for (i = 0; i < 3; i++) {
+            fx32 d = a.position[i] - b.position[i];
+
+            d = d < 0 ? -d : d;
+            worst = d > worst ? d : worst;
+        }
+    }
+    VRX_CHECK(worst < VRX_ONE / 2, "small save");
+    for (i = 0; i < back.segments; i++) {
+        int d = back.reached[i] - g_run.best.reached[i];
+
+        d = d < 0 ? -d : d;
+        late = d > late ? d : late;
+    }
+    VRX_CHECK(late <= 6, "small save");
+    small[80] ^= 1;
+    VRX_CHECK(!vrx_ghost_unpack(&back, 0x010203u, small, size), "small save");
+    vrx_circuit_load(VRX_CIRCUIT_TEST);
+    small[80] ^= 1;
+    VRX_CHECK(!vrx_ghost_unpack(&back, 0x010203u, small, size), "small save");
+}
+
 const vrx_test_case vrx_ghost_tests[] = {
     { "ghost: best lap", ghost_best_lap },
     { "ghost: difference on the way", ghost_delta },
     { "ghost: save", ghost_save },
     { "ghost: a race without an end", ghost_endless_race },
     { "ghost: picture", ghost_picture },
+    { "ghost: small save", ghost_pack },
 };
 const int vrx_ghost_count =
     (int)(sizeof vrx_ghost_tests / sizeof vrx_ghost_tests[0]);

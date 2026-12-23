@@ -472,8 +472,8 @@ static void layout_slots(const vrx_menu *menu, builder *b, int w, int h,
     }
     if (!car_screen && menu->can_reverse) {
         vrx_menu_text(b, w / 2, h - 27 * u, u, VRX_COLOR_MENU_DIM,
-                      menu->reversed ? "R: RACE FORWARDS"
-                                     : "R: RACE REVERSED");
+                      menu->reversed ? "X / R: RACE FORWARDS"
+                                     : "X / R: RACE REVERSED");
     }
     vrx_menu_text(b, w / 2, h - 16 * u, u, VRX_COLOR_MENU_DIM,
          "A / ENTER: SELECT    B / BACKSPACE: BACK");

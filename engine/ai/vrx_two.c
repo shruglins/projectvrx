@@ -7,13 +7,19 @@
 
 void vrx_two_start(vrx_two *t, int circuit, int car1, int car2)
 {
+    vrx_two_start_cars(t, circuit, car1, car2, VRX_RACE_MAX_CARS);
+}
+
+void vrx_two_start_cars(vrx_two *t, int circuit, int car1, int car2,
+                        int count)
+{
     uint8_t cars[VRX_RACE_MAX_CARS];
 
     vrx_circuit_race_cars(circuit, car1, VRX_RACE_MAX_CARS, cars);
     cars[1] = (uint8_t)vrx_circuit_car_for(circuit, car2,
                                            VRX_CAR_PARAMS_COUNT);
-    vrx_race_start_two(&t->race, &t->second, VRX_RACE_MAX_CARS,
-                       VRX_RACE_LAPS_DEFAULT, cars);
+    vrx_race_start_two(&t->race, &t->second, count, VRX_RACE_LAPS_DEFAULT,
+                       cars);
     vrx_race_set_reverse(&t->race, 1);
     vrx_sim_set_reverse(&t->second, 1);
 }

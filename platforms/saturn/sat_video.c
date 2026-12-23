@@ -286,6 +286,18 @@ static inline void copy_corners(vdp1_cmdt_t *cmd, const vrx_quad *q)
     to[3] = from[3];
 }
 
+/* The split screen: on while the quads of a half are written. */
+#define DRAW_CLIPPED 0x0400u /* inside the window of COMMAND_WINDOW */
+#define COMMAND_WINDOW 0x0008u
+#define COMMAND_ORIGIN 0x000Au
+static uint16_t g_clipped;
+
+/* Drawing mode of a quad: bit 8 is VDP1's mesh. */
+static inline uint16_t mode_of(const vrx_quad *q)
+{
+    return (uint16_t)(g_clipped | (q->color & VRX_COLOR_MESH) >> 7);
+}
+
 /* The commands of a picture while they are written. */
 typedef struct writer {
     vdp1_cmdt_t *cmd;
@@ -302,6 +314,8 @@ static void put_quads(writer *w, const vrx_quad *q, int count)
 
     count = count < w->left ? count : w->left;
     for (i = 0; i < count; i++, q++, cmd++) {
+        cmd->cmd_ctrl = VDP1_CMDT_POLYGON;
+        cmd->cmd_pmod = mode_of(q);
         cmd->cmd_colr = g_colors[color_index(q->color)];
         copy_corners(cmd, q);
     }
@@ -326,10 +340,10 @@ static void put_night_quads(writer *w, const vrx_quad *q, int count)
         cmd->cmd_ctrl = VDP1_CMDT_POLYGON;
         cmd->cmd_link = 0;
         if (light == (light & 15u) * 0x1111u || lit[0] == lit[15]) {
-            cmd->cmd_pmod = 0;
+            cmd->cmd_pmod = mode_of(q);
             cmd->cmd_colr = night_color(color, light & 15u);
         } else {
-            cmd->cmd_pmod = VDP1_CMDT_CC_GOURAUD;
+            cmd->cmd_pmod = (uint16_t)(VDP1_CMDT_CC_GOURAUD | mode_of(q));
             cmd->cmd_colr = g_night_mid[color];
             cmd->cmd_grda = (uint16_t)(w->address + (unsigned)w->tables++);
             g[0] = lit[light & 15u];
@@ -398,7 +412,7 @@ static void put_high_quads(writer *w, const vrx_quad *q, int count)
         }
         cmd->cmd_ctrl = VDP1_CMDT_POLYGON;
         cmd->cmd_link = 0;
-        cmd->cmd_pmod = 0;
+        cmd->cmd_pmod = mode_of(q);
         cmd->cmd_colr = (uint16_t)hi_color(rgb);
         copy_corners(cmd, q);
     }
@@ -619,22 +633,73 @@ int sat_video_colors_used(void)
     return g_codes;
 }
 
-uint32_t sat_video_draw(const vrx_cars_apart *cars)
+typedef void (*put_function)(writer *, const vrx_quad *, int);
+
+/* Quads from .. to - 1 of the list, with the cars in their gaps. */
+static void put_list(writer *w, put_function put, int from, int to,
+                     const vrx_cars_apart *cars)
+{
+    int i;
+
+    for (i = 0; cars != NULL && i < cars->gaps; i++) {
+        int first = cars->first[cars->gap[i].car];
+
+        put(w, &g_quads[from], cars->gap[i].at - from);
+        from = cars->gap[i].at;
+        put(w, &cars->list.quads[first],
+            cars->first[cars->gap[i].car + 1] - first);
+    }
+    put(w, &g_quads[from], to - from);
+}
+
+static int cars_count(const vrx_cars_apart *cars)
+{
+    int count = 0, i;
+
+    for (i = 0; cars != NULL && i < cars->gaps; i++) {
+        count += cars->first[cars->gap[i].car + 1] -
+                 cars->first[cars->gap[i].car];
+    }
+    return count;
+}
+
+/* The window on the screen for what follows, and where its picture goes. */
+#define HALF_COMMANDS 2
+static void put_half(writer *w, int half)
+{
+    vdp1_cmdt_t *cmd = w->cmd;
+    int top = half * SAT_VIDEO_HALF;
+
+    if (w->left < HALF_COMMANDS) {
+        return;
+    }
+    memset(cmd, 0, HALF_COMMANDS * sizeof *cmd);
+    cmd[0].cmd_ctrl = COMMAND_WINDOW;
+    cmd[0].cmd_vertices[0].y = (int16_t)top;
+    cmd[0].cmd_vertices[2].x = VRX_QUADS_WIDTH - 1;
+    cmd[0].cmd_vertices[2].y = (int16_t)(top + SAT_VIDEO_HALF - 1);
+    cmd[1].cmd_ctrl = COMMAND_ORIGIN;
+    cmd[1].cmd_vertices[0].y = (int16_t)(top - SAT_VIDEO_CROP);
+    w->cmd += HALF_COMMANDS;
+    w->left -= HALF_COMMANDS;
+}
+
+/* second: where the lower half begins, -1 = one whole picture. */
+static uint32_t draw(int second, const vrx_cars_apart *cars,
+                     const vrx_cars_apart *second_cars)
 {
     static int end; /* where the last list ended */
-    void (*put)(writer *, const vrx_quad *, int) =
+    put_function put =
         g_high ? put_high_quads : vrx_night_on ? put_night_quads : put_quads;
     int first_quad = g_high ? HI_QUADS : FIRST_QUAD;
     writer w;
-    int from = 0, asked = g_list.count, total, i;
+    int asked = g_list.count + cars_count(cars) + cars_count(second_cars) +
+                (second >= 0 ? 2 * HALF_COMMANDS : 0);
+    int total;
 
     night_update();
     if (end != 0) {
         g_commands[end].cmd_ctrl = VDP1_CMDT_POLYGON;
-    }
-    for (i = 0; cars != NULL && i < cars->gaps; i++) {
-        asked += cars->first[cars->gap[i].car + 1] -
-                 cars->first[cars->gap[i].car];
     }
     total = asked < SAT_VIDEO_MAX_QUADS ? asked : SAT_VIDEO_MAX_QUADS;
     end = first_quad + total;
@@ -646,15 +711,16 @@ uint32_t sat_video_draw(const vrx_cars_apart *cars)
     w.table = (uint16_t *)&g_commands[end + 1];
     w.address = (unsigned)(end + 1) * sizeof(vdp1_cmdt_t) / 8;
     w.tables = 0;
-    for (i = 0; cars != NULL && i < cars->gaps; i++) {
-        int first = cars->first[cars->gap[i].car];
-
-        put(&w, &g_quads[from], cars->gap[i].at - from);
-        from = cars->gap[i].at;
-        put(&w, &cars->list.quads[first],
-            cars->first[cars->gap[i].car + 1] - first);
+    if (second >= 0) {
+        g_clipped = DRAW_CLIPPED;
+        put_half(&w, 0);
+        put_list(&w, put, 0, second, cars);
+        put_half(&w, 1);
+        put_list(&w, put, second, g_list.count, second_cars);
+        g_clipped = 0;
+    } else {
+        put_list(&w, put, 0, g_list.count, cars);
     }
-    put(&w, &g_quads[from], g_list.count - from);
     vdp1_cmdt_end_set(&g_commands[end]);
     if (g_high) {
         high_send(end + 1);
@@ -670,6 +736,17 @@ uint32_t sat_video_draw(const vrx_cars_apart *cars)
     g_plot_start = sat_time_now();
     vdp1_sync_render();
     return (uint32_t)(asked - total);
+}
+
+uint32_t sat_video_draw(const vrx_cars_apart *cars)
+{
+    return draw(-1, cars, NULL);
+}
+
+uint32_t sat_video_draw_halves(int second, const vrx_cars_apart *a,
+                               const vrx_cars_apart *b)
+{
+    return draw(second, a, b);
 }
 
 void sat_video_show(void)
