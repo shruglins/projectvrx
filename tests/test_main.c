@@ -85,6 +85,8 @@ extern const int vrx_replay_count;
 
 extern const vrx_test_case vrx_night_tests[];
 extern const int vrx_night_count;
+extern const vrx_test_case vrx_shadow_tests[];
+extern const int vrx_shadow_count;
 extern const vrx_test_case vrx_weather_tests[];
 extern const int vrx_weather_count;
 
@@ -121,6 +123,7 @@ int main(int argc, char **argv)
     vrx_run_all(vrx_career_tests, vrx_career_count);
     vrx_run_all(vrx_replay_tests, vrx_replay_count);
     vrx_run_all(vrx_night_tests, vrx_night_count);
+    vrx_run_all(vrx_shadow_tests, vrx_shadow_count);
     vrx_run_all(vrx_weather_tests, vrx_weather_count);
 
     return vrx_failures == 0 ? 0 : 1;

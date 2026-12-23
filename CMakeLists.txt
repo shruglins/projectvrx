@@ -59,6 +59,7 @@ add_library(vrx_render
   engine/graphics/vrx_render.c
   engine/graphics/vrx_overlay.c
   engine/graphics/vrx_scene.c
+  engine/graphics/vrx_shadow.c
   engine/graphics/vrx_palette.c
   engine/graphics/vrx_night.c
   engine/graphics/vrx_night_pixels.c
@@ -182,6 +183,7 @@ add_executable(vrx_tests
   tests/test_replay.c
   tests/test_night.c
   tests/test_weather.c
+  tests/test_shadow.c
   tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)

@@ -18,6 +18,7 @@
 #include <stdint.h>
 
 #include "graphics/vrx_scene.h"
+#include "graphics/vrx_shadow.h"
 #include "math/fx32.h"
 
 /* Internal resolution is fixed (D-S3-4): the PC backend scales/blits this
@@ -67,6 +68,13 @@ void vrx_render_resize(uint32_t width, uint32_t height);
 #define VRX_RENDER_MAX_OPPONENTS VRX_SCENE_MAX_OPPONENTS
 void vrx_render_set_opponents(const vrx_render_scene *cars, int count);
 void vrx_render_shutdown(void);
+
+/* Shadows drawn with every following frame (D-SHD-1): one per car that is on
+ * the ground or above it, and one under every tree when the scenery is on.
+ * The array belongs to the caller and must stay valid; NULL draws none, not
+ * under the trees either (the default after vrx_render_init). */
+#define VRX_RENDER_MAX_SHADOWS (1 + VRX_RENDER_MAX_OPPONENTS)
+void vrx_render_set_shadows(const vrx_shadow *shadows, int count);
 
 /* Render one frame into framebuffer_rgb: VRX_RENDER_WIDTH *
  * VRX_RENDER_HEIGHT * VRX_RENDER_BYTES_PER_PIXEL bytes, RGB888,
