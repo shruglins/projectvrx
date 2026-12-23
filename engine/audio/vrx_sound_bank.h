@@ -44,6 +44,7 @@ typedef enum vrx_sfx {
     VRX_SFX_MENU_SELECT,
     VRX_SFX_MENU_BACK,
     VRX_SFX_MENU_LOCKED,
+    VRX_SFX_RAIN,
     VRX_SFX_COUNT
 } vrx_sfx;
 
@@ -56,7 +57,7 @@ typedef struct vrx_sound_sample {
     uint8_t atten;     /* mix level, SCSP steps of 0.375 dB */
 } vrx_sound_sample;
 
-#define VRX_SOUND_BANK_BYTES 311088u
+#define VRX_SOUND_BANK_BYTES 328292u
 
 extern const vrx_sound_sample vrx_sound_samples[VRX_SFX_COUNT];
 extern const int8_t vrx_sound_bank[]; /* vrx_sound_data.c */

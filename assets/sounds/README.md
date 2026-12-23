@@ -1,6 +1,6 @@
 # Sound effects
 
-35 effects made by `tools/gen_sfx.py` (numpy + scipy). They are pure
+36 effects made by `tools/gen_sfx.py` (numpy + scipy). They are pure
 synthesis: no recordings, nothing to credit. Change a sound in the script and
 run it again; do not edit the files here. `tools/check_sfx.py` measures them.
 The game plays them through `engine/audio` (D-SND-6). The owner has called all
@@ -28,8 +28,9 @@ use the 8 bits.
 | Hits, landings, bottoming out | 56,704 |
 | Countdown, finish, best lap | 62,868 |
 | Menu | 10,932 |
-| **Everything** | **311,088 (303.8 KB)** |
-| **Left over** | **213,200 (208.2 KB)** |
+| Rain (D-RAIN-7) | 17,204 |
+| **Everything** | **328,292 (320.6 KB)** |
+| **Left over** | **195,996 (191.4 KB)** |
 
 The game loads everything at boot, from the file SOUND.BIN on the disc
 (D-SND-9), straight into sound RAM; main memory holds none of it. Music played as CD audio tracks needs no

@@ -38,4 +38,5 @@ const vrx_sound_sample vrx_sound_samples[VRX_SFX_COUNT] = {
     { 301152u,  3747u,  3751u, 32768u,     0u,  19u }, /* menu_select */
     { 304904u,  3527u,  3531u, 32768u,     0u,  21u }, /* menu_back */
     { 308436u,  2645u,  2649u, 16384u,     0u,  21u }, /* menu_locked */
+    { 311088u,     0u, 17199u, 32768u,     0u,  35u }, /* rain */
 };

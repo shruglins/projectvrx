@@ -431,6 +431,19 @@ def tones():
          (.12, .115, 45, SQUARE, 1, None), (.12, .115, 46, SQUARE, .6, None)], .40)
 
 
+# ---------------------------------------------------------------- weather
+
+def weather():
+    """Last in the bank, so that every older sample keeps its place."""
+    name = "rain"
+    r = rng_for(name)
+    n = int(.78 * SR)
+    x = noise(n, r, 500, 5200, 1)                             # the hiss of all the far drops
+    x += .30 * noise(n, r, 120, 500)                          # and their weight
+    x += .55 * grains(n, r, 420, 1500, 6500, .0008, .003, .7)  # near ones, on the car
+    add(name, limit(x, .24), 22050, True, "Rain falling, while it rains", -13)
+
+
 # ---------------------------------------------------------------- output
 
 def to_rate(x, rate, loop):
@@ -520,7 +533,7 @@ def build():
         os.makedirs(os.path.join(OUT, d), exist_ok=True)
         for old in os.listdir(os.path.join(OUT, d)):
             os.remove(os.path.join(OUT, d, old))
-    engines(); surfaces(); hits(); tones()
+    engines(); surfaces(); hits(); tones(); weather()
     rows = []
     for s in SOUNDS:
         y = to_rate(s["x"], s["rate"], s["loop"])
