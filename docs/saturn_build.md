@@ -45,7 +45,8 @@ first 15 s of that race exactly like commands 3 and 4, with their check.
 2 Sidewinder, 3 Maple Valley, 4 Trial Mountain,
 5 Big Dukes, checked against the PC too) with
 camera M (0 chase, 1 top-down, 2 top-down turning, 3 whole circuit, 4 map)
-and reports how long the camera's setup took (D-CAMSW-4). `-Command 8,C,S`
+and reports how long the camera's setup took (D-CAMSW-4); `-Command 7,3,0,15,1`
+is Maple Valley at night (D-NGT-5: seconds, then 1 for night). `-Command 8,C,S`
 drives S seconds on circuit C with the pad replaced by a clock, shows the
 replay of it and compares both results (D-CRR-13). With a disc built by
 `tools/saturn_build.sh profile` it also lists the time of each part of the

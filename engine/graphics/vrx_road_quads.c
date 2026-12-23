@@ -4,6 +4,7 @@
 
 #include <stddef.h>
 
+#include "graphics/vrx_night.h"
 #include "graphics/vrx_road_marks.h"
 #include "math/fx_vec3.h"
 #include "world/vrx_raised.h"
@@ -26,6 +27,20 @@ static int g_unit;
 /* Off-road marks go right after the road piece they start on (D-OFFM-1):
  * set while pieces ahead of the car are drawn. */
 static int g_marks_here;
+
+/* At night a road piece near a light is cut along the road, so that the
+ * light has a shape on it (D-NGT-3), and the grass beside it is drawn too:
+ * the ground of the Saturn is one colour. */
+#define STRIPS 4
+typedef struct night_row {
+    int segment;
+    vrx_view_vertex at[STRIPS + 1]; /* left to right */
+    vrx_view_vertex verge[2];       /* at the barrier, left and right */
+} night_row;
+#define ROWS 4 /* the last ones: pieces next to each other share a row */
+static night_row g_rows[ROWS];
+static int g_next_row;
+static int g_verges; /* 0 on the raised road: vrx_road_quads_block's */
 
 int vrx_road_quads_init(void)
 {
@@ -79,6 +94,84 @@ static void edges_at(const vrx_view *view, int segment, edge_pair *out)
     vrx_view_point(view, p[3], p[4], p[5], &out->right);
 }
 
+/* a + (b - a) * q, in view space (Q16.16, q may be beyond 0..1). */
+static void between(const vrx_view_vertex *a, const vrx_view_vertex *b,
+                    fx32 q, vrx_view_vertex *out)
+{
+    out->x = a->x + fx32_mul(b->x - a->x, q);
+    out->y = a->y + fx32_mul(b->y - a->y, q);
+    out->z = a->z + fx32_mul(b->z - a->z, q);
+    vrx_view_project(out);
+}
+
+static const night_row *row_at(int segment, const edge_pair *edges)
+{
+    const vrx_track_segment *s = &vrx_track_segments()[segment];
+    fx32 beyond;
+    night_row *row;
+    int i;
+
+    for (i = 0; i < ROWS; i++) {
+        if (g_rows[i].segment == segment) {
+            return &g_rows[i];
+        }
+    }
+    row = &g_rows[g_next_row];
+    g_next_row = (g_next_row + 1) % ROWS;
+    row->segment = segment;
+    row->at[0] = edges->left;
+    row->at[STRIPS] = edges->right;
+    for (i = 1; i < STRIPS; i++) {
+        between(&edges->left, &edges->right, i * (VRX_ONE / STRIPS),
+                &row->at[i]);
+    }
+    beyond = s->width > 0 ? fx32_div(s->barrier, s->width) : 0;
+    between(&edges->left, &edges->right, -beyond, &row->verge[0]);
+    between(&edges->left, &edges->right, VRX_ONE + beyond, &row->verge[1]);
+    return row;
+}
+
+/* One piece in light; 0 when there is none near it. */
+static int lit_piece(vrx_quad_list *list, int first, int length,
+                     const edge_pair *from, const edge_pair *to,
+                     vrx_color color)
+{
+    const night_row *a, *b;
+    int i;
+
+    if (!vrx_night_near((from->left.x >> 2) + (from->right.x >> 2) +
+                            (to->left.x >> 2) + (to->right.x >> 2),
+                        (from->left.y >> 2) + (from->right.y >> 2) +
+                            (to->left.y >> 2) + (to->right.y >> 2),
+                        (from->left.z >> 2) + (from->right.z >> 2) +
+                            (to->left.z >> 2) + (to->right.z >> 2))) {
+        return 0;
+    }
+    a = row_at(first, from);
+    b = row_at(wrap(first + length), to);
+    if (g_verges) {
+        vrx_quad_add(list, &a->verge[0], &a->at[0], &b->at[0], &b->verge[0],
+                     VRX_COLOR_GROUND);
+        vrx_quad_add(list, &a->at[STRIPS], &a->verge[1], &b->verge[1],
+                     &b->at[STRIPS], VRX_COLOR_GROUND);
+    }
+    for (i = 0; i < STRIPS; i++) {
+        vrx_quad_add(list, &a->at[i], &a->at[i + 1], &b->at[i + 1],
+                     &b->at[i], color);
+    }
+    return 1;
+}
+
+static void add_quad(vrx_quad_list *list, int first, int length,
+                     const edge_pair *from, const edge_pair *to,
+                     vrx_color color)
+{
+    if (!vrx_night_on || !lit_piece(list, first, length, from, to, color)) {
+        vrx_quad_add(list, &from->left, &from->right, &to->right, &to->left,
+                     color);
+    }
+}
+
 /* Segments first .. first + length - 1 between two known edge pairs. */
 static void add_block(vrx_quad_list *list, const vrx_view *view, int first,
                       int length, const edge_pair *from, const edge_pair *to)
@@ -95,12 +188,11 @@ static void add_block(vrx_quad_list *list, const vrx_view *view, int first,
 
         for (i = 0; i < length; i++, a = b) {
             edges_at(view, wrap(first + i + 1), &b);
-            vrx_quad_add(list, &a.left, &a.right, &b.right, &b.left,
-                         (vrx_color)g_colors[first + i]);
+            add_quad(list, wrap(first + i), 1, &a, &b,
+                     (vrx_color)g_colors[first + i]);
         }
     } else {
-        vrx_quad_add(list, &from->left, &from->right, &to->right, &to->left,
-                     (vrx_color)color);
+        add_quad(list, first, length, from, to, (vrx_color)color);
     }
     if (g_marks_here) {
         vrx_road_marks_range(list, view, first, length);
@@ -182,10 +274,15 @@ void vrx_road_quads_add(vrx_quad_list *list, const vrx_view *view,
     int base = near_segment & ~(4 * g_unit - 1);
     int d = g_count / 2; /* distance from base, both ways */
     edge_pair ahead, behind, next;
+    int i;
 
+    for (i = 0; i < ROWS; i++) {
+        g_rows[i].segment = -1;
+    }
     if (g_count == 0 || near_segment < 0 || near_segment >= g_count) {
         return;
     }
+    g_verges = 1;
     edges_at(view, wrap(base + d), &ahead);
     behind = ahead;
     while (d > 0) {
@@ -210,4 +307,5 @@ void vrx_road_quads_add(vrx_quad_list *list, const vrx_view *view,
     /* Behind the car the road comes nearer as the segments go up: marks
      * that start there go after all of it. */
     vrx_road_marks_tail(list, view, base);
+    g_verges = 0;
 }

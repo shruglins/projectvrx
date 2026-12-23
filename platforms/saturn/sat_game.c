@@ -19,6 +19,7 @@
 #include "graphics/vrx_car_models.h"
 #include "graphics/vrx_overview_fx.h"
 #include "graphics/vrx_hud_values.h"
+#include "graphics/vrx_night.h"
 #include "graphics/vrx_object_quads.h"
 #include "graphics/vrx_road_marks.h"
 #include "graphics/vrx_road_quads.h"
@@ -173,6 +174,7 @@ static uint16_t g_all_start;
 static bool g_show_times;
 static int g_car_model;   /* the player's vrx_car_model_id */
 static int g_circuit;     /* vrx_circuit_id, the test circuit at boot */
+static int g_night;       /* picked last; game_init applies it (D-NGT-5) */
 static int g_name_frames; /* pictures the name stays on screen */
 
 /* Career mode (D-CRR-4). Only the first CPU uses it. */
@@ -507,6 +509,8 @@ static void game_init(int cars, int laps)
     }
     memset(g_overview_fit, 0, sizeof g_overview_fit); /* fit again */
     shown_update();
+    vrx_night_init(g_circuit);
+    vrx_night_set(g_night && vrx_night_circuit(g_circuit));
     vrx_road_quads_init();
     vrx_road_marks_init_circuit(vrx_circuit_get(g_circuit)->road_marks,
                                 vrx_circuit_get(g_circuit)->features,
@@ -697,6 +701,17 @@ static void draw_world(void)
     view.far = camera_is_overview();
     view.back = looks_back();
     vrx_road_marks_both_ways(view.back || g_replaying);
+    if (vrx_night_on) {
+        int i, n = g_shown.car_count - 1;
+
+        for (i = 0; i < n; i++) {
+            vrx_scene_set_body(&g_opp_scene[i], vrx_race_body(&g_shown, i + 1),
+                               g_shown_sim.tick);
+        }
+        vrx_night_cars(&g_scene, g_opp_scene, n, view.far);
+        vrx_night_view(&view);
+        vrx_night_stars_add(list, &view);
+    }
     sat_video_horizon(vrx_view_horizon(&view));
     {
         /* Off-road marks go with the road (D-OFFM-1). */
@@ -962,7 +977,9 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
     physics_wait();
     sound_ready();
     sat_music_stop();
+    vrx_night_set(0);
     vrx_menu_init(&menu, g_car_model, g_circuit);
+    menu.night = g_night;
     if (script == NULL) {
         career_ready();
         vrx_menu_set_career(&menu, &g_career);
@@ -1051,6 +1068,7 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
     g_car_model = menu.car;
     g_circuit = menu.circuit;
     g_career_race = script == NULL && menu.career_race != 0;
+    g_night = menu.night;
 }
 
 /* L held + X: the stage times on or off. */
@@ -1461,8 +1479,9 @@ void sat_game_run_race(int circuit, unsigned seconds)
     g_circuit = circuit;
     game_init(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
     end = g_race.go_tick + seconds * VRX_SIM_HZ;
-    sat_host_printf("RACE START, %s, %u s\n",
-                    vrx_circuit_get(circuit)->name, seconds);
+    sat_host_printf("RACE START, %s%s, %u s\n",
+                    vrx_circuit_get(circuit)->name,
+                    vrx_night_on ? " at night" : "", seconds);
     music_start();
     race_measure(end);
     sat_cd_begin(500);
@@ -1521,7 +1540,10 @@ void sat_game_run_menu(int screen, int car, int circuit)
         }
     }
     if (screen >= 3) {
-        script[n++] = 'a'; /* the circuit: the race starts */
+        script[n++] = 'a'; /* the circuit: the race starts, */
+        if (vrx_night_circuit(circuit)) {
+            script[n++] = 'a'; /* or by day */
+        }
     }
     script[n] = '\0';
     g_car_model = 0;
@@ -1548,7 +1570,8 @@ void sat_game_run_menu(int screen, int car, int circuit)
     }
 }
 
-void sat_game_run_race_camera(int circuit, int mode, unsigned seconds)
+void sat_game_run_race_camera(int circuit, int mode, unsigned seconds,
+                              int night)
 {
     uint16_t start;
     uint32_t fit_us, blanks;
@@ -1559,6 +1582,7 @@ void sat_game_run_race_camera(int circuit, int mode, unsigned seconds)
     /* The whole-circuit fit alone, timed: it runs on every switch to that
      * view, inside one picture. */
     g_circuit = circuit;
+    g_night = night;
     vrx_circuit_load(circuit);
     memset(g_overview_fit, 0, sizeof g_overview_fit);
     vdp_sync_vblank_in_set(on_blank_in, NULL);

@@ -52,6 +52,7 @@ ENGINE_SRCS := \
 	engine/graphics/vrx_font.c \
 	engine/graphics/vrx_hud_values.c \
 	engine/graphics/vrx_palette.c \
+	engine/graphics/vrx_night.c \
 	engine/graphics/vrx_quads.c \
 	engine/graphics/vrx_road_quads.c \
 	engine/graphics/vrx_road_marks.c \

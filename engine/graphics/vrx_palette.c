@@ -48,7 +48,10 @@ const uint8_t vrx_palette[VRX_COLOR_COUNT][3] = {
     { 118,  86,  56 }, /* ruts in dirt */
     {  58,  41,  27 }, /* ruts in mud */
     { 182, 145, 102 }, /* dirt, packed tops */
-    { 172, 152, 112 }  /* gravel, loose stones */
+    { 172, 152, 112 }, /* gravel, loose stones */
+    { 255, 222, 150 }, /* street lamp */
+    { 150, 155, 180 }, /* star */
+    {   8,  10,  32 }  /* night sky */
 };
 
 vrx_color vrx_surface_color(unsigned surface)

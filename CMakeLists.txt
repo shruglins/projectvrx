@@ -54,6 +54,8 @@ add_library(vrx_render
   engine/graphics/vrx_overlay.c
   engine/graphics/vrx_scene.c
   engine/graphics/vrx_palette.c
+  engine/graphics/vrx_night.c
+  engine/graphics/vrx_night_pixels.c
   engine/graphics/vrx_quads.c
   engine/graphics/vrx_road_quads.c
   engine/graphics/vrx_road_marks.c
@@ -167,6 +169,7 @@ add_executable(vrx_tests
   tests/test_tune.c
   tests/test_career.c
   tests/test_replay.c
+  tests/test_night.c
   tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)

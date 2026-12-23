@@ -18,6 +18,7 @@ typedef enum vrx_menu_screen {
     VRX_MENU_MAIN = 0,
     VRX_MENU_CAR,
     VRX_MENU_CIRCUIT,
+    VRX_MENU_TIME,  /* day or night, on asphalt circuits (D-NGT-5) */
     VRX_MENU_START, /* a race was picked: start it (vrx_menu.career_race
                      * says which kind) */
     /* Career mode (D-CRR-4), vrx_menu_career.c. */
@@ -40,7 +41,8 @@ enum {
     VRX_MENU_MAIN_ITEMS,
     VRX_MENU_SLOTS = 6,    /* squares on the circuit screen ... */
     VRX_MENU_COLUMNS = 3,  /* ... in rows of this many (D-ASP-3) */
-    VRX_MENU_CAR_SLOTS = 4 /* squares on the car screen (buggy-5) */
+    VRX_MENU_CAR_SLOTS = 4, /* squares on the car screen (buggy-5) */
+    VRX_MENU_TIMES = 2      /* day, night */
 };
 
 /* Edges since the last update (pressed now, not before). */
@@ -55,6 +57,8 @@ typedef struct vrx_menu {
     int cursor;   /* item or square under the selection */
     int car;      /* vrx_car_model_id picked (or the one shown first) */
     int circuit;  /* vrx_circuit_id picked */
+    int night;    /* 1 = race in the dark; 0 in the career and off-road. The
+                   * backend sets it to the last race's after vrx_menu_init */
     uint32_t frames; /* updates since the start: turns the selected car */
     uint32_t changes; /* counts every change of screen or cursor, so a
                        * backend can redraw what is static only then */
@@ -92,10 +96,10 @@ void vrx_menu_race_over(vrx_menu *menu, int place, int cars);
 /* Offer WATCH REPLAY on these two screens. */
 void vrx_menu_set_replay(vrx_menu *menu, int on);
 
-/* One frame. Returns 1 once a circuit is picked (screen VRX_MENU_START). */
+/* One frame. Returns 1 once a race is picked (screen VRX_MENU_START). */
 int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *input);
 
-/* Can item `index` of the main, car or circuit screen be selected? CAREER
+/* Can item `index` of the main, car, circuit or time screen be selected? CAREER
  * also needs a career (vrx_menu_set_career), which this does not know. */
 int vrx_menu_enabled(int screen, int index);
 

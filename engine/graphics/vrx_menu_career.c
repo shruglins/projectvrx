@@ -102,6 +102,7 @@ static int hub_confirm(vrx_menu *menu)
     if (menu->cursor == HUB_RACE) {
         menu->accepted = 1;
         menu->career_race = 1;
+        menu->night = 0; /* the career races by day */
         vrx_menu_go(menu, VRX_MENU_START, 0);
         return 1;
     }

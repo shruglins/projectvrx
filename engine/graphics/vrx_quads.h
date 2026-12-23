@@ -60,7 +60,11 @@ typedef struct vrx_view_vertex {
     fx32 x, y, z;
     int16_t sx, sy;
     uint16_t code; /* VRX_CODE_* */
+    uint16_t light; /* at night (vrx_night.h): its level once worked out,
+                     * VRX_LIGHT_UNKNOWN before */
 } vrx_view_vertex;
+
+#define VRX_LIGHT_UNKNOWN 0xFFFF
 
 enum {
     VRX_CODE_LEFT = 1, VRX_CODE_RIGHT = 2, VRX_CODE_ABOVE = 4,
@@ -74,6 +78,8 @@ enum {
 typedef struct vrx_quad {
     int16_t v[4][2]; /* x, y */
     uint16_t color;  /* colour word: vrx_color and shade (vrx_palette.h) */
+    uint16_t light;  /* only at night: light at the corners, 0..15, four
+                      * bits each, v[0] in the lowest */
 } vrx_quad;
 
 typedef struct vrx_quad_list {
@@ -102,6 +108,9 @@ void vrx_view_point(const vrx_view *view, fx32 x, fx32 y, fx32 z,
 
 /* The same for a point already in view space (out->x, y, z set). */
 void vrx_view_project(vrx_view_vertex *vertex);
+
+/* Light at a corner at night, 0..15, worked out once (vrx_night_view). */
+unsigned vrx_view_light(const vrx_view_vertex *vertex);
 
 void vrx_quad_list_init(vrx_quad_list *list, vrx_quad *storage,
                         uint16_t capacity);

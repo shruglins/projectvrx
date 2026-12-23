@@ -1,0 +1,52 @@
+# Decisions - night races (D-NGT-*)
+
+Proposal: Claude Doc "Night races with headlights: proposal" (project
+thread, 2026-12-22). Owner 2026-12-23 00:15: "implement it in both pc and
+saturn following your proposals in the choices/questions you mention".
+
+## D-NGT-1 - What a night race is (2026-12-23 00:18) - by: claude
+
+- Asphalt circuits only (test circuit, Maple Valley, Trial Mountain), arcade
+  single races only; the career and the off-road circuits stay by day.
+- Looks only: physics, opponents, laps and hashes are the day's.
+- The player's car and the two nearest ones light the road. A car that is no
+  longer among the nearest fades out in 16 ticks before its place goes to the
+  next, so no light jumps. The others only show their lights.
+- Dark = (0.20, 0.23, 0.36) of the day colour, a beam adds up to (1.45, 1.36,
+  1.0): the unlit road just shows. Beam: 36 m long, 1.3 m + 0.3 m per metre
+  to each side, soft edge, fades with height, follows the car's pitch.
+- Whole-circuit cameras: an even, brighter night (a third of full light), no beams.
+- Rationale: the proposal's defaults, which the owner took.
+
+## D-NGT-2 - One light, two renderers (2026-12-23 00:18) - by: claude
+
+- engine/graphics/vrx_night.[ch], fixed point, shared: chooses the lights and
+  holds the beam table. The Saturn asks for the light at quad corners, the PC
+  at every pixel (vrx_night_pixels.[ch], float) with the distance taken from
+  the triangle's plane, small3dlib's depth not being perspective correct.
+- The PC's distances take 0.6 MB: the render memory alarm in test_debug.c
+  goes from 3 to 4 MB. Day pictures do not change.
+
+## D-NGT-3 - Saturn: Gouraud shading (2026-12-23 00:18) - by: claude
+
+- vrx_quad has four light levels of 4 bits. Quads with one level are drawn
+  flat, the others with a VDP1 Gouraud table; the tables follow the end mark
+  in the command list, so one transfer brings both.
+- One warm light colour, so a table entry is [colour word][level]. Half
+  transparency was not used: about six times slower on VDP1.
+- Road pieces near a light are cut into 4 strips with grass beside them out
+  to the barrier (the VDP2 ground has one colour); road marks that go from
+  light to dark are cut in 4. Barriers and trees beyond 80 m are skipped.
+
+## D-NGT-4 - Lamps and stars (2026-12-23 00:18) - by: claude
+
+- Test circuit: 4 lamps on the start straight, alternating sides. Maple
+  Valley: 2 at ground level, either side of its bridge. Trial Mountain: none.
+  Posts stand behind the barrier, so nothing can hit them.
+- 96 stars, the same on both. They turn with the camera.
+
+## D-NGT-5 - Picking it (2026-12-23 00:18) - by: claude
+
+- SELECT TIME (DAY / NIGHT) after an asphalt circuit; it opens on the last
+  choice. "Race again" and the replay keep it. PC without menus: --night.
+  Saturn runner: 7,C,M,S,1 (circuit, camera, seconds, night).

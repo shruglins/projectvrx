@@ -7,6 +7,7 @@
 
 #include "core/vrx_prof.h"
 #include "graphics/vrx_car_models.h"
+#include "graphics/vrx_night.h"
 #include "graphics/vrx_road_quads.h"
 #include "math/fx_mat3.h"
 #include "math/fx_trig.h"
@@ -508,7 +509,7 @@ void vrx_car_quads_add_color(vrx_quad_list *list, const vrx_view *view,
 
 /* ---- Depth sorting --------------------------------------------------- */
 
-enum { ITEM_PANEL, ITEM_TREE, ITEM_GANTRY, ITEM_CAR };
+enum { ITEM_PANEL, ITEM_TREE, ITEM_GANTRY, ITEM_CAR, ITEM_LAMP };
 
 typedef struct item {
     int16_t next;
@@ -519,7 +520,7 @@ typedef struct item {
 
 #define MAX_ITEMS \
     (2 * VRX_SCENERY_MAX_POSTS + VRX_SCENERY_MAX_TREES + 8 + \
-     VRX_SCENE_MAX_OPPONENTS)
+     VRX_SCENE_MAX_OPPONENTS + VRX_NIGHT_MAX_LAMPS)
 #define BUCKETS   256 /* 1 m of depth each; the rest shares the last one */
 
 typedef struct post_view {
@@ -759,7 +760,8 @@ static void collect_panel(const vrx_scenery *scn, const vrx_view *view,
     fx32 depth = (za >> 1) + (zb >> 1);
     int after = depth < car_depth;
 
-    if (a->foot.code & a->top.code & b->foot.code & b->top.code) {
+    if ((a->foot.code & a->top.code & b->foot.code & b->top.code) ||
+        vrx_night_hides(za < zb ? za : zb)) {
         return;
     }
     /* Beside the car the depth of a long panel says little. It hides the car
@@ -919,6 +921,42 @@ static void draw_tree(vrx_quad_list *list, const vrx_view *view,
     }
 }
 
+/* Street lamp (night races, D-NGT-4): the post turned to the camera, and the
+ * arm over the road, all of it bright. */
+static void draw_lamp(vrx_quad_list *list, const vrx_view *view, int index)
+{
+    const vrx_night_lamp *l;
+    fx32 half = view->zoom > 0 ? fx32_mul(CM(10), view->zoom) : CM(10);
+    vrx_view_vertex v[4];
+    int i;
+
+    (void)vrx_night_lamps(&l);
+    l += index;
+    vrx_view_point(view, l->foot[0], l->foot[1], l->foot[2], &v[0]);
+    vrx_view_point(view, l->foot[0], l->foot[1] + VRX_NIGHT_POST_M,
+                   l->foot[2], &v[3]);
+    v[1] = v[0];
+    v[2] = v[3];
+    v[0].x -= half;
+    v[3].x -= half;
+    v[1].x += half;
+    v[2].x += half;
+    for (i = 0; i < 4; i++) {
+        vrx_view_project(&v[i]);
+    }
+    vrx_quad_add(list, &v[0], &v[1], &v[2], &v[3], VRX_COLOR_GANTRY);
+    for (i = 0; i < 4; i++) {
+        fx32 y = l->foot[1] + VRX_NIGHT_POST_M - (i < 2 ? CM(25) : 0);
+
+        if (i == 0 || i == 3) {
+            vrx_view_point(view, l->foot[0], y, l->foot[2], &v[i]);
+        } else {
+            vrx_view_point(view, l->head[0], y, l->head[1], &v[i]);
+        }
+    }
+    vrx_quad_add(list, &v[0], &v[1], &v[2], &v[3], VRX_COLOR_LAMP);
+}
+
 /* The gantry's own frame: x from the left leg to the right one. */
 static int gantry_frame(const vrx_scenery *scn, const vrx_view *view,
                         frame *f, fx32 *length)
@@ -975,6 +1013,9 @@ static void draw_bucket_list(vrx_quad_list *list, const vrx_view *view,
                 break;
             case ITEM_CAR:
                 draw_opponent(list, view, it->index);
+                break;
+            case ITEM_LAMP:
+                draw_lamp(list, view, it->index);
                 break;
             default:
                 gantry_box(it->index, gantry_length, &b);
@@ -1462,7 +1503,7 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
     vrx_prof_enter(VRX_PROF_SCENERY);
     for (i = 0; i < scn->tree_count; i++) {
         if (depth_of(view, scn->tree[i].x, scn->tree[i].z, 2 * VRX_ONE,
-                     &depth)) {
+                     &depth) && !vrx_night_hides(depth)) {
             group = rv.r != NULL ? group_of(&rv, rv.r->tree[i]) : GROUP_BEHIND;
             add_item(group, depth < car_depth, depth, ITEM_TREE, 0, i, 0);
         }
@@ -1494,6 +1535,19 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
                                 &group);
                 add_item(group, mid.z < car_depth, mid.z, ITEM_GANTRY, 0, i,
                          0);
+            }
+        }
+    }
+
+    if (!view->far) { /* from high up a lamp is less than a pixel */
+        const vrx_night_lamp *lamps;
+        int n = vrx_night_lamps(&lamps);
+
+        for (i = 0; i < n; i++) {
+            if (depth_of(view, lamps[i].foot[0], lamps[i].foot[2],
+                         3 * VRX_ONE, &depth)) {
+                (void)car_block(&rv, lamps[i].foot, &group);
+                add_item(group, depth < car_depth, depth, ITEM_LAMP, 0, i, 0);
             }
         }
     }

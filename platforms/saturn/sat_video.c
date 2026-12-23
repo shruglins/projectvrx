@@ -6,17 +6,35 @@
 
 #include <string.h>
 
+#include "graphics/vrx_night.h"
 #include "sat_time.h"
 
 /* System clip, local origin, erase, then the quads and the end mark. */
 #define FIRST_QUAD 3
 
-static vdp1_cmdt_t g_commands[FIRST_QUAD + SAT_VIDEO_MAX_QUADS + 1];
+/* Night races (D-NGT-3): a quad with different light at its corners has a
+ * Gouraud table, 8 bytes. The tables go right after the end mark, four in
+ * the place of a command, so one transfer brings both to VDP1: the commands
+ * start at the beginning of its memory. */
+#define TABLES_PER_COMMAND 4
+
+static vdp1_cmdt_t g_commands[FIRST_QUAD + SAT_VIDEO_MAX_QUADS + 1 +
+                              SAT_VIDEO_MAX_QUADS / TABLES_PER_COMMAND + 1];
 static vrx_quad g_quads[SAT_VIDEO_MAX_QUADS];
 static vrx_quad_list g_list;
 /* VDP1 colour of every palette entry at every shade level (flat shading,
  * vrx_palette.h): [color * VRX_SHADE_LEVELS + level]. */
 static uint16_t g_colors[VRX_COLOR_COUNT * VRX_SHADE_LEVELS];
+
+/* The same colours at night. VDP1 adds the Gouraud value of a point less 16
+ * to each channel: the command has a colour halfway between dark and light,
+ * the table what brings it to each light level. */
+#define GOURAUD_NONE 0x4210 /* 16 in each channel: nothing added */
+static uint16_t g_night_mid[VRX_COLOR_COUNT * VRX_SHADE_LEVELS];
+static uint16_t g_night_gouraud[VRX_COLOR_COUNT * VRX_SHADE_LEVELS]
+                               [VRX_NIGHT_LEVELS];
+static int g_night = -1; /* what the back screen shows: -1 = day, or the
+                          * light level of the ground */
 
 /* Back screen: one colour per row. The table in VRAM has a screen of sky, then
  * a screen of ground; showing it from row VRX_QUADS_HEIGHT - horizon on puts
@@ -25,6 +43,82 @@ static uint16_t g_colors[VRX_COLOR_COUNT * VRX_SHADE_LEVELS];
 
 static volatile uint16_t g_plot_start;
 static volatile uint16_t g_plot_counts;
+
+static int color_index(uint16_t word)
+{
+    return (int)(VRX_COLOR_BASE(word) * VRX_SHADE_LEVELS +
+                 VRX_COLOR_LEVEL(word));
+}
+
+static uint16_t night_color(int index, unsigned level)
+{
+    return (uint16_t)(g_night_mid[index] + g_night_gouraud[index][level] -
+                      GOURAUD_NONE);
+}
+
+static void night_colors_init(void)
+{
+    int i, k;
+    unsigned level;
+
+    for (i = 0; i < VRX_COLOR_COUNT * VRX_SHADE_LEVELS; i++) {
+        uint16_t word = VRX_COLOR_WORD(i / VRX_SHADE_LEVELS,
+                                       i % VRX_SHADE_LEVELS);
+        uint8_t dark[3], c[3];
+        int mid[3];
+
+        vrx_night_rgb(word, 0, dark);
+        vrx_night_rgb(word, VRX_NIGHT_FULL, c);
+        for (k = 0; k < 3; k++) {
+            mid[k] = ((dark[k] >> 3) + (c[k] >> 3)) / 2;
+        }
+        g_night_mid[i] = RGB1555(1, mid[0], mid[1], mid[2]).raw;
+        for (level = 0; level < VRX_NIGHT_LEVELS; level++) {
+            vrx_night_rgb(word, level * VRX_NIGHT_FULL /
+                                    (VRX_NIGHT_LEVELS - 1), c);
+            for (k = 0; k < 3; k++) {
+                c[k] = (uint8_t)((c[k] >> 3) + 16 - mid[k]); /* 0..31 */
+            }
+            g_night_gouraud[i][level] = RGB1555(0, c[0], c[1], c[2]).raw;
+        }
+    }
+}
+
+static void back_screen_write(uint16_t sky, uint16_t ground)
+{
+    int i;
+
+    for (i = 0; i < 2 * VRX_QUADS_HEIGHT; i++) {
+        MEMORY_WRITE(16, BACK_SCREEN + 2 * i,
+                     i < VRX_QUADS_HEIGHT ? sky : ground);
+    }
+}
+
+/* Sky and ground of the picture, and the drawing mode of the commands. */
+static void night_update(void)
+{
+    int night = vrx_night_on
+                    ? (int)(vrx_night_floor() * VRX_NIGHT_LEVELS >> 8)
+                    : -1;
+    int i;
+
+    if (night == g_night) {
+        return;
+    }
+    g_night = night;
+    if (night >= 0) {
+        back_screen_write(night_color(color_index(VRX_COLOR_NIGHT_SKY), 0),
+                          night_color(color_index(VRX_COLOR_GROUND),
+                                      (unsigned)night));
+        return;
+    }
+    back_screen_write(g_colors[color_index(VRX_COLOR_SKY)],
+                      g_colors[color_index(VRX_COLOR_GROUND)]);
+    for (i = FIRST_QUAD; i < FIRST_QUAD + SAT_VIDEO_MAX_QUADS + 1; i++) {
+        vdp1_cmdt_polygon_set(&g_commands[i]);
+        g_commands[i].cmd_pmod = 0; /* flat, as sat_video_init */
+    }
+}
 
 static void on_plot_done(void)
 {
@@ -55,12 +149,9 @@ void sat_video_init(void)
         g_colors[i] = RGB1555(1, c[0] >> 3, c[1] >> 3, c[2] >> 3).raw;
     }
 
-    for (i = 0; i < 2 * VRX_QUADS_HEIGHT; i++) {
-        MEMORY_WRITE(16, BACK_SCREEN + 2 * i,
-                     g_colors[(i < VRX_QUADS_HEIGHT ? VRX_COLOR_SKY
-                                                    : VRX_COLOR_GROUND) *
-                              VRX_SHADE_LEVELS]);
-    }
+    night_colors_init();
+    back_screen_write(g_colors[color_index(VRX_COLOR_SKY)],
+                      g_colors[color_index(VRX_COLOR_GROUND)]);
     sat_video_horizon(0);
 
     vdp1_cmdt_system_clip_coord_set(&g_commands[0]);
@@ -104,26 +195,69 @@ vrx_quad_list *sat_video_begin(void)
     return &g_list;
 }
 
+/* The quads of a night picture as commands, and their Gouraud tables from
+ * command `table` on. Returns the number of tables. */
+static int night_commands(int table)
+{
+    uint16_t *g = (uint16_t *)&g_commands[table];
+    /* Address / 8 of a table, as VDP1 wants it. */
+    unsigned address = (unsigned)table * sizeof(vdp1_cmdt_t) / 8;
+    const vrx_quad *q = g_quads;
+    vdp1_cmdt_t *cmd = &g_commands[FIRST_QUAD];
+    int i, tables = 0;
+
+    for (i = 0; i < g_list.count; i++, q++, cmd++) {
+        int color = color_index(q->color);
+        const uint16_t *lit = g_night_gouraud[color];
+        unsigned light = q->light;
+
+        /* The place may have held the end mark or tables. */
+        cmd->cmd_ctrl = VDP1_CMDT_POLYGON;
+        cmd->cmd_link = 0;
+        if (light == (light & 15u) * 0x1111u || lit[0] == lit[15]) {
+            cmd->cmd_pmod = 0;
+            cmd->cmd_colr = night_color(color, light & 15u);
+        } else {
+            cmd->cmd_pmod = VDP1_CMDT_CC_GOURAUD;
+            cmd->cmd_colr = g_night_mid[color];
+            cmd->cmd_grda = (uint16_t)(address + (unsigned)tables++);
+            g[0] = lit[light & 15u];
+            g[1] = lit[light >> 4 & 15u];
+            g[2] = lit[light >> 8 & 15u];
+            g[3] = lit[light >> 12];
+            g += 4;
+        }
+        memcpy(cmd->cmd_vertices, q->v, sizeof q->v);
+    }
+    return tables;
+}
+
 void sat_video_draw(void)
 {
     static int end; /* where the last list ended */
     const vrx_quad *q = g_quads;
     vdp1_cmdt_t *cmd = &g_commands[FIRST_QUAD];
-    int i;
+    int i, tables = 0;
 
+    night_update();
     if (end != 0) {
         g_commands[end].cmd_ctrl = VDP1_CMDT_POLYGON;
     }
-    for (i = 0; i < g_list.count; i++, q++, cmd++) {
-        cmd->cmd_colr = g_colors[VRX_COLOR_BASE(q->color) * VRX_SHADE_LEVELS +
-                                 VRX_COLOR_LEVEL(q->color)];
-        memcpy(cmd->cmd_vertices, q->v, sizeof q->v);
-    }
     end = FIRST_QUAD + g_list.count;
+    if (vrx_night_on) {
+        tables = night_commands(end + 1);
+    } else {
+        for (i = 0; i < g_list.count; i++, q++, cmd++) {
+            cmd->cmd_colr = g_colors[color_index(q->color)];
+            memcpy(cmd->cmd_vertices, q->v, sizeof q->v);
+        }
+    }
     vdp1_cmdt_end_set(&g_commands[end]);
 
     vdp1_sync_wait();
-    vdp1_sync_cmdt_put(g_commands, (uint16_t)(end + 1), 0);
+    vdp1_sync_cmdt_put(g_commands, 
+                       (uint16_t)(end + 1 + (tables + TABLES_PER_COMMAND - 1) /
+                                                TABLES_PER_COMMAND), 0);
     vdp1_sync_put_wait();
     g_plot_start = sat_time_now();
     vdp1_sync_render();

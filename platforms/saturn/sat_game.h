@@ -45,9 +45,10 @@ void sat_game_run_offroad_lap(int cars);
  * with its check against the PC. Reports the menu's picture times. */
 void sat_game_run_menu(int screen, int car, int circuit);
 
-/* sat_game_run_race with camera `mode` (vrx_camera_mode.h) instead of the
+/* sat_game_run_race, at night if `night` (D-NGT-5), with camera `mode` (vrx_camera_mode.h) instead of the
  * chase camera, and the time the camera's setup takes (D-CAMSW-4). */
-void sat_game_run_race_camera(int circuit, int mode, unsigned seconds);
+void sat_game_run_race_camera(int circuit, int mode, unsigned seconds,
+                              int night);
 
 /* The replay (D-CRR-13): `seconds` of a race with the pedals and the wheel
  * worked by a clock instead of the pad, then its replay from the trackside

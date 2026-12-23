@@ -2,6 +2,7 @@
 
 #include "graphics/vrx_quads.h"
 
+#include "graphics/vrx_night.h"
 #include "math/fx_trig.h"
 #include "math/fx_vec3.h"
 
@@ -124,6 +125,7 @@ void vrx_view_project(vrx_view_vertex *v)
     code |= y > guard ? VRX_CODE_GUARD_ABOVE : 0;
     code |= y < -guard ? VRX_CODE_GUARD_BELOW : 0;
     v->code = (uint16_t)code;
+    v->light = VRX_LIGHT_UNKNOWN;
     if (!(code & VRX_CODE_CLIP)) {
         place(v);
     }
@@ -153,6 +155,17 @@ void vrx_quad_list_init(vrx_quad_list *list, vrx_quad *storage,
     list->dropped = 0;
 }
 
+/* Light at a corner. Most corners belong to several quads: worked out for the
+ * first and kept in the corner, which is why the const goes. Every corner is
+ * a variable of the caller's (vrx_view_project wrote to it). */
+unsigned vrx_view_light(const vrx_view_vertex *v)
+{
+    if (v->light == VRX_LIGHT_UNKNOWN) {
+        ((vrx_view_vertex *)v)->light = (uint16_t)vrx_night_level(v);
+    }
+    return v->light;
+}
+
 static int emit(vrx_quad_list *list, const vrx_view_vertex *a,
                 const vrx_view_vertex *b, const vrx_view_vertex *c,
                 const vrx_view_vertex *d, uint16_t color)
@@ -173,6 +186,11 @@ static int emit(vrx_quad_list *list, const vrx_view_vertex *a,
     q->v[3][0] = d->sx;
     q->v[3][1] = d->sy;
     q->color = (uint16_t)color;
+    if (vrx_night_on) {
+        q->light = (uint16_t)(vrx_view_light(a) | vrx_view_light(b) << 4 |
+                              vrx_view_light(c) << 8 |
+                              vrx_view_light(d) << 12);
+    }
     return 1;
 }
 
@@ -204,6 +222,7 @@ static void cross(const vrx_view_vertex *in, fx32 di,
     r->x = in->x + (fx32)(((int64_t)(out->x - in->x) * t) >> 16);
     r->y = in->y + (fx32)(((int64_t)(out->y - in->y) * t) >> 16);
     r->z = in->z + (fx32)(((int64_t)(out->z - in->z) * t) >> 16);
+    r->light = VRX_LIGHT_UNKNOWN;
 }
 
 /* Sutherland-Hodgman against one plane; returns the new corner count. */

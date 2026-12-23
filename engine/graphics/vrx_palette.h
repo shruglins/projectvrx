@@ -51,6 +51,10 @@ typedef enum vrx_color {
     VRX_COLOR_MUD_RUT,      /* the same in mud */
     VRX_COLOR_DIRT_LIGHT,   /* dry, packed tops of bumps and jump lips */
     VRX_COLOR_GRAVEL_LIGHT, /* loose stones on gravel */
+    /* Night races (vrx_night.h, D-NGT-2): these keep their colour. */
+    VRX_COLOR_LAMP,         /* street lamps */
+    VRX_COLOR_STAR,
+    VRX_COLOR_NIGHT_SKY,
     VRX_COLOR_COUNT
 } vrx_color;
 

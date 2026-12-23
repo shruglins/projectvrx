@@ -12,7 +12,8 @@
  * B held looks back, Esc/Q quit) while the simulation runs in real time against the wall
  * clock. With a window the pre-race menus come first (D-MENU-1..3): arrows
  * or WASD move, Enter or Space select, Backspace back; they pick the car and
- * the circuit, and "--no-menu" skips them. CAREER in the menus is the career
+ * the circuit, then day or night on asphalt (D-NGT-5),
+ * and "--no-menu" skips them ("--night" then races in the dark). CAREER in the menus is the career
  * mode (D-CRR-1..5): there R, C and M are off and Backspace twice gives the
  * race up. After the finish Enter, or 5 seconds, goes on to the result
  * (D-CRR-10); without the menus the race just goes on. The brake held at a
@@ -48,6 +49,7 @@
 #include "graphics/vrx_camera_mode.h"
 #include "graphics/vrx_car_models.h"
 #include "graphics/vrx_menu.h"
+#include "graphics/vrx_night.h"
 #include "world/vrx_circuits.h"
 #include "world/vrx_lap.h"
 #include "world/vrx_scenery.h"
@@ -625,6 +627,21 @@ static int menu_from_args(int argc, char **argv)
     return 1;
 }
 
+/* "--night" (D-NGT-5): a night race where the circuit has them. */
+static int night_from_args(int argc, char **argv)
+{
+    int i;
+
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--night") == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int g_night; /* picked last; load_circuit applies it */
+
 #ifdef _WIN32
 /* Career mode (D-CRR-4): the saved career, and whether the race being
  * driven is its next one. */
@@ -656,7 +673,9 @@ static int run_menu(int *car, int *circuit, int open)
     int64_t next = pc_now_us();
 
     pc_music_stop();
+    vrx_night_set(0);
     vrx_menu_init(&menu, *car, *circuit);
+    menu.night = g_night;
     vrx_menu_set_career(&menu, &g_career);
     if (open == MENU_RESULT) {
         vrx_menu_career_result(&menu);
@@ -701,6 +720,7 @@ static int run_menu(int *car, int *circuit, int open)
         *car = menu.car;
         *circuit = menu.circuit;
         g_career_race = menu.career_race;
+        g_night = menu.night;
     }
     music_start();
     return 1;
@@ -739,12 +759,15 @@ static void load_circuit(int id)
     vrx_road_marks_init_circuit(vrx_circuit_get(id)->road_marks,
                                 vrx_circuit_get(id)->features,
                                 vrx_circuit_get(id)->feature_count);
+    vrx_night_init(id);
+    vrx_night_set(g_night && vrx_night_circuit(id));
 #ifdef _WIN32
     overview_refit(); /* the whole-circuit view fits each circuit */
 #endif
 
-    printf("track: %s -> %u segments (C = next circuit)\n",
-           vrx_circuit_get(id)->name, (unsigned)segs);
+    printf("track: %s%s -> %u segments (C = next circuit)\n",
+           vrx_circuit_get(id)->name, vrx_night_on ? " at night" : "",
+           (unsigned)segs);
 }
 
 /* A new race on the loaded circuit: the career's next one, or six cars
@@ -853,6 +876,9 @@ int main(int argc, char **argv)
     }
     g_perf_start_us = pc_now_us();
 #endif
+    if (night_from_args(argc, argv)) {
+        g_night = 1;
+    }
     load_circuit(circuit);
     /* buggy-5 (D-BUG-5): a car the circuit allows (Sidewinder: buggy) */
     g_car_model = vrx_circuit_car_for(circuit, g_car_model,
@@ -1069,6 +1095,8 @@ int main(int argc, char **argv)
                                       &g_opp_draw[k]);
             }
             vrx_render_set_opponents(g_opp_draw, race->car_count - 1);
+            vrx_night_cars(&scene, g_opp_draw, race->car_count - 1,
+                           view_is_overview() && !g_replaying);
             vrx_render_frame(&scene, g_render_fb, &g_render_timings);
             if (g_replaying) {
                 replay_prompt_draw();

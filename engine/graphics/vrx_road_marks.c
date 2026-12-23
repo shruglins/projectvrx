@@ -5,6 +5,7 @@
 
 #include <stddef.h>
 
+#include "graphics/vrx_night.h"
 #include "graphics/vrx_palette.h"
 #include "math/fx_trig.h"
 #include "world/vrx_raised.h"
@@ -532,6 +533,48 @@ void vrx_road_marks_quads_add(vrx_quad_list *list, const vrx_view *view,
     }
 }
 
+/* At night a mark that starts in light and ends in the dark, or the other way
+ * round, goes in four pieces: the road under it is lit in short ones, and
+ * over its whole length the mark would shine where the road is dark
+ * (D-NGT-3). 0 = it needs none of that. */
+#define LIGHT_PIECES 4
+#define LIGHT_STEP   4 /* levels */
+
+static int light_differs(const vrx_view_vertex *a, const vrx_view_vertex *b)
+{
+    int d = (int)vrx_view_light(a) - (int)vrx_view_light(b);
+
+    return d > LIGHT_STEP || d < -LIGHT_STEP;
+}
+
+static int add_lit(vrx_quad_list *list, const vrx_view_vertex *const v[4],
+                   uint16_t color)
+{
+    vrx_view_vertex row[2][2];
+    int i, k;
+
+    if (!light_differs(v[0], v[3]) && !light_differs(v[1], v[2])) {
+        return 0;
+    }
+    row[0][0] = *v[0];
+    row[0][1] = *v[1];
+    for (i = 1; i <= LIGHT_PIECES; i++) {
+        vrx_view_vertex *from = row[(i - 1) & 1], *to = row[i & 1];
+
+        for (k = 0; k < 2; k++) {
+            const vrx_view_vertex *a = v[k], *b = v[3 - k];
+            fx32 q = i * (VRX_ONE / LIGHT_PIECES);
+
+            to[k].x = a->x + fx32_mul(b->x - a->x, q);
+            to[k].y = a->y + fx32_mul(b->y - a->y, q);
+            to[k].z = a->z + fx32_mul(b->z - a->z, q);
+            vrx_view_project(&to[k]);
+        }
+        vrx_quad_add(list, &from[0], &from[1], &to[1], &to[0], color);
+    }
+    return 1;
+}
+
 /* One mark of vrx_road_marks_quads_add, unless it is outside the window or
  * the picture. */
 static void add_one(vrx_quad_list *list, const vrx_view *view,
@@ -591,7 +634,9 @@ static void add_one(vrx_quad_list *list, const vrx_view *view,
         }
         v[k] = &g_view[p];
     }
-    vrx_quad_add(list, v[0], v[1], v[2], v[3], m->color);
+    if (!vrx_night_on || !add_lit(list, v, m->color)) {
+        vrx_quad_add(list, v[0], v[1], v[2], v[3], m->color);
+    }
 }
 
 /* ---- Off-road marks (D-OFFM-1) --------------------------------------- */
