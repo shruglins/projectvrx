@@ -534,10 +534,10 @@ void vrx_road_marks_quads_add(vrx_quad_list *list, const vrx_view *view,
 }
 
 /* At night a mark that starts in light and ends in the dark, or the other way
- * round, goes in four pieces: the road under it is lit in short ones, and
+ * round, goes in three pieces: the road under it is lit in short ones, and
  * over its whole length the mark would shine where the road is dark
  * (D-NGT-3). 0 = it needs none of that. */
-#define LIGHT_PIECES 4
+#define LIGHT_PIECES 3
 #define LIGHT_STEP   4 /* levels */
 
 static int light_differs(const vrx_view_vertex *a, const vrx_view_vertex *b)
@@ -624,6 +624,22 @@ static void add_one(vrx_quad_list *list, const vrx_view *view,
                fx_abs(side) > ahead + m->radius + m->radius / 2) {
         return;
     }
+    if (vrx_night_on && vrx_night_unlit == 0 &&
+        m->color != VRX_COLOR_ROAD_LINE) {
+        /* Skid marks do not show on a road in the dark. Patches are left
+         * out: one as wide as the road is lit at its corners only and would
+         * cover the beam in the middle. */
+        fx32 r = m->radius + 2 * VRX_ONE;
+        fx32 x = view->zoom > 0 ? fx32_mul(side, view->zoom) : side;
+        fx32 rx = view->zoom > 0 ? fx32_mul(r, view->zoom) : r;
+
+        if (m->color == VRX_COLOR_PATCH_LIGHT ||
+            m->color == VRX_COLOR_PATCH_DARK ||
+            !vrx_night_reach(x - rx, x + rx, ahead - r, ahead + r,
+                             VRX_NIGHT_NOBODY)) {
+            return;
+        }
+    }
     for (k = 0; k < 4; k++) {
         int p = m->v[k];
 
@@ -634,7 +650,8 @@ static void add_one(vrx_quad_list *list, const vrx_view *view,
         }
         v[k] = &g_view[p];
     }
-    if (!vrx_night_on || !add_lit(list, v, m->color)) {
+    if (!vrx_night_on || !vrx_night_reach_quad(v[0], v[1], v[2], v[3], 0) ||
+        !add_lit(list, v, m->color)) {
         vrx_quad_add(list, v[0], v[1], v[2], v[3], m->color);
     }
 }

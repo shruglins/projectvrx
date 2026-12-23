@@ -48,6 +48,24 @@ void vrx_night_cars(const vrx_render_scene *player,
 /* The camera of the next quads. After vrx_night_cars. */
 void vrx_night_view(const vrx_view *view);
 
+/* What is drawn next lies inside this box in view space, and the light of
+ * car `owner` (0 = the player's, 1 = the first opponent, ...) does not fall
+ * on that car itself. Only lights that reach the box are looked at from then
+ * on; returns how many. Most of what is drawn at night is out of every light,
+ * and then no corner costs anything. */
+#define VRX_NIGHT_NOBODY (-1)
+int vrx_night_reach(fx32 x0, fx32 x1, fx32 z0, fx32 z1, int owner);
+int vrx_night_reach_quad(const vrx_view_vertex *a, const vrx_view_vertex *b,
+                         const vrx_view_vertex *c, const vrx_view_vertex *d,
+                         fx32 margin);
+
+/* Every light again. */
+void vrx_night_reach_all(void);
+
+/* Read-only: lights in reach, and the four levels of a quad out of them. */
+extern int vrx_night_reaching;
+extern uint16_t vrx_night_unlit;
+
 /* Light at a point in view space, 0..VRX_NIGHT_LEVELS - 1. */
 unsigned vrx_night_level(const vrx_view_vertex *v);
 
@@ -55,8 +73,10 @@ unsigned vrx_night_level(const vrx_view_vertex *v);
  * cut into strips (vrx_road_quads.c). */
 int vrx_night_near(fx32 x, fx32 y, fx32 z);
 
-/* Too far away in the dark to be worth drawing (barriers and trees). */
+/* Too far away in the dark to be worth drawing: barriers and trees, and
+ * twice as far the road. */
 int vrx_night_hides(fx32 depth);
+fx32 vrx_night_far(void); /* that depth; INT32_MAX by day */
 
 /* The stars, before anything else is added. */
 void vrx_night_stars_add(vrx_quad_list *list, const vrx_view *view);
@@ -89,6 +109,7 @@ typedef struct vrx_night_light {
     fx32 pos[3];       /* m, world; y = the road there */
     fx32 dir_x, dir_z; /* of a beam, unit length; both 0 for a lamp */
     fx32 slope;        /* rise of the beam per metre: the car's pitch */
+    int owner;         /* car it belongs to, VRX_NIGHT_NOBODY for a lamp */
     int gain;          /* 0..256 */
 } vrx_night_light;
 

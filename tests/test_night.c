@@ -298,9 +298,49 @@ VRX_TEST(night_race_pictures)
     }
 }
 
+/* Leaving out the lights that cannot reach something changes nothing but the
+ * time it takes, and no car is lit by its own headlights. */
+VRX_TEST(night_lights_in_reach)
+{
+    vrx_render_scene me = car_at(0, 0, 0, 1), opp[2];
+    vrx_view view;
+    int i, k, none = 0, lit = 0, wrong = 0;
+
+    load(VRX_CIRCUIT_TRIAL_MOUNTAIN, 1);
+    opp[0] = car_at(4, 12, 1200, 1);
+    opp[1] = car_at(-3, 25, 64000, 1);
+    vrx_night_cars(&me, opp, 2, 0);
+    for (k = 0; k < 2; k++) {
+        camera(&view, k ? -2500 : 0, k ? 2 : 0);
+        for (i = 0; i < 1600; i++) {
+            vrx_view_vertex v;
+            unsigned all, few;
+
+            vrx_view_point(&view, M(i % 40 - 20), M(i % 3),
+                           M(i / 40 * 2 - 10), &v);
+            vrx_night_reach_all();
+            all = vrx_night_level(&v);
+            none += vrx_night_reach(v.x - M(1), v.x + M(1), v.z - M(1),
+                                    v.z + M(1), VRX_NIGHT_NOBODY) == 0;
+            few = vrx_night_level(&v);
+            wrong += all != few;
+            lit += all > 0;
+        }
+    }
+    VRX_CHECK(wrong == 0, "the same light");
+    VRX_CHECK(none > 800 && lit > 200, "most of it is out of reach");
+    VRX_CHECK(vrx_night_reach(-M(99), M(99), -M(99), M(99), 0) == 2 &&
+                  vrx_night_reach(-M(99), M(99), -M(99), M(99),
+                                  VRX_NIGHT_NOBODY) == 3,
+              "not the car's own headlights");
+    vrx_night_set(0);
+    VRX_CHECK(vrx_night_reaching == 0 && vrx_night_unlit == 0, "none by day");
+}
+
 const vrx_test_case vrx_night_tests[] = {
     { "night: the beam", night_beam_shape },
     { "night: the two nearest cars", night_two_nearest_cars },
+    { "night: lights in reach", night_lights_in_reach },
     { "night: lamp posts", night_lamps_placed },
     { "night: colours", night_colours },
     { "night: pictures", night_race_pictures },

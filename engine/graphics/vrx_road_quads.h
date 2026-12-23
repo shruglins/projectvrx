@@ -33,4 +33,9 @@ void vrx_road_quads_block(vrx_quad_list *list, const vrx_view *view,
                           int first,
                           const vrx_view_vertex *const barrier[2][2]);
 
+/* One byte for each VRX_ROAD_CHUNK segments of the circuit, from segment 0:
+ * 0 = the road and its barriers there are certainly outside this view. */
+#define VRX_ROAD_CHUNK 16
+const uint8_t *vrx_road_quads_seen(const vrx_view *view);
+
 #endif /* VRX_GRAPHICS_VRX_ROAD_QUADS_H */

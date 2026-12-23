@@ -104,14 +104,12 @@ static inline void place(vrx_view_vertex *v)
 void vrx_view_project(vrx_view_vertex *v)
 {
     fx32 x = v->x, y = v->y, z = v->z;
-    fx32 guard = z * 4;
-    /* Half the screen height over the row focal length, rounded up to a sum
-     * of shifts: 0.7031 for 112 / 160 (wide: 0.7305 for 120 / 165). */
+    /* Half the screen height over the row focal length, rounded up: 0.7031
+     * for 112 / 160 (wide: 0.7305 for 120 / 165). */
 #ifdef VRX_SCREEN_WIDE
-    fx32 half = (z >> 1) + (z >> 3) + (z >> 4) + (z >> 5) + (z >> 7) +
-                (z >> 8);
+    fx32 half = (fx32)(((int64_t)z * 47872) >> 16);
 #else
-    fx32 half = (z >> 1) + (z >> 3) + (z >> 4) + (z >> 6);
+    fx32 half = (fx32)(((int64_t)z * 46080) >> 16);
 #endif
     unsigned code = 0;
 
@@ -120,10 +118,14 @@ void vrx_view_project(vrx_view_vertex *v)
     code |= y > half ? VRX_CODE_ABOVE : 0;
     code |= y < -half ? VRX_CODE_BELOW : 0;
     code |= z < VRX_QUADS_NEAR ? VRX_CODE_NEAR : 0;
-    code |= x < -guard ? VRX_CODE_GUARD_LEFT : 0;
-    code |= x > guard ? VRX_CODE_GUARD_RIGHT : 0;
-    code |= y > guard ? VRX_CODE_GUARD_ABOVE : 0;
-    code |= y < -guard ? VRX_CODE_GUARD_BELOW : 0;
+    if (code != 0) { /* the guard band is outside the picture */
+        fx32 guard = z * 4;
+
+        code |= x < -guard ? VRX_CODE_GUARD_LEFT : 0;
+        code |= x > guard ? VRX_CODE_GUARD_RIGHT : 0;
+        code |= y > guard ? VRX_CODE_GUARD_ABOVE : 0;
+        code |= y < -guard ? VRX_CODE_GUARD_BELOW : 0;
+    }
     v->code = (uint16_t)code;
     v->light = VRX_LIGHT_UNKNOWN;
     if (!(code & VRX_CODE_CLIP)) {
@@ -186,7 +188,9 @@ static int emit(vrx_quad_list *list, const vrx_view_vertex *a,
     q->v[3][0] = d->sx;
     q->v[3][1] = d->sy;
     q->color = (uint16_t)color;
-    if (vrx_night_on) {
+    if (vrx_night_reaching == 0) {
+        q->light = vrx_night_unlit; /* by day too */
+    } else {
         q->light = (uint16_t)(vrx_view_light(a) | vrx_view_light(b) << 4 |
                               vrx_view_light(c) << 8 |
                               vrx_view_light(d) << 12);

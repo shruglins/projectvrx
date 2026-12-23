@@ -54,16 +54,21 @@ static int g_tables_ready;
  * to the side; height as well, without x. */
 typedef struct view_light {
     fx32 x0, x1, z0, z1; /* nothing is lit outside this box (x at zoom 1) */
-    fx32 ahead[4], side[4], height;
+    int32_t ahead[4], side[4]; /* Q16.16, [3] in 1/32 m */
+    int32_t height;            /* 1/32 m */
     fx32 slope;
     int gain;
     int lamp;
+    int owner;
 } view_light;
 
 static view_light g_view_light[VRX_NIGHT_MAX_LIGHTS];
 static int g_view_count;
 static fx32 g_up_y, g_up_z; /* view space -> height */
 static fx32 g_far;          /* vrx_night_hides */
+static const view_light *g_reach[VRX_NIGHT_MAX_LIGHTS];
+int vrx_night_reaching; /* how many of g_reach */
+uint16_t vrx_night_unlit;
 
 /* ---- Tables ------------------------------------------------------------- */
 
@@ -181,6 +186,8 @@ int vrx_night_circuit(int circuit)
 void vrx_night_set(int on)
 {
     vrx_night_on = on != 0;
+    vrx_night_reaching = 0; /* until vrx_night_view */
+    vrx_night_unlit = 0;
 }
 
 void vrx_night_init(int circuit)
@@ -231,7 +238,7 @@ static fx32 ground_distance(const fx32 a[3], const fx32 b[3])
     return dx > dz ? dx + dz / 3 : dz + dx / 3;
 }
 
-static void headlights_add(const vrx_render_scene *car, int gain)
+static void headlights_add(const vrx_render_scene *car, int gain, int owner)
 {
     vrx_night_light *l;
 
@@ -246,6 +253,7 @@ static void headlights_add(const vrx_render_scene *car, int gain)
     l->pos[2] = car->car_position[2] + fx32_mul(l->dir_z, NOSE);
     l->slope = fx_sin(car->car_pitch);
     l->gain = gain;
+    l->owner = owner;
 }
 
 /* The nearest OTHER_CARS opponents to the player, -1 for none. */
@@ -339,10 +347,11 @@ void vrx_night_cars(const vrx_render_scene *player,
     nearest_cars(player, opponents, count, want);
     slots_update(want, count, step);
 
-    headlights_add(player, 256);
+    headlights_add(player, 256, 0);
     for (i = 0; i < OTHER_CARS; i++) {
         if (g_slot[i].car >= 0) {
-            headlights_add(&opponents[g_slot[i].car], g_slot[i].gain);
+            headlights_add(&opponents[g_slot[i].car], g_slot[i].gain,
+                           g_slot[i].car + 1);
         }
     }
     for (i = 0; i < g_lamp_count; i++) {
@@ -355,6 +364,7 @@ void vrx_night_cars(const vrx_render_scene *player,
         l = &g_light[g_light_count++];
         memcpy(l->pos, g_lamp[i].pool, sizeof l->pos);
         l->dir_x = l->dir_z = l->slope = 0;
+        l->owner = VRX_NIGHT_NOBODY;
         l->gain = d <= FULL_LAMP
                       ? 256
                       : (int)((FAR_LAMP - d) / ((FAR_LAMP - FULL_LAMP) / 256));
@@ -379,12 +389,6 @@ static inline fx32 mul2(fx32 a, fx32 b, fx32 c, fx32 d)
     return (fx32)(((int64_t)a * b + (int64_t)c * d) >> 16);
 }
 
-static inline fx32 along(const fx32 k[4], fx32 x, fx32 y, fx32 z)
-{
-    return (fx32)(((int64_t)k[0] * x + (int64_t)k[1] * y +
-                   (int64_t)k[2] * z) >> 16) + k[3];
-}
-
 /* The ground direction (dx, dz) as a function of view space, 0 at the light. */
 static void axis_set(fx32 out[4], const vrx_view *v, const fx32 from[3],
                      fx32 dx, fx32 dz)
@@ -394,7 +398,7 @@ static void axis_set(fx32 out[4], const vrx_view *v, const fx32 from[3],
     out[0] = mul2(dx, v->cos_yaw, dz, -v->sin_yaw);
     out[1] = -fx32_mul(ahead, v->sin_pitch);
     out[2] = fx32_mul(ahead, v->cos_pitch);
-    out[3] = mul2(v->pos[0] - from[0], dx, v->pos[2] - from[2], dz);
+    out[3] = mul2(v->pos[0] - from[0], dx, v->pos[2] - from[2], dz) >> 11;
     if (v->zoom > 0) { /* view space is stretched to the sides and up */
         out[0] = fx32_div(out[0], v->zoom);
         out[1] = fx32_div(out[1], v->zoom);
@@ -453,6 +457,9 @@ void vrx_night_view(const vrx_view *view)
     int i;
 
     g_view_count = 0;
+    vrx_night_reaching = 0;
+    vrx_night_unlit =
+        (uint16_t)((vrx_night_floor() * VRX_NIGHT_LEVELS >> 8) * 0x1111u);
     if (!vrx_night_on) {
         return;
     }
@@ -470,7 +477,8 @@ void vrx_night_view(const vrx_view *view)
         v->lamp = l->dir_x == 0 && l->dir_z == 0;
         v->gain = l->gain;
         v->slope = l->slope;
-        v->height = view->pos[1] - l->pos[1];
+        v->owner = l->owner;
+        v->height = (view->pos[1] - l->pos[1]) >> 11;
         if (v->lamp) {
             axis_set(v->ahead, view, l->pos, 0, VRX_ONE);
             axis_set(v->side, view, l->pos, VRX_ONE, 0);
@@ -483,6 +491,52 @@ void vrx_night_view(const vrx_view *view)
             g_view_count--; /* all of it behind the camera */
         }
     }
+    vrx_night_reach_all();
+}
+
+void vrx_night_reach_all(void)
+{
+    int i;
+
+    for (i = 0; i < g_view_count; i++) {
+        g_reach[i] = &g_view_light[i];
+    }
+    vrx_night_reaching = g_view_count;
+}
+
+int vrx_night_reach(fx32 x0, fx32 x1, fx32 z0, fx32 z1, int owner)
+{
+    const view_light *l = g_view_light;
+    const view_light *end = l + g_view_count;
+    int n = 0;
+
+    for (; l < end; l++) {
+        if (z0 <= l->z1 && z1 >= l->z0 && x0 <= l->x1 && x1 >= l->x0 &&
+            (owner == VRX_NIGHT_NOBODY || l->owner != owner)) {
+            g_reach[n++] = l;
+        }
+    }
+    vrx_night_reaching = n;
+    return n;
+}
+
+int vrx_night_reach_quad(const vrx_view_vertex *a, const vrx_view_vertex *b,
+                         const vrx_view_vertex *c, const vrx_view_vertex *d,
+                         fx32 margin)
+{
+    fx32 x0 = a->x < b->x ? a->x : b->x, x1 = a->x < b->x ? b->x : a->x;
+    fx32 z0 = a->z < b->z ? a->z : b->z, z1 = a->z < b->z ? b->z : a->z;
+
+    x0 = c->x < x0 ? c->x : x0;
+    x1 = c->x > x1 ? c->x : x1;
+    z0 = c->z < z0 ? c->z : z0;
+    z1 = c->z > z1 ? c->z : z1;
+    x0 = d->x < x0 ? d->x : x0;
+    x1 = d->x > x1 ? d->x : x1;
+    z0 = d->z < z0 ? d->z : z0;
+    z1 = d->z > z1 ? d->z : z1;
+    return vrx_night_reach(x0 - margin, x1 + margin, z0 - margin, z1 + margin,
+                           VRX_NIGHT_NOBODY);
 }
 
 int vrx_night_hides(fx32 depth)
@@ -490,66 +544,83 @@ int vrx_night_hides(fx32 depth)
     return vrx_night_on && depth > g_far;
 }
 
-/* Up to a sum of 255, at least 0: a tall thing gets less light at the top. */
-static int height_fade(int light, fx32 height)
+fx32 vrx_night_far(void)
 {
-    if (height > VRX_NIGHT_LOW_M) {
-        height -= VRX_NIGHT_LOW_M;
-        return height >= VRX_NIGHT_FADE_M
+    return vrx_night_on ? g_far : INT32_MAX;
+}
+
+/* The corner in 1/32 m, small enough for sums of 32 bits up to 1 km away. */
+#define UNIT 32
+#define TO_UNITS(x) ((int32_t)(x) >> 11)
+
+static inline int32_t along(const int32_t k[4], int32_t x, int32_t y,
+                            int32_t z)
+{
+    return ((k[0] * x + k[1] * y + k[2] * z) >> 16) + k[3];
+}
+
+static inline int32_t height_over(const view_light *l, int32_t y, int32_t z,
+                                  int32_t f)
+{
+    return ((y * g_up_y + z * g_up_z) >> 16) + l->height -
+           ((f * l->slope) >> 16);
+}
+
+/* 0..255, or 0: a tall thing gets less light at the top. */
+#define LOW   (VRX_NIGHT_LOW_M >> 11)
+#define FADE  (VRX_NIGHT_FADE_M >> 11)
+#define BELOW (VRX_NIGHT_BELOW_M >> 11)
+static inline int height_fade(int light, int32_t height)
+{
+    if (height > LOW) {
+        height = LOW + FADE - height;
+        return height <= 0
                    ? 0
-                   : light - (int)((int64_t)light * height / VRX_NIGHT_FADE_M);
+                   : (int)((light * height * (65536 / FADE + 1)) >> 16);
     }
-    return height < -VRX_NIGHT_BELOW_M ? 0 : light;
+    return height < -BELOW ? 0 : light;
 }
 
 unsigned vrx_night_level(const vrx_view_vertex *v)
 {
-    const view_light *l = g_view_light;
-    const view_light *end = l + g_view_count;
     int sum = (int)vrx_night_floor();
+    int32_t x = TO_UNITS(v->x), y = TO_UNITS(v->y), z = TO_UNITS(v->z);
+    int i;
 
-    for (; l < end; l++) {
-        fx32 f, s;
+    for (i = 0; i < vrx_night_reaching; i++) {
+        const view_light *l = g_reach[i];
+        int32_t f, s;
         int light;
 
         if (v->z < l->z0 || v->z > l->z1 || v->x < l->x0 || v->x > l->x1) {
             continue;
         }
-        f = along(l->ahead, v->x, v->y, v->z);
+        f = along(l->ahead, x, y, z);
         if (l->lamp) {
-            if (f <= -VRX_NIGHT_LAMP_M * VRX_ONE ||
-                f >= VRX_NIGHT_LAMP_M * VRX_ONE) {
-                continue;
-            }
-            s = along(l->side, v->x, v->y, v->z);
-            if (s <= -VRX_NIGHT_LAMP_M * VRX_ONE ||
-                s >= VRX_NIGHT_LAMP_M * VRX_ONE) {
-                continue;
-            }
-            {
-                int32_t a = f >> 8, b = s >> 8; /* squares in Q16 */
-                uint32_t i = (uint32_t)(a * a + b * b) /
-                             (VRX_NIGHT_LAMP_M * VRX_NIGHT_LAMP_M * 65536u /
-                              VRX_NIGHT_LAMP_STEPS);
+            const int32_t r = VRX_NIGHT_LAMP_M * UNIT;
 
-                light = i < VRX_NIGHT_LAMP_STEPS ? vrx_night_pool[i] : 0;
+            if (f <= -r || f >= r) {
+                continue;
             }
+            s = along(l->side, x, y, z);
+            if (s <= -r || s >= r) {
+                continue;
+            }
+            s = (f * f + s * s) / (r * r / VRX_NIGHT_LAMP_STEPS);
+            light = s < VRX_NIGHT_LAMP_STEPS ? vrx_night_pool[s] : 0;
         } else {
-            if ((uint32_t)f >= (uint32_t)VRX_NIGHT_BEAM_M * 65536u) {
+            if ((uint32_t)f >= VRX_NIGHT_BEAM_M * UNIT) {
                 continue; /* behind the headlights too */
             }
-            s = along(l->side, v->x, v->y, v->z);
-            s = (s < 0 ? -s : s) + (VRX_ONE >> 2);
-            if (s >= VRX_NIGHT_BEAM_COLS * (VRX_ONE >> 1)) {
+            s = along(l->side, x, y, z);
+            s = (s < 0 ? -s : s) + UNIT / 4;
+            if (s >= VRX_NIGHT_BEAM_COLS * (UNIT / 2)) {
                 continue;
             }
-            light = vrx_night_beam[(f + (VRX_ONE >> 2)) >> 15][s >> 15];
+            light = vrx_night_beam[(f + UNIT / 4) >> 4][s >> 4];
         }
         if (light != 0) {
-            fx32 h = mul2(v->y, g_up_y, v->z, g_up_z) + l->height -
-                     fx32_mul(f, l->slope);
-
-            sum += height_fade(light, h) * l->gain >> 8;
+            sum += height_fade(light, height_over(l, y, z, f)) * l->gain >> 8;
         }
     }
     return sum >= VRX_NIGHT_FULL ? VRX_NIGHT_LEVELS - 1
@@ -558,21 +629,22 @@ unsigned vrx_night_level(const vrx_view_vertex *v)
 
 int vrx_night_near(fx32 x, fx32 y, fx32 z)
 {
+    int32_t ux = TO_UNITS(x), uy = TO_UNITS(y), uz = TO_UNITS(z);
     int i;
 
-    for (i = 0; i < g_view_count; i++) {
-        const view_light *l = &g_view_light[i];
-        fx32 f = along(l->ahead, x, y, z), s = along(l->side, x, y, z);
-        fx32 h;
+    for (i = 0; i < vrx_night_reaching; i++) {
+        const view_light *l = g_reach[i];
+        int32_t f = along(l->ahead, ux, uy, uz);
+        int32_t s = along(l->side, ux, uy, uz), h;
 
         s = s < 0 ? -s : s;
-        if (l->lamp ? (f < 0 ? -f : f) + s > 20 * VRX_ONE
-                    : f < -2 * VRX_ONE || f > 34 * VRX_ONE ||
-                          s > 6 * VRX_ONE + f / 3) {
+        if (l->lamp ? (f < 0 ? -f : f) + s > 20 * UNIT
+                    : f < -2 * UNIT || f > 34 * UNIT ||
+                          3 * s > 18 * UNIT + f) {
             continue;
         }
-        h = mul2(y, g_up_y, z, g_up_z) + l->height - fx32_mul(f, l->slope);
-        if (h > -VRX_NIGHT_BELOW_M && h < VRX_NIGHT_LOW_M + VRX_NIGHT_FADE_M) {
+        h = height_over(l, uy, uz, f);
+        if (h > -BELOW && h < LOW + FADE) {
             return 1;
         }
     }
@@ -596,8 +668,11 @@ void vrx_night_stars_add(vrx_quad_list *list, const vrx_view *view)
             continue;
         }
         v.x = mul2(d[0], view->zoom_cos_yaw, d[2], -view->zoom_sin_yaw);
-        v.y = mul2(d[1], view->zoom_cos_pitch, ahead, -view->zoom_sin_pitch);
         v.z = mul2(d[1], view->sin_pitch, ahead, view->cos_pitch);
+        if (v.x > v.z || v.x < -v.z) {
+            continue; /* most of them: beside the picture */
+        }
+        v.y = mul2(d[1], view->zoom_cos_pitch, ahead, -view->zoom_sin_pitch);
         v.x *= 64; /* a direction: any distance beyond the near plane */
         v.y *= 64;
         v.z *= 64;

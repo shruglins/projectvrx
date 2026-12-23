@@ -50,3 +50,21 @@ saturn following your proposals in the choices/questions you mention".
 - SELECT TIME (DAY / NIGHT) after an asphalt circuit; it opens on the last
   choice. "Race again" and the replay keep it. PC without menus: --night.
   Saturn runner: 7,C,M,S,1 (circuit, camera, seconds, night).
+
+## D-NGT-6 - Saturn: night drawing made cheaper (2026-12-23 09:41) - by: claude
+
+- First disc, Maple Valley 7,3,0,15,1 in Ymir: 48.4 ms a picture (road 21.3,
+  objects 23.5), 259 of 311 late. Counted SH instructions in the cloud (the
+  Saturn's drawing code, first 15 s): 1.19 M a picture, 0.81 M by day.
+- Day and night: stretches of 16 segments outside the picture are skipped
+  whole, road and barriers (vrx_road_quads_seen). Day pictures are the same
+  quads on all six circuits (one quad beyond the edge of the picture more).
+- Night: only lights that reach a thing are looked at (vrx_night_reach); a
+  car takes its light at four points and never from its own headlights; light
+  in 32-bit sums; road pieces of two segments at least, two strips instead of
+  four from 22 m on; grass only where light falls; road up to 160 m; marks
+  that cross light and dark in 3 pieces; no patches, no skid marks in the
+  dark; no wheels on cars beyond 24 m (12 m unlit).
+- Now 0.68 M instructions by night, 0.67 M by day. Leaving the patches out
+  also cured a beam that went missing under a patch as wide as the road.
+- To be timed on the Saturn again.

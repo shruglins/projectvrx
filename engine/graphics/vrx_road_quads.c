@@ -3,6 +3,7 @@
 #include "graphics/vrx_road_quads.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "graphics/vrx_night.h"
 #include "graphics/vrx_road_marks.h"
@@ -32,15 +33,113 @@ static int g_marks_here;
  * light has a shape on it (D-NGT-3), and the grass beside it is drawn too:
  * the ground of the Saturn is one colour. */
 #define STRIPS 4
+#define WIDE_STRIPS ((fx32)(22 * 65536)) /* depth */
+#define VERGE_REACH ((fx32)(6 * 65536)) /* road edge to barrier, about */
 typedef struct night_row {
     int segment;
     vrx_view_vertex at[STRIPS + 1]; /* left to right */
     vrx_view_vertex verge[2];       /* at the barrier, left and right */
+    int placed;                     /* bits: verge[] is projected */
 } night_row;
 #define ROWS 4 /* the last ones: pieces next to each other share a row */
 static night_row g_rows[ROWS];
 static int g_next_row;
 static int g_verges; /* 0 on the raised road: vrx_road_quads_block's */
+
+static inline fx32 mul2(fx32 a, fx32 b, fx32 c, fx32 d)
+{
+    return (fx32)(((int64_t)a * b + (int64_t)c * d) >> 16);
+}
+
+/* The road in stretches of 16 segments, each inside a ball: one that is
+ * outside the picture is skipped whole, which is most of the circuit. */
+#define CHUNK VRX_ROAD_CHUNK
+#define CHUNK_MARGIN ((fx32)(8 * 65536)) /* marks reach beyond their piece */
+typedef struct chunk {
+    fx32 x, y, z, r;
+} chunk;
+static chunk g_chunks[VRX_TRACK_MAX_SEGMENTS / CHUNK];
+static uint8_t g_chunk_seen[VRX_TRACK_MAX_SEGMENTS / CHUNK];
+static vrx_view g_look_view; /* what g_chunk_seen is for */
+static fx32 g_look_far = -1;
+
+static void chunks_build(void)
+{
+    int i, k, m;
+
+    for (i = 0; i < g_count / CHUNK; i++) {
+        fx32 lo[3], hi[3], wide = 0;
+        fx_vec3 d;
+
+        for (k = 0; k <= CHUNK; k++) {
+            const fx32 *p = &g_edges[(i * CHUNK + k) % g_count * 6];
+
+            for (m = 0; m < 6; m++) {
+                if ((k == 0 && m < 3) || p[m] < lo[m % 3]) {
+                    lo[m % 3] = p[m];
+                }
+                if ((k == 0 && m < 3) || p[m] > hi[m % 3]) {
+                    hi[m % 3] = p[m];
+                }
+            }
+        }
+        g_chunks[i].x = lo[0] + (hi[0] - lo[0]) / 2;
+        g_chunks[i].y = lo[1] + (hi[1] - lo[1]) / 2;
+        g_chunks[i].z = lo[2] + (hi[2] - lo[2]) / 2;
+        d.x = (hi[0] - lo[0]) / 2;
+        d.y = (hi[1] - lo[1]) / 2;
+        d.z = (hi[2] - lo[2]) / 2;
+        g_chunks[i].r = fx_vec3_len(d) + CHUNK_MARGIN;
+        for (k = 0; k <= CHUNK; k++) { /* the barrier is outside the road */
+            fx32 out = vrx_track_segments()[(i * CHUNK + k) % g_count].barrier;
+
+            wide = out > wide ? out : wide;
+        }
+        g_chunks[i].r += wide;
+    }
+}
+
+/* Which stretches can be in the picture? Outside one plane of the view with
+ * every point means that no quad of it would be drawn. */
+static void chunks_look(const vrx_view *view)
+{
+    fx32 far = vrx_night_far();
+    int i;
+
+    far = far < INT32_MAX / 2 ? 2 * far : INT32_MAX;
+    if (far == g_look_far && memcmp(view, &g_look_view, sizeof *view) == 0) {
+        return;
+    }
+    g_look_far = far;
+    g_look_view = *view;
+    for (i = 0; i < g_count / CHUNK; i++) {
+        const chunk *c = &g_chunks[i];
+        fx32 x = c->x - view->pos[0], y = c->y - view->pos[1];
+        fx32 z = c->z - view->pos[2];
+        fx32 ahead = mul2(x, view->sin_yaw, z, view->cos_yaw);
+        fx32 depth = mul2(y, view->sin_pitch, ahead, view->cos_pitch);
+        fx32 r = c->r, side;
+
+        g_chunk_seen[i] = 0;
+        if (depth < -r || depth - r > far) {
+            continue;
+        }
+        side = mul2(x, view->zoom_cos_yaw, z, -view->zoom_sin_yaw);
+        side = side < 0 ? -side : side;
+        if (view->zoom > 0) {
+            side -= fx32_mul(r, view->zoom);
+        } else {
+            side -= r;
+        }
+        g_chunk_seen[i] = side <= depth + r;
+    }
+}
+
+const uint8_t *vrx_road_quads_seen(const vrx_view *view)
+{
+    chunks_look(view);
+    return g_chunk_seen;
+}
 
 int vrx_road_quads_init(void)
 {
@@ -54,6 +153,8 @@ int vrx_road_quads_init(void)
         return 0;
     }
     g_count = trk->header.segment_count;
+    chunks_build();
+    g_look_far = -1;
     {
         int64_t lap = 0;
 
@@ -101,10 +202,9 @@ static void between(const vrx_view_vertex *a, const vrx_view_vertex *b,
     out->x = a->x + fx32_mul(b->x - a->x, q);
     out->y = a->y + fx32_mul(b->y - a->y, q);
     out->z = a->z + fx32_mul(b->z - a->z, q);
-    vrx_view_project(out);
 }
 
-static const night_row *row_at(int segment, const edge_pair *edges)
+static night_row *row_at(int segment, const edge_pair *edges)
 {
     const vrx_track_segment *s = &vrx_track_segments()[segment];
     fx32 beyond;
@@ -124,11 +224,42 @@ static const night_row *row_at(int segment, const edge_pair *edges)
     for (i = 1; i < STRIPS; i++) {
         between(&edges->left, &edges->right, i * (VRX_ONE / STRIPS),
                 &row->at[i]);
+        vrx_view_project(&row->at[i]);
     }
     beyond = s->width > 0 ? fx32_div(s->barrier, s->width) : 0;
     between(&edges->left, &edges->right, -beyond, &row->verge[0]);
     between(&edges->left, &edges->right, VRX_ONE + beyond, &row->verge[1]);
+    row->placed = 0;
+    row->verge[0].light = row->verge[1].light = VRX_LIGHT_UNKNOWN;
     return row;
+}
+
+/* The grass on one side (0 left, 1 right), if any light falls on it: without
+ * it looks like the ground behind it. */
+static void add_verge(vrx_quad_list *list, night_row *a, night_row *b,
+                      int side)
+{
+    night_row *row[2];
+    int in = side ? STRIPS : 0, i;
+
+    if ((vrx_view_light(&a->at[in]) | vrx_view_light(&b->at[in]) |
+         vrx_view_light(&a->verge[side]) | vrx_view_light(&b->verge[side])) ==
+        0) {
+        return;
+    }
+    row[0] = a;
+    row[1] = b;
+    for (i = 0; i < 2; i++) {
+        if (!(row[i]->placed & (1 << side))) {
+            uint16_t light = row[i]->verge[side].light;
+
+            vrx_view_project(&row[i]->verge[side]);
+            row[i]->verge[side].light = light;
+            row[i]->placed |= 1 << side;
+        }
+    }
+    vrx_quad_add(list, &a->verge[side], &a->at[in], &b->at[in],
+                 &b->verge[side], VRX_COLOR_GROUND);
 }
 
 /* One piece in light; 0 when there is none near it. */
@@ -136,10 +267,17 @@ static int lit_piece(vrx_quad_list *list, int first, int length,
                      const edge_pair *from, const edge_pair *to,
                      vrx_color color)
 {
-    const night_row *a, *b;
-    int i;
+    night_row *a, *b;
+    int i, step;
 
-    if (!vrx_night_near((from->left.x >> 2) + (from->right.x >> 2) +
+    if (from->left.code & from->right.code & to->left.code & to->right.code &
+        (VRX_CODE_NEAR | VRX_CODE_BELOW)) {
+        return 1; /* behind or under the camera, the grass too */
+    }
+
+    if (!vrx_night_reach_quad(&from->left, &from->right, &to->left,
+                              &to->right, VERGE_REACH) ||
+        !vrx_night_near((from->left.x >> 2) + (from->right.x >> 2) +
                             (to->left.x >> 2) + (to->right.x >> 2),
                         (from->left.y >> 2) + (from->right.y >> 2) +
                             (to->left.y >> 2) + (to->right.y >> 2),
@@ -150,13 +288,13 @@ static int lit_piece(vrx_quad_list *list, int first, int length,
     a = row_at(first, from);
     b = row_at(wrap(first + length), to);
     if (g_verges) {
-        vrx_quad_add(list, &a->verge[0], &a->at[0], &b->at[0], &b->verge[0],
-                     VRX_COLOR_GROUND);
-        vrx_quad_add(list, &a->at[STRIPS], &a->verge[1], &b->verge[1],
-                     &b->at[STRIPS], VRX_COLOR_GROUND);
+        add_verge(list, a, b, 0);
+        add_verge(list, a, b, 1);
     }
-    for (i = 0; i < STRIPS; i++) {
-        vrx_quad_add(list, &a->at[i], &a->at[i + 1], &b->at[i + 1],
+    /* Two strips are enough further away. */
+    step = from->left.z > WIDE_STRIPS && to->left.z > WIDE_STRIPS ? 2 : 1;
+    for (i = 0; i < STRIPS; i += step) {
+        vrx_quad_add(list, &a->at[i], &a->at[i + step], &b->at[i + step],
                      &b->at[i], color);
     }
     return 1;
@@ -274,6 +412,7 @@ void vrx_road_quads_add(vrx_quad_list *list, const vrx_view *view,
     int base = near_segment & ~(4 * g_unit - 1);
     int d = g_count / 2; /* distance from base, both ways */
     edge_pair ahead, behind, next;
+    int have_ahead = 0, have_behind = 0; /* known at the current d */
     int i;
 
     for (i = 0; i < ROWS; i++) {
@@ -283,27 +422,46 @@ void vrx_road_quads_add(vrx_quad_list *list, const vrx_view *view,
         return;
     }
     g_verges = 1;
-    edges_at(view, wrap(base + d), &ahead);
-    behind = ahead;
+    chunks_look(view);
     while (d > 0) {
-        int step = g_unit * (d > VRX_ROAD_PAIRS * g_unit   ? 4
-                             : d > VRX_ROAD_SINGLE * g_unit ? 2
-                                                            : 1);
+        /* At night pairs all the way: every row of corners costs light, and
+         * the bends are as round in the dark. */
+        int step = g_unit * (d > VRX_ROAD_PAIRS * g_unit ? 4
+                             : d > VRX_ROAD_SINGLE * g_unit || vrx_night_on
+                                 ? 2
+                                 : 1);
         int first;
 
         d -= step;
         first = wrap(base + d);
-        edges_at(view, first, &next);
-        g_marks_here = 1;
-        add_piece(list, view, first, step, &next, &ahead);
-        g_marks_here = 0;
-        ahead = next;
+        if (g_chunk_seen[first / CHUNK]) {
+            if (!have_ahead) {
+                edges_at(view, wrap(first + step), &ahead);
+            }
+            edges_at(view, first, &next);
+            g_marks_here = 1;
+            add_piece(list, view, first, step, &next, &ahead);
+            g_marks_here = 0;
+            ahead = next;
+            have_ahead = 1;
+        } else {
+            have_ahead = 0;
+        }
 
-        edges_at(view, wrap(base - d), &next);
         first = wrap(base - d - step);
-        add_piece(list, view, first, step, &behind, &next);
-        behind = next;
+        if (g_chunk_seen[first / CHUNK]) {
+            if (!have_behind) {
+                edges_at(view, first, &behind);
+            }
+            edges_at(view, wrap(base - d), &next);
+            add_piece(list, view, first, step, &behind, &next);
+            behind = next;
+            have_behind = 1;
+        } else {
+            have_behind = 0;
+        }
     }
+    vrx_night_reach_all();
     /* Behind the car the road comes nearer as the segments go up: marks
      * that start there go after all of it. */
     vrx_road_marks_tail(list, view, base);

@@ -1,13 +1,14 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 02:46
+Last updated: 2026-12-23 09:41
 Last session by: claude (night races)
-NIGHT RACES (owner task 2026-12-23, D-NGT-1..5, decisions/night.md): branch
+NIGHT RACES (owner task 2026-12-23, D-NGT-1..6, decisions/night.md): branch
 night-races-headlights from main 9c139f5, not merged, not pushed (the cloud
-container may not push). Checked in the cloud only: the test suite passes
-(clang, Linux), and the changed Saturn files compile for SH against Yaul's
-headers. NOT done: PC build, ctest and launch on the owner's PC, Saturn disc,
-timing on the Saturn (runner 7,3,0,15,1).
+container may not push). First version (bda8f82): PC build, ctest and 8 s
+launch fine on the owner's PC; Saturn disc 64,170 bytes free, same as the PC,
+but 48.4 ms a picture (259 of 311 late). Then made cheaper (D-NGT-6): checked
+in the cloud only (test suite, clang on Linux; Saturn files compile for SH).
+NOT done for D-NGT-6: PC build, ctest and launch, Saturn disc and timing.
 CAREER FEEDBACK (owner task 2026-12-22, D-CRR-7..13): branch career-feedback
 on top of career-mode c739b74, merged into local main by fast-forward
 2026-12-22 23:54 (owner: "it's great, merge to main"); main pushed 2026-12-23 00:00. Reverse,
@@ -125,7 +126,7 @@ Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
 ## Next action
-Night races: PC build + ctest + 8 s launch (vrx.exe --no-menu --night maple),
+Night races: PC build + ctest + 8 s launch of D-NGT-6 (vrx.exe --no-menu --night maple),
 Saturn disc and runner 7,3,0,15,1, then a pull request. After that wait for the owner's directive; the open list above is
 where it will likely come from.
 
