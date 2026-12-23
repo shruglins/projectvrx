@@ -80,9 +80,9 @@ void vrx_fx32_clear_flag(void);
 
 /* ---- Inline versions (GCC/clang) -------------------------------------
  *
- * Division hook: a platform with a hardware divider names a header in
- * VRX_FX32_DIV_HEADER that defines vrx_fx32_divide(n, d, rem) with the
- * contract of the function below. */
+ * Arithmetic hook: a platform with a hardware divider and a multiply-and-add
+ * instruction names a header in VRX_FX32_DIV_HEADER that defines the four
+ * functions below, with the same contracts. */
 #ifdef VRX_FX32_DIV_HEADER
 #include VRX_FX32_DIV_HEADER
 #else
@@ -94,6 +94,33 @@ static inline int32_t vrx_fx32_divide(int32_t n, int32_t d, int32_t *rem)
     int32_t q = (int32_t)(wide / d);
     *rem = (int32_t)(wide - (int64_t)q * d);
     return q;
+}
+
+/* The same quotient in two steps, for a divider that works beside the CPU:
+ * start it, do something else, then ask for the result. No other division in
+ * between. `started` is what vrx_fx32_divide_start returned. */
+static inline int32_t vrx_fx32_divide_start(int32_t n, int32_t d)
+{
+    return (int32_t)((int64_t)n * 65536 / d);
+}
+
+static inline int32_t vrx_fx32_divide_end(int32_t started)
+{
+    return started;
+}
+
+/* Point p through a 3 x 4 matrix, rows one after the other, the fourth number
+ * of a row added at the end. Rounds down, no range checks: for positions
+ * within a few km and unit axes. */
+static inline void vrx_fx32_transform(const fx32 m[12], const fx32 p[3],
+                                      fx32 out[3])
+{
+    int i;
+
+    for (i = 0; i < 3; i++, m += 4) {
+        out[i] = (fx32)(((int64_t)m[0] * p[0] + (int64_t)m[1] * p[1] +
+                         (int64_t)m[2] * p[2]) >> 16) + m[3];
+    }
 }
 #endif
 

@@ -1143,22 +1143,30 @@ int vrx_road_marks_with_road(void)
     return g_offroad && g_count > 0;
 }
 
+int vrx_road_marks_in_window(int first, int length)
+{
+    int d;
+
+    if (g_window < 0 || length <= 0) {
+        return 0;
+    }
+    d = wrap(first - g_window + g_behind);
+    if (d <= g_behind + g_reach_max) {
+        return 1;
+    }
+    /* Beyond its end; but does the piece reach round to its start? */
+    return g_both_ways
+               ? d + length + g_span_max >= g_segments - g_reach_max
+               : d + length >= g_segments;
+}
+
 void vrx_road_marks_range(vrx_quad_list *list, const vrx_view *view,
                           int first, int length)
 {
-    int d, k, i;
+    int k, i;
 
-    if (g_window < 0 || length <= 0) {
+    if (!vrx_road_marks_in_window(first, length)) {
         return;
-    }
-    d = wrap(first - g_window + g_behind);
-    if (g_both_ways) {
-        if (d > g_behind + g_reach_max &&
-            d + length + g_span_max < g_segments - g_reach_max) {
-            return;
-        }
-    } else if (d > g_behind + g_reach_max && d + length < g_segments) {
-        return; /* all of it beyond the window */
     }
     for (k = 0; k < length; k++) {
         int s = wrap(first + k);

@@ -137,6 +137,30 @@ static uint32_t scatter(uint32_t n)
     return n ^ (n >> 15);
 }
 
+/* Middle of the posts of a group, and half its width plus half its depth:
+ * never less than the distance to its corners. One metre for rounding. */
+static vrx_scenery_group post_group(const vrx_scenery_point *post, int count,
+                                    int first)
+{
+    fx32 x0 = post[first].x, x1 = x0, z0 = post[first].z, z1 = z0;
+    vrx_scenery_group g;
+    int i;
+
+    for (i = first + 1; i <= first + VRX_SCENERY_GROUP_POSTS && i <= count;
+         i++) {
+        const vrx_scenery_point *p = &post[i < count ? i : 0];
+
+        x0 = p->x < x0 ? p->x : x0;
+        x1 = p->x > x1 ? p->x : x1;
+        z0 = p->z < z0 ? p->z : z0;
+        z1 = p->z > z1 ? p->z : z1;
+    }
+    g.x = x0 + (x1 - x0) / 2;
+    g.z = z0 + (z1 - z0) / 2;
+    g.reach = (x1 - x0) / 2 + (z1 - z0) / 2 + VRX_ONE;
+    return g;
+}
+
 int vrx_scenery_init(void)
 {
     const vrx_track *trk = vrx_track_get();
@@ -173,6 +197,13 @@ int vrx_scenery_init(void)
             g_scenery.post_ok[side][i] = (uint8_t)is_clear(p, -1, segs, count);
             g_scenery.post_top[side][i] =
                 vrx_track_has_relief() ? roof_above(p, segs, count) : 0;
+        }
+    }
+
+    for (side = 0; side < 2; side++) {
+        for (i = 0; i < g_scenery.post_count; i += VRX_SCENERY_GROUP_POSTS) {
+            g_scenery.post_group[side][i / VRX_SCENERY_GROUP_POSTS] =
+                post_group(g_scenery.post[side], g_scenery.post_count, i);
         }
     }
 

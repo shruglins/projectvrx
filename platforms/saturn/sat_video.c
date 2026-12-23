@@ -4,15 +4,13 @@
 
 #include <yaul.h>
 
-#include <string.h>
-
 #include "sat_time.h"
 
 /* System clip, local origin, erase, then the quads and the end mark. */
 #define FIRST_QUAD 3
 
 static vdp1_cmdt_t g_commands[FIRST_QUAD + SAT_VIDEO_MAX_QUADS + 1];
-static vrx_quad g_quads[SAT_VIDEO_MAX_QUADS];
+static vrx_quad g_quads[SAT_VIDEO_MAX_QUADS] __aligned(4);
 static vrx_quad_list g_list;
 /* VDP1 colour of every palette entry at every shade level (flat shading,
  * vrx_palette.h): [color * VRX_SHADE_LEVELS + level]. */
@@ -104,6 +102,20 @@ vrx_quad_list *sat_video_begin(void)
     return &g_list;
 }
 
+/* Eight numbers as four words: memcpy was a call for every quad (D-SFD-1). */
+typedef uint32_t __attribute__((may_alias)) word;
+
+static inline void copy_corners(vdp1_cmdt_t *cmd, const vrx_quad *q)
+{
+    const word *from = (const word *)(const void *)q->v;
+    word *to = (word *)(void *)cmd->cmd_vertices;
+
+    to[0] = from[0];
+    to[1] = from[1];
+    to[2] = from[2];
+    to[3] = from[3];
+}
+
 void sat_video_draw(void)
 {
     static int end; /* where the last list ended */
@@ -117,7 +129,7 @@ void sat_video_draw(void)
     for (i = 0; i < g_list.count; i++, q++, cmd++) {
         cmd->cmd_colr = g_colors[VRX_COLOR_BASE(q->color) * VRX_SHADE_LEVELS +
                                  VRX_COLOR_LEVEL(q->color)];
-        memcpy(cmd->cmd_vertices, q->v, sizeof q->v);
+        copy_corners(cmd, q);
     }
     end = FIRST_QUAD + g_list.count;
     vdp1_cmdt_end_set(&g_commands[end]);

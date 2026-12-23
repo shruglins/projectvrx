@@ -17,57 +17,9 @@
 
 #define CM(x) ((fx32)((x) * 65536 / 100)) /* whole centimetres */
 
-/* ---- Local frames ---------------------------------------------------- */
-
-/* A box or car frame seen from the camera: local point p appears in view
- * space at origin + p.x * axis[0] + p.y * axis[1] + p.z * axis[2]. */
-typedef struct frame {
-    fx32 origin[3];
-    fx32 axis[3][3];
-    fx_vec3 eye; /* the camera in local coordinates */
-} frame;
-
 static inline fx32 dot3(fx32 a, fx32 b, fx32 c, fx32 d, fx32 e, fx32 f)
 {
     return (fx32)(((int64_t)a * b + (int64_t)c * d + (int64_t)e * f) >> 16);
-}
-
-/* R: local -> world rotation, columns = local axes. */
-static void frame_set(frame *f, const vrx_view *v, const fx_mat3 *R,
-                      const fx32 position[3])
-{
-    fx32 d[3];
-    int i;
-
-    for (i = 0; i < 3; i++) {
-        d[i] = position[i] - v->pos[i];
-    }
-    for (i = 0; i < 4; i++) {
-        fx32 x = i < 3 ? R->m[0][i] : d[0];
-        fx32 y = i < 3 ? R->m[1][i] : d[1];
-        fx32 z = i < 3 ? R->m[2][i] : d[2];
-        fx32 *out = i < 3 ? f->axis[i] : f->origin;
-        fx32 ahead = dot3(x, v->sin_yaw, z, v->cos_yaw, 0, 0);
-
-        out[0] = dot3(x, v->zoom_cos_yaw, z, -v->zoom_sin_yaw, 0, 0);
-        out[1] = dot3(y, v->zoom_cos_pitch, ahead, -v->zoom_sin_pitch, 0, 0);
-        out[2] = dot3(y, v->sin_pitch, ahead, v->cos_pitch, 0, 0);
-    }
-    f->eye.x = -dot3(d[0], R->m[0][0], d[1], R->m[1][0], d[2], R->m[2][0]);
-    f->eye.y = -dot3(d[0], R->m[0][1], d[1], R->m[1][1], d[2], R->m[2][1]);
-    f->eye.z = -dot3(d[0], R->m[0][2], d[1], R->m[1][2], d[2], R->m[2][2]);
-}
-
-static void frame_point(const frame *f, fx32 x, fx32 y, fx32 z,
-                        vrx_view_vertex *out)
-{
-    out->x = f->origin[0] +
-             dot3(x, f->axis[0][0], y, f->axis[1][0], z, f->axis[2][0]);
-    out->y = f->origin[1] +
-             dot3(x, f->axis[0][1], y, f->axis[1][1], z, f->axis[2][1]);
-    out->z = f->origin[2] +
-             dot3(x, f->axis[0][2], y, f->axis[1][2], z, f->axis[2][2]);
-    vrx_view_project(out);
 }
 
 typedef struct box {
@@ -75,14 +27,14 @@ typedef struct box {
 } box;
 
 /* The faces of a box that face the camera. They never overlap each other. */
-static void add_box(vrx_quad_list *list, const frame *f, const box *b,
+static void add_box(vrx_quad_list *list, const vrx_frame *f, const box *b,
                     vrx_color color)
 {
     vrx_view_vertex v[8];
     int i;
 
     for (i = 0; i < 8; i++) {
-        frame_point(f, i & 1 ? b->x1 : b->x0, i & 2 ? b->y1 : b->y0,
+        vrx_frame_point(f, i & 1 ? b->x1 : b->x0, i & 2 ? b->y1 : b->y0,
                     i & 4 ? b->z1 : b->z0, &v[i]);
     }
     if (f->eye.x < b->x0) {
@@ -108,7 +60,7 @@ static void add_box(vrx_quad_list *list, const frame *f, const box *b,
 
 /* One car being drawn: its frame, colour and light. */
 typedef struct car_draw {
-    const frame *f;
+    const vrx_frame *f;
     const vrx_car_model *model;
     int id; /* vrx_car_model_id, for vrx_car_model_wheel */
     vrx_color body;
@@ -161,17 +113,27 @@ void vrx_car_spin_update(vrx_car_spin *spin, const vrx_render_scene *scene)
  * is low enough to see it under the tub (D-BUG-20). */
 enum { WHEEL_FULL = 0, WHEEL_CUT = 1, WHEEL_EXPOSED = 2 };
 
+/* Colour of an end of the wheel: the right one (x up) or the left one. */
+static uint16_t wheel_cap_color(const car_draw *c, int right, fx32 cs,
+                                fx32 sn)
+{
+    return right ? shade(c, VRX_COLOR_TYRE, cs, 0, -sn)
+                 : shade(c, VRX_COLOR_TYRE, -cs, 0, sn);
+}
+
 static void add_wheel(vrx_quad_list *list, const car_draw *c,
                       const vrx_render_scene *scene,
                       const vrx_car_spin *spin, int w, int mode)
 {
-    const frame *f = c->f;
+    const vrx_frame *f = c->f;
     vrx_view_vertex v[2][6];
     fx32 ry[6], rz[6];
     fx_turn steer = w < 2 ? (fx_turn)scene->car_steer : 0;
     fx32 cs = fx_cos(steer), sn = fx_sin(steer);
     fx32 length = scene->wheel_suspension[w];
     fx32 ex, ey, ez, cy, r, half, seen, unit;
+    unsigned tread = 0, corners = 0; /* sides that show, their corners */
+    int cap = -1; /* the end that shows: 0 left, 1 right */
     vrx_car_wheel_geom g;
     fx_vec3 mount;
     int k, s;
@@ -206,7 +168,24 @@ static void add_wheel(vrx_quad_list *list, const car_draw *c,
         ry[k + 3] = -ry[k];
         rz[k + 3] = -rz[k];
     }
+    for (k = 0; k < 6; k++) {
+        int n = k < 5 ? k + 1 : 0;
+
+        if (dot3(ey, ry[k] + ry[n], ez, rz[k] + rz[n], 0, 0) > seen) {
+            tread |= 1u << k;
+            corners |= 1u << k | 1u << n;
+        }
+    }
+    /* The outer cap; a saloon's inner one faces the lower body, 1 cm away,
+     * and shows at most a sliver under the car. */
+    if (((w & 1) ? ex > half : ex < -half) ||
+        (mode == WHEEL_EXPOSED && f->eye.y < 0 &&
+         ((w & 1) ? ex < -half : ex > half))) {
+        cap = ex > 0;
+    }
+    /* Only the corners of faces that show are projected. */
     for (s = 0; s < 2; s++) {
+        unsigned need = s == cap ? 63u : corners;
         fx32 lx = s ? half : -half;
 
         if (mode == WHEEL_CUT && (mount.x > 0) == (s == 0)) { /* inner */
@@ -214,38 +193,29 @@ static void add_wheel(vrx_quad_list *list, const car_draw *c,
                              : -VRX_CAR_LOWER_HALF_WIDTH - mount.x;
         }
         for (k = 0; k < 6; k++) {
-            frame_point(f, mount.x + dot3(lx, cs, rz[k], sn, 0, 0),
-                        cy + ry[k],
-                        mount.z + dot3(rz[k], cs, lx, -sn, 0, 0), &v[s][k]);
+            if (need & 1u << k) {
+                vrx_frame_point(f, mount.x + dot3(lx, cs, rz[k], sn, 0, 0),
+                                cy + ry[k],
+                                mount.z + dot3(rz[k], cs, lx, -sn, 0, 0),
+                                &v[s][k]);
+            }
         }
     }
     for (k = 0; k < 6; k++) {
         int n = k < 5 ? k + 1 : 0;
-        fx32 my = ry[k] + ry[n], mz = rz[k] + rz[n];
-        fx32 d = dot3(ey, my, ez, mz, 0, 0);
 
-        if (d > seen) {
-            fx32 ny = fx32_mul(my, unit), nz = fx32_mul(mz, unit);
+        if (tread & 1u << k) {
+            fx32 ny = fx32_mul(ry[k] + ry[n], unit);
+            fx32 nz = fx32_mul(rz[k] + rz[n], unit);
 
             vrx_quad_add(list, &v[0][k], &v[0][n], &v[1][n], &v[1][k],
                          shade(c, VRX_COLOR_TYRE, fx32_mul(nz, sn), ny,
                                fx32_mul(nz, cs)));
         }
     }
-    /* The outer cap; a saloon's inner one faces the lower body, 1 cm away,
-     * and shows at most a sliver under the car. */
-    if ((w & 1) ? ex > half : ex < -half) {
-        const vrx_view_vertex *q = v[ex > 0];
-        uint16_t color = ex > 0 ? shade(c, VRX_COLOR_TYRE, cs, 0, -sn)
-                                : shade(c, VRX_COLOR_TYRE, -cs, 0, sn);
-
-        vrx_quad_add(list, &q[0], &q[1], &q[2], &q[3], color);
-        vrx_quad_add(list, &q[0], &q[3], &q[4], &q[5], color);
-    } else if (mode == WHEEL_EXPOSED && f->eye.y < 0 &&
-               ((w & 1) ? ex < -half : ex > half)) {
-        const vrx_view_vertex *q = v[ex > 0];
-        uint16_t color = ex > 0 ? shade(c, VRX_COLOR_TYRE, cs, 0, -sn)
-                                : shade(c, VRX_COLOR_TYRE, -cs, 0, sn);
+    if (cap >= 0) {
+        const vrx_view_vertex *q = v[cap];
+        uint16_t color = wheel_cap_color(c, cap, cs, sn);
 
         vrx_quad_add(list, &q[0], &q[1], &q[2], &q[3], color);
         vrx_quad_add(list, &q[0], &q[3], &q[4], &q[5], color);
@@ -274,7 +244,7 @@ static void add_part(vrx_quad_list *list, const car_draw *c, int index)
             unsigned j = face->v[k];
 
             if (!(done & (1u << j))) {
-                frame_point(c->f, p->vert[j].x, p->vert[j].y, p->vert[j].z,
+                vrx_frame_point(c->f, p->vert[j].x, p->vert[j].y, p->vert[j].z,
                             &v[j]);
                 done |= 1u << j;
             }
@@ -289,7 +259,7 @@ static void add_part(vrx_quad_list *list, const car_draw *c, int index)
             int m;
 
             for (m = 0; m < 4; m++) {
-                frame_point(c->f, d->p[m].x, d->p[m].y, d->p[m].z, &dv[m]);
+                vrx_frame_point(c->f, d->p[m].x, d->p[m].y, d->p[m].z, &dv[m]);
             }
             vrx_quad_add(list, &dv[0], &dv[1], &dv[2], &dv[3],
                          shade(c, vrx_car_role_color(d->role, c->body),
@@ -463,11 +433,11 @@ static void car_quads(vrx_quad_list *list, const vrx_view *view,
                                    scene->car_roll);
     const fx_vec3 *L = &vrx_light_dir;
     car_draw c;
-    frame f;
+    vrx_frame f;
     int i;
 
-    frame_set(&f, view, &R, scene->car_position);
-    if (f.origin[2] < -4 * VRX_ONE) {
+    vrx_frame_set(&f, view, &R, scene->car_position);
+    if (f.m[11] < -4 * VRX_ONE) {
         return; /* behind the camera */
     }
     c.f = &f;
@@ -630,6 +600,21 @@ static int post_turn(const vrx_view *view, const post_setup *s,
            (ahead < -s->slack && s->can_be_behind ? POST_BEHIND : 0);
 }
 
+/* Is every post of the group, and with them every panel, certainly outside
+ * one of post_turn's planes? */
+static int group_outside(const vrx_view *view, const post_setup *s,
+                         const vrx_scenery_group *g)
+{
+    fx32 x = g->x - view->pos[0], z = g->z - view->pos[2];
+    fx32 side = dot3(x, view->zoom_cos_yaw, z, -view->zoom_sin_yaw, 0, 0);
+    fx32 ahead = dot3(x, view->sin_yaw, z, view->cos_yaw, 0, 0) + g->reach;
+    fx32 depth = (ahead > 0 ? ahead : 0) + s->slack; /* at most */
+    fx32 reach = view->zoom > 0 ? fx32_mul(g->reach, view->zoom) : g->reach;
+
+    return side + reach < -depth || side - reach > depth ||
+           (ahead < -s->slack && s->can_be_behind);
+}
+
 /* Second step. */
 static void post_finish(const vrx_view *view, const post_setup *s,
                         const vrx_scenery *scn, int side, int i)
@@ -782,6 +767,7 @@ static void collect_barrier(const vrx_scenery *scn, const vrx_view *view,
 {
     static uint8_t outside[VRX_SCENERY_MAX_POSTS]; /* planes */
     static uint8_t done[VRX_SCENERY_MAX_POSTS];
+    uint8_t skip[VRX_SCENERY_POST_GROUPS];
     post_setup setup;
     int n = scn->post_count;
     int side, i, d;
@@ -792,7 +778,19 @@ static void collect_barrier(const vrx_scenery *scn, const vrx_view *view,
         const uint8_t *sides = rv->r != NULL ? rv->r->panel[side] : NULL;
         const fx32 *top = scn->post_top[side];
 
+        for (i = 0; i < n; i += VRX_SCENERY_GROUP_POSTS) {
+            int g = i / VRX_SCENERY_GROUP_POSTS;
+
+            skip[g] = (uint8_t)group_outside(view, &setup,
+                                             &scn->post_group[side][g]);
+        }
         for (i = 0; i < n; i += 2) {
+            /* The first post of a group is also the end of the one before. */
+            if (skip[i / VRX_SCENERY_GROUP_POSTS] &&
+                (i % VRX_SCENERY_GROUP_POSTS != 0 ||
+                 skip[(i > 0 ? i - 1 : n - 1) / VRX_SCENERY_GROUP_POSTS])) {
+                continue;
+            }
             outside[i] = (uint8_t)post_turn(view, &setup,
                                             &scn->post[side][i],
                                             &g_posts[side][i]);
@@ -804,6 +802,9 @@ static void collect_barrier(const vrx_scenery *scn, const vrx_view *view,
             int end = i + 2 < n ? i + 2 : 0;
             int group = GROUP_BEHIND, group2 = GROUP_BEHIND, pair;
 
+            if (skip[i / VRX_SCENERY_GROUP_POSTS]) {
+                continue;
+            }
             if (sides != NULL) {
                 if (sides[i] & VRX_RAISED_PART) {
                     continue; /* draw_raised */
@@ -921,7 +922,7 @@ static void draw_tree(vrx_quad_list *list, const vrx_view *view,
 
 /* The gantry's own frame: x from the left leg to the right one. */
 static int gantry_frame(const vrx_scenery *scn, const vrx_view *view,
-                        frame *f, fx32 *length)
+                        vrx_frame *f, fx32 *length)
 {
     fx_mat3 R = fx_mat3_identity();
     fx_vec3 d = { scn->gantry[1].x - scn->gantry[0].x, VRX_ZERO,
@@ -939,7 +940,7 @@ static int gantry_frame(const vrx_scenery *scn, const vrx_view *view,
     origin[0] = scn->gantry[0].x;
     origin[1] = 0;
     origin[2] = scn->gantry[0].z;
-    frame_set(f, view, &R, origin);
+    vrx_frame_set(f, view, &R, origin);
     return 1;
 }
 
@@ -956,7 +957,7 @@ static void gantry_box(int part, fx32 length, box *b)
 }
 
 static void draw_bucket_list(vrx_quad_list *list, const vrx_view *view,
-                             const vrx_scenery *scn, const frame *gantry,
+                             const vrx_scenery *scn, const vrx_frame *gantry,
                              fx32 gantry_length, const int16_t *bucket)
 {
     int slot, i;
@@ -1393,7 +1394,7 @@ typedef struct world_draw {
     const vrx_render_scene *scene;
     const vrx_car_spin *spin;
     const vrx_scenery *scn;
-    const frame *gantry;
+    const vrx_frame *gantry;
     fx32 gantry_length;
 } world_draw;
 
@@ -1419,7 +1420,7 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
     world_draw world;
     raised_cars cars;
     raised_view rv;
-    frame gantry;
+    vrx_frame gantry;
     fx32 car_depth, depth, gantry_length = 0;
     uint8_t order[VRX_RAISED_MAX_BLOCKS];
     int i, prof, group, block, under_first, under_at;
@@ -1486,7 +1487,7 @@ void vrx_object_quads_add(vrx_quad_list *list, const vrx_view *view,
             box b;
 
             gantry_box(i, gantry_length, &b);
-            frame_point(&gantry, (b.x0 + b.x1) / 2, 0, 0, &mid);
+            vrx_frame_point(&gantry, (b.x0 + b.x1) / 2, 0, 0, &mid);
             if (mid.z > -7 * VRX_ONE) {
                 /* Both legs stand clear of every road. */
                 (void)car_block(&rv, (const fx32[3]){ scn->gantry[0].x, 0,

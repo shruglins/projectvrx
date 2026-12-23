@@ -18,6 +18,14 @@ typedef struct edge_pair {
 static fx32 g_edges[VRX_TRACK_MAX_SEGMENTS * 2 * 3];
 static uint8_t g_colors[VRX_TRACK_MAX_SEGMENTS]; /* vrx_color */
 static int g_count;
+/* The road in stretches (D-SFD-1): most of the circuit is out of view, and one
+ * test for each stretch finds that out. A point no edge of the stretch is
+ * further from than `reach`. */
+#define STRETCH 16 /* segments */
+typedef struct stretch {
+    fx32 at[3], reach;
+} stretch;
+static stretch g_stretch[VRX_TRACK_MAX_SEGMENTS / STRETCH + 1];
 static int g_raised_first, g_raised_count; /* segments */
 /* Segments per road piece near the car: 2 where segments are shorter than
  * 0.9 m (the Sidewinder, D-SW-7), so pieces are as long as on the older
@@ -26,6 +34,33 @@ static int g_unit;
 /* Off-road marks go right after the road piece they start on (D-OFFM-1):
  * set while pieces ahead of the car are drawn. */
 static int g_marks_here;
+
+static int wrap(int i)
+{
+    return i >= g_count ? i - g_count : i < 0 ? i + g_count : i;
+}
+
+/* Segments first .. first + STRETCH - 1: the middle of their edge points and
+ * the sum of half the sizes, never less than the distance to one. One metre
+ * for rounding. */
+static void stretch_set(stretch *s, int first)
+{
+    int i, k;
+
+    s->reach = VRX_ONE;
+    for (k = 0; k < 3; k++) {
+        fx32 lo = g_edges[first * 6 + k], hi = lo;
+
+        for (i = 0; i < 2 * (STRETCH + 1); i++) {
+            fx32 v = g_edges[(first + i / 2) % g_count * 6 + i % 2 * 3 + k];
+
+            lo = v < lo ? v : lo;
+            hi = v > hi ? v : hi;
+        }
+        s->at[k] = lo + (hi - lo) / 2;
+        s->reach += (hi - lo) / 2;
+    }
+}
 
 int vrx_road_quads_init(void)
 {
@@ -57,6 +92,9 @@ int vrx_road_quads_init(void)
         g_colors[i] = (uint8_t)color;
     }
     g_colors[trk->checkpoints[0]] = VRX_COLOR_START_LINE;
+    for (i = 0; i < g_count; i += STRETCH) {
+        stretch_set(&g_stretch[i / STRETCH], i);
+    }
     {
         const vrx_raised *r = vrx_raised_get();
 
@@ -66,9 +104,25 @@ int vrx_road_quads_init(void)
     return 1;
 }
 
-static int wrap(int i)
+/* No corner of the stretch is in view: all behind the camera, or all to one
+ * side of the 90 degrees across. */
+static int stretch_outside(const vrx_view *view, const stretch *s)
 {
-    return i >= g_count ? i - g_count : i < 0 ? i + g_count : i;
+    fx32 x = s->at[0] - view->pos[0];
+    fx32 y = s->at[1] - view->pos[1];
+    fx32 z = s->at[2] - view->pos[2];
+    fx32 ahead = (fx32)(((int64_t)x * view->sin_yaw +
+                         (int64_t)z * view->cos_yaw) >> 16);
+    fx32 side = (fx32)(((int64_t)x * view->cos_yaw -
+                        (int64_t)z * view->sin_yaw) >> 16);
+    fx32 depth = (fx32)(((int64_t)y * view->sin_pitch +
+                         (int64_t)ahead * view->cos_pitch) >> 16) + s->reach;
+
+    side = side < 0 ? -side : side;
+    if (view->zoom > 0 && view->zoom < VRX_ONE) {
+        return depth < 0; /* sees more than 90 degrees */
+    }
+    return depth < 0 || side - s->reach > depth;
 }
 
 static void edges_at(const vrx_view *view, int segment, edge_pair *out)
@@ -174,6 +228,13 @@ void vrx_road_quads_block(vrx_quad_list *list, const vrx_view *view,
     g_marks_here = 0;
 }
 
+/* One way round from the far side of the circuit to the car: the piece last
+ * drawn or left out, and the corners its near end has if it was drawn. */
+typedef struct road_end {
+    edge_pair at;
+    int known;
+} road_end;
+
 void vrx_road_quads_add(vrx_quad_list *list, const vrx_view *view,
                         int near_segment)
 {
@@ -181,13 +242,19 @@ void vrx_road_quads_add(vrx_quad_list *list, const vrx_view *view,
      * car moves; the segment count is a multiple of 16. */
     int base = near_segment & ~(4 * g_unit - 1);
     int d = g_count / 2; /* distance from base, both ways */
-    edge_pair ahead, behind, next;
+    uint8_t outside[VRX_TRACK_MAX_SEGMENTS / STRETCH + 1];
+    road_end ahead, behind;
+    edge_pair next;
+    int i;
 
     if (g_count == 0 || near_segment < 0 || near_segment >= g_count) {
         return;
     }
-    edges_at(view, wrap(base + d), &ahead);
-    behind = ahead;
+    for (i = 0; i < g_count; i += STRETCH) {
+        outside[i / STRETCH] =
+            (uint8_t)stretch_outside(view, &g_stretch[i / STRETCH]);
+    }
+    ahead.known = behind.known = 0;
     while (d > 0) {
         int step = g_unit * (d > VRX_ROAD_PAIRS * g_unit   ? 4
                              : d > VRX_ROAD_SINGLE * g_unit ? 2
@@ -196,16 +263,36 @@ void vrx_road_quads_add(vrx_quad_list *list, const vrx_view *view,
 
         d -= step;
         first = wrap(base + d);
-        edges_at(view, first, &next);
-        g_marks_here = 1;
-        add_piece(list, view, first, step, &next, &ahead);
-        g_marks_here = 0;
-        ahead = next;
+        /* A mark may start on a piece out of view and end in view. */
+        if (outside[first / STRETCH] &&
+            outside[wrap(first + step - 1) / STRETCH] &&
+            !vrx_road_marks_in_window(first, step)) {
+            ahead.known = 0;
+        } else {
+            if (!ahead.known) {
+                edges_at(view, wrap(first + step), &ahead.at);
+            }
+            edges_at(view, first, &next);
+            g_marks_here = 1;
+            add_piece(list, view, first, step, &next, &ahead.at);
+            g_marks_here = 0;
+            ahead.at = next;
+            ahead.known = 1;
+        }
 
-        edges_at(view, wrap(base - d), &next);
         first = wrap(base - d - step);
-        add_piece(list, view, first, step, &behind, &next);
-        behind = next;
+        if (outside[first / STRETCH] &&
+            outside[wrap(first + step - 1) / STRETCH]) {
+            behind.known = 0;
+        } else {
+            if (!behind.known) {
+                edges_at(view, first, &behind.at);
+            }
+            edges_at(view, wrap(base - d), &next);
+            add_piece(list, view, first, step, &behind.at, &next);
+            behind.at = next;
+            behind.known = 1;
+        }
     }
     /* Behind the car the road comes nearer as the segments go up: marks
      * that start there go after all of it. */

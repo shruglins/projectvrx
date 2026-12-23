@@ -99,6 +99,9 @@ int vrx_road_marks_far_only(int index);
 void vrx_road_marks_quads_add(vrx_quad_list *list, const vrx_view *view,
                               int near_segment);
 
+/* Can vrx_road_marks_range draw anything for these segments? */
+int vrx_road_marks_in_window(int first, int length);
+
 /* Off-road marks on the Saturn, drawn with the road. Call
  * vrx_road_marks_begin before vrx_road_quads_add with the segment the
  * window of marks starts from (-1: none this picture); the road then calls

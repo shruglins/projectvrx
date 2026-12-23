@@ -3,7 +3,6 @@
 #include "graphics/vrx_quads.h"
 
 #include "math/fx_trig.h"
-#include "math/fx_vec3.h"
 
 #define MAX_CORNERS 9 /* 4 + one per clip plane */
 
@@ -80,30 +79,43 @@ int vrx_view_steep_visible(const vrx_view *view, fx32 x, fx32 z, fx32 reach)
            row < depth - (depth >> 2) + margin;
 }
 
-/* Screen position. Clipping rounds, so a corner may lie a hair in front of
- * the near plane or outside the guard band; the limits leave room for it. */
-static inline void place(vrx_view_vertex *v)
+/* (v * scale) >> 32, rounded to nearest: the top word plus the bit below. */
+static inline int32_t scaled(fx32 v, int32_t scale)
 {
-    fx32 z = v->z < VRX_QUADS_NEAR ? VRX_QUADS_NEAR : v->z;
-    /* Pixels per metre at this depth, Q16.16: at most 2 * focal. */
-    int32_t rem;
-    int32_t scale = vrx_fx32_divide(VRX_QUADS_FOCAL << 16, z, &rem);
+    int64_t p = (int64_t)v * scale;
+
+    return (int32_t)(p >> 32) + (int32_t)((uint32_t)p >> 31);
+}
+
+/* Screen position; scale: pixels per metre at this depth, Q16.16. */
+static inline void put(vrx_view_vertex *v, fx32 x, fx32 y, int32_t scale)
+{
 #if VRX_QUADS_FOCAL_Y == VRX_QUADS_FOCAL
     int32_t scale_y = scale;
 #else
     int32_t scale_y = scale - (scale >> 4); /* 15/16, vrx_quads.h */
 #endif
 
-    v->sx = (int16_t)(VRX_QUADS_CENTER_X +
-                      (int32_t)(((int64_t)v->x * scale + 0x80000000LL) >> 32));
-    v->sy = (int16_t)(VRX_QUADS_CENTER_Y -
-                      (int32_t)(((int64_t)v->y * scale_y + 0x80000000LL) >> 32));
+    v->sx = (int16_t)(VRX_QUADS_CENTER_X + scaled(x, scale));
+    v->sy = (int16_t)(VRX_QUADS_CENTER_Y - scaled(y, scale_y));
 }
 
-void vrx_view_project(vrx_view_vertex *v)
+/* Clipping rounds, so a corner may lie a hair in front of the near plane or
+ * outside the guard band; the limits leave room for it. */
+static void place(vrx_view_vertex *v)
 {
-    fx32 x = v->x, y = v->y, z = v->z;
-    fx32 guard = z * 4;
+    fx32 z = v->z < VRX_QUADS_NEAR ? VRX_QUADS_NEAR : v->z;
+    int32_t rem;
+
+    put(v, v->x, v->y, vrx_fx32_divide(VRX_QUADS_FOCAL << 16, z, &rem));
+}
+
+/* Outcode and screen position. This runs for every corner of a picture, so
+ * (D-SFD-1): the division (39 cycles on the Saturn) works beside the tests,
+ * and one look tells the points inside the picture, which are most of them,
+ * from those that need the nine tests one by one. */
+static inline void project(vrx_view_vertex *v, fx32 x, fx32 y, fx32 z)
+{
     /* Half the screen height over the row focal length, rounded up to a sum
      * of shifts: 0.7031 for 112 / 160 (wide: 0.7305 for 120 / 165). */
 #ifdef VRX_SCREEN_WIDE
@@ -112,21 +124,38 @@ void vrx_view_project(vrx_view_vertex *v)
 #else
     fx32 half = (z >> 1) + (z >> 3) + (z >> 4) + (z >> 6);
 #endif
+    fx32 ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
+    int32_t started = 0;
     unsigned code = 0;
 
-    code |= x < -z ? VRX_CODE_LEFT : 0;
-    code |= x > z ? VRX_CODE_RIGHT : 0;
-    code |= y > half ? VRX_CODE_ABOVE : 0;
-    code |= y < -half ? VRX_CODE_BELOW : 0;
-    code |= z < VRX_QUADS_NEAR ? VRX_CODE_NEAR : 0;
-    code |= x < -guard ? VRX_CODE_GUARD_LEFT : 0;
-    code |= x > guard ? VRX_CODE_GUARD_RIGHT : 0;
-    code |= y > guard ? VRX_CODE_GUARD_ABOVE : 0;
-    code |= y < -guard ? VRX_CODE_GUARD_BELOW : 0;
+    v->x = x;
+    v->y = y;
+    v->z = z;
+    if (z >= VRX_QUADS_NEAR) {
+        started = vrx_fx32_divide_start(VRX_QUADS_FOCAL << 16, z);
+    }
+    if (ax > z || ay > half || z < VRX_QUADS_NEAR) {
+        fx32 guard = z * 4;
+
+        code |= x < -z ? VRX_CODE_LEFT : 0;
+        code |= x > z ? VRX_CODE_RIGHT : 0;
+        code |= y > half ? VRX_CODE_ABOVE : 0;
+        code |= y < -half ? VRX_CODE_BELOW : 0;
+        code |= z < VRX_QUADS_NEAR ? VRX_CODE_NEAR : 0;
+        code |= x < -guard ? VRX_CODE_GUARD_LEFT : 0;
+        code |= x > guard ? VRX_CODE_GUARD_RIGHT : 0;
+        code |= y > guard ? VRX_CODE_GUARD_ABOVE : 0;
+        code |= y < -guard ? VRX_CODE_GUARD_BELOW : 0;
+    }
     v->code = (uint16_t)code;
     if (!(code & VRX_CODE_CLIP)) {
-        place(v);
+        put(v, x, y, vrx_fx32_divide_end(started));
     }
+}
+
+void vrx_view_project(vrx_view_vertex *v)
+{
+    project(v, v->x, v->y, v->z);
 }
 
 void vrx_view_point(const vrx_view *view, fx32 x, fx32 y, fx32 z,
@@ -138,10 +167,49 @@ void vrx_view_point(const vrx_view *view, fx32 x, fx32 y, fx32 z,
     y -= view->pos[1];
     z -= view->pos[2];
     ahead = mul2(x, view->sin_yaw, z, view->cos_yaw);
-    out->x = mul2(x, view->zoom_cos_yaw, z, -view->zoom_sin_yaw);
-    out->y = mul2(y, view->zoom_cos_pitch, ahead, -view->zoom_sin_pitch);
-    out->z = mul2(y, view->sin_pitch, ahead, view->cos_pitch);
-    vrx_view_project(out);
+    project(out, mul2(x, view->zoom_cos_yaw, z, -view->zoom_sin_yaw),
+            mul2(y, view->zoom_cos_pitch, ahead, -view->zoom_sin_pitch),
+            mul2(y, view->sin_pitch, ahead, view->cos_pitch));
+}
+
+static inline fx32 mul3(fx32 a, fx32 b, fx32 c, fx32 d, fx32 e, fx32 f)
+{
+    return (fx32)(((int64_t)a * b + (int64_t)c * d + (int64_t)e * f) >> 16);
+}
+
+void vrx_frame_set(vrx_frame *f, const vrx_view *view, const fx_mat3 *R,
+                   const fx32 position[3])
+{
+    fx32 d[3];
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        d[i] = position[i] - view->pos[i];
+    }
+    for (i = 0; i < 4; i++) { /* the three axes, then the origin */
+        fx32 x = i < 3 ? R->m[0][i] : d[0];
+        fx32 y = i < 3 ? R->m[1][i] : d[1];
+        fx32 z = i < 3 ? R->m[2][i] : d[2];
+        fx32 ahead = mul2(x, view->sin_yaw, z, view->cos_yaw);
+
+        f->m[i] = mul2(x, view->zoom_cos_yaw, z, -view->zoom_sin_yaw);
+        f->m[4 + i] =
+            mul2(y, view->zoom_cos_pitch, ahead, -view->zoom_sin_pitch);
+        f->m[8 + i] = mul2(y, view->sin_pitch, ahead, view->cos_pitch);
+    }
+    f->eye.x = -mul3(d[0], R->m[0][0], d[1], R->m[1][0], d[2], R->m[2][0]);
+    f->eye.y = -mul3(d[0], R->m[0][1], d[1], R->m[1][1], d[2], R->m[2][1]);
+    f->eye.z = -mul3(d[0], R->m[0][2], d[1], R->m[1][2], d[2], R->m[2][2]);
+}
+
+void vrx_frame_point(const vrx_frame *f, fx32 x, fx32 y, fx32 z,
+                     vrx_view_vertex *out)
+{
+    const fx32 p[3] = { x, y, z };
+    fx32 r[3];
+
+    vrx_fx32_transform(f->m, p, r);
+    project(out, r[0], r[1], r[2]);
 }
 
 void vrx_quad_list_init(vrx_quad_list *list, vrx_quad *storage,

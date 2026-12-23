@@ -14,6 +14,8 @@
 #include "graphics/vrx_palette.h"
 #include "graphics/vrx_scene.h"
 #include "math/fx32.h"
+#include "math/fx_mat3.h"
+#include "math/fx_vec3.h"
 
 /* 90 degrees across, as on the PC: focal length = half the width.
  * VRX_SCREEN_WIDE (the Saturn disc, D-S5-34): the 352x240 mode. Its pixels
@@ -74,6 +76,8 @@ enum {
 typedef struct vrx_quad {
     int16_t v[4][2]; /* x, y */
     uint16_t color;  /* colour word: vrx_color and shade (vrx_palette.h) */
+    uint16_t unused; /* keeps the size a multiple of 4: the Saturn copies the
+                      * corners as four 32-bit words */
 } vrx_quad;
 
 typedef struct vrx_quad_list {
@@ -102,6 +106,22 @@ void vrx_view_point(const vrx_view *view, fx32 x, fx32 y, fx32 z,
 
 /* The same for a point already in view space (out->x, y, z set). */
 void vrx_view_project(vrx_view_vertex *vertex);
+
+/* A local frame (a car, a piece of scenery) seen from the camera: straight
+ * from local to view space, one step instead of two. */
+typedef struct vrx_frame {
+    fx32 m[12];  /* rows of vrx_fx32_transform: view x, y, z */
+    fx_vec3 eye; /* the camera in local coordinates */
+} vrx_frame;
+
+/* R: local -> world rotation, columns = local axes; position: the frame's
+ * origin in the world. */
+void vrx_frame_set(vrx_frame *f, const vrx_view *view, const fx_mat3 *R,
+                   const fx32 position[3]);
+
+/* Local point -> as vrx_view_point. */
+void vrx_frame_point(const vrx_frame *f, fx32 x, fx32 y, fx32 z,
+                     vrx_view_vertex *out);
 
 void vrx_quad_list_init(vrx_quad_list *list, vrx_quad *storage,
                         uint16_t capacity);
