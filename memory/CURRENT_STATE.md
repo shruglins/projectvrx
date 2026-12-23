@@ -1,19 +1,19 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 17:46
+Last updated: 2026-12-23 18:12
 Last session by: claude (controls list, branch controls-viewer)
 CONTROLS LIST (owner task 2026-12-23, D-OPT-4, decisions/options.md): CONTROLS
 in the options lists what each key (PC) or button (Saturn) does in a race.
 Branch controls-viewer 6b631e4, local main 0dd05ce merged in; merged into local
 main by fast-forward 2026-12-23 17:46 (owner: "you can merge it to main once you
-finish"); not pushed. PC build + 303 tests + 8 s launch green, Saturn build
+finish"); main pushed 2026-12-23 18:12. PC build + 303 tests + 8 s launch green, Saturn build
 97,544 bytes of high work RAM free, both screens seen in Ymir.
 PC: .worktrees/controls-viewer/build/vrx.exe. Saturn:
 C:/Users/admin/tools/saturn-builds/controls-viewer/vrx.cue.
 SATURN FEATURES (owner task 2026-12-23, D-LOW-1, D-SFT-1..6,
 decisions/saturn_features.md): all seven features on the Saturn too, on branch
 saturn-features dcad64c (from seven-features 97366a5; same worktree). Merged
-into local main by fast-forward 2026-12-23 17:29 (owner: "merge to main"); not pushed. PC build + 303 tests + launch green, Saturn build 97,544
+into local main by fast-forward 2026-12-23 17:29 (owner: "merge to main"); main pushed 2026-12-23 18:12. PC build + 303 tests + launch green, Saturn build 97,544
 bytes of high work RAM free, every part seen in Ymir; nothing tried with a pad.
 Next: the owner tests; then split screen speed if asked. Saturn:
 C:/Users/admin/tools/saturn-builds/saturn-features/vrx.cue.
@@ -29,14 +29,14 @@ ARCADE HUD (owner task 2026-12-23, D-HUD-3, decisions/hud.md): branch
 arcade-hud f90dfef, local main 297e7bd merged in (176b7db), then the large time
 shows 0:00.00, not dashes, before the first timed lap (36afce1). Merged into
 local main by fast-forward 2026-12-23 15:49 (owner: "looks very good, merge to
-main"); not pushed. PC build + all tests + 8 s launch green, Saturn build
+main"); main pushed 2026-12-23 18:12. PC build + all tests + 8 s launch green, Saturn build
 16,588 bytes of high work RAM free, race start seen in Ymir at 352x240.
 Not looked at: high-res, career damage line, red upshift.
 PC: .worktrees/arcade-hud/build/vrx.exe. Saturn:
 C:/Users/admin/tools/saturn-builds/arcade-hud/vrx.cue.
 RED RACE IN HIGH-RES (owner report 2026-12-23, D-OPT-3, decisions/options.md):
 branch saturn-high-res-red-fix ca1e9d5, merged into local main by fast-forward
-2026-12-23 13:55 (owner: "merge to main"); main not pushed since edde2c4
+2026-12-23 13:55 (owner: "merge to main"); main pushed 2026-12-23 18:12
 A blank interrupt changed a product of the HUD, which painted over the
 colour table. PC build + ctest + launch, Saturn build and 10 s high-res in Ymir
 green. Saturn:
@@ -231,7 +231,7 @@ docs update ran no tests (owner rule D-HUD-2).
 ## Next action
 The owner tries seven-features on the PC and the Saturn (D-ALL-3); merge into
 main only on the owner's word. Then: which features to bring to the Saturn.
-Arcade HUD is in local main, not pushed; not looked at yet: high-res, career
+Arcade HUD is in local main, main pushed 2026-12-23 18:12; not looked at yet: high-res, career
 damage line, red upshift.
 No active task (the main
 checkout is on that branch). The owner tried high-res in the emulator and had it merged;
