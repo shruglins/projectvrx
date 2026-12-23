@@ -81,3 +81,8 @@
   replay on screen, the other circuits, a real Saturn.
 - Runner: weather as the last number of commands 7 and 8.
 - Known: it also rains inside the short tunnel of the off-road figure 8.
+
+## D-RAIN-9 - Merged into local main (2026-12-23 10:18) - by: claude
+
+- Owner: "merge". rain-weather into local main by fast-forward from f36d662;
+  main not pushed. No build or tests on the merge (D-HUD-2).
