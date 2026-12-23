@@ -53,6 +53,7 @@ ROADMAP.md and docs/physics.md - do not re-litigate them.
 | decisions/two_players.md | D-TWO-1..3 | two players on a split screen (owner task) |
 | decisions/presentation.md | D-SHOW-1..3 | intro, title, demo, podium (owner task) |
 | decisions/seven_features.md | D-ALL-1..3 | the seven above joined, checks, what the Saturn has |
+| decisions/saturn_features.md | D-LOW-1, D-SFT-1..6 | second file for low work RAM (LOW-1); all seven features on the Saturn: arcade extras (1), show (2), ghosts (3), split screen (4), runner command 9 (5), checks (6) |
 
 Reading rule (PROTOCOL.md): read this index, then open only the
 decisions/ file(s) the current task cites. If a code comment cites a D-id

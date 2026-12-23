@@ -23,7 +23,8 @@ wsl -d Ubuntu-24.04 -u vrx -- bash tools/saturn_build.sh
 ```
 
 `clean` as an argument rebuilds everything; do that after changing the
-Makefile. Result: `build-saturn/vrx.cue` + `vrx.iso`.
+Makefile. Result: `build-saturn/vrx.cue` + `vrx.iso`. The disc also holds LOW.BIN, the part
+of the program that runs from low work RAM (D-LOW-1).
 
 Run a check without touching the keyboard (the disc reports back to the
 script, which prints the text and can save pictures). `-Command 1` is the
