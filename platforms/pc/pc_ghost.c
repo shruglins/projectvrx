@@ -109,6 +109,7 @@ void pc_ghost_start(vrx_race *race, int course)
 void pc_ghost_off(void)
 {
     g_on = g_shown = 0;
+    vrx_render_set_ghost(NULL, 0.0f);
 }
 
 void pc_ghost_tick(const vrx_race *race)

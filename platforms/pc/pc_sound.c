@@ -19,6 +19,11 @@ static SDL_AudioDeviceID g_device;
 static vrx_mixer g_mixer;                    /* callback only */
 static vrx_voice g_voices[VRX_VOICE_COUNT];  /* under the device lock */
 
+/* The second player's (pc_sound_update_second). */
+static vrx_mixer g_mixer_2;
+static vrx_voice g_voices_2[VRX_VOICE_COUNT];
+static int g_second;
+
 /* Music under the effects: half level, as on the Saturn, and 50 ms up or
  * down so that it does not click. */
 #define MUSIC_LEVEL 16384 /* of 32768 */
@@ -81,6 +86,15 @@ static void fill(void *user, Uint8 *stream, int bytes)
 
     (void)user;
     vrx_mixer_run(&g_mixer, g_voices, out, bytes / 4);
+    if (g_second && bytes / 4 <= BLOCK_FRAMES) {
+        static int16_t more[BLOCK_FRAMES * 2];
+        int i;
+
+        vrx_mixer_run(&g_mixer_2, g_voices_2, more, bytes / 4);
+        for (i = 0; i < bytes / 2; i++) {
+            out[i] = clip(out[i] + more[i]);
+        }
+    }
     music_mix(out, bytes / 4);
 }
 
@@ -166,6 +180,24 @@ void pc_sound_update(const vrx_sound *sound)
     }
     SDL_LockAudioDevice(g_device);
     memcpy(g_voices, sound->voice, sizeof g_voices);
+    SDL_UnlockAudioDevice(g_device);
+}
+
+void pc_sound_update_second(const vrx_sound *sound)
+{
+    if (g_device == 0) {
+        return;
+    }
+    SDL_LockAudioDevice(g_device);
+    if (sound == NULL) {
+        g_second = 0;
+    } else {
+        if (!g_second) {
+            vrx_mixer_init(&g_mixer_2);
+            g_second = 1;
+        }
+        memcpy(g_voices_2, sound->voice, sizeof g_voices_2);
+    }
     SDL_UnlockAudioDevice(g_device);
 }
 

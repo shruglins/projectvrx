@@ -91,6 +91,9 @@ extern const int vrx_reversed_count;
 extern const vrx_test_case vrx_ghost_tests[];
 extern const int vrx_ghost_count;
 
+extern const vrx_test_case vrx_two_tests[];
+extern const int vrx_two_count;
+
 extern const vrx_test_case vrx_night_tests[];
 extern const int vrx_night_count;
 extern const vrx_test_case vrx_shadow_tests[];
@@ -133,6 +136,7 @@ int main(int argc, char **argv)
     vrx_run_all(vrx_replay_tests, vrx_replay_count);
     vrx_run_all(vrx_reversed_tests, vrx_reversed_count);
     vrx_run_all(vrx_ghost_tests, vrx_ghost_count);
+    vrx_run_all(vrx_two_tests, vrx_two_count);
     vrx_run_all(vrx_night_tests, vrx_night_count);
     vrx_run_all(vrx_shadow_tests, vrx_shadow_count);
     vrx_run_all(vrx_weather_tests, vrx_weather_count);
