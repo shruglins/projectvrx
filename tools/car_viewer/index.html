@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VRX car model viewer</title>
-<meta name="claude:search" content="A 3D viewer of the three low-poly car models of the Project VRX racing game. Turn each car with the mouse, look at it from the side, front, rear or top, click on the body to drop numbered pins with notes, and edit the side profiles and widths of each part with the numbers copied back as C. Looks like a small model inspector with a dark viewport and a side panel.">
+<meta name="claude:search" content="A 3D viewer of the low-poly car models of the Project VRX racing game, with the Autobahn 3 before and after its extra detail side by side. Turn each car with the mouse, look at it from the side, front, rear or top, click on the body to drop numbered pins with notes, and edit the side profiles and widths of each part with the numbers copied back as C. Looks like a small model inspector with a dark viewport and a side panel.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#0f1117);--panel:light-dark(#ffffff,#171a22);--ink:light-dark(#15171c,#e9ebf0);--mute:light-dark(#5b6170,#9aa1b2);--line:light-dark(#d9dce3,#2a2f3b);--acc:#ffd600;--view:#202838}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -18,6 +18,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:calc(100v
 #stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 #hud{position:absolute;left:12px;top:12px;right:12px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
 #hud>*{pointer-events:auto}
+.half[hidden]{display:none}.half{position:absolute;background:#000a;color:#fff;padding:6px 10px;border-radius:6px;font-size:14px;font-weight:600;pointer-events:none}
 #tip{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 24px);background:#000a;color:#fff;padding:8px 10px;border-radius:6px;font-size:13px;white-space:pre-line}
 #dims{position:absolute;right:12px;bottom:56px;background:#000a;color:#fff;padding:8px 10px;border-radius:6px;font-size:13px}
 #dims td{padding:0 6px}
@@ -30,7 +31,7 @@ button,select{font:inherit;font-size:14px;min-height:36px;padding:6px 12px;borde
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .seg button{border:0;border-radius:0}
-.seg button[aria-pressed=true]{background:var(--acc);color:#111;font-weight:600}
+.seg button[aria-pressed=true],#compare[aria-pressed=true]{background:var(--acc);color:#111;font-weight:600}
 #hud button{background:#000a;color:#fff;border-color:#fff3}
 #hud button[aria-pressed=true]{background:var(--acc);color:#111}
 label.chk{display:inline-flex;gap:6px;align-items:center;font-size:14px}
@@ -44,6 +45,8 @@ table.ed input{width:64px;font:inherit;font-size:13px;padding:4px;border:1px sol
 .pin textarea{width:100%;font:inherit;font-size:14px;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);min-height:44px}
 .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #msg{font-size:13px;color:var(--mute);min-height:1.2em}
+@media(max-width:900px){#stage{height:600px}#tip{display:none}#hud{flex-wrap:nowrap;overflow-x:auto;right:0}#hud button{flex:none}.seg{flex-wrap:wrap}
+aside #dims{position:static;background:none;color:inherit;padding:0;margin-bottom:14px}#dims td{white-space:nowrap}#dims td:last-child{white-space:normal}}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@700&display=swap">
 </head>
@@ -51,6 +54,7 @@ table.ed input{width:64px;font:inherit;font-size:13px;padding:4px;border:1px sol
 <header>
   <h1>VRX car models</h1>
   <div class="seg" id="cars" role="group" aria-label="Car"></div>
+  <button id="compare" aria-pressed="false">Before and after</button>
   <label class="chk"><input type="checkbox" id="byPart"> Colour by part</label>
   <label class="chk"><input type="checkbox" id="edges" checked> Edges</label>
   <label class="chk"><input type="checkbox" id="ortho"> No perspective</label>
@@ -58,6 +62,7 @@ table.ed input{width:64px;font:inherit;font-size:13px;padding:4px;border:1px sol
 <main>
   <div id="stage">
     <div id="hud" role="group" aria-label="Views"></div>
+    <div class="half" id="lab0" hidden>Before</div><div class="half" id="lab1" hidden>After</div>
     <div id="tip">Drag to turn, wheel or pinch to zoom. Click the car to drop a pin.</div>
     <div id="dims"></div>
   </div>
@@ -76,7 +81,8 @@ table.ed input{width:64px;font:inherit;font-size:13px;padding:4px;border:1px sol
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 {
-/* Model data copied from engine/graphics/vrx_car_models.c (D-CAR-8 shapes;
+/* Model data copied from engine/graphics/vrx_car_models.c (D-CAR-8 shapes,
+ * the Autobahn 3 of then is kept as "before";
  * the buggy: buggy-4, D-BUG-20). Optional per car: ground (y of the ground,
  * cm; default -45), wheels ([x, centre y, z, radius, half width] at static
  * ride; default the saloon physics car), layout/side/bump/axle/cg (buggy
@@ -85,10 +91,15 @@ table.ed input{width:64px;font:inherit;font-size:13px;padding:4px;border:1px sol
 const B=0,G=1,T=2,TL=3,HL=4,N=255;
 const ROLE_RGB={0:[200,0,0],1:[45,60,80],2:[28,28,30],3:[190,25,30],4:[235,230,200]};
 const TYRE=[40,40,45];
-const PART_NAME=[["lower body","upper body","cabin"],["lower body","upper body","cabin"],["lower body","upper body","windshield","roll bar"],["tub","soft top","bumper","fender front left","fender front right","fender rear left","fender rear right"]];
+const PART_NAME=[["lower body","upper body","cabin","left mirror","right mirror"],["lower body","upper body","cabin"],["lower body","upper body","cabin"],["lower body","upper body","windshield","roll bar"],["tub","soft top","bumper","fender front left","fender front right","fender rear left","fender rear right"]];
 const PART_TINT=[[60,140,255],[255,150,40],[60,200,120],[200,90,220],[230,220,60],[60,220,220],[240,100,100],[150,150,255]];
+/* The finer Autobahn 3 (D-CAR-9), a ready mesh: the output of
+ * tools/gen_car_autobahn.py --json. Faces: four corners and a role. */
+const MESH_AUTOBAHN={"parts":[{"name":"lower body","vert":[[68.0,-32.0,193.0],[64.33,17.0,193.0],[-64.33,17.0,193.0],[-68.0,-32.0,193.0],[-71.0,-32.0,-238.0],[-69.5,17.0,-238.0],[69.5,17.0,-238.0],[71.0,-32.0,-238.0],[80.0,-32.0,157.0],[80.0,17.0,146.0],[-80.0,17.0,146.0],[-80.0,-32.0,157.0],[80.0,17.0,-161.0],[80.0,-32.0,-172.0],[-80.0,-32.0,-172.0],[-80.0,17.0,-161.0],[80.0,17.0,94.0],[80.0,-32.0,83.0],[80.0,17.0,-109.0],[80.0,-32.0,-98.0],[-80.0,17.0,94.0],[-80.0,-32.0,83.0],[-80.0,17.0,-109.0],[-80.0,-32.0,-98.0]],"faces":[[0,1,2,3,0],[4,5,6,7,0],[1,0,8,9,0],[10,11,3,2,0],[12,13,7,6,0],[5,4,14,15,0],[16,9,8,17,2],[18,16,17,19,0],[13,12,18,19,2],[11,10,20,21,2],[20,22,23,21,0],[22,15,14,23,2],[6,5,15,10,255],[6,10,2,1,255],[6,1,9,12,255],[0,3,11,14,2],[0,14,4,7,2],[0,7,13,8,2]]},{"name":"upper body","vert":[[64.33,17.0,193.0],[63.44,29.0,193.0],[-63.44,29.0,193.0],[-64.33,17.0,193.0],[-69.5,17.0,-238.0],[-69.01,33.0,-238.0],[69.01,33.0,-238.0],[69.5,17.0,-238.0],[80.0,17.0,146.0],[80.0,29.0,143.31],[76.81,35.39,151.45],[66.14,33.0,184.0],[-80.0,29.0,143.31],[-80.0,17.0,146.0],[-66.14,33.0,184.0],[-76.81,35.39,151.45],[80.0,29.0,-158.31],[80.0,17.0,-161.0],[74.21,40.58,-198.18],[-80.0,17.0,-161.0],[-80.0,29.0,-158.31],[-74.21,40.58,-198.18],[74.0,41.0,75.0],[74.0,41.0,-196.0],[-74.0,41.0,75.0],[-74.0,41.0,-196.0]],"faces":[[0,1,2,3,0],[4,5,6,7,0],[1,0,8,9,0],[1,9,10,11,0],[12,13,3,2,0],[12,2,14,15,0],[16,17,7,6,0],[16,6,18,18,0],[5,4,19,20,0],[5,20,21,21,0],[17,16,9,8,0],[13,12,20,19,0],[22,10,9,16,0],[22,16,18,23,0],[21,20,12,15,0],[21,15,24,25,0],[14,2,1,11,0],[24,15,14,11,0],[24,11,10,22,0],[25,24,22,23,0],[6,5,21,25,0],[6,25,23,18,0],[0,3,13,19,255],[0,19,4,7,255],[0,7,17,8,255]]},{"name":"cabin","vert":[[-74.0,41.0,75.0],[-60.0,86.0,4.0],[60.0,86.0,4.0],[74.0,41.0,75.0],[-53.0,92.0,-28.0],[53.0,92.0,-28.0],[-53.0,92.0,-74.0],[53.0,92.0,-74.0],[-60.0,86.0,-103.0],[60.0,86.0,-103.0],[-74.0,41.0,-162.0],[74.0,41.0,-162.0],[-60.0,86.0,-4.0],[-74.0,41.0,65.0],[-60.0,86.0,-46.0],[-74.0,41.0,-46.0],[-60.0,86.0,-53.0],[-74.0,41.0,-53.0],[-60.0,86.0,-84.0],[-74.0,41.0,-128.0],[60.0,86.0,-4.0],[74.0,41.0,65.0],[60.0,86.0,-46.0],[74.0,41.0,-46.0],[60.0,86.0,-53.0],[74.0,41.0,-53.0],[60.0,86.0,-84.0],[74.0,41.0,-128.0]],"faces":[[0,1,2,3,1],[1,4,5,2,0],[4,6,7,5,0],[6,8,9,7,0],[8,10,11,9,1],[10,0,3,11,255],[1,4,6,8,0],[0,1,12,13,0],[13,12,14,15,1],[15,14,16,17,2],[17,16,18,19,1],[19,18,8,10,0],[2,5,7,9,0],[3,2,20,21,0],[21,20,22,23,1],[23,22,24,25,2],[25,24,26,27,1],[27,26,9,11,0]]},{"name":"mirror left","vert":[[-76.0,44.0,44.0],[-76.0,55.0,44.0],[-91.0,55.0,44.0],[-91.0,45.0,44.0],[-76.0,45.0,55.0],[-76.0,53.8,55.0],[-88.0,53.8,55.0],[-88.0,45.8,55.0]],"faces":[[0,1,2,3,2],[4,5,6,7,0],[0,1,5,4,0],[1,2,6,5,0],[2,3,7,6,0],[3,0,4,7,255]]},{"name":"mirror right","vert":[[76.0,44.0,44.0],[76.0,55.0,44.0],[91.0,55.0,44.0],[91.0,45.0,44.0],[76.0,45.0,55.0],[76.0,53.8,55.0],[88.0,53.8,55.0],[88.0,45.8,55.0]],"faces":[[0,1,2,3,2],[4,5,6,7,0],[0,1,5,4,0],[1,2,6,5,0],[2,3,7,6,0],[3,0,4,7,255]]}],"decals":[[0,0,2,[[-46.0,-26.0,195.0],[-46.0,-10.0,195.0],[46.0,-10.0,195.0],[46.0,-26.0,195.0]]],[0,0,4,[[-24.0,-4.0,195.0],[-24.0,6.0,195.0],[24.0,6.0,195.0],[24.0,-4.0,195.0]]],[0,1,2,[[-58.0,-32.0,-240.0],[-58.0,-20.0,-240.0],[58.0,-20.0,-240.0],[58.0,-32.0,-240.0]]],[0,7,2,[[82.0,-5.0,-94.0],[82.0,1.0,-94.0],[82.0,1.0,80.0],[82.0,-5.0,80.0]]],[0,10,2,[[-82.0,-5.0,-94.0],[-82.0,1.0,-94.0],[-82.0,1.0,80.0],[-82.0,-5.0,80.0]]],[1,0,4,[[-34.0,19.0,195.0],[-34.0,27.0,195.0],[-60.0,27.0,195.0],[-60.0,19.0,195.0]]],[1,0,2,[[-3.0,18.5,195.0],[-3.0,28.0,195.0],[-18.0,28.0,195.0],[-18.0,18.5,195.0]]],[1,0,4,[[34.0,19.0,195.0],[34.0,27.0,195.0],[60.0,27.0,195.0],[60.0,19.0,195.0]]],[1,0,2,[[3.0,18.5,195.0],[3.0,28.0,195.0],[18.0,28.0,195.0],[18.0,18.5,195.0]]],[1,1,3,[[-38.0,19.0,-240.0],[-38.0,31.0,-240.0],[-66.0,31.0,-240.0],[-66.0,19.0,-240.0]]],[1,1,3,[[38.0,19.0,-240.0],[38.0,31.0,-240.0],[66.0,31.0,-240.0],[66.0,19.0,-240.0]]],[1,1,4,[[-24.0,20.0,-240.0],[-24.0,30.0,-240.0],[24.0,30.0,-240.0],[24.0,20.0,-240.0]]],[1,2,4,[[68.39,19.14,186.68],[68.39,27.14,184.89],[73.89,27.14,168.39],[73.89,19.14,170.18]]],[1,4,4,[[-68.39,19.14,186.68],[-68.39,27.14,184.89],[-73.89,27.14,168.39],[-73.89,19.14,170.18]]],[1,6,3,[[72.98,19.06,-226.82],[72.98,31.06,-224.13],[76.98,31.06,-194.79],[76.98,19.06,-197.49]]],[1,8,3,[[-72.98,19.06,-226.82],[-72.98,31.06,-224.13],[-76.98,31.06,-194.79],[-76.98,19.06,-197.49]]]]};
+const AFTER=0,BEFORE=1; /* the two halves of the side by side view */
 const DEFS0=[
- {name:"Autobahn 3",real:"BMW 323Ci E46 coupe",dims:[4488,1757,1369],fender:17,belt:41,split:0,
+ {name:"Autobahn 3, new",real:"BMW 323Ci E46 coupe",dims:[4488,1757,1369],mesh:MESH_AUTOBAHN},
+ {name:"Autobahn 3, before",real:"BMW 323Ci E46 coupe",dims:[4488,1757,1369],fender:17,belt:41,split:0,
   parts:[{z:[193,193,-238,-238],y:[-32,17,17,-32],hw:[80,80],er:[B,N,B,T],sr:B},
    {z:[193,193,75,-200,-238,-238],y:[17,29,41,41,33,17],hw:[80,80],er:[B,B,B,B,B,T],sr:B},
    {z:[75,-5,-95,-162],y:[41,92,92,41],hw:[80,62],er:[G,B,G,N],sr:G}],
@@ -124,7 +135,7 @@ const WHEELS=[[-75,-14.6,120],[75,-14.6,120],[-75,-15.8,-135],[75,-15.8,-135]];
 const L=[-0.5,0.75,-0.43];
 
 const h=self.claude?.hot;
-let S=h?.data&&h.data.defs&&h.data.v===3?h.data:{v:3,car:0,defs:clone(DEFS0),pins:[],byPart:false,edges:true,ortho:false};
+let S=h?.data&&h.data.defs&&h.data.v===4?h.data:{v:4,car:0,compare:true,defs:clone(DEFS0),pins:[],byPart:false,edges:true,ortho:false};
 h?.snapshot(()=>S);
 
 const $=id=>document.getElementById(id);
@@ -136,10 +147,15 @@ const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x202838);
 const persp=new THREE.PerspectiveCamera(30,1,0.05,200);
 const orthoCam=new THREE.OrthographicCamera(-1,1,1,-1,0.05,200);
-const root=new THREE.Group();scene.add(root);
 const grid=new THREE.GridHelper(8,80,0x55607a,0x323a4d);grid.position.y=-0.45;scene.add(grid);
 const g10=new THREE.GridHelper(8,8,0x8090b0,0x8090b0);g10.position.y=-0.449;scene.add(g10);
-const pinGroup=new THREE.Group();scene.add(pinGroup);
+/* What is on screen: one car, or before and after beside each other. */
+let panes=[];
+function setPanes(){
+  panes.forEach(p=>scene.remove(p.root,p.pins));
+  panes=(S.compare?[BEFORE,AFTER]:[S.car]).map(car=>({car,root:new THREE.Group(),pins:new THREE.Group(),pick:[]}));
+  panes.forEach(p=>scene.add(p.root,p.pins));
+}
 
 /* game (x right, y up, z forward, cm) -> three (m, -z) */
 const V=(x,y,z)=>new THREE.Vector3(x/100,y/100,-z/100);
@@ -186,27 +202,42 @@ function addPoly(group,pts,rgb,data,edges){
     group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lp),new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:.55})));}
   return m;
 }
-let pickables=[];
-function build(){
-  root.clear();pickables=[];
-  const d=S.defs[S.car];const built=d.parts.map(buildPart);
+/* A part of a ready mesh, in the same form. */
+function meshPart(p){
+  const centre=[0,1,2].map(k=>p.vert.reduce((a,v)=>a+v[k],0)/p.vert.length);
+  const faces=p.faces.map(f=>{const v=[...new Set(f.slice(0,4))],q=v.map(k=>p.vert[k]);
+    return {v,role:f[4],n:normalOf(q[0],q[1],q[q.length-1],centre),label:({0:"body",1:"glass",2:"trim"})[f[4]]};});
+  return {vert:p.vert,faces,centre};
+}
+/* Body polygons as the Saturn draws them: a side is a fan of quads. */
+function polygons(d){
+  const parts=d.mesh?d.mesh.parts.map(meshPart):d.parts.map(buildPart);
+  return parts.reduce((a,p)=>a+p.faces.reduce((b,f)=>b+(f.role===N?0:Math.ceil((f.v.length-2)/2)),0),0)+(d.mesh||d).decals.length;
+}
+function build(){setPanes();panes.forEach(buildCar);
+  const g=(S.defs[panes[0].car].ground??-45)/100;grid.position.y=g;g10.position.y=g+0.001;
+  showDims();drawPins();}
+function buildCar(pane){
+  const root=pane.root,pickables=pane.pick;
+  const d=S.defs[pane.car];const built=d.mesh?d.mesh.parts.map(meshPart):d.parts.map(buildPart);
   built.forEach((bp,pi)=>{bp.faces.forEach((f,fi)=>{
     if(f.role===N)return;
     const base=S.byPart?PART_TINT[pi]:ROLE_RGB[f.role];
     const rgb=shadeRGB(base,f.n);
     const pts=f.v.map(k=>V(...bp.vert[k]));
-    pickables.push(addPoly(root,pts,rgb,{part:pi,face:fi,label:PART_NAME[S.car][pi]+", "+f.label},S.edges));
+    pickables.push(addPoly(root,pts,rgb,{part:pi,face:fi,label:PART_NAME[pane.car][pi]+", "+f.label},S.edges));
   });});
   /* decals, 2 cm out of their face */
-  for(const [pi,fi,role,u0,u1,v0,v1] of d.decals){
+  if(d.mesh)for(const [pi,fi,role,q] of d.mesh.decals)
+    addPoly(root,q.map(p=>V(...p)),shadeRGB(ROLE_RGB[role],built[pi].faces[fi].n),{part:pi,face:fi,label:"decal on "+PART_NAME[pane.car][pi]},S.edges);
+  else for(const [pi,fi,role,u0,u1,v0,v1] of d.decals){
     const bp=built[pi],f=bp.faces[fi];if(!f)continue;
     const [a,b,c,e]=f.v.map(k=>bp.vert[k]);
     const lerp=(p,q,t)=>p.map((x,i)=>x+(q[i]-x)*t/200);
     const pts=[[u0,v0],[u1,v0],[u1,v1],[u0,v1]].map(([u,v])=>{const l=lerp(a,b,u),r=lerp(e,c,u);const p=lerp(l,r,v);return V(p[0]+f.n[0]*2,p[1]+f.n[1]*2,p[2]+f.n[2]*2);});
-    addPoly(root,pts,shadeRGB(ROLE_RGB[role],f.n),{part:pi,face:fi,label:"decal on "+PART_NAME[S.car][pi]},false);
+    addPoly(root,pts,shadeRGB(ROLE_RGB[role],f.n),{part:pi,face:fi,label:"decal on "+PART_NAME[pane.car][pi]},false);
   }
   /* wheels */
-  grid.position.y=(d.ground??-45)/100;g10.position.y=grid.position.y+0.001;
   (d.wheels||WHEELS.map(([x,y,z])=>[x,y,z,30,10])).forEach(([x,y,z,R,HW],w)=>{
     const ring=s=>[0,1,2,3,4,5].map(k=>{const a=k*Math.PI/3;return [x+s,y+R*Math.cos(a),z+R*Math.sin(a)];});
     const A=ring(-HW),Bv=ring(HW);
@@ -217,31 +248,54 @@ function build(){
     /* the buggy's wheels stand free: the inner cap too */
     if(d.wheels)pickables.push(addPoly(root,(x>0?A:Bv).map(p=>V(...p)),shadeRGB(TYRE,capN.map(c=>-c)),{label:"wheel (physics, not editable)"},S.edges));
   });
-  /* dimensions */
-  let zmin=1e9,zmax=-1e9,ymax=-1e9,xmax=0,ymin=1e9;
-  d.parts.forEach(p=>{zmin=Math.min(zmin,...p.z);zmax=Math.max(zmax,...p.z);ymax=Math.max(ymax,...p.y);ymin=Math.min(ymin,...p.y);xmax=Math.max(xmax,...p.hw.map(w=>w+Math.abs(p.xo||0)));});
-  const real=d.dims,gy=-(d.ground??-45);
-  $("dims").innerHTML=`<table><tr><td></td><td>model</td><td>${esc(d.real)}</td></tr>
-  <tr><td>length</td><td>${(zmax-zmin)*10} mm</td><td>${real[0]} mm</td></tr>
-  <tr><td>width</td><td>${2*xmax*10} mm</td><td>${real[1]} mm</td></tr>
-  <tr><td>height</td><td>${(ymax+gy)*10} mm</td><td>${real[2]} mm</td></tr>
-  <tr><td>clearance</td><td>${(ymin+gy)*10} mm</td><td></td></tr></table>`;
-  drawPins();
+}
+function sizeOf(d){
+  const pts=d.mesh?d.mesh.parts.flatMap(p=>p.vert):d.parts.flatMap(p=>buildPart(p).vert);
+  /* the width without the mirrors, as car makers give it */
+  const body=d.mesh?d.mesh.parts.slice(0,3).flatMap(p=>p.vert):pts;
+  const lo=k=>Math.min(...pts.map(p=>p[k])),hi=k=>Math.max(...pts.map(p=>p[k])),gy=-(d.ground??-45);
+  const mm=c=>Math.round(c*10)+" mm";
+  return [mm(hi(2)-lo(2)),mm(2*Math.max(...body.map(p=>Math.abs(p[0])))),mm(hi(1)+gy),mm(lo(1)+gy),polygons(d)];
+}
+const narrow=matchMedia("(max-width:900px)");
+const placeDims=()=>narrow.matches?document.querySelector("aside").prepend($("dims")):stage.append($("dims"));
+narrow.addEventListener("change",placeDims);
+function showDims(){
+  const ds=panes.map(p=>S.defs[p.car]),cols=ds.map(sizeOf),real=ds[0].dims.map(x=>x+" mm");
+  $("dims").innerHTML=`<table><tr><td></td>${ds.length>1?"<td>before</td><td>after</td>":"<td>model</td>"}<td>${esc(ds[0].real)}</td></tr>`+
+  ["length","width","height","clearance","body polygons"].map((n,i)=>`<tr><td>${n}</td>${cols.map(c=>`<td>${c[i]}</td>`).join("")}<td>${real[i]||""}</td></tr>`).join("")+"</table>";
 }
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 /* ---- camera ---- */
-const cam={yaw:-0.6,pitch:0.32,dist:12,target:new THREE.Vector3(0,0.15,0),fov:30};
+let hl=null,hlPane=0;
+const cam={yaw:-2.3,pitch:0.32,dist:12,target:new THREE.Vector3(0,0.15,0),fov:30};
 function place(){
   const c=S.ortho?orthoCam:persp;
   const t=cam.target;const x=t.x+cam.dist*Math.cos(cam.pitch)*Math.sin(cam.yaw),y=t.y+cam.dist*Math.sin(cam.pitch),z=t.z+cam.dist*Math.cos(cam.pitch)*Math.cos(cam.yaw);
   c.position.set(x,y,z);c.up.set(0,1,0);c.lookAt(t);
   persp.fov=cam.fov;
-  const w=stage.clientWidth,hh=stage.clientHeight;
-  persp.aspect=w/hh;persp.updateProjectionMatrix();
   const half=cam.dist*Math.tan(cam.fov*Math.PI/360);
-  orthoCam.left=-half*w/hh;orthoCam.right=half*w/hh;orthoCam.top=half;orthoCam.bottom=-half;orthoCam.updateProjectionMatrix();
-  renderer.render(scene,c);
+  renderer.setScissorTest(true);
+  panes.forEach((p,i)=>{
+    const r=paneRect(i),a=r.w/r.h;
+    /* a narrow half still shows the whole car */
+    const k=panes.length<2?1:Math.max(.72,.95/a);
+    persp.aspect=a;persp.fov=2*Math.atan(Math.tan(cam.fov*Math.PI/360)*k)*180/Math.PI;persp.updateProjectionMatrix();
+    orthoCam.left=-half*k*a;orthoCam.right=half*k*a;orthoCam.top=half*k;orthoCam.bottom=-half*k;orthoCam.updateProjectionMatrix();
+    panes.forEach(q=>{q.root.visible=q.pins.visible=q===p;});
+    if(hl)hl.visible=hlPane===i;
+    renderer.setViewport(r.x,stage.clientHeight-r.y-r.h,r.w,r.h);renderer.setScissor(r.x,stage.clientHeight-r.y-r.h,r.w,r.h);
+    renderer.render(scene,c);
+  });
+  ["lab0","lab1"].forEach((id,i)=>{const e=$(id);e.hidden=panes.length<2;if(e.hidden)return;const r=paneRect(i);
+    e.style.left=r.x+12+"px";e.style.top=r.y+(i&&r.y>0?12:HUD_H())+"px";});
+}
+const HUD_H=()=>$("hud").offsetHeight+22;
+/* Halves side by side, or one over the other on a tall screen. */
+function paneRect(i){
+  const w=stage.clientWidth,h=stage.clientHeight,n=panes.length;
+  return n<2?{x:0,y:0,w,h}:w>h?{x:i*w/2,y:0,w:w/2,h}:{x:0,y:i*h/2,w,h:h/2};
 }
 function resize(){renderer.setSize(stage.clientWidth,stage.clientHeight,false);place();}
 const ro=new ResizeObserver(resize);ro.observe(stage);
@@ -274,18 +328,22 @@ cv.addEventListener("wheel",e=>{e.preventDefault();cam.dist=Math.min(40,Math.max
 
 const ray=new THREE.Raycaster();
 function pick(e){
-  const r=cv.getBoundingClientRect();
-  const m=new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
+  const b=cv.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;
+  const i=Math.max(0,panes.findIndex((p,k)=>{const r=paneRect(k);return x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h;}));
+  const r=paneRect(i);
+  const m=new THREE.Vector2((x-r.x)/r.w*2-1,-(y-r.y)/r.h*2+1);
+  panes.forEach(p=>{p.root.visible=true;});
   ray.setFromCamera(m,S.ortho?orthoCam:persp);
-  return ray.intersectObjects(pickables,false)[0];
+  const hit=ray.intersectObjects(panes[i].pick,false)[0];
+  if(hit)hit.pane=i;
+  return hit;
 }
-let hl=null;
 function hover(e){
   const hit=pick(e);
   if(hl){scene.remove(hl);hl=null;}
   if(hit){
     hl=new THREE.LineSegments(new THREE.EdgesGeometry(hit.object.geometry),new THREE.LineBasicMaterial({color:0xffd600}));
-    scene.add(hl);
+    scene.add(hl);hlPane=hit.pane;
     const p=hit.point;$("tip").textContent=`${hit.object.userData.label}\nx ${Math.round(p.x*100)}  y ${Math.round(p.y*100)}  z ${Math.round(-p.z*100)} cm`;
   }else $("tip").textContent="Drag to turn, wheel or pinch to zoom. Click the car to drop a pin.";
   place();
@@ -294,7 +352,7 @@ function hover(e){
 /* ---- pins ---- */
 function addPin(e){
   const hit=pick(e);if(!hit)return;const p=hit.point;
-  S.pins.push({car:S.car,label:hit.object.userData.label,x:Math.round(p.x*100),y:Math.round(p.y*100),z:Math.round(-p.z*100),note:""});
+  S.pins.push({car:panes[hit.pane].car,label:hit.object.userData.label,x:Math.round(p.x*100),y:Math.round(p.y*100),z:Math.round(-p.z*100),note:""});
   drawPins();renderPins();
   const ta=document.querySelectorAll("#pins textarea");ta[ta.length-1]?.focus();
 }
@@ -304,8 +362,8 @@ function pinSprite(n){
   const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false}));s.scale.set(.22,.22,1);return s;
 }
 function drawPins(){
-  pinGroup.clear();
-  S.pins.forEach((p,i)=>{if(p.car!==S.car)return;const s=pinSprite(i+1);s.position.copy(V(p.x,p.y,p.z));pinGroup.add(s);});
+  panes.forEach(q=>{q.pins.clear();
+    S.pins.forEach((p,i)=>{if(p.car!==q.car)return;const s=pinSprite(i+1);s.position.copy(V(p.x,p.y,p.z));q.pins.add(s);});});
   place();
 }
 function renderPins(){
@@ -323,6 +381,9 @@ $("copyPins").onclick=()=>copy(S.pins.map((p,i)=>`Pin ${i+1}, ${S.defs[p.car].na
 /* ---- editor ---- */
 function renderParts(){
   const d=S.defs[S.car];
+  $("copyC").hidden=$("reset").hidden=!!d.mesh;
+  if(d.mesh){$("parts").innerHTML=`<p>The new Autobahn 3 has no number fields: its corners depend on each other. Drop pins where you want a change and copy the notes.</p>`+
+    d.mesh.parts.map((p,pi)=>`<div class="part"><h3><span class="sw" style="background:rgb(${PART_TINT[pi]})"></span>${PART_NAME[S.car][pi]}</h3><span style="font-size:13px">${p.faces.filter(f=>f[4]!==N).length+d.mesh.decals.filter(x=>x[0]===pi).length} polygons, lights and trim included</span></div>`).join("");return;}
   $("parts").innerHTML=`<div class="row" style="font-size:13px">fender line y <input class="g" data-k="fender" value="${d.fender}" style="width:56px" aria-label="fender line"> belt line y <input class="g" data-k="belt" value="${d.belt}" style="width:56px" aria-label="belt line"></div>`+
   d.parts.map((p,pi)=>`<div class="part"><h3><span class="sw" style="background:rgb(${PART_TINT[pi]})"></span>${PART_NAME[S.car][pi]}</h3>
   <div class="row" style="font-size:13px">half width low <input data-p="${pi}" data-k="hw0" value="${p.hw[0]}" style="width:56px" aria-label="half width at lowest point"> high <input data-p="${pi}" data-k="hw1" value="${p.hw[1]}" style="width:56px" aria-label="half width at highest point"></div>
@@ -338,7 +399,7 @@ $("parts").addEventListener("input",e=>{
 const edited=()=>JSON.stringify(S.defs)!==JSON.stringify(DEFS0);
 const RN={0:"B",1:"G",2:"T",3:"TL",4:"HL",255:"N"};
 function cText(){
-  return S.defs.map((d,ci)=>JSON.stringify(d)===JSON.stringify(DEFS0[ci])?null:
+  return S.defs.map((d,ci)=>d.mesh||JSON.stringify(d)===JSON.stringify(DEFS0[ci])?null:
 `    /* ${d.real} (${d.name}) */
     { "...", ${d.parts.length}, ${d.decals.length}, ${d.fender}, ${d.belt}, ${d.split},
       { ${d.parts.map(p=>`{ ${p.z.length}, { ${p.z.join(", ")} }, { ${p.y.join(", ")} }, ${p.hw[0]}, ${p.hw[1]},
@@ -350,19 +411,20 @@ $("copyC").onclick=()=>copy(cText(),"C for vrx_car_models.c");
 $("reset").onclick=()=>{S.defs[S.car]=clone(DEFS0[S.car]);renderParts();build();};
 $("copyObj").onclick=()=>{
   /* Blender: File > Import > Wavefront (.obj) after saving the text as car.obj. Metres, Y up, -Z forward. */
-  let out=`# ${S.defs[S.car].name}\n`,base=1;
-  root.children.forEach((o,i)=>{if(!o.isMesh)return;const a=o.geometry.attributes.position.array;out+=`o f${i}\n`;
+  let out=`# ${S.defs[panes[panes.length-1].car].name}\n`,base=1;
+  panes[panes.length-1].root.children.forEach((o,i)=>{if(!o.isMesh)return;const a=o.geometry.attributes.position.array;out+=`o f${i}\n`;
     for(let k=0;k<a.length;k+=3)out+=`v ${a[k].toFixed(3)} ${a[k+1].toFixed(3)} ${a[k+2].toFixed(3)}\n`;
     for(let k=0;k<a.length/3;k+=3)out+=`f ${base+k} ${base+k+1} ${base+k+2}\n`;base+=a.length/3;});
   copy(out,"OBJ text (save it as car.obj and import it in Blender)");
 };
 
 /* ---- top bar ---- */
-function renderCars(){$("cars").innerHTML=S.defs.map((d,i)=>`<button aria-pressed="${i===S.car}" data-c="${i}">${esc(d.name)}</button>`).join("");}
-$("cars").addEventListener("click",e=>{const i=e.target.dataset.c;if(i==null)return;S.car=+i;renderCars();renderParts();build();});
+function renderCars(){$("cars").innerHTML=S.defs.map((d,i)=>`<button aria-pressed="${!S.compare&&i===S.car}" data-c="${i}">${esc(d.name)}</button>`).join("");$("compare").setAttribute("aria-pressed",S.compare);}
+$("compare").onclick=()=>{S.compare=!S.compare;if(S.compare)S.car=AFTER;renderCars();renderParts();build();};
+$("cars").addEventListener("click",e=>{const i=e.target.dataset.c;if(i==null)return;S.car=+i;S.compare=false;renderCars();renderParts();build();});
 for(const k of ["byPart","edges","ortho"]){$(k).checked=S[k];$(k).addEventListener("change",e=>{S[k]=e.target.checked;build();});}
 
-renderCars();renderParts();renderPins();build();resize();
+placeDims();renderCars();renderParts();renderPins();build();resize();
 }
 </script>
 </body>

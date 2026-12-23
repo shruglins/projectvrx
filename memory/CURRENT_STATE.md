@@ -1,7 +1,10 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 18:12
-Last session by: claude (controls list, branch controls-viewer)
+Last updated: 2026-12-23 23:35
+Last session by: claude (finer Autobahn 3, branch saloon-car-detail)
+FINER AUTOBAHN 3 (owner task 2026-12-23, D-CAR-9, decisions/cars.md): a trial
+on branch saloon-car-detail from main 696379c, NOT merged: the owner looks at
+it in the car viewer first. All tests green on Linux (gcc 13).
 CONTROLS LIST (owner task 2026-12-23, D-OPT-4, decisions/options.md): CONTROLS
 in the options lists what each key (PC) or button (Saturn) does in a race.
 Branch controls-viewer 6b631e4, local main 0dd05ce merged in; merged into local

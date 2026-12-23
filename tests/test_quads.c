@@ -816,7 +816,11 @@ VRX_TEST(cars_models_are_convex_and_split)
         fx32 deck_front = -100 * VRX_ONE, deck_rear = 100 * VRX_ONE;
         fx32 upper_hw = 0;
 
-        VRX_CHECK(m->part_count == 3 || m->part_count == 4, "3 or 4 parts");
+        int body_parts = m->mirror_part ? m->mirror_part : m->part_count;
+
+        VRX_CHECK(body_parts == 3 || body_parts == 4, "3 or 4 parts");
+        VRX_CHECK(m->mirror_part == 0 || m->part_count == body_parts + 2,
+                  "two door mirrors after them");
         for (i = 0; i < up->vert_count; i++) {
             const fx_vec3 *v = &up->vert[i];
 
@@ -860,7 +864,15 @@ VRX_TEST(cars_models_are_convex_and_split)
                                   (abs(v->x) <= upper_hw &&
                                    v->z <= deck_front && v->z >= deck_rear),
                               "top part stands on the deck");
-                    if (m->part_count == 4) {
+                    if (m->mirror_part != 0) { /* D-CAR-9 */
+                        VRX_CHECK(i < body_parts
+                                      ? abs(v->x) < VRX_CAR_MIRROR_PLANE
+                                  : i == body_parts
+                                      ? v->x < -VRX_CAR_MIRROR_PLANE
+                                      : v->x > VRX_CAR_MIRROR_PLANE,
+                                  "cabin and mirrors split by x");
+                    }
+                    if (body_parts == 4 && i < body_parts) {
                         VRX_CHECK(i == VRX_CAR_PART_TOP
                                       ? v->z < m->top_split_z
                                       : v->z > m->top_split_z,
@@ -906,13 +918,16 @@ VRX_TEST(cars_models_are_convex_and_split)
 
 /* Quads of one car all around it, the chase camera's height and distance:
  * about what the old box car took (24-25), so the S4-8 frame budget holds.
+ * The Autobahn 3 has the finer mesh (D-CAR-9): about 25 more.
  * Flat shading only sets the level bits. */
 VRX_TEST(cars_quads_within_budget)
 {
     static vrx_quad storage[200];
-    int id, angle, most = 0, behind = 0;
+    int id, angle;
 
     for (id = 0; id < VRX_CAR_SALOON_COUNT; id++) {
+        int fine = id == VRX_CAR_BMW_323CI, most = 0, behind = 0;
+
         for (angle = 0; angle < 12; angle++) {
             fx_turn a = (fx_turn)(angle * 5461);
             vrx_render_scene scene;
@@ -953,11 +968,11 @@ VRX_TEST(cars_quads_within_budget)
             most = list.count > most ? list.count : most;
             behind = angle == 0 && list.count > behind ? list.count : behind;
         }
+        printf("    car %d quads: up to %d all round, %d from behind\n", id,
+               most, behind);
+        VRX_CHECK(behind <= (fine ? 48 : 25), "chase view: within budget");
+        VRX_CHECK(most <= (fine ? 61 : 34), "any view: within budget");
     }
-    printf("    car quads: up to %d all round, %d from behind\n", most,
-           behind);
-    VRX_CHECK(behind <= 25, "chase view: no more than the old car");
-    VRX_CHECK(most <= 34, "any view: at most 34 quads");
 }
 
 
@@ -1283,8 +1298,9 @@ VRX_TEST(buggy_wheels_drawn_whole)
  * the same order. Re-pin only with a change that is meant to be seen.
  * Re-pinned for the close chase camera (D-CAM-1, was 0x898784d2) and for the
  * owner's car shapes (D-CAR-8, was 0x865022ce) and for the brake lights
- * (D-BRK-1, was 0xf20dac06: still that with the lights kept off). */
-#define RACE_QUADS_HASH 0x45738b9au
+ * (D-BRK-1, was 0xf20dac06: still that with the lights kept off) and for the
+ * finer Autobahn 3 (D-CAR-9, was 0x45738b9a). */
+#define RACE_QUADS_HASH 0xb43d5fa3u
 
 VRX_TEST(quads_race_start_lists)
 {

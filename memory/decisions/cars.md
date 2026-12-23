@@ -143,3 +143,27 @@ as it is if it needs a lot of changes"). Branch car-models-flat-shading.
   numbers.
 - 2026-12-21 00:53, owner: "merge to main". main fast-forwarded cb11575 ->
   a5b8e19 (local; not pushed, the owner asked for the merge only).
+
+## D-CAR-9 - Finer Autobahn 3, a trial (2026-12-23 23:35) - by: owner (what), claude (how)
+
+- Owner: try the polygons the headroom estimate found (about 25 more visible
+  per saloon, 75 to 80 in the body), flat shading kept. Autobahn 3 first; the
+  other two saloons wait for the owner's verdict. Branch saloon-car-detail,
+  NOT merged.
+- 25 -> 80 body polygons: slanted bumper corners, shoulder crease, rounded
+  roof, A/B/C pillars, black wheel arches, side strip, wrap-round lights,
+  plates, air intake, rear skirt, door mirrors. Length, width and height as
+  in D-CAR-8. Wheels unchanged.
+- Quads drawn: 47 from the chase camera (was 24), at most 61 from any side.
+- The body is a ready mesh (vrx_car_mesh.h) written by
+  tools/gen_car_autobahn.py from planes, so every part stays convex with flat
+  faces and the drawing order needs no sorting. Side faces are cut into
+  coloured pieces instead of decals: no overdraw. The mirrors are two more
+  parts, outside the planes x = +-75 cm (mirror_part).
+- Corners and faces of all models now sit in two shared pools instead of
+  fixed arrays per part.
+- Race quads hash re-pinned 0x45738b9a -> 0xb43d5fa3.
+- tools/car_viewer shows it before and after, side by side; the new mesh has
+  no number fields (paste gen_car_autobahn.py --json into MESH_AUTOBAHN after
+  a change).
+- Checks: see CURRENT_STATE. Saturn frame times not measured.

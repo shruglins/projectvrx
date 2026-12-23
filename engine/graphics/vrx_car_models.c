@@ -13,6 +13,7 @@
 #include "graphics/vrx_car_models.h"
 
 #include "core/vrx_slow_ram.h"
+#include "graphics/vrx_car_mesh.h"
 #include "physics/vrx_physics.h"
 
 #include <stddef.h>
@@ -49,6 +50,9 @@ typedef struct model_def {
     /* Buggy layout only (saloons leave them 0): planes, CoM height. */
     uint8_t layout;
     int16_t side_x, bumper_z, axle_z, cg_height;
+    /* Not NULL: the body is this mesh; no part or decal above. */
+    const vrx_car_mesh_def *mesh;
+    uint8_t mirror_part;
 } model_def;
 
 enum { B = VRX_CAR_ROLE_BODY, G = VRX_CAR_ROLE_GLASS, T = VRX_CAR_ROLE_TRIM,
@@ -58,19 +62,10 @@ enum { B = VRX_CAR_ROLE_BODY, G = VRX_CAR_ROLE_GLASS, T = VRX_CAR_ROLE_TRIM,
 /* Faces of a part: edge i joins profile points i and i + 1 (the last edge
  * closes the profile); the two sides follow. */
 static const model_def g_defs[VRX_CAR_MODEL_COUNT] = {
-    /* BMW 323Ci: long bonnet, fast windscreen, short boot. */
-    { "Autobahn 3", 3, 5, 17, 41, 0,
-      { { 4, { 193, 193, -238, -238 }, { -32, 17, 17, -32 }, 80, 80,
-             { B, N, B, T }, B, 0, 0 },
-        { 6, { 193, 193, 75, -200, -238, -238 },
-             { 17, 29, 41, 41, 33, 17 }, 80, 80,
-             { B, B, B, B, B, T }, B, 0, 0 },
-        { 4, { 75, -5, -95, -162 }, { 41, 92, 92, 41 }, 80, 62,
-             { G, B, G, N }, G, 0, 0 } },
-      { { 1, 0, HL, 20, 180, 8, 60 }, { 1, 0, T, 20, 160, 88, 112 },
-        { 1, 0, HL, 20, 180, 140, 192 }, { 1, 4, TL, 30, 120, 6, 60 },
-        { 1, 4, TL, 30, 120, 140, 194 } },
-      0, 0, 0, 0, 0 },
+    /* BMW 323Ci: long bonnet, fast windscreen, short boot; a finer mesh
+     * (D-CAR-9, tools/gen_car_autobahn.py). */
+    { .name = "Autobahn 3", .fender_y = 17, .belt_y = 41,
+      .mesh = &vrx_car_mesh_autobahn, .mirror_part = 3 },
     /* Ford Focus Mk1: short sloping bonnet, tall cabin, steep hatch, tall
      * rear lights up the pillars. */
     { "Henry F", 3, 5, 17, 47, 0,
@@ -84,7 +79,7 @@ static const model_def g_defs[VRX_CAR_MODEL_COUNT] = {
       { { 1, 1, HL, 0, 50, 6, 60 }, { 1, 1, HL, 0, 50, 140, 194 },
         { 1, 0, T, 10, 190, 76, 124 }, { 2, 2, TL, 50, 190, 4, 28 },
         { 2, 2, TL, 50, 190, 172, 196 } },
-      0, 0, 0, 0, 0 },
+      0, 0, 0, 0, 0, NULL, 0 },
     /* Mazda Eunos Roadster NA: low, open, windshield and roll bar on the
      * deck, cockpit between them. */
     { "Bird Roadster", 4, 4, 17, 35, -20,
@@ -99,7 +94,7 @@ static const model_def g_defs[VRX_CAR_MODEL_COUNT] = {
              { G, T, G, N }, T, 0, 0 } },
       { { 1, 2, T, 2, 120, 24, 176 }, { 1, 4, TL, 40, 140, 10, 56 },
         { 1, 4, TL, 40, 140, 144, 190 }, { 1, 0, T, 40, 200, 60, 140 } },
-      0, 0, 0, 0, 0 },
+      0, 0, 0, 0, 0, NULL, 0 },
     /* Dune buggy (buggy-4, D-BUG-20), Meyers Manx style: a low tub with a
      * dark open cockpit, a fender over each exposed wheel, a soft top, a
      * light (chrome) front bumper bar. Ground at y = -50. Parts:
@@ -125,7 +120,7 @@ static const model_def g_defs[VRX_CAR_MODEL_COUNT] = {
              { B, B, T }, B, 72, N } },
       { { 0, 3, TL, 30, 150, 8, 40 }, { 0, 3, TL, 30, 150, 160, 192 },
         { 3, 0, HL, 30, 170, 40, 160 }, { 4, 0, HL, 30, 170, 40, 160 } },
-      VRX_CAR_LAYOUT_BUGGY, 55, 177, 10, 50 }
+      VRX_CAR_LAYOUT_BUGGY, 55, 177, 10, 50, NULL, 0 }
 };
 
 /* Wheels and suspension of the buggy (D-BUG-20), cm: front, rear. The
@@ -140,7 +135,14 @@ static const struct {
 
 /* ---- Building -------------------------------------------------------- */
 
+/* Corners and faces of all models, one part after the other. */
+#define POOL_VERTS 240
+#define POOL_FACES 240
+
 static vrx_car_model g_models[VRX_CAR_MODEL_COUNT];
+static fx_vec3 g_verts[POOL_VERTS];
+static vrx_car_face g_faces[POOL_FACES];
+static int g_vert_count, g_face_count;
 static int g_built;
 
 static fx32 half_width(const part_def *d, int y_lo, int y_hi, int y)
@@ -153,9 +155,29 @@ static fx32 half_width(const part_def *d, int y_lo, int y_hi, int y)
                   (y_hi - y_lo));
 }
 
+/* The next free corners and faces, for a part of this size. */
+static int part_start(vrx_car_part *p, int verts, int faces, fx_vec3 **vert)
+{
+    p->vert_count = 0;
+    p->face_count = 0;
+    p->vert = &g_verts[g_vert_count];
+    p->face = &g_faces[g_face_count];
+    if (g_vert_count + verts > POOL_VERTS ||
+        g_face_count + faces > POOL_FACES) {
+        return 0; /* pool too small: an empty part, the tests see it */
+    }
+    *vert = &g_verts[g_vert_count];
+    p->vert_count = (uint8_t)verts;
+    g_vert_count += verts;
+    return 1;
+}
+
+/* To the part started last. */
 static void add_face(vrx_car_part *p, int a, int b, int c, int d, int role)
 {
-    vrx_car_face *f = &p->face[p->face_count++];
+    vrx_car_face *f = &g_faces[g_face_count++];
+
+    p->face_count++;
 
     f->v[0] = (uint8_t)a;
     f->v[1] = (uint8_t)b;
@@ -187,7 +209,7 @@ static uint32_t isqrt64(uint64_t v)
 
 /* Outward unit normal from the diagonals, pointing away from the part's
  * centre. Integer only, exact to about 1e-4 for faces of a few cm. */
-static void face_normal(vrx_car_part *p, vrx_car_face *f,
+static void face_normal(const vrx_car_part *p, vrx_car_face *f,
                         const fx_vec3 *centre)
 {
     fx_vec3 d1 = fx_vec3_sub(p->vert[f->v[2]], p->vert[f->v[0]]);
@@ -228,6 +250,8 @@ static void build_part(const part_def *d, vrx_car_part *p)
     int n = d->count, i, y_lo = d->y[0], y_hi = d->y[0];
     fx_vec3 centre = { 0, 0, 0 };
     fx32 cx = CM(d->x);
+    fx_vec3 *vert;
+    vrx_car_face *faces = &g_faces[g_face_count];
     /* Roles of the left and the right side: the inner one differs on a
      * part off the centre line (a buggy's fender). */
     int left_role = d->x > 0 ? d->inner_role : d->side_role;
@@ -240,11 +264,12 @@ static void build_part(const part_def *d, vrx_car_part *p)
         y_hi = d->y[i] > y_hi ? d->y[i] : y_hi;
     }
     /* Vertex 2i on the left (-x), 2i + 1 on the right. */
-    p->vert_count = (uint8_t)(2 * n);
-    p->face_count = 0;
+    if (!part_start(p, 2 * n, n + 2 * ((n - 1) / 2), &vert)) {
+        return;
+    }
     for (i = 0; i < n; i++) {
         fx32 hw = half_width(d, y_lo, y_hi, d->y[i]);
-        fx_vec3 *l = &p->vert[2 * i], *r = &p->vert[2 * i + 1];
+        fx_vec3 *l = &vert[2 * i], *r = &vert[2 * i + 1];
 
         l->x = cx - hw;
         r->x = cx + hw;
@@ -266,8 +291,69 @@ static void build_part(const part_def *d, vrx_car_part *p)
         add_face(p, 1, 2 * i + 1, 2 * (i + 1) + 1, 2 * c + 1, right_role);
     }
     for (i = 0; i < p->face_count; i++) {
-        face_normal(p, &p->face[i], &centre);
+        face_normal(p, &faces[i], &centre);
     }
+}
+
+static fx_vec3 mesh_point(const int16_t v[3])
+{
+    fx_vec3 r;
+
+    r.x = v[0] * 65536 / 10000; /* 0.1 mm */
+    r.y = v[1] * 65536 / 10000;
+    r.z = v[2] * 65536 / 10000;
+    return r;
+}
+
+/* The parts and decals of a ready mesh (vrx_car_mesh.h). */
+static void build_mesh(const vrx_car_mesh_def *d, vrx_car_model *m)
+{
+    const int16_t(*v)[3] = d->vert;
+    const uint8_t(*f)[5] = d->face;
+    int i, k;
+
+    for (i = 0; i < d->part_count; i++) {
+        vrx_car_part *p = &m->part[i];
+        vrx_car_face *faces = &g_faces[g_face_count];
+        int verts = d->part[i].vert_count, count = d->part[i].face_count;
+        fx_vec3 centre = { 0, 0, 0 };
+        fx_vec3 *vert;
+
+        if (!part_start(p, verts, count, &vert)) {
+            return;
+        }
+        for (k = 0; k < verts; k++, v++) {
+            vert[k] = mesh_point(*v);
+            centre.x += vert[k].x / verts;
+            centre.y += vert[k].y / verts;
+            centre.z += vert[k].z / verts;
+        }
+        for (k = 0; k < count; k++, f++) {
+            add_face(p, (*f)[0], (*f)[1], (*f)[2], (*f)[3], (*f)[4]);
+            face_normal(p, &faces[k], &centre);
+        }
+        for (k = 0; k < d->decal_count; k++) {
+            if (d->decal[k].part == i) {
+                vrx_car_face *face = &faces[d->decal[k].face];
+
+                if (face->decal_count++ == 0) {
+                    face->decal_first = (uint8_t)k;
+                }
+            }
+        }
+    }
+    for (i = 0; i < d->decal_count; i++) {
+        vrx_car_decal *out = &m->decal[i];
+
+        out->part = d->decal[i].part;
+        out->face = d->decal[i].face;
+        out->role = d->decal[i].role;
+        for (k = 0; k < 4; k++) {
+            out->p[k] = mesh_point(d->decal[i].p[k]);
+        }
+    }
+    m->part_count = d->part_count;
+    m->decal_count = d->decal_count;
 }
 
 static fx_vec3 lerp3(fx_vec3 a, fx_vec3 b, int t) /* t / 200 */
@@ -311,6 +397,7 @@ VRX_SLOW_CODE static void build_all(void)
         const model_def *d = &g_defs[id];
         vrx_car_model *m = &g_models[id];
         int count = 0;
+        int first_face[VRX_CAR_MAX_PARTS];
 
         m->name = d->name;
         m->part_count = d->part_count;
@@ -323,16 +410,26 @@ VRX_SLOW_CODE static void build_all(void)
         m->axle_z = CM(d->axle_z);
         m->cg_height = d->cg_height != 0 ? CM(d->cg_height)
                                          : VRX_PHYS_CG_HEIGHT;
+        m->mirror_part = d->mirror_part;
+        if (d->mesh != NULL) {
+            build_mesh(d->mesh, m);
+            continue;
+        }
         for (i = 0; i < d->part_count; i++) {
+            first_face[i] = g_face_count;
             build_part(&d->part[i], &m->part[i]);
         }
         /* Decals sorted by part and face, so each face points at a run. */
         for (i = 0; i < d->part_count * VRX_CAR_MAX_PART_FACES; i++) {
             int part = i / VRX_CAR_MAX_PART_FACES;
             int face = i % VRX_CAR_MAX_PART_FACES;
-            vrx_car_face *f = &m->part[part].face[face];
+            vrx_car_face *f;
             int k;
 
+            if (face >= m->part[part].face_count) {
+                continue;
+            }
+            f = &g_faces[first_face[part] + face];
             f->decal_first = (uint8_t)count;
             for (k = 0; k < d->decal_count; k++) {
                 const decal_def *dd = &d->decal[k];
@@ -341,9 +438,7 @@ VRX_SLOW_CODE static void build_all(void)
                     build_decal(dd, m, &m->decal[count++]);
                 }
             }
-            if (face < m->part[part].face_count) {
-                f->decal_count = (uint8_t)(count - f->decal_first);
-            }
+            f->decal_count = (uint8_t)(count - f->decal_first);
         }
         m->decal_count = (uint8_t)count;
     }
