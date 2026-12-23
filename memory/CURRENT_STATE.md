@@ -1,10 +1,11 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 13:13
+Last updated: 2026-12-23 13:55
 Last session by: claude (red race fix, branch saturn-high-res-red-fix)
 RED RACE IN HIGH-RES (owner report 2026-12-23, D-OPT-3, decisions/options.md):
-branch saturn-high-res-red-fix ca1e9d5 from main edde2c4, NOT merged (owner's
-word). A blank interrupt changed a product of the HUD, which painted over the
+branch saturn-high-res-red-fix ca1e9d5, merged into local main by fast-forward
+2026-12-23 13:55 (owner: "merge to main"); main not pushed since edde2c4
+A blank interrupt changed a product of the HUD, which painted over the
 colour table. PC build + ctest + launch, Saturn build and 10 s high-res in Ymir
 green. Saturn:
 C:/Users/admin/tools/saturn-builds/saturn-high-res-red-fix/vrx.cue.
@@ -196,7 +197,7 @@ Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
 ## Next action
-The owner tries the saturn-high-res-red-fix disc; merge it on their word (the main
+No active task (the main
 checkout is on that branch). The owner tried high-res in the emulator and had it merged;
 open checks: D-OPT-2, D-PAU-1.
 The owner's drive of the scenery. Not checked yet: D-SCN-4, D-NGT-7, D-RAIN-8.
