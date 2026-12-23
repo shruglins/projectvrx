@@ -699,6 +699,7 @@ enum { MENU_MAIN, MENU_RESULT, MENU_RACE_OVER };
  * 0. */
 static int run_menu(int *car, int *circuit, int open)
 {
+    static vrx_options options;
     vrx_menu menu;
     uint32_t saved;
     pc_keys keys;
@@ -710,6 +711,7 @@ static int run_menu(int *car, int *circuit, int open)
     menu.night = g_night;
     vrx_menu_set_weather(&menu, g_weather);
     vrx_menu_set_career(&menu, &g_career);
+    vrx_menu_set_options(&menu, &options, 0); /* nothing to set on the PC */
     if (open == MENU_RESULT) {
         vrx_menu_career_result(&menu);
     } else if (open == MENU_RACE_OVER) {

@@ -508,8 +508,8 @@ void vrx_sound_menu(vrx_sound *s, const vrx_menu *menu, int screen_before,
                                             : VRX_SFX_MENU_SELECT, 0);
     } else if (menu->cursor != cursor_before) {
         shot(s, VRX_VOICE_MENU, VRX_SFX_MENU_MOVE, 0);
-    } else if (input->confirm && menu->accepted) {
-        shot(s, VRX_VOICE_MENU, VRX_SFX_MENU_SELECT, 0); /* bought */
+    } else if (menu->accepted) { /* bought, or a setting changed */
+        shot(s, VRX_VOICE_MENU, VRX_SFX_MENU_SELECT, 0);
     } else if (input->confirm ||
                (menu->screen == VRX_MENU_MAIN && (input->up || input->down))) {
         /* What cannot be picked or paid for: trying buzzes. */

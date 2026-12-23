@@ -46,6 +46,7 @@ add_library(vrx_core
   engine/ai/vrx_race.c
   engine/ai/vrx_replay.c
   engine/career/vrx_career.c
+  engine/core/vrx_options.c
 )
 target_include_directories(vrx_core PUBLIC engine)
 target_compile_options(vrx_core PRIVATE -Wall -Wextra -Werror)

@@ -22,6 +22,7 @@ include $(YAUL_INSTALL_ROOT)/share/build.pre.mk
 ENGINE_SRCS := \
 	engine/core/vrx_core.c \
 	engine/core/vrx_sim.c \
+	engine/core/vrx_options.c \
 	engine/core/vrx_determinism.c \
 	engine/math/fx32.c \
 	engine/math/fx_trig.c \

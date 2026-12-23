@@ -386,6 +386,38 @@ void sat_hud_show(bool on)
                              : layers & ~VDP2_SCRN_DISPTP_NBG0);
 }
 
+void sat_hud_line(const char *text, bool alone)
+{
+    volatile uint16_t *vram = (volatile uint16_t *)BITMAP;
+    uint16_t words[COLUMNS];
+    int len = (int)strlen(text), row, i, k, x;
+
+    if (alone) {
+        for (i = 0; i < 256 * BITMAP_WORDS; i++) {
+            vram[i] = 0;
+        }
+    }
+    for (row = 0; row < RACE_Y; row++) {
+        memset(words, 0, sizeof words);
+        if (len > 0) {
+            span(words, LEFT, LEFT + 4 + len * VRX_FONT_CELL_W, PANEL);
+        }
+        for (i = 0; i < len && row >= 1 && row < 8; i++) {
+            const uint8_t *columns = vrx_font_glyph(text[i]);
+
+            x = LEFT + 2 + i * VRX_FONT_CELL_W;
+            for (k = 0; k < 5; k++) {
+                if (columns[k] & (1u << (row - 1))) {
+                    span(words, x + k, x + k + 1, BAR);
+                }
+            }
+        }
+        for (i = 0; i < COLUMNS; i++) {
+            vram[row * BITMAP_WORDS + OFFSET + i] = words[i];
+        }
+    }
+}
+
 void sat_hud_update(const vrx_hud_values *hud, const vrx_hud_race *race,
                     bool panel)
 {

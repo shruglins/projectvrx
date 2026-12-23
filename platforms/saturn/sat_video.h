@@ -5,6 +5,7 @@
  * of its two framebuffers; the pictures swap at a vertical blank once it is
  * done. */
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "graphics/vrx_object_quads.h"
@@ -15,14 +16,30 @@
 /* Call from user_init, before the display is switched on. */
 void sat_video_init(void);
 
+/* Races in 704x480 interlaced (D-OPT-2), or back to 352x240. Sets
+ * vrx_quads_double too. For between pictures, with no job on the second CPU;
+ * the screen shows only sky until the next picture. In high-res the VDP2
+ * registers go out with their picture: do not call vdp2_sync. */
+void sat_video_high_res(bool on);
+
+/* From the vertical blank interrupts, every time: in high-res they show and
+ * start the drawing of each field. */
+void sat_video_blank_in(void);
+void sat_video_blank_out(void);
+
+/* High-res, for the runner: fields that showed the lines of the one before
+ * because VDP1 was not done, and colours in use. */
+uint32_t sat_video_fields_missed(void);
+int sat_video_colors_used(void);
+
 /* Take the colours again, in the weather set now (D-RAIN-4). */
 void sat_video_colors(void);
 
 /* The quad list to fill for the next picture, empty. */
 vrx_quad_list *sat_video_begin(void);
 
-/* Sky above this screen row, ground from it down (0..VRX_QUADS_HEIGHT), shown
- * together with the next picture. */
+/* Sky above this screen row, ground from it down (as vrx_view_horizon gives
+ * it), shown together with the next picture. */
 void sat_video_horizon(int row);
 
 /* Draw the list, with the cars in their gaps if they were drawn apart (else

@@ -7,6 +7,23 @@
 
 #define MAX_CORNERS 9 /* 4 + one per clip plane */
 
+int vrx_quads_double;
+/* The middle of the screen in its own pixels. */
+static int g_center_x = VRX_QUADS_CENTER_X, g_center_y = VRX_QUADS_CENTER_Y;
+
+void vrx_quads_set_double(int on)
+{
+    vrx_quads_double = on != 0;
+    g_center_x = VRX_QUADS_CENTER_X << vrx_quads_double;
+    g_center_y = VRX_QUADS_CENTER_Y << vrx_quads_double;
+}
+
+/* Half the width of the guard band at depth z. */
+static inline fx32 guard_at(fx32 z)
+{
+    return vrx_quads_double ? 2 * z - (z >> 3) : 4 * z;
+}
+
 /* (a * b + c * d) >> 16 without range checks: the factors are a position
  * within a few km and a sine or cosine. */
 static inline fx32 mul2(fx32 a, fx32 b, fx32 c, fx32 d)
@@ -53,15 +70,15 @@ void vrx_view_set(vrx_view *view, const vrx_render_scene *scene)
 
 int vrx_view_horizon(const vrx_view *view)
 {
-    int row;
+    int row, height = 2 * g_center_y;
 
     if (view->cos_pitch < 655) { /* looking straight up or down */
-        return view->sin_pitch < 0 ? 0 : VRX_QUADS_HEIGHT;
+        return view->sin_pitch < 0 ? 0 : height;
     }
-    row = VRX_QUADS_CENTER_Y +
+    row = g_center_y +
           (int)(fx32_div(view->zoom_sin_pitch, view->cos_pitch) *
-                (int64_t)VRX_QUADS_FOCAL_Y >> 16);
-    return row < 0 ? 0 : row > VRX_QUADS_HEIGHT ? VRX_QUADS_HEIGHT : row;
+                (int64_t)(VRX_QUADS_FOCAL_Y << vrx_quads_double) >> 16);
+    return row < 0 ? 0 : row > height ? height : row;
 }
 
 int vrx_view_steep_visible(const vrx_view *view, fx32 x, fx32 z, fx32 reach)
@@ -92,14 +109,19 @@ static inline int32_t scaled(fx32 v, int32_t scale)
 /* Screen position; scale: pixels per metre at this depth, Q16.16. */
 static inline void put(vrx_view_vertex *v, fx32 x, fx32 y, int32_t scale)
 {
+    int32_t scale_y;
+
+    if (vrx_quads_double) {
+        scale += scale;
+    }
 #if VRX_QUADS_FOCAL_Y == VRX_QUADS_FOCAL
-    int32_t scale_y = scale;
+    scale_y = scale;
 #else
-    int32_t scale_y = scale - (scale >> 4); /* 15/16, vrx_quads.h */
+    scale_y = scale - (scale >> 4); /* 15/16, vrx_quads.h */
 #endif
 
-    v->sx = (int16_t)(VRX_QUADS_CENTER_X + scaled(x, scale));
-    v->sy = (int16_t)(VRX_QUADS_CENTER_Y - scaled(y, scale_y));
+    v->sx = (int16_t)(g_center_x + scaled(x, scale));
+    v->sy = (int16_t)(g_center_y - scaled(y, scale_y));
 }
 
 /* Clipping rounds, so a corner may lie a hair in front of the near plane or
@@ -136,7 +158,7 @@ static inline void project(vrx_view_vertex *v, fx32 x, fx32 y, fx32 z)
         started = vrx_fx32_divide_start(VRX_QUADS_FOCAL << 16, z);
     }
     if (ax > z || ay > half || z < VRX_QUADS_NEAR) {
-        fx32 guard = z * 4;
+        fx32 guard = guard_at(z);
 
         code |= x < -z ? VRX_CODE_LEFT : 0;
         code |= x > z ? VRX_CODE_RIGHT : 0;
@@ -302,13 +324,13 @@ static fx32 inside(const vrx_view_vertex *v, unsigned plane)
     case VRX_CODE_NEAR:
         return v->z - VRX_QUADS_NEAR;
     case VRX_CODE_GUARD_LEFT:
-        return v->z * 4 + v->x;
+        return guard_at(v->z) + v->x;
     case VRX_CODE_GUARD_RIGHT:
-        return v->z * 4 - v->x;
+        return guard_at(v->z) - v->x;
     case VRX_CODE_GUARD_ABOVE:
-        return v->z * 4 - v->y;
+        return guard_at(v->z) - v->y;
     default:
-        return v->z * 4 + v->y;
+        return guard_at(v->z) + v->y;
     }
 }
 

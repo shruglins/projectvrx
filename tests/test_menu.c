@@ -341,6 +341,48 @@ VRX_TEST(menu_pause)
               "back goes on with the race");
 }
 
+VRX_TEST(menu_options)
+{
+    vrx_options o, loaded;
+    uint8_t bytes[VRX_OPTIONS_SAVE_BYTES];
+    vrx_menu_draw items[VRX_MENU_MAX_DRAW];
+    vrx_menu m;
+
+    vrx_options_init(&o);
+    VRX_ASSERT(o.high_res == 0);
+    vrx_menu_init(&m, 0, 0);
+    vrx_menu_set_options(&m, &o, 1);
+    press(&m, "da"); /* no career here: down goes on to OPTIONS */
+    VRX_ASSERT(m.screen == VRX_MENU_OPTIONS_LIST);
+    press(&m, "a");
+    VRX_ASSERT(o.high_res == 1 && m.option_changes == 1 && m.accepted);
+    press(&m, "l");
+    VRX_ASSERT(o.high_res == 0 && m.option_changes == 2);
+    press(&m, "r");
+    VRX_ASSERT(o.high_res == 1);
+    VRX_CHECK(vrx_menu_layout(&m, 352, 240, items) < VRX_MENU_MAX_DRAW,
+              "the screen fits the list");
+    press(&m, "dl");
+    VRX_CHECK(m.screen == VRX_MENU_OPTIONS_LIST && m.option_changes == 3,
+              "left and right do nothing on BACK");
+    press(&m, "a");
+    VRX_ASSERT(m.screen == VRX_MENU_MAIN && m.cursor == VRX_MENU_OPTIONS);
+    press(&m, "ab");
+    VRX_ASSERT(m.screen == VRX_MENU_MAIN && m.cursor == VRX_MENU_OPTIONS);
+
+    vrx_menu_set_options(&m, &o, 0); /* the PC */
+    press(&m, "aa");
+    VRX_CHECK(o.high_res == 1 && m.option_changes == 3 && !m.accepted,
+              "cannot be changed where it does nothing");
+
+    vrx_options_save(&o, bytes);
+    vrx_options_init(&loaded);
+    VRX_ASSERT(vrx_options_load(&loaded, bytes) && loaded.high_res == 1);
+    bytes[5] = 0;
+    VRX_CHECK(!vrx_options_load(&loaded, bytes) && loaded.high_res == 1,
+              "a damaged save is refused");
+}
+
 const vrx_test_case vrx_menu_tests[] = {
     { "menu: car names", menu_names },
     { "menu: main screen", menu_main_screen },
@@ -351,6 +393,7 @@ const vrx_test_case vrx_menu_tests[] = {
     { "menu: track lines", menu_track_lines },
     { "menu: PC picture", menu_pc_picture },
     { "menu: pause", menu_pause },
+    { "menu: options", menu_options },
 };
 const int vrx_menu_count =
     (int)(sizeof vrx_menu_tests / sizeof vrx_menu_tests[0]);

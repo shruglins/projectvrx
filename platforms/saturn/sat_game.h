@@ -31,6 +31,9 @@ void sat_game_run_laps(int extra_cars, bool show_times_page);
 /* The weather (vrx_weather) of the runner's races after this; dry at boot. */
 void sat_game_set_weather(int weather);
 
+/* The same for high-res races (D-OPT-2), which are off without it. */
+void sat_game_set_high_res(bool on);
+
 /* The start of the real six-car race on `circuit` (vrx_circuits.h), when the cars are packed together:
  * `seconds` (0 = 15) from the release, the test driver as the player. The
  * report has the stage times, the parts inside the engine on a "profile"

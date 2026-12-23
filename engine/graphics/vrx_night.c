@@ -679,8 +679,9 @@ void vrx_night_stars_add(vrx_quad_list *list, const vrx_view *view)
         }
         q = &list->quads[list->count++];
         for (k = 0; k < 4; k++) {
-            q->v[k][0] = v.sx;
-            q->v[k][1] = v.sy;
+            /* 2x2 of the finer pixels: one row alone would flicker. */
+            q->v[k][0] = (int16_t)(v.sx + (vrx_quads_double && (k == 1 || k == 2)));
+            q->v[k][1] = (int16_t)(v.sy + (vrx_quads_double && k >= 2));
         }
         q->color = VRX_COLOR_STAR;
         q->light = 0;

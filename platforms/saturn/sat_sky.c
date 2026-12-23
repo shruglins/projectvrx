@@ -133,7 +133,10 @@ void sat_sky_view(const vrx_view *view)
         /* A long lens (the replay): the sky as much larger as the rest. The
          * hardware takes steps of 1/256. */
         step = fx32_div(VRX_ONE, view->zoom) & ~0xFF;
-        step = step < 0x100 ? 0x100 : step;
+        step = step < 0x200 ? 0x200 : step;
+    }
+    if (vrx_quads_double) {
+        step = (step >> 1) & ~0xFF; /* high-res: twice the screen pixels */
     }
     vdp2_scrn_reduction_x_set(VDP2_SCRN_NBG1, step);
     vdp2_scrn_reduction_y_set(VDP2_SCRN_NBG1, step);
@@ -141,17 +144,19 @@ void sat_sky_view(const vrx_view *view)
      * the picture on the row above the horizon. */
     vdp2_scrn_scroll_x_set(
         VDP2_SCRN_NBG1,
-        (((int32_t)view->yaw << TURN_SHIFT) - VRX_QUADS_CENTER_X * step) &
+        (((int32_t)view->yaw << TURN_SHIFT) -
+         (VRX_QUADS_CENTER_X << vrx_quads_double) * step) &
             ((1 << (TURN_SHIFT + 16)) - 1));
     vdp2_scrn_scroll_y_set(VDP2_SCRN_NBG1, SKY_H * VRX_ONE - horizon * step);
     /* The bitmap repeats downwards: window 0 ends it at the horizon, where
-     * the ground of the back screen starts. Columns count in halves. */
+     * the ground of the back screen starts. Columns count in halves. In
+     * high-res the ground is a quad in front of it, and no window needed. */
     regs->wpsx0 = 0;
     regs->wpsy0 = 0;
     regs->wpex0 = (VRX_QUADS_WIDTH - 1) << 1;
     regs->wpey0 = (uint16_t)(horizon - 1);
     regs->wctla = (uint16_t)((regs->wctla & ~NBG1_WINDOW_MASK) |
-                             NBG1_IN_WINDOW_0);
+                             (vrx_quads_double ? 0 : NBG1_IN_WINDOW_0));
     vdp2_scrn_display_set(vdp2_scrn_display_get() | VDP2_SCRN_DISPTP_NBG1);
 }
 

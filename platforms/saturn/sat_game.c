@@ -12,6 +12,7 @@
 #include "audio/vrx_sound.h"
 #include "career/vrx_career.h"
 #include "core/vrx_determinism.h"
+#include "core/vrx_options.h"
 #include "core/vrx_prof.h"
 #include "graphics/vrx_camera_fx.h"
 #include "graphics/vrx_camera_mode.h"
@@ -198,6 +199,7 @@ static vrx_career g_career;
 static bool g_career_race; /* this race is the career's next one */
 static bool g_prompt;      /* finished: the top line says how to go on */
 static vrx_pause g_pause;  /* D-PAU-1 */
+static vrx_options g_options; /* D-OPT-1 */
 
 static vrx_sim_state g_extra[MAX_EXTRA_CARS];
 static vrx_car_spin g_extra_spin[MAX_EXTRA_CARS];
@@ -208,6 +210,7 @@ static void on_blank_in(void *work)
     (void)work;
     g_blanks++;
     sat_rain_blank();
+    sat_video_blank_in();
 }
 
 static volatile bool g_pad_hold; /* no pad requests: career_store */
@@ -215,6 +218,7 @@ static volatile bool g_pad_hold; /* no pad requests: career_store */
 static void on_blank_out(void *work)
 {
     (void)work;
+    sat_video_blank_out();
     if (!g_pad_hold) {
         smpc_peripheral_intback_issue();
     }
@@ -478,6 +482,7 @@ static void camera_update(void)
 static void player_marker(vrx_quad_list *list, const vrx_view *view)
 {
     vrx_view_vertex car, tip, left, right;
+    int u = 1 << vrx_quads_double;
 
     vrx_view_point(view, g_scene.car_position[0],
                    g_scene.car_position[1] + VRX_ONE,
@@ -486,12 +491,12 @@ static void player_marker(vrx_quad_list *list, const vrx_view *view)
         return; /* off the picture */
     }
     tip = car;
-    tip.sy = (int16_t)(car.sy - 4);
+    tip.sy = (int16_t)(car.sy - 4 * u);
     left = car;
-    left.sx = (int16_t)(car.sx - 5);
-    left.sy = (int16_t)(car.sy - 13);
+    left.sx = (int16_t)(car.sx - 5 * u);
+    left.sy = (int16_t)(car.sy - 13 * u);
     right = left;
-    right.sx = (int16_t)(car.sx + 5);
+    right.sx = (int16_t)(car.sx + 5 * u);
     vrx_quad_add(list, &tip, &left, &right, &right,
                  (uint16_t)VRX_COLOR_MENU_YELLOW);
 }
@@ -527,6 +532,19 @@ static int weather_next(void)
                           : g_weather;
 }
 
+/* The text layer for the stage times: always there but in high-res, where
+ * its letters are half as large. */
+static void times_layer(void)
+{
+    vdp2_scrn_disp_t layers = vdp2_scrn_display_get();
+
+    if (vrx_quads_double) {
+        vdp2_scrn_display_set(g_show_times
+                                  ? layers | VDP2_SCRN_DISPTP_NBG3
+                                  : layers & ~VDP2_SCRN_DISPTP_NBG3);
+    }
+}
+
 /* The circuit and the race on it, a new one or the replay's; everything a
  * picture needs. Loads g_circuit too: the determinism check leaves another
  * one. */
@@ -537,6 +555,7 @@ static void game_init(int cars, int laps)
     vrx_weather_set(weather_next()); /* the road takes its grip from it */
     vrx_circuit_load(g_circuit);
     vrx_night_set(night_next()); /* before the colours */
+    sat_video_high_res(g_options.high_res != 0); /* menus are 352x240 */
     sat_video_colors();
     sat_sky_colors();
     if (g_replaying) {
@@ -564,6 +583,7 @@ static void game_init(int cars, int laps)
     sat_hud_init();
     draw_hud();
     sat_hud_show(!g_replaying);
+    times_layer();
     sat_rain_start();
     stats_clear();
     vdp_sync_vblank_in_set(on_blank_in, NULL);
@@ -727,7 +747,7 @@ static void line_box(vrx_quad_list *list)
     static const vrx_view_vertex zero;
     vrx_view_vertex a = zero, b = zero, c = zero, d = zero;
 
-    if (g_line_chars == 0 || g_show_times) {
+    if (g_line_chars == 0 || g_show_times || vrx_quads_double) {
         return;
     }
     /* The text starts in the second column; 8 pixels a letter. */
@@ -909,27 +929,29 @@ static void show_times(void)
     dbgio_flush();
 }
 
-/* The top line without a name: empty, or how to leave a finished race. The stage times have the line to themselves. */
-static void prompt_show(void)
+/* The top line of a race. The stage times have it to themselves. */
+static void line_show(const char *text)
 {
-    const char *text = g_prompt ? "START: CONTINUE" : "";
-
     g_line_chars = (int)strlen(text);
-    if (!g_show_times) {
+    if (vrx_quads_double) {
+        sat_hud_line(g_show_times ? "" : text, false);
+    } else if (!g_show_times) {
         dbgio_printf("\x1b[H %-20s\n", text);
         dbgio_flush();
     }
+}
+
+/* The top line without a name: empty, or how to leave a finished race. */
+static void prompt_show(void)
+{
+    line_show(g_prompt ? "START: CONTINUE" : "");
 }
 
 /* A name on the top line for two seconds. */
 static void name_show(const char *name)
 {
     g_name_frames = 60;
-    g_line_chars = (int)strlen(name);
-    if (!g_show_times) {
-        dbgio_printf("\x1b[H %-20s\n", name);
-        dbgio_flush();
-    }
+    line_show(name);
 }
 
 /* Y: the next car the circuit allows (Autobahn 3, Henry F, Bird Roadster,
@@ -995,6 +1017,7 @@ static void name_fade(void)
 static void clear_picture(void)
 {
     sound_off();
+    sat_video_high_res(false);
     sat_hud_show(false);
     sat_rain_hide();
     sat_sky_hide();
@@ -1046,21 +1069,22 @@ static void frame_end(void)
     sat_video_show();
 }
 
-/* The saved career, or none; once. */
+/* The saved career and settings, or none; once. */
 static void career_ready(void)
 {
     static bool ready;
 
     if (!ready) {
         (void)sat_save_load(&g_career);
+        (void)sat_save_load_options(&g_options);
         ready = true;
     }
 }
 
-/* Save the career, with the pad requests stopped: the save sends commands to
+/* Save the career, or the settings, with the pad requests stopped: the save sends commands to
  * the same chip (SMPC), and a request from the blank interrupt in the middle
  * of one could wait for ever. Only with the blank handlers installed. */
-static void career_store(void)
+static void save_store(bool settings)
 {
     uint32_t blank;
 
@@ -1068,7 +1092,11 @@ static void career_store(void)
     blank = g_blanks;
     while (g_blanks - blank < 2) { /* the last request has ended */
     }
-    (void)sat_save_store(&g_career);
+    if (settings) {
+        (void)sat_save_store_options(&g_options);
+    } else {
+        (void)sat_save_store(&g_career);
+    }
     g_pad_hold = false;
 }
 
@@ -1091,9 +1119,10 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
 {
     static vrx_menu menu;
     pad_state pad;
-    uint32_t saved;
+    uint32_t saved, saved_options;
 
     physics_wait();
+    sat_video_high_res(false);
     sound_ready();
     sat_music_stop();
     vrx_night_set(0);
@@ -1110,7 +1139,9 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
         }
         vrx_menu_set_replay(&menu, open != MENU_MAIN);
     }
+    vrx_menu_set_options(&menu, &g_options, 1);
     saved = menu.career_changes;
+    saved_options = menu.option_changes;
     (void)vrx_car_model_get(0); /* builds the models now, not in a picture */
     sat_hud_show(false);
     sat_rain_hide();
@@ -1157,7 +1188,11 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
             sat_sound_update(&g_sound);
             if (menu.career_changes != saved) {
                 saved = menu.career_changes;
-                career_store();
+                save_store(false);
+            }
+            if (menu.option_changes != saved_options) {
+                saved_options = menu.option_changes;
+                save_store(true);
             }
             if (picked) {
                 break;
@@ -1199,6 +1234,10 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
 static void times_toggle(void)
 {
     g_show_times = !g_show_times;
+    times_layer();
+    if (vrx_quads_double) {
+        sat_hud_line("", false);
+    }
     dbgio_puts("\x1b[H\x1b[2J");
     g_line_chars = 0;
     dbgio_flush();
@@ -1282,7 +1321,7 @@ static void career_race_run(void)
     }
     race_left();
     vrx_career_race_end(&g_career, &g_race, !finished);
-    career_store();
+    save_store(false);
 }
 
 /* Arcade: from game_init to START after the finish, or 5 s after it, or to
@@ -1364,9 +1403,11 @@ static void replay_run(void)
 
     g_replay_over = false;
     g_show_times = false;
-    dbgio_puts("\x1b[H REPLAY   START: SKIP\n");
-    g_line_chars = (int)strlen("REPLAY   START: SKIP");
-    dbgio_flush();
+    if (vrx_quads_double) {
+        sat_hud_line("", true); /* nothing but the line */
+        sat_hud_show(true);
+    }
+    line_show("REPLAY   START: SKIP");
     while (true) {
         uint32_t ticks = frame_begin();
         uint16_t input_start = sat_time_now();
@@ -1578,7 +1619,7 @@ static void race_measure(uint32_t end)
 {
     job_stop stop = end != 0 ? STOP_TICK : STOP_FINISH;
     uint32_t start = 0, blanks = 0;
-    bool released = false;
+    bool released = false, high;
 
     do {
         uint32_t ticks = frame_begin();
@@ -1606,7 +1647,13 @@ static void race_measure(uint32_t end)
         frame_end();
     } while (g_job_out);
     sound_monitor();
+    high = vrx_quads_double != 0;
     clear_picture();
+    if (high) {
+        sat_host_printf("high-res: %lu fields late, %d colours\n",
+                        (unsigned long)sat_video_fields_missed(),
+                        sat_video_colors_used());
+    }
     report_stages(g_sim.tick - start, blanks, g_race.car_count);
     sat_host_printf("sound: %lu starts, %lu bad words in sound RAM\n",
                     (unsigned long)sat_sound_starts(),
@@ -1643,6 +1690,11 @@ void sat_game_set_weather(int weather)
 {
     g_weather = weather > 0 && weather < VRX_WEATHER_COUNT ? weather
                                                            : VRX_WEATHER_DRY;
+}
+
+void sat_game_set_high_res(bool on)
+{
+    g_options.high_res = on;
 }
 
 void sat_game_run_race(int circuit, unsigned seconds)
@@ -1699,6 +1751,12 @@ void sat_game_run_menu(int screen, int car, int circuit)
     menu_times times = { 0, 0, 0, 0, 0 };
     int n = 0, i;
 
+    if (screen == 4) { /* the options, high-res switched on */
+        script[n++] = 'd';
+        script[n++] = 'a';
+        script[n++] = 'a';
+        screen = 0;
+    }
     if (screen >= 1) {
         script[n++] = 'a'; /* ARCADE */
         for (i = 0; i < car && n < 8; i++) {

@@ -79,6 +79,9 @@ static int can_pick(const vrx_menu *menu, int screen, int index)
     if (screen == VRX_MENU_MAIN && index == VRX_MENU_CAREER) {
         return menu->career != NULL; /* D-CRR-4 */
     }
+    if (screen == VRX_MENU_MAIN && index == VRX_MENU_OPTIONS) {
+        return menu->options != NULL; /* D-OPT-1 */
+    }
     return vrx_menu_enabled(screen, index) &&
            (screen != VRX_MENU_CIRCUIT ||
             vrx_circuit_allows_car(vrx_menu_slot_circuit(index), menu->car));
@@ -168,6 +171,8 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
         case VRX_MENU_MAIN:
             if (menu->cursor == VRX_MENU_CAREER) {
                 vrx_menu_career_enter(menu);
+            } else if (menu->cursor == VRX_MENU_OPTIONS) {
+                vrx_menu_options_enter(menu);
             } else {
                 vrx_menu_go(menu, VRX_MENU_CAR, menu->car);
             }

@@ -11,6 +11,7 @@
 #include <stdbool.h>
 
 #include "career/vrx_career.h"
+#include "core/vrx_options.h"
 
 /* Read the saved career; false without a good one, *career unchanged. */
 bool sat_save_load(vrx_career *career);
@@ -18,5 +19,9 @@ bool sat_save_load(vrx_career *career);
 /* Write it, over the one before. False when it is not saved (no room, not
  * formatted, a runner): the game just goes on. */
 bool sat_save_store(const vrx_career *career);
+
+/* The settings (D-OPT-1), the same way in a file of their own, VRXOPTION01. */
+bool sat_save_load_options(vrx_options *options);
+bool sat_save_store_options(const vrx_options *options);
 
 #endif /* VRX_SAT_SAVE_H */

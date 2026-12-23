@@ -51,7 +51,9 @@ night). `-Command 8,C,S`
 drives S seconds on circuit C with the pad replaced by a clock, shows the
 replay of it and compares both results (D-CRR-13). The last number, W, of 7 and
 8 (`-Command 8,C,S,W`) is the weather: 1 rain, 2 heavy rain (D-RAIN-8); night
-races are always dry (D-NGT-7). With a disc built by
+races are always dry (D-NGT-7). One more number, H, is high-res:
+`-Command 7,C,M,S,N,W,1` and `-Command 8,C,S,W,1` (D-OPT-2). `-Command 6,4`
+shows the options screen. With a disc built by
 `tools/saturn_build.sh profile` it also lists the time of each part of the
 physics and the drawing; those timers cost a little, so take whole-picture
 times from a normal disc.
@@ -110,6 +112,12 @@ through the BIOS backup library (`platforms/saturn/sat_save.c`, D-CRR-5). The
 console's own memory screen can copy or delete it. The disc never formats the
 backup RAM; without room for the file the career plays on unsaved. The date of
 the file is fixed. Under the test runner nothing is loaded or saved.
+
+## Options
+
+OPTIONS on the main screen has HIGH-RES (D-OPT-1, off at first): races and
+replays in 704x480 interlaced instead of 352x240, menus stay at 352x240
+(D-OPT-2). The setting is saved in the backup RAM as `VRXOPTION01`.
 
 ## Sky picture
 

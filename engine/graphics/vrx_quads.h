@@ -39,6 +39,13 @@
  * y -528..752 (wide: x -528..880, y -540..780). VDP1 takes -1024..1023. */
 #define VRX_QUADS_GUARD    (4 * VRX_QUADS_FOCAL)
 
+/* 1: every screen position is worked out twice as fine, for a screen of
+ * 2 * VRX_QUADS_WIDTH x 2 * VRX_QUADS_HEIGHT with the same view (the Saturn's
+ * high-res races, D-OPT-2). Its guard band is 1.875 focal lengths: x
+ * -308..1012, y -379..859. Read-only; the setter is for between pictures. */
+extern int vrx_quads_double;
+void vrx_quads_set_double(int on);
+
 typedef struct vrx_view {
     fx32 pos[3];
     fx_turn yaw; /* + = toward +X; for the sky picture (D-SKY-1) */
@@ -102,7 +109,8 @@ unsigned vrx_view_light(const vrx_quad_list *list,
 /* Camera of a scene with camera_follow == 0 (the chase camera's output). */
 void vrx_view_set(vrx_view *view, const vrx_render_scene *scene);
 
-/* Screen row of the horizon, clamped to 0..VRX_QUADS_HEIGHT. */
+/* Screen row of the horizon, clamped to 0..VRX_QUADS_HEIGHT (twice that with
+ * vrx_quads_double). */
 int vrx_view_horizon(const vrx_view *view);
 
 /* For a steep view (view->steep): whether something within `reach` of the

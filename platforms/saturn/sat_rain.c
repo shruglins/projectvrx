@@ -186,11 +186,15 @@ void sat_rain_view(const vrx_view *view, const fx32 velocity[3],
     vrx_rain_update(&g_rain, ticks, fx_atan2(view->sin_yaw, view->cos_yaw),
                     vrx_rain_speed(velocity));
     page_set(g_rain.lean);
-    /* The scroll is where the screen starts on the page. */
+    /* The scroll is where the screen starts on the page. This layer cannot
+     * be enlarged: in high-res the drops are half as long, and the steps
+     * double to fall as fast. */
     vdp2_scrn_scroll_x_set(VDP2_SCRN_NBG2,
-                           (fix16_t)(VRX_RAIN_W - g_rain.x) << 16);
+                           (fix16_t)((VRX_RAIN_W - g_rain.x)
+                                     << vrx_quads_double) << 16);
     vdp2_scrn_scroll_y_set(VDP2_SCRN_NBG2,
-                           (fix16_t)(VRX_RAIN_H - g_rain.y) << 16);
+                           (fix16_t)((VRX_RAIN_H - g_rain.y)
+                                     << vrx_quads_double) << 16);
     colors_next();
 }
 

@@ -17,6 +17,10 @@ void sat_hud_init(void);
 /* Show or hide the layer, from the next vdp2_sync on. */
 void sat_hud_show(bool on);
 
+/* High-res races, where the text layer is too small to read: the top line in
+ * this layer, "" = none. alone: nothing else of the HUD (the replay). */
+void sat_hud_line(const char *text, bool alone);
+
 /* Write what changed since the last call. The race panel (place and lap,
  * top left) shows when `panel` is set and the race has a grid; the
  * countdown, GO and FINISHED show in the middle whenever the race has

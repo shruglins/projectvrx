@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #include "career/vrx_career.h"
+#include "core/vrx_options.h"
 #include "math/fx32.h"
 
 typedef enum vrx_menu_screen {
@@ -32,13 +33,14 @@ typedef enum vrx_menu_screen {
     VRX_MENU_CAREER_YEAR,     /* after the last race of a year */
     VRX_MENU_CAREER_END,      /* after the last race of the career */
     VRX_MENU_RACE_OVER,       /* after an arcade race (D-CRR-10) */
-    VRX_MENU_WEATHER          /* arcade, after the circuit (D-RAIN-6) */
+    VRX_MENU_WEATHER,         /* arcade, after the circuit (D-RAIN-6) */
+    VRX_MENU_OPTIONS_LIST     /* the settings (D-OPT-1) */
 } vrx_menu_screen;
 
 enum {
     VRX_MENU_ARCADE = 0,
     VRX_MENU_CAREER,  /* only with vrx_menu_set_career */
-    VRX_MENU_OPTIONS, /* shown, not available yet */
+    VRX_MENU_OPTIONS, /* only with vrx_menu_set_options */
     VRX_MENU_MAIN_ITEMS,
     VRX_MENU_SLOTS = 6,    /* squares on the circuit screen ... */
     VRX_MENU_COLUMNS = 3,  /* ... in rows of this many (D-ASP-3) */
@@ -71,6 +73,10 @@ typedef struct vrx_menu {
     int career_race;      /* on VRX_MENU_START: 1 = the career's next race,
                            * car and circuit are set to it */
     uint32_t career_changes; /* counts changes of *career: save it then */
+    /* Options (D-OPT-1). */
+    vrx_options *options; /* the backend's; NULL = OPTIONS greyed out */
+    int high_res_works;   /* this machine has the high-res setting */
+    uint32_t option_changes; /* counts changes of *options: save it then */
     uint8_t new_category, new_car; /* of the career being created */
     uint32_t clock, chance; /* updates so far, and a number made of when the
                              * buttons were pressed: a new career's weather */
@@ -90,6 +96,12 @@ void vrx_menu_init(vrx_menu *menu, int car, int circuit);
  * *career, which stays the backend's. */
 void vrx_menu_set_career(vrx_menu *menu, vrx_career *career);
 
+/* Make OPTIONS available, after vrx_menu_init. The menu changes *options,
+ * which stays the backend's. high_res_works: 0 on the PC, where the high-res
+ * setting is shown but cannot be changed. */
+void vrx_menu_set_options(vrx_menu *menu, vrx_options *options,
+                          int high_res_works);
+
 /* The weather shown first, after vrx_menu_init (which starts with dry). */
 void vrx_menu_set_weather(vrx_menu *menu, int weather);
 
@@ -108,7 +120,8 @@ void vrx_menu_set_replay(vrx_menu *menu, int on);
 int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *input);
 
 /* Can item `index` of the main, car, circuit or time screen be selected? CAREER
- * also needs a career (vrx_menu_set_career), which this does not know. */
+ * also needs a career (vrx_menu_set_career) and OPTIONS its settings
+ * (vrx_menu_set_options), which this does not know. */
 int vrx_menu_enabled(int screen, int index);
 
 /* What a square shows: a car model, a circuit, or -1 for an empty one. */

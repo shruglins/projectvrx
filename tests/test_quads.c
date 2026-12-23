@@ -356,6 +356,52 @@ VRX_TEST(quads_clipping_matches_ray_casting)
     VRX_CHECK(wrong * 10000 < samples, "coverage matches ray casting");
 }
 
+/* The high-res screen (D-OPT-2): the same view, twice as fine, and never a
+ * corner outside what VDP1 takes. */
+VRX_TEST(quads_double_resolution)
+{
+    vrx_quad storage[16];
+    vrx_quad_list list;
+    int i, k, j, off = 0, range = 0, added = 0;
+
+    g_seed = 77u;
+    for (i = 0; i < 20000; i++) {
+        vrx_view_vertex a, b, v[4];
+
+        a.x = rnd_m(-20, 20);
+        a.y = rnd_m(-20, 20);
+        a.z = rnd_m(1, 60);
+        b = a;
+        vrx_view_project(&a);
+        vrx_quads_set_double(1);
+        vrx_view_project(&b);
+        if (!(a.code & VRX_CODE_CLIP) && !(b.code & VRX_CODE_CLIP)) {
+            off += abs(b.sx - 2 * a.sx) > 2 || abs(b.sy - 2 * a.sy) > 2;
+        }
+        for (k = 0; k < 4; k++) {
+            v[k].x = rnd_m(-20, 20);
+            v[k].y = rnd_m(-20, 20);
+            v[k].z = rnd_m(-5, 40);
+            vrx_view_project(&v[k]);
+        }
+        vrx_quad_list_init(&list, storage, 16);
+        added += vrx_quad_add(&list, &v[0], &v[1], &v[2], &v[3],
+                              VRX_COLOR_LEAF);
+        for (j = 0; j < list.count; j++) {
+            for (k = 0; k < 4; k++) {
+                range += storage[j].v[k][0] < -1024 ||
+                         storage[j].v[k][0] > 1023 ||
+                         storage[j].v[k][1] < -1024 ||
+                         storage[j].v[k][1] > 1023;
+            }
+        }
+        vrx_quads_set_double(0);
+    }
+    VRX_CHECK(added > 5000, "the cases are exercised");
+    VRX_CHECK(off == 0, "the same places at twice the size");
+    VRX_CHECK(range == 0, "all corners inside the VDP1 range");
+}
+
 VRX_TEST(quads_list_is_bounded)
 {
     vrx_quad storage[3];
@@ -1910,6 +1956,7 @@ const vrx_test_case vrx_quads_tests[] = {
     { "quads: picture matches the PC renderer",
       quads_picture_matches_the_pc_renderer },
     { "quads: list is bounded", quads_list_is_bounded },
+    { "quads: double resolution", quads_double_resolution },
     { "cars: models are convex and split by planes",
       cars_models_are_convex_and_split },
     { "cars: quads within the budget", cars_quads_within_budget },

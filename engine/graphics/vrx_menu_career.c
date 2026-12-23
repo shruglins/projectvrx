@@ -1,5 +1,5 @@
-/* The career mode screens (D-CRR-4), and the arcade's weather and race over
- * screens. See vrx_menu.h. */
+/* The career mode screens (D-CRR-4), the arcade's weather and race over
+ * screens, and the options (D-OPT-1). See vrx_menu.h. */
 
 #include <stddef.h>
 #include <stdio.h>
@@ -22,6 +22,9 @@ enum {
 /* Items of the screen after an arcade race. */
 enum { OVER_AGAIN = 0, OVER_REPLAY, OVER_MENU, OVER_ITEMS };
 
+/* Items of the options. */
+enum { OPTION_HIGH_RES = 0, OPTION_BACK, OPTION_ITEMS };
+
 static const char *const g_area_label[VRX_CAREER_AREAS] = {
     "MAX SPEED", "ACCELERATION", "TYRE GRIP", "BRAKES"
 };
@@ -31,6 +34,18 @@ static const char *const g_area_label[VRX_CAREER_AREAS] = {
 void vrx_menu_set_career(vrx_menu *menu, vrx_career *career)
 {
     menu->career = career;
+}
+
+void vrx_menu_set_options(vrx_menu *menu, vrx_options *options,
+                          int high_res_works)
+{
+    menu->options = options;
+    menu->high_res_works = high_res_works;
+}
+
+void vrx_menu_options_enter(vrx_menu *menu)
+{
+    vrx_menu_go(menu, VRX_MENU_OPTIONS_LIST, OPTION_HIGH_RES);
 }
 
 /* The hub, with the next race as the menu's car and circuit. */
@@ -83,6 +98,8 @@ static int item_count(const vrx_menu *menu)
         return OVER_ITEMS;
     case VRX_MENU_WEATHER:
         return VRX_WEATHER_COUNT;
+    case VRX_MENU_OPTIONS_LIST:
+        return OPTION_ITEMS;
     default:
         return 1;
     }
@@ -149,6 +166,20 @@ static int race_over_confirm(vrx_menu *menu)
     return 0;
 }
 
+/* The setting under the cursor, or back. */
+static void options_confirm(vrx_menu *menu)
+{
+    if (menu->cursor == OPTION_BACK) {
+        menu->accepted = 1;
+        vrx_menu_go(menu, VRX_MENU_MAIN, VRX_MENU_OPTIONS);
+    } else if (menu->high_res_works) {
+        menu->accepted = 1;
+        menu->options->high_res = !menu->options->high_res;
+        menu->option_changes++;
+        menu->changes++; /* other words */
+    }
+}
+
 static int confirm(vrx_menu *menu)
 {
     vrx_career *c = menu->career;
@@ -158,6 +189,10 @@ static int confirm(vrx_menu *menu)
     }
     if (menu->screen == VRX_MENU_RACE_OVER) {
         return race_over_confirm(menu);
+    }
+    if (menu->screen == VRX_MENU_OPTIONS_LIST) {
+        options_confirm(menu);
+        return 0;
     }
     if (menu->screen == VRX_MENU_WEATHER) {
         menu->accepted = 1;
@@ -258,6 +293,9 @@ static void back(vrx_menu *menu)
     case VRX_MENU_RACE_OVER:
         vrx_menu_go(menu, VRX_MENU_MAIN, VRX_MENU_ARCADE);
         break;
+    case VRX_MENU_OPTIONS_LIST:
+        vrx_menu_go(menu, VRX_MENU_MAIN, VRX_MENU_OPTIONS);
+        break;
     default:
         vrx_menu_go(menu, VRX_MENU_MAIN, VRX_MENU_CAREER);
         break;
@@ -279,7 +317,9 @@ int vrx_menu_career_update(vrx_menu *menu, const vrx_menu_input *in)
         vrx_menu_go(menu, menu->screen, to);
         menu->frames = 0;
     }
-    if (in->confirm) {
+    if (in->confirm ||
+        (menu->screen == VRX_MENU_OPTIONS_LIST &&
+         menu->cursor != OPTION_BACK && (in->left || in->right))) {
         menu->frames = 0;
         return confirm(menu);
     }
@@ -761,6 +801,19 @@ void vrx_menu_career_layout(vrx_menu *menu, vrx_menu_builder *b, int w,
     case VRX_MENU_WEATHER:
         layout_weather(&p);
         break;
+    case VRX_MENU_OPTIONS_LIST: {
+        const char *item[OPTION_ITEMS] = { "HIGH-RES", "BACK" };
+        const char *item_note[OPTION_ITEMS] = { "SATURN ONLY", "" };
+
+        if (menu->high_res_works) {
+            item[0] = menu->options->high_res ? "HIGH-RES: ON"
+                                              : "HIGH-RES: OFF";
+            item_note[0] = "RACES IN 704X480, MAY RUN SLOWER";
+        }
+        heading(&p, "", "OPTIONS", KEYS_BOTH);
+        layout_list(&p, item, item_note);
+        break;
+    }
     default:
         layout_standings(&p);
         break;

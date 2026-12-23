@@ -28,6 +28,8 @@ const char *vrx_menu_circuit_label(int circuit);
 /* Another screen or cursor: the backend redraws the words. */
 void vrx_menu_go(vrx_menu *menu, int screen, int cursor);
 
+/* OPTIONS picked on the main screen. */
+void vrx_menu_options_enter(vrx_menu *menu);
 /* CAREER picked on the main screen. */
 void vrx_menu_career_enter(vrx_menu *menu);
 /* One frame of a career screen; 1 when the race starts. */
