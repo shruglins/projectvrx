@@ -27,7 +27,9 @@ typedef struct vrx_car_mesh_def {
     const vrx_car_mesh_decal *decal; /* sorted by part and face */
 } vrx_car_mesh_def;
 
-/* tools/gen_car_autobahn.py */
+/* tools/gen_saloons.py */
 extern const vrx_car_mesh_def vrx_car_mesh_autobahn;
+extern const vrx_car_mesh_def vrx_car_mesh_henry;
+extern const vrx_car_mesh_def vrx_car_mesh_bird;
 
 #endif /* VRX_GRAPHICS_VRX_CAR_MESH_H */

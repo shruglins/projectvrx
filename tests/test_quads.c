@@ -918,7 +918,7 @@ VRX_TEST(cars_models_are_convex_and_split)
 
 /* Quads of one car all around it, the chase camera's height and distance:
  * about what the old box car took (24-25), so the S4-8 frame budget holds.
- * The Autobahn 3 has the finer mesh (D-CAR-9): about 25 more.
+ * The finer meshes (D-CAR-9/10) take about 25 more.
  * Flat shading only sets the level bits. */
 VRX_TEST(cars_quads_within_budget)
 {
@@ -926,7 +926,7 @@ VRX_TEST(cars_quads_within_budget)
     int id, angle;
 
     for (id = 0; id < VRX_CAR_SALOON_COUNT; id++) {
-        int fine = id == VRX_CAR_BMW_323CI, most = 0, behind = 0;
+        int most = 0, behind = 0;
 
         for (angle = 0; angle < 12; angle++) {
             fx_turn a = (fx_turn)(angle * 5461);
@@ -970,13 +970,14 @@ VRX_TEST(cars_quads_within_budget)
         }
         printf("    car %d quads: up to %d all round, %d from behind\n", id,
                most, behind);
-        VRX_CHECK(behind <= (fine ? 48 : 25), "chase view: within budget");
-        VRX_CHECK(most <= (fine ? 61 : 34), "any view: within budget");
+        VRX_CHECK(behind <= 49, "chase view: within budget");
+        VRX_CHECK(most <= 61, "any view: within budget");
     }
 }
 
 
-/* Brake lights (D-BRK-1): the two tail lights of every car change to the
+/* Brake lights (D-BRK-1): the tail lights of every car that show (two,
+ * and those round the corners of a saloon) change to the
  * bright colour, unshaded, and nothing else changes: same quads, same
  * number. */
 VRX_TEST(car_brake_lights)
@@ -1017,7 +1018,7 @@ VRX_TEST(car_brake_lights)
                 other += on[i].color != off[i].color;
             }
         }
-        VRX_CHECK(lit == 2 && other == 0, "two lights lit, the rest as is");
+        VRX_CHECK(lit >= 2 && other == 0, "the tail lights lit, the rest as is");
     }
 }
 
@@ -1299,8 +1300,8 @@ VRX_TEST(buggy_wheels_drawn_whole)
  * Re-pinned for the close chase camera (D-CAM-1, was 0x898784d2) and for the
  * owner's car shapes (D-CAR-8, was 0x865022ce) and for the brake lights
  * (D-BRK-1, was 0xf20dac06: still that with the lights kept off) and for the
- * finer Autobahn 3 (D-CAR-9, was 0x45738b9a). */
-#define RACE_QUADS_HASH 0xb43d5fa3u
+ * finer saloons (D-CAR-9/10, was 0x45738b9a). */
+#define RACE_QUADS_HASH 0xa1d89dc6u
 
 VRX_TEST(quads_race_start_lists)
 {
@@ -1676,7 +1677,7 @@ VRX_TEST(quads_figure_8_matches_the_pc_renderer)
     race_picture_result r;
 
     race_pictures(VRX_CIRCUIT_OFFROAD_8, 30, &r);
-    VRX_CHECK(r.dropped == 0 && r.most <= 700, "lists large enough");
+    VRX_CHECK(r.dropped == 0 && r.most <= 850, "lists large enough");
     VRX_CHECK(r.spoiled <= 1 && r.wrong * 500 < r.samples,
               "same picture as the PC");
     VRX_CHECK(r.paint * 100 < r.samples, "the road marks too, but at edges");

@@ -156,7 +156,7 @@ as it is if it needs a lot of changes"). Branch car-models-flat-shading.
   in D-CAR-8. Wheels unchanged.
 - Quads drawn: 47 from the chase camera (was 24), at most 61 from any side.
 - The body is a ready mesh (vrx_car_mesh.h) written by
-  tools/gen_car_autobahn.py from planes, so every part stays convex with flat
+  tools/gen_saloons.py from planes, so every part stays convex with flat
   faces and the drawing order needs no sorting. Side faces are cut into
   coloured pieces instead of decals: no overdraw. The mirrors are two more
   parts, outside the planes x = +-75 cm (mirror_part).
@@ -166,6 +166,23 @@ as it is if it needs a lot of changes"). Branch car-models-flat-shading.
   pixels stay open along the cut sides.
 - Race quads hash re-pinned 0x45738b9a -> 0xb43d5fa3.
 - tools/car_viewer shows it before and after, side by side; the new mesh has
-  no number fields (paste gen_car_autobahn.py --json into MESH_AUTOBAHN after
+  no number fields (paste gen_saloons.py --json into MESHES after
   a change).
 - Checks: see CURRENT_STATE. Saturn frame times not measured.
+
+## D-CAR-10 - Finer Henry F and Bird Roadster (2026-12-23 23:55) - by: owner (what), claude (how)
+
+- Owner on D-CAR-9: "i like it, go". Same treatment for the other two; same
+  branch saloon-car-detail, NOT merged.
+- Body polygons: Henry F 25 -> 77, Bird Roadster 29 -> 75. Drawn from the
+  chase camera / at most: Autobahn 3 47 / 61, Henry F 40 / 58, Bird Roadster
+  49 / 59 (were 23-24 / 31-33). Sizes as in D-CAR-8.
+- Bird Roadster: the windscreen has pillars, the cockpit two seats (glass
+  colour), door handles.
+- The generator is tools/gen_saloons.py now, all three cars in
+  engine/graphics/vrx_car_mesh_saloons.c.
+- Saturn: CAR_QUADS 400 -> 520, or a split screen half could run out (four
+  cars, 256 with shadows).
+- Race quads hash re-pinned to 0xa1d89dc6. Figure 8 lists up to 747 quads,
+  asphalt circuits up to 944 (test drive on the PC).
+- Not measured: Saturn frame times. All six cars of a race are now finer.

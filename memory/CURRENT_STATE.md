@@ -1,10 +1,13 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 23:35
-Last session by: claude (finer Autobahn 3, branch saloon-car-detail)
-FINER AUTOBAHN 3 (owner task 2026-12-23, D-CAR-9, decisions/cars.md): a trial
-on branch saloon-car-detail from main 696379c, NOT merged: the owner looks at
-it in the car viewer first. All tests green on Linux (gcc 13).
+Last updated: 2026-12-23 23:55
+Last session by: claude (finer saloons, branch saloon-car-detail)
+FINER SALOONS (owner task 2026-12-23, D-CAR-9..10, decisions/cars.md): all
+three saloons with 75 to 80 body polygons, on branch saloon-car-detail from
+main 696379c, NOT merged: waits for the owner's word. All tests green on Linux
+(gcc 13); Saturn frame times not measured.
+PC: .worktrees/saloon-car-detail/build/vrx.exe. Saturn:
+C:/Users/admin/tools/saturn-builds/saloon-car-detail/vrx.cue.
 CONTROLS LIST (owner task 2026-12-23, D-OPT-4, decisions/options.md): CONTROLS
 in the options lists what each key (PC) or button (Saturn) does in a race.
 Branch controls-viewer 6b631e4, local main 0dd05ce merged in; merged into local

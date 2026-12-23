@@ -193,7 +193,8 @@ static volatile uint32_t g_job_counts __uncached; /* its timer counts */
 /* The cars of the picture in progress (D-SFD-2). The second CPU draws them
  * before it runs the ticks, so this one, busy with the road and the scenery
  * meanwhile, does not wait for the physics. */
-#define CAR_QUADS 400 /* six buggies take up to 245 */
+#define CAR_QUADS 520 /* six cars take up to 384 with their shadows, the four
+                       * of a split screen 256 for each half (D-CAR-10) */
 static vrx_quad g_car_quads[CAR_QUADS] __aligned(4);
 static vrx_cars_apart g_apart[2]; /* one for each half of a split screen */
 #define g_cars (g_apart[0])

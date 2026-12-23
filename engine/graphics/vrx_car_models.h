@@ -22,7 +22,7 @@
  * Decals (lights, grille, cockpit) lie on one face of a part, drawn right
  * after it, 2 cm out (the PC depth buffer needs that much).
  *
- * The Autobahn 3 is a finer mesh (D-CAR-9, vrx_car_mesh.h) by the same rules,
+ * The saloons are finer meshes (D-CAR-9/10, vrx_car_mesh.h) by the same rules,
  * with two door mirrors above the belt, outside the planes
  * x = +-VRX_CAR_MIRROR_PLANE. */
 

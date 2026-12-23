@@ -63,38 +63,17 @@ enum { B = VRX_CAR_ROLE_BODY, G = VRX_CAR_ROLE_GLASS, T = VRX_CAR_ROLE_TRIM,
  * closes the profile); the two sides follow. */
 static const model_def g_defs[VRX_CAR_MODEL_COUNT] = {
     /* BMW 323Ci: long bonnet, fast windscreen, short boot; a finer mesh
-     * (D-CAR-9, tools/gen_car_autobahn.py). */
+     * (D-CAR-9, tools/gen_saloons.py). */
     { .name = "Autobahn 3", .fender_y = 17, .belt_y = 41,
       .mesh = &vrx_car_mesh_autobahn, .mirror_part = 3 },
     /* Ford Focus Mk1: short sloping bonnet, tall cabin, steep hatch, tall
-     * rear lights up the pillars. */
-    { "Henry F", 3, 5, 17, 47, 0,
-      { { 4, { 205, 205, -197, -197 }, { -31, 17, 17, -31 }, 80, 80,
-             { B, N, B, T }, B, 0, 0 },
-        { 6, { 207, 207, 105, -195, -202, -202 },
-             { 17, 25, 47, 47, 42, 17 }, 80, 80,
-             { B, B, B, B, B, T }, B, 0, 0 },
-        { 4, { 105, 10, -160, -195 }, { 47, 98, 96, 47 }, 80, 63,
-             { G, B, G, N }, G, 0, 0 } },
-      { { 1, 1, HL, 0, 50, 6, 60 }, { 1, 1, HL, 0, 50, 140, 194 },
-        { 1, 0, T, 10, 190, 76, 124 }, { 2, 2, TL, 50, 190, 4, 28 },
-        { 2, 2, TL, 50, 190, 172, 196 } },
-      0, 0, 0, 0, 0, NULL, 0 },
+     * rear lights up the pillars (D-CAR-10). */
+    { .name = "Henry F", .fender_y = 17, .belt_y = 47,
+      .mesh = &vrx_car_mesh_henry, .mirror_part = 3 },
     /* Mazda Eunos Roadster NA: low, open, windshield and roll bar on the
-     * deck, cockpit between them. */
-    { "Bird Roadster", 4, 4, 17, 35, -20,
-      { { 4, { 198, 198, -216, -216 }, { -33, 17, 17, -33 }, 80, 80,
-             { B, N, B, T }, B, 0, 0 },
-        { 6, { 200, 200, 55, -185, -224, -224 },
-             { 17, 22, 35, 35, 28, 17 }, 80, 80,
-             { B, B, B, B, B, T }, B, 0, 0 },
-        { 4, { -50, -50, -62, -62 }, { 35, 60, 60, 35 }, 55, 55,
-             { T, T, T, N }, T, 0, 0 },
-        { 4, { 55, 13, 9, 51 }, { 35, 74, 74, 35 }, 66, 58,
-             { G, T, G, N }, T, 0, 0 } },
-      { { 1, 2, T, 2, 120, 24, 176 }, { 1, 4, TL, 40, 140, 10, 56 },
-        { 1, 4, TL, 40, 140, 144, 190 }, { 1, 0, T, 40, 200, 60, 140 } },
-      0, 0, 0, 0, 0, NULL, 0 },
+     * deck, cockpit between them (D-CAR-10). */
+    { .name = "Bird Roadster", .fender_y = 17, .belt_y = 35,
+      .top_split_z = -20, .mesh = &vrx_car_mesh_bird, .mirror_part = 4 },
     /* Dune buggy (buggy-4, D-BUG-20), Meyers Manx style: a low tub with a
      * dark open cockpit, a fender over each exposed wheel, a soft top, a
      * light (chrome) front bumper bar. Ground at y = -50. Parts:
@@ -136,8 +115,8 @@ static const struct {
 /* ---- Building -------------------------------------------------------- */
 
 /* Corners and faces of all models, one part after the other. */
-#define POOL_VERTS 240
-#define POOL_FACES 240
+#define POOL_VERTS 360
+#define POOL_FACES 320
 
 static vrx_car_model g_models[VRX_CAR_MODEL_COUNT];
 static fx_vec3 g_verts[POOL_VERTS];
