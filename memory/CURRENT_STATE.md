@@ -1,15 +1,17 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 09:26
-Last session by: claude (large scenery)
-LARGE SCENERY (owner task 2026-12-22, D-SCN-1..3, decisions/scenery.md):
-branch asphalt-scenery from main 9c139f5, code 94129fa. Not merged. Stands on
-the test circuit, rock and mountains on Trial Mountain, village at Maple
-Valley, PC and Saturn. PC: .worktrees/asphalt-scenery/build/vrx.exe.
-Saturn (52,254 bytes free):
-C:/Users/admin/tools/saturn-builds/asphalt-scenery/vrx.cue.
-Next action: the owner's drive. Branch saturn-faster-drawing will take this
-branch in and draw the props with its faster corner routine.
+Last updated: 2026-12-23 10:55
+Last session by: claude (large scenery combined with main)
+LARGE SCENERY (owner task 2026-12-22, D-SCN-1..4, decisions/scenery.md):
+stands on the test circuit, rock and mountains on Trial Mountain, village at
+Maple Valley, PC and Saturn. Branch asphalt-scenery combined with main b9a6fa3
+on asphalt-scenery-on-main, merged into local main by fast-forward
+2026-12-23 10:55 (owner: "merge"); main NOT pushed since 2026-12-23 10:44.
+Some Saturn tables moved to low work RAM: 42,256 bytes of high work RAM free.
+PC: .worktrees/asphalt-scenery-on-main/build/vrx.exe. Saturn:
+C:/Users/admin/tools/saturn-builds/asphalt-scenery-on-main/vrx.cue.
+Not checked: Saturn frame times with it (D-SCN-4). Branch saturn-faster-drawing
+(holds the scenery without the merge) is not in main.
 NIGHT RACES (owner task 2026-12-23, D-NGT-1..7, decisions/night.md): branch
 night-races-headlights with main de7ac3a (rain, sky picture, brake lights)
 merged in, merged into local main by fast-forward (owner: "great then merge to main").
@@ -146,7 +148,8 @@ Open (owner decides what is next):
 - Saturn: docs/saturn_build.md (build in WSL, then tools\saturn_run.ps1).
 - Run app: build/vrx.exe (needs SDL2d.dll beside it; Q closes);
   arguments offroad / sidewinder / maple / trial / bigdukes pick a circuit, --no-menu skips the menus.
-Last recorded green: brake-lights f6812ce, PC build + ctest + 8 s launch,
+Last recorded green: asphalt-scenery-on-main 30b6ce3, PC build + ctest +
+8 s launches, Saturn menu and race start, 2026-12-23 10:55. Before that: brake-lights f6812ce, PC build + ctest + 8 s launch,
 Saturn build, 2026-12-23 00:18. Before that: career-feedback, PC build + all tests + 8 s launch,
 Saturn build, menu, runner 8,3,12, 2026-12-22 23:43. Before that: main 8a9ee4a, PC build + ctest + 8 s launch, Saturn
 build + runner 7,3,0, 2026-12-22 21:56. Before that: offroad-road-marks 6598c1f, PC build + ctest (D-SW-9);
@@ -154,8 +157,8 @@ Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
 ## Next action
-NO ACTIVE TASK. Night races and rain are in main, pushed; not checked yet:
-D-NGT-7, D-RAIN-8. Push main again only on the owner's word.
+The owner's drive of the scenery. Not checked yet: D-SCN-4, D-NGT-7, D-RAIN-8.
+Push main again only on the owner's word.
 
 ## Handoff prompt
 Read memory/PROTOCOL.md and follow it. memory/ is the authoritative record
