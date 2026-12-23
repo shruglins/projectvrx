@@ -1,13 +1,21 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 11:33
-Last session by: claude (pause menu, branch pause-menu)
+Last updated: 2026-12-23 11:55
+Last session by: claude (options menu, branch options-menu)
+OPTIONS MENU (owner task 2026-12-23, D-OPT-1..2, decisions/options.md): branch
+options-menu on top of pause-menu 3233851, NOT merged (owner's word needed;
+merging it brings the pause menu too). OPTIONS on the main menu, HIGH-RES
+on/off (off at first) = Saturn races in 704x480, saved on the Saturn.
+PC build + ctest + 8 s launch green, Saturn build 23,820 bytes of high work
+RAM free, short high-res races seen in Ymir, not on a real Saturn.
+The main checkout is on this branch. PC: build/vrx.exe. Saturn:
+C:/Users/admin/tools/saturn-builds/options-menu/vrx.cue.
 PAUSE MENU (owner task 2026-12-23, D-PAU-1, decisions/pause.md): branch
 pause-menu 177793f from local main c566780, NOT merged (owner's word needed).
 START / Enter in a race: continue, restart, quit; quit in the career = last
 place. PC build + ctest + 8 s launch and clean Saturn build green, 30,300
 bytes of high work RAM free; the menu itself not seen on a screen yet.
-The main checkout is on this branch. PC: build/vrx.exe. Saturn:
+Saturn:
 C:/Users/admin/tools/saturn-builds/pause-menu/vrx.cue.
 BUILDS FROM MAIN fbfb1e9 (2026-12-23 11:17, owner: fresh builds + push), everything
 merged so far, no code fixes needed. Clean PC build + ctest + 8 s launch green;
@@ -181,7 +189,8 @@ Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
 ## Next action
-The owner tries the pause menu (D-PAU-1), then merge pause-menu on their word.
+The owner tries the options menu and high-res (D-OPT-1..2) and the pause menu
+(D-PAU-1), then merge options-menu (holds both) or pause-menu on their word.
 The owner's drive of the scenery. Not checked yet: D-SCN-4, D-NGT-7, D-RAIN-8.
 Push main again only on the owner's word.
 

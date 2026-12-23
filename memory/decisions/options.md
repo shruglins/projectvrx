@@ -1,0 +1,42 @@
+# Decisions - options menu (owner task 2026-12-23)
+
+Branch options-menu, on top of pause-menu 3233851 (not merged itself).
+
+## D-OPT-1 - Options menu and its save - 2026-12-23 11:55 - by: owner (what), claude (how)
+
+- Owner: "can we setup now the options menu [...] add a setting to
+  enable/disable high-res resolution for saturn (highest possible resolution
+  in races). I dont care as of now on performance".
+- OPTIONS on the main menu of both machines: HIGH-RES ON/OFF, BACK. Select or
+  left/right changes it. Off by default (Claude's choice).
+- The PC shows HIGH-RES as SATURN ONLY and cannot change it; its window is
+  not tied to a Saturn mode.
+- `engine/core/vrx_options.c` packs 16 bytes with a checksum; the Saturn keeps
+  them as backup file `VRXOPTION01`, beside the career. Wrong or missing file:
+  the defaults. The PC saves nothing, as it has nothing to change yet.
+
+## D-OPT-2 - High-res races on the Saturn, 704x480 - 2026-12-23 11:55 - by: claude
+
+- 704x480 interlaced is the largest VDP2 picture on a normal TV. Races and
+  replays only; menus and text pages stay at 352x240.
+- VDP1's 8-bit 1024x256 framebuffer holds one field, so each picture is
+  plotted twice, even and odd lines, by our own blank handlers in
+  `sat_video.c` with two command lists in turn. YAUL's VDP1 sync idles.
+- 8 bits: colours are codes into CRAM 512..767, handed out as they appear
+  (253 at most, 114 the most seen). No Gouraud: at night a polygon has one
+  light, the mean of its corners.
+- The ground is a VDP1 quad (the back screen is all sky). VDP2 registers are
+  kept with each picture and written when it first shows: do not call
+  vdp2_sync in high-res.
+- HUD and sky are the same pictures, enlarged twice. NBG2 cannot enlarge, so
+  rain drops are finer and half as long.
+- "fields late" in the runner's report: a field shown again because its plot
+  was not ready.
+- Checked: PC build, ctest (new "menu: options", "quads: double resolution"),
+  8 s launch; incremental Saturn build, 23,820 bytes of high work RAM free. In
+  Ymir: options screen; test circuit dry 8 s (238 pictures, 6 late, 96 fields
+  late), heavy rain 5 s (11 late, 62 fields), Maple Valley at night 5 s (0,
+  0), a replay of 5 s; back to 352x240 afterwards is right.
+- Not checked: changing the setting with a pad, the save on the disc, the
+  pause menu in high-res, the other circuits, a real Saturn, and frame rate
+  beyond those seconds.
