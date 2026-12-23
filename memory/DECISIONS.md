@@ -35,7 +35,7 @@ ROADMAP.md and docs/physics.md - do not re-litigate them.
 | decisions/asphalt_circuits.md | D-ASP-1..5 | Maple Valley and Trial Mountain from the owner's maps (owner task): routes, bridge, hills (1), asphalt marks on relief (2), circuit menu in two rows (3), checks and what was not measured (4), accepted and merged (5) |
 | decisions/big_dukes.md | D-BD-1..2 | Big Dukes arena circuit from the owner's screenshot, level crossing in a mud pit, buggies only (1); merged after the asphalt circuits, circuit menu of six (2) |
 | decisions/career.md | D-CRR-1..14 | career mode (owner task): rules and first balance (1), upgrades in the physics (2), car damage (3), screens and flow (4), the save (5), built and checked on the PC (6), owner's six points: overview (7), reverse (8), brakes upgrade (9), auto-continue (10), look back (11), music (12), replay (13), merged (14) |
-| decisions/rain.md | D-RAIN-1..8 | rain and heavy rain (owner task): what was agreed (1), wet grip (2), opponents (3), colours (4), the falling rain on NBG2 (5), arcade choice and career draw (6), sound (7), what was checked (8) |
+| decisions/rain.md | D-RAIN-1..9 | rain and heavy rain (owner task): what was agreed (1), wet grip (2), opponents (3), colours (4), the falling rain on NBG2 (5), arcade choice and career draw (6), sound (7), what was checked (8), merged (9) |
 | decisions/brake_lights.md | D-BRK-1..2 | brake lights on all cars, PC and Saturn (owner task) |
 | decisions/music.md | D-MUS-1 | race songs in assets/music: files, sample licence credit (1); played since D-CRR-12 |
 | decisions/sky.md | D-SKY-1..2 | sky picture with clouds on the Saturn's VDP2 behind the race, box behind the top line (owner task) (1); merged (2) |
