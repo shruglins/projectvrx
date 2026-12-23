@@ -162,6 +162,8 @@ as it is if it needs a lot of changes"). Branch car-models-flat-shading.
   parts, outside the planes x = +-75 cm (mirror_part).
 - Corners and faces of all models now sit in two shared pools instead of
   fixed arrays per part.
+- PC only: the upper body reaches 1 cm down over the lower one, or single
+  pixels stay open along the cut sides.
 - Race quads hash re-pinned 0x45738b9a -> 0xb43d5fa3.
 - tools/car_viewer shows it before and after, side by side; the new mesh has
   no number fields (paste gen_car_autobahn.py --json into MESH_AUTOBAHN after

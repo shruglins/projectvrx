@@ -397,7 +397,16 @@ static void vrx_car_mesh_build(int id)
         int base = m->body_verts;
 
         for (k = 0; k < p->vert_count; k++) {
-            mesh_vertex(m, &p->vert[k]);
+            fx_vec3 v = p->vert[k];
+
+            /* The finer car's sides are cut into pieces below the fender
+             * line but not above it, which leaves single pixels open along
+             * it: the upper body reaches 1 cm over the lower (D-CAR-9). */
+            if (mdl->mirror_part != 0 && i == VRX_CAR_PART_UPPER &&
+                v.y == mdl->fender_y) {
+                v.y -= VRX_ONE / 100;
+            }
+            mesh_vertex(m, &v);
         }
         for (k = 0; k < p->face_count; k++) {
             const vrx_car_face *f = &p->face[k];
