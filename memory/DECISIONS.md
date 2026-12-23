@@ -39,7 +39,7 @@ ROADMAP.md and docs/physics.md - do not re-litigate them.
 | decisions/brake_lights.md | D-BRK-1..2 | brake lights on all cars, PC and Saturn (owner task) |
 | decisions/scenery.md | D-SCN-1..4 | large scenery on the asphalt circuits (owner task): stands, rock walls and mountains, village; generator and format (1), drawing order (2), checks (3), combined with main, Saturn low work RAM (4) |
 | decisions/music.md | D-MUS-1 | race songs in assets/music: files, sample licence credit (1); played since D-CRR-12 |
-| decisions/saturn_drawing.md | D-SFD-1..5 | faster Saturn drawing (owner task): same picture with less work (1), cars on the second SH-2 before the physics (2), the large scenery through the fast routine (3), built and run in Ymir (4), combined with night, rain and sky (5) |
+| decisions/saturn_drawing.md | D-SFD-1..6 | faster Saturn drawing (owner task): same picture with less work (1), cars on the second SH-2 before the physics (2), the large scenery through the fast routine (3), built and run in Ymir (4), combined with night, rain and sky (5), merged; backlog for 30 pictures a second: road, fences, trees as shared-corner meshes (6) |
 | decisions/night.md | D-NGT-1..7 | night races on the asphalt circuits: what and how dark (1), shared light, PC per pixel (2), Saturn Gouraud (3), lamps and stars (4), menu and arguments (5), drawing made cheaper on the Saturn (6), combined with rain, sky and brake lights (7) |
 | decisions/sky.md | D-SKY-1..2 | sky picture with clouds on the Saturn's VDP2 behind the race, box behind the top line (owner task) (1); merged (2) |
 

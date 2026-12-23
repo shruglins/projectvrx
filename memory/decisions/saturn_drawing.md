@@ -90,3 +90,19 @@ of it turning corners into view space.
   stopped at the CD player screen while another Ymir was open; the second
   booted. Not seen: lamp posts (the run did not reach them), rain, menus,
   other circuits and cameras with this disc.
+
+## D-SFD-6 - Merged to main; shared-corner meshes stay the next step (owner) (2026-12-23 11:10) - by: claude
+
+- Owner: "merge it to main, keep third point in backlog and remember it if we
+  need to do future improvements to keep 30fps target". Read as point 3 of the
+  frame-time report (https://claude.ai/artifact/3wMZhVALqiMHCC31ZQUa2o): fixed
+  meshes with shared corners. Merged without new tests (D-HUD-2).
+- Done so far: only the large scenery (vrx_props, vrx_prop_quads.c).
+- Backlog, first thing to try when a Saturn picture no longer fits in 33 ms:
+  road, fences, trees and gantry as fixed pieces with shared corners through
+  vrx_frame_point (or vrx_frame_set_cm + vrx_frame_move), skipped whole when
+  out of view. On the test mesh a polygon cost about 13 us against about 60
+  before D-SFD-1. Night light at the road's corners must keep working (D-NGT-3).
+- New scenery is always made this way.
+- Not done either, point 4 of the report: a simple far model for opponents and
+  a coarser distant road. It changes the picture a little; gain not measured.

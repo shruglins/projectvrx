@@ -1,17 +1,18 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 11:06
-Last session by: claude (faster Saturn drawing combined with main)
-FASTER SATURN DRAWING (owner task 2026-12-22, D-SFD-1..5,
+Last updated: 2026-12-23 11:10
+Last session by: claude (faster Saturn drawing merged to main)
+FASTER SATURN DRAWING (owner task 2026-12-22, D-SFD-1..6,
 decisions/saturn_drawing.md): branch saturn-faster-drawing, local main 2373071
 (scenery, night, rain, sky, brake lights) merged into it 2026-12-23. Same
 picture with less work; the second CPU draws the cars, then runs the physics,
-by day and at night. Not in main.
+by day and at night. Merged into local main by fast-forward 2026-12-23 11:10
+(owner: "merge it to main"); main NOT pushed since 2026-12-23 10:44.
 Built and green on the PC and the Saturn, 10 s of Maple Valley at night in
 Ymir: 0 late (D-SFD-5). PC: .worktrees/saturn-faster-drawing/build/vrx.exe.
 Saturn: C:/Users/admin/tools/saturn-builds/saturn-faster-drawing/vrx.cue.
-Next action: the owner's drive, then the merge on the owner's word.
-Not on GitHub: the push from the container was refused (403).
+IF THE SATURN MISSES 30 PICTURES A SECOND AGAIN (owner): first road, fences,
+trees and gantry as fixed meshes with shared corners, D-SFD-6.
 LARGE SCENERY (owner task 2026-12-22, D-SCN-1..4, decisions/scenery.md):
 stands on the test circuit, rock and mountains on Trial Mountain, village at
 Maple Valley, PC and Saturn. Branch asphalt-scenery combined with main b9a6fa3
@@ -177,5 +178,5 @@ profile you are.
    the decisions file the task cites; ROADMAP.md and the S4/S5 task docs
    hold what is done.
 2. Verify reality on main (git log, git status; PC build + ctest).
-3. Active: branch saturn-faster-drawing (top of this file). No merge or push of main without the owner's word;
+3. No active task. No merge or push of main without the owner's word;
    no extra tests when merging (D-HUD-2).
