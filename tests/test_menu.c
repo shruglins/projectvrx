@@ -95,7 +95,7 @@ VRX_TEST(menu_car_and_circuit)
     press(&m, "b");
     VRX_CHECK(m.screen == VRX_MENU_CAR && m.cursor == 1,
               "back to the car picked");
-    VRX_ASSERT(press(&m, "ara") == 1);
+    VRX_ASSERT(press(&m, "araa") == 1);
     VRX_ASSERT(m.screen == VRX_MENU_START && m.car == 1 &&
                m.circuit == VRX_CIRCUIT_OFFROAD_8);
 
@@ -110,12 +110,12 @@ VRX_TEST(menu_car_and_circuit)
               "down from the third column: Big Dukes (D-BD-2)");
     press(&m, "lll");
     VRX_CHECK(m.cursor == 2, "left from the second row: back up");
-    VRX_ASSERT(press(&m, "a") == 1);
+    VRX_ASSERT(press(&m, "aa") == 1);
     VRX_ASSERT(m.circuit == VRX_CIRCUIT_SIDEWINDER);
     vrx_menu_init(&m, 0, 0);
     press(&m, "arrrarrrrrr");
     VRX_CHECK(m.cursor == 5, "and Big Dukes, the last square");
-    VRX_ASSERT(press(&m, "a") == 1);
+    VRX_ASSERT(press(&m, "aa") == 1);
     VRX_ASSERT(m.circuit == VRX_CIRCUIT_BIG_DUKES);
 
     /* A saloon opening the circuit screen on the Sidewinder lands on a
@@ -124,19 +124,43 @@ VRX_TEST(menu_car_and_circuit)
     press(&m, "aa");
     VRX_CHECK(m.screen == VRX_MENU_CIRCUIT && m.cursor == 0,
               "cursor moved off the greyed Sidewinder");
-    press(&m, "a");
+    press(&m, "aa");
     VRX_CHECK(m.screen == VRX_MENU_START &&
               m.circuit == VRX_CIRCUIT_TEST, "picked the test circuit");
+}
+
+/* D-RAIN-6: the weather is picked after the circuit. */
+VRX_TEST(menu_weather)
+{
+    vrx_menu m;
+
+    vrx_menu_init(&m, 0, 0);
+    VRX_ASSERT(press(&m, "aara") == 0);
+    VRX_ASSERT(m.screen == VRX_MENU_WEATHER && m.cursor == VRX_WEATHER_DRY &&
+               m.circuit == VRX_CIRCUIT_OFFROAD_8);
+    press(&m, "ud");
+    VRX_ASSERT(m.cursor == VRX_WEATHER_RAIN);
+    press(&m, "b");
+    VRX_CHECK(m.screen == VRX_MENU_CIRCUIT &&
+                  m.cursor == VRX_CIRCUIT_OFFROAD_8, "back to the circuit");
+    press(&m, "a");
+    VRX_CHECK(m.cursor == VRX_WEATHER_RAIN, "the choice is kept");
+    VRX_ASSERT(press(&m, "dda") == 1);
+    VRX_ASSERT(m.screen == VRX_MENU_START && m.weather == VRX_WEATHER_HEAVY &&
+               !m.career_race);
+    vrx_menu_init(&m, 0, 0);
+    vrx_menu_set_weather(&m, VRX_WEATHER_HEAVY);
+    VRX_ASSERT(press(&m, "aaaa") == 1 && m.weather == VRX_WEATHER_HEAVY);
 }
 
 /* Every item inside the screen, squares black or yellow as the owner asked. */
 static void check_layout(int w, int h)
 {
-    static const char *const keys[3] = { "", "a", "aa" };
+    static const char *const keys[4] = { "", "a", "aa", "aaa" };
     vrx_menu_draw d[VRX_MENU_MAX_DRAW];
     int s, i, n;
 
-    for (s = 0; s < 3; s++) {
+    for (s = 0; s < 4; s++) {
         vrx_menu m;
         int frames = 0, yellow = 0;
 
@@ -155,7 +179,8 @@ static void check_layout(int w, int h)
                            d[i].color == VRX_COLOR_MENU_BLACK);
             }
         }
-        VRX_CHECK(frames == (s == 0 ? 3 : s == 1 ? 4 : 6) && yellow == 1,
+        VRX_CHECK(frames == (s == 0 ? 3 : s == 1 ? 4 : s == 2 ? 6 : 4) &&
+                      yellow == 1,
                   "four car or six circuit squares, one yellow");
     }
 }
@@ -246,6 +271,7 @@ const vrx_test_case vrx_menu_tests[] = {
     { "menu: car names", menu_names },
     { "menu: main screen", menu_main_screen },
     { "menu: car and circuit", menu_car_and_circuit },
+    { "menu: weather", menu_weather },
     { "menu: layout on the PC and the Saturn", menu_layout_pc_and_saturn },
     { "menu: track lines", menu_track_lines },
     { "menu: PC picture", menu_pc_picture },

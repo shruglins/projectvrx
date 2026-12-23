@@ -12,6 +12,7 @@
 #include "core/vrx_prof.h"
 #include "math/fx_trig.h"
 #include "math/fx_vec3.h"
+#include "world/vrx_weather.h"
 
 /* Surface grip multipliers (Q16.16), docs/track_format.md section 6.
  * Engine constants - tuning goes through code + tests (D-S3-12). */
@@ -384,7 +385,7 @@ uint16_t vrx_track_init_features(const vrx_track_cp *cps,
         fx32 m0b = cp_barrier(ext, i), m1b = cp_barrier(ext, ip1);
         /* Surface is piecewise constant per span (D-S3-15). */
         uint16_t surf = cps[i].surface;
-        fx32 fric = vrx_surface_friction[surf];
+        fx32 fric = vrx_weather_grip(surf); /* D-RAIN-2 */
 
         for (k = 0; k < VRX_TRACK_SAMPLES_PER_SPAN; k++) {
             fx32 t = (fx32)((uint32_t)k * (65536u / VRX_TRACK_SAMPLES_PER_SPAN));
@@ -746,7 +747,7 @@ int vrx_track_detect(const fx32 pos[3], int hint, vrx_track_hit *out)
             surf = VRX_SURFACE_GRASS;    /* off road until shoulders */
         }
         out->surface_type = surf;
-        out->friction = vrx_surface_friction[surf];
+        out->friction = vrx_weather_grip(surf);
         return 1;
     }
 }

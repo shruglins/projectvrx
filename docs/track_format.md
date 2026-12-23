@@ -143,6 +143,11 @@ this section.
 Dirt added in S5-8 (D-S5-23); its colour is VRX_COLOR_DIRT
 (vrx_surface_color), the others stay VRX_COLOR_ROAD + index.
 
+In rain and heavy rain (vrx_weather.h, D-RAIN-2) the road is generated with
+other multipliers: asphalt 0.70 / 0.58, grass 0.30 / 0.25, gravel 0.50 /
+0.45, kerbs 0.50 / 0.42, dirt 0.55 / 0.47, mud 0.38 / 0.32. Set the weather
+before vrx_circuit_load.
+
 Multipliers are engine constants (gameplay tuning starting points, spec
 section 9), not per-file data - tuning changes go through code + tests.
 v1 surface detection (D-S3-14): on road (|lateral offset| <= width/2) the

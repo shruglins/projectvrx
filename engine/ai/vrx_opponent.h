@@ -28,6 +28,8 @@
 /* Motion limits (D-S5-14). Tune by driving. */
 #define VRX_OPP_ACCEL      ((fx32)229376)  /* 3.5 m/s^2 */
 #define VRX_OPP_BRAKE      ((fx32)458752)  /* 7.0 m/s^2, as the line */
+#define VRX_OPP_WET_BRAKE  ((fx32)589824)  /* 9.0 m/s^2 times the grip of a wet
+                                           * road, at most (D-RAIN-3) */
 #define VRX_OPP_GRIP_MARGIN ((fx32)85197) /* 1.3: steering grip / a_lat */
 #define VRX_OPP_YAW_ACCEL  ((fx32)393216)  /* 6.0 rad/s^2 */
 #define VRX_OPP_PIVOT_YAW  ((fx32)45875)   /* 0.7 rad/s turning at rest */
