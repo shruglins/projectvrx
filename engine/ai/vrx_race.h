@@ -100,6 +100,17 @@ void vrx_race_step(vrx_race *r, const vrx_sim_input *player_input);
 void vrx_race_step_telemetry(vrx_race *r, const vrx_sim_input *player_input,
                              vrx_sim_telemetry *out);
 
+/* Two people (D-TWO-1): car 1 is driven by a person too, with the full
+ * physics of car 0. Its state is *second, the caller's, so an ordinary race
+ * is no larger; opponent[0] only mirrors it for the others to see. The two
+ * start at the back of the grid. Step such a race with vrx_race_step_two
+ * only. See vrx_two.h for the rest. */
+void vrx_race_start_two(vrx_race *r, vrx_sim_state *second, int car_count,
+                        int laps, const uint8_t *cars);
+void vrx_race_step_two(vrx_race *r, const vrx_sim_input *player_input,
+                       vrx_sim_state *second,
+                       const vrx_sim_input *second_input);
+
 /* Whole seconds left in the countdown, rounded up; 0 once running. */
 int vrx_race_countdown(const vrx_race *r);
 

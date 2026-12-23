@@ -34,11 +34,15 @@ typedef enum vrx_menu_screen {
     VRX_MENU_CAREER_END,      /* after the last race of the career */
     VRX_MENU_RACE_OVER,       /* after an arcade race (D-CRR-10) */
     VRX_MENU_WEATHER,         /* arcade, after the circuit (D-RAIN-6) */
-    VRX_MENU_OPTIONS_LIST     /* the settings (D-OPT-1) */
+    VRX_MENU_OPTIONS_LIST,    /* the settings (D-OPT-1) */
+    /* Two players (D-TWO-2), vrx_menu_two.c. */
+    VRX_MENU_CAR_2,     /* the second player's car */
+    VRX_MENU_TWO_RESULT /* after their race */
 } vrx_menu_screen;
 
 enum {
     VRX_MENU_ARCADE = 0,
+    VRX_MENU_TWO_PLAYERS, /* only with vrx_menu_set_two_players */
     VRX_MENU_CAREER,  /* only with vrx_menu_set_career */
     VRX_MENU_OPTIONS, /* only with vrx_menu_set_options */
     VRX_MENU_MAIN_ITEMS,
@@ -85,6 +89,13 @@ typedef struct vrx_menu {
     uint8_t has_replay;   /* WATCH REPLAY is offered */
     int replay;           /* on VRX_MENU_START: 1 = show the replay of the
                            * last race instead of starting one */
+    /* Two players (D-TWO-2). */
+    uint8_t two_works;    /* this machine has the mode */
+    uint8_t two_players;  /* on VRX_MENU_START: 1 = their race, `car` and
+                           * `car2` against each other */
+    uint8_t place2;       /* the second player's place; `place` is the
+                           * first's */
+    int car2;
     char text[16][40];    /* the words of the last layout */
 } vrx_menu;
 
@@ -101,6 +112,13 @@ void vrx_menu_set_career(vrx_menu *menu, vrx_career *career);
  * setting is shown but cannot be changed. */
 void vrx_menu_set_options(vrx_menu *menu, vrx_options *options,
                           int high_res_works);
+
+/* Make 2 PLAYERS available, after vrx_menu_init, with the second player's
+ * car shown first. */
+void vrx_menu_set_two_players(vrx_menu *menu, int car2);
+
+/* Open on the result of a race of two players: their places, of `cars`. */
+void vrx_menu_two_result(vrx_menu *menu, int place1, int place2, int cars);
 
 /* The weather shown first, after vrx_menu_init (which starts with dry). */
 void vrx_menu_set_weather(vrx_menu *menu, int weather);

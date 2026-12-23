@@ -37,4 +37,9 @@ int vrx_menu_career_update(vrx_menu *menu, const vrx_menu_input *in);
 void vrx_menu_career_layout(vrx_menu *menu, vrx_menu_builder *b, int w,
                             int h, int u);
 
+/* The two players' own screens (vrx_menu_two.c). */
+int vrx_menu_two_update(vrx_menu *menu, const vrx_menu_input *in);
+void vrx_menu_two_layout(vrx_menu *menu, vrx_menu_builder *b, int w, int h,
+                         int u);
+
 #endif /* VRX_GRAPHICS_VRX_MENU_BUILD_H */

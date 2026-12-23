@@ -217,7 +217,7 @@ static void check_layout(int w, int h)
                            d[i].color == VRX_COLOR_MENU_BLACK);
             }
         }
-        VRX_CHECK(frames == (s == 0   ? 3
+        VRX_CHECK(frames == (s == 0   ? VRX_MENU_MAIN_ITEMS
                              : s == 1 ? 4
                              : s == 2 ? 6
                              : s == 3 ? 2

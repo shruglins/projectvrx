@@ -23,7 +23,7 @@
 #define CAR_SIZE       ((fx32)(46 * 65536 / 10)) /* m across in the square */
 
 static const char *const g_main_label[VRX_MENU_MAIN_ITEMS] = {
-    "ARCADE", "CAREER", "OPTIONS"
+    "ARCADE", "2 PLAYERS", "CAREER", "OPTIONS"
 };
 
 void vrx_menu_init(vrx_menu *menu, int car, int circuit)
@@ -79,12 +79,19 @@ static int can_pick(const vrx_menu *menu, int screen, int index)
     if (screen == VRX_MENU_MAIN && index == VRX_MENU_CAREER) {
         return menu->career != NULL; /* D-CRR-4 */
     }
+    if (screen == VRX_MENU_MAIN && index == VRX_MENU_TWO_PLAYERS) {
+        return menu->two_works; /* D-TWO-2 */
+    }
     if (screen == VRX_MENU_MAIN && index == VRX_MENU_OPTIONS) {
         return menu->options != NULL; /* D-OPT-1 */
     }
     return vrx_menu_enabled(screen, index) &&
            (screen != VRX_MENU_CIRCUIT ||
-            vrx_circuit_allows_car(vrx_menu_slot_circuit(index), menu->car));
+            (vrx_circuit_allows_car(vrx_menu_slot_circuit(index),
+                                    menu->car) &&
+             (!menu->two_players ||
+              vrx_circuit_allows_car(vrx_menu_slot_circuit(index),
+                                     menu->car2))));
 }
 
 /* The next enabled item from the cursor in direction `step` (+1 or -1),
@@ -146,6 +153,10 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
     if (menu->screen == VRX_MENU_START) {
         return 1;
     }
+    if (menu->screen == VRX_MENU_CAR_2 ||
+        menu->screen == VRX_MENU_TWO_RESULT) {
+        return vrx_menu_two_update(menu, in);
+    }
     if (menu->screen > VRX_MENU_START) {
         return vrx_menu_career_update(menu, in);
     }
@@ -169,6 +180,7 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
         menu->accepted = 1;
         switch (menu->screen) {
         case VRX_MENU_MAIN:
+            menu->two_players = menu->cursor == VRX_MENU_TWO_PLAYERS;
             if (menu->cursor == VRX_MENU_CAREER) {
                 vrx_menu_career_enter(menu);
             } else if (menu->cursor == VRX_MENU_OPTIONS) {
@@ -179,6 +191,10 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
             break;
         case VRX_MENU_CAR:
             menu->car = vrx_menu_slot_car(menu->cursor);
+            if (menu->two_players) {
+                vrx_menu_go(menu, VRX_MENU_CAR_2, menu->car2);
+                break;
+            }
             vrx_menu_go(menu, VRX_MENU_CIRCUIT,
                can_pick(menu, VRX_MENU_CIRCUIT, menu->circuit)
                    ? menu->circuit
@@ -207,9 +223,15 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
         menu->frames = 0;
     } else if (in->back) {
         if (menu->screen == VRX_MENU_CAR) {
-            vrx_menu_go(menu, VRX_MENU_MAIN, VRX_MENU_ARCADE);
+            vrx_menu_go(menu, VRX_MENU_MAIN, menu->two_players
+                                                 ? VRX_MENU_TWO_PLAYERS
+                                                 : VRX_MENU_ARCADE);
         } else if (menu->screen == VRX_MENU_CIRCUIT) {
-            vrx_menu_go(menu, VRX_MENU_CAR, menu->car);
+            if (menu->two_players) {
+                vrx_menu_go(menu, VRX_MENU_CAR_2, menu->car2);
+            } else {
+                vrx_menu_go(menu, VRX_MENU_CAR, menu->car);
+            }
         } else if (menu->screen == VRX_MENU_TIME) {
             vrx_menu_go(menu, VRX_MENU_CIRCUIT, menu->circuit);
         }
@@ -290,20 +312,26 @@ static void layout_main(const vrx_menu *menu, builder *b, int w, int h,
     static const char title[] = "PROJECT VRX";
     int tw = vrx_menu_text_width(title, 3 * u);
     int bw = w * 2 / 5, bh = 7 * 2 * u + 8 * u;
+    /* Any number of items between the title and the keys. */
+    int first = h * 34 / 100;
+    int pitch = (h - 20 * u - first) / VRX_MENU_MAIN_ITEMS;
     int i;
+
+    pitch = pitch > bh + 6 * u ? bh + 6 * u : pitch;
+    bh = pitch < bh + 2 * u ? pitch - 2 * u : bh;
 
     vrx_menu_text(b, w / 2, h * 16 / 100, 3 * u, VRX_COLOR_MENU_TEXT, title);
     vrx_menu_add(b, VRX_MENU_FILL, VRX_COLOR_MENU_YELLOW, (w - tw) / 2,
         h * 16 / 100 + 7 * 3 * u + 3 * u, tw, 2 * u);
     for (i = 0; i < VRX_MENU_MAIN_ITEMS; i++) {
-        int y = h * 42 / 100 + i * (bh + 6 * u);
+        int y = first + i * pitch;
         int selected = i == menu->cursor;
         int enabled = can_pick(menu, VRX_MENU_MAIN, i);
 
         vrx_menu_add(b, VRX_MENU_FILL, VRX_COLOR_MENU_PANEL, (w - bw) / 2, y, bw, bh);
         vrx_menu_frame(b, selected ? VRX_COLOR_MENU_YELLOW : VRX_COLOR_MENU_BLACK,
               (w - bw) / 2, y, bw, bh, 2 * u);
-        vrx_menu_text(b, w / 2, y + 4 * u, 2 * u,
+        vrx_menu_text(b, w / 2, y + (bh - 14 * u) / 2, 2 * u,
              selected  ? VRX_COLOR_MENU_YELLOW
              : enabled ? VRX_COLOR_MENU_TEXT
                        : VRX_COLOR_MENU_DIM,
@@ -319,7 +347,8 @@ static void layout_slots(const vrx_menu *menu, builder *b, int w, int h,
                          int u)
 {
     int gap = w / 24;
-    int car_screen = menu->screen == VRX_MENU_CAR;
+    int car_screen = menu->screen == VRX_MENU_CAR ||
+                     menu->screen == VRX_MENU_CAR_2;
     int n = car_screen ? VRX_MENU_CAR_SLOTS : VRX_MENU_SLOTS;
     int columns = car_screen ? n : VRX_MENU_COLUMNS;
     int side = (w - (columns + 1) * gap) / columns;
@@ -335,7 +364,11 @@ static void layout_slots(const vrx_menu *menu, builder *b, int w, int h,
     pitch = car_screen ? side + gap : (w - gap) / columns;
     vrx_menu_text(b, w / 2, h * 10 / 100, 2 * u, VRX_COLOR_MENU_TEXT,
          car_screen ? "SELECT CAR" : "SELECT CIRCUIT");
-    vrx_menu_text(b, w / 2, h * 10 / 100 - 10 * u, u, VRX_COLOR_MENU_DIM, "ARCADE");
+    vrx_menu_text(b, w / 2, h * 10 / 100 - 10 * u, u, VRX_COLOR_MENU_DIM,
+         !menu->two_players                 ? "ARCADE"
+         : menu->screen == VRX_MENU_CAR     ? "PLAYER 1"
+         : menu->screen == VRX_MENU_CAR_2   ? "PLAYER 2"
+                                            : "2 PLAYERS");
     for (i = 0; i < n; i++) {
         int row = i / columns;
         int in_row = n - row * columns < columns ? n - row * columns
@@ -446,11 +479,15 @@ int vrx_menu_layout(vrx_menu *menu, int width, int height,
         layout_main(menu, &b, width, height, u);
         break;
     case VRX_MENU_CAR:
+    case VRX_MENU_CAR_2:
     case VRX_MENU_CIRCUIT:
         layout_slots(menu, &b, width, height, u);
         break;
     case VRX_MENU_TIME:
         layout_time(menu, &b, width, height, u);
+        break;
+    case VRX_MENU_TWO_RESULT:
+        vrx_menu_two_layout(menu, &b, width, height, u);
         break;
     default:
         if (menu->screen > VRX_MENU_START) {

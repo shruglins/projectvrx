@@ -74,6 +74,7 @@ ENGINE_SRCS := \
 	engine/graphics/vrx_overview_fx.c \
 	engine/graphics/vrx_menu.c \
 	engine/graphics/vrx_menu_career.c \
+	engine/graphics/vrx_menu_two.c \
 	engine/graphics/vrx_pause.c \
 	engine/graphics/vrx_hud_panel.c \
 	engine/graphics/vrx_hud_digits.c \

@@ -21,7 +21,9 @@
  * standstill selects reverse (D-CRR-8). WATCH REPLAY on the result shows the
  * race again from cameras round the circuit; Enter or Backspace ends it
  * (D-CRR-13). The menus also pick the weather; the arguments "rain" and
- * "heavy" start in it (D-RAIN-6). The accumulator-based
+ * "heavy" start in it (D-RAIN-6). 2 PLAYERS in the menus, or "--two-players"
+ * with "--no-menu", is a race on a split screen: player 1 W A S D, player 2
+ * the arrows (pc_split.h, D-TWO-1..3). The accumulator-based
  * fixed-timestep loop is unchanged (spec section 7):
  * ticks_due = floor(elapsed_us * 3 / 50000), catch-up
  * capped at MAX_TICKS_PER_FRAME per iteration so one slow frame cannot
@@ -77,6 +79,7 @@
 #include "graphics/vrx_pause.h"
 #include "pc_career.h"
 #include "pc_sound.h"
+#include "pc_split.h"
 #include "pc_render.h" /* S3a: SDL2 present glue (D-S3-7: _WIN32 only) */
 #endif
 
@@ -675,6 +678,21 @@ static int night_from_args(int argc, char **argv)
 static int g_night; /* picked last; load_circuit applies it */
 
 #ifdef _WIN32
+/* "--two-players" (D-TWO-3), with "--no-menu". */
+static int two_from_args(int argc, char **argv)
+{
+    int i;
+
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--two-players") == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+#endif
+
+#ifdef _WIN32
 /* Career mode (D-CRR-4): the saved career, and whether the race being
  * driven is its next one. */
 static vrx_career g_career;
@@ -689,14 +707,32 @@ static void career_store(void)
 }
 
 /* What the menus open on. */
-enum { MENU_MAIN, MENU_RESULT, MENU_RACE_OVER };
+enum { MENU_MAIN, MENU_RESULT, MENU_RACE_OVER, MENU_TWO_RESULT };
+
+/* Two players (D-TWO-3): the race last picked and its places. */
+static pc_split g_split = { .car = { VRX_CAR_BMW_323CI, VRX_CAR_FORD_FOCUS } };
+
+static void load_circuit(int id);
+
+/* Their race on g_split's circuit; PC_SPLIT_*. */
+static int run_split(void)
+{
+    g_replaying = 0;
+    g_career_race = 0;
+    load_circuit(g_split.circuit);
+    g_split.fb = g_render_fb;
+    g_split.sound = &g_sound;
+    g_split.now_us = pc_now_us;
+    music_start();
+    return pc_split_race(&g_split);
+}
 
 /* The pre-race menus (D-MENU-1..3), 60 pictures a second, until a race is
  * picked: then *car, *circuit and g_career_race hold it and it returns 1; or
  * the replay of the last race: then g_replaying is 1 and those stay.
  * `open`: MENU_RESULT for the result of the career race just counted,
  * MENU_RACE_OVER after an arcade race. Esc, Q or closing the window returns
- * 0. */
+ * 0. A race of two players is driven in here: the menus come back after it. */
 static int run_menu(int *car, int *circuit, int open)
 {
     static vrx_options options;
@@ -705,6 +741,7 @@ static int run_menu(int *car, int *circuit, int open)
     pc_keys keys;
     int64_t next = pc_now_us();
 
+menus:
     pc_music_stop();
     vrx_night_set(0);
     vrx_menu_init(&menu, *car, *circuit);
@@ -712,12 +749,18 @@ static int run_menu(int *car, int *circuit, int open)
     vrx_menu_set_weather(&menu, g_weather);
     vrx_menu_set_career(&menu, &g_career);
     vrx_menu_set_options(&menu, &options, 0); /* nothing to set on the PC */
+    vrx_menu_set_two_players(&menu, g_split.car[1]);
     if (open == MENU_RESULT) {
         vrx_menu_career_result(&menu);
     } else if (open == MENU_RACE_OVER) {
         vrx_menu_race_over(&menu, g_last_place, g_last_cars);
+    } else if (open == MENU_TWO_RESULT) {
+        menu.car = g_split.car[0];
+        menu.circuit = g_split.circuit;
+        vrx_menu_two_result(&menu, g_split.place[0], g_split.place[1],
+                            g_split.cars);
     }
-    vrx_menu_set_replay(&menu, open != MENU_MAIN);
+    vrx_menu_set_replay(&menu, open == MENU_RESULT || open == MENU_RACE_OVER);
     saved = menu.career_changes;
     for (;;) {
         int64_t wait;
@@ -749,6 +792,21 @@ static int run_menu(int *car, int *circuit, int open)
         } else {
             next = pc_now_us();
         }
+    }
+    if (menu.two_players) {
+        int end;
+
+        g_split.car[0] = menu.car;
+        g_split.car[1] = menu.car2;
+        g_split.circuit = menu.circuit;
+        g_night = menu.night;
+        g_weather = menu.weather;
+        end = run_split();
+        if (end == PC_SPLIT_CLOSE) {
+            return 0;
+        }
+        open = end == PC_SPLIT_DONE ? MENU_TWO_RESULT : MENU_MAIN;
+        goto menus;
     }
     g_replaying = menu.replay;
     if (!g_replaying) {
@@ -973,6 +1031,21 @@ int main(int argc, char **argv)
     if (night_from_args(argc, argv)) {
         g_night = 1;
     }
+#ifdef _WIN32
+    if (have_window && !menus && two_from_args(argc, argv)) {
+        g_split.car[0] = g_car_model;
+        g_split.circuit = circuit;
+        while (run_split() == PC_SPLIT_DONE) {
+            printf("two players: P%d and P%d\n", g_split.place[0],
+                   g_split.place[1]);
+        }
+        vrx_render_shutdown();
+        pc_sound_shutdown();
+        pc_render_shutdown();
+        pc_kb_done();
+        return 0;
+    }
+#endif
     load_circuit(circuit);
     /* buggy-5 (D-BUG-5): a car the circuit allows (Sidewinder: buggy) */
     g_car_model = vrx_circuit_car_for(circuit, g_car_model,

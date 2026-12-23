@@ -45,6 +45,7 @@ add_library(vrx_core
   engine/ai/vrx_opponent.c
   engine/ai/vrx_race.c
   engine/ai/vrx_replay.c
+  engine/ai/vrx_two.c
   engine/career/vrx_career.c
   engine/core/vrx_options.c
 )
@@ -85,6 +86,7 @@ add_library(vrx_render
   engine/graphics/vrx_debug_view.c
   engine/graphics/vrx_menu.c
   engine/graphics/vrx_menu_career.c
+  engine/graphics/vrx_menu_two.c
   engine/graphics/vrx_pause.c
   engine/graphics/vrx_menu_render.c
 )
@@ -132,7 +134,8 @@ if(WIN32)
   set(SDL_STATIC OFF CACHE BOOL "" FORCE)
   FetchContent_MakeAvailable(sdl2)
   target_sources(vrx PRIVATE platforms/pc/pc_render.c platforms/pc/pc_sound.c
-                             platforms/pc/pc_song.c platforms/pc/pc_career.c)
+                             platforms/pc/pc_song.c platforms/pc/pc_career.c
+                             platforms/pc/pc_split.c)
   target_link_libraries(vrx PRIVATE SDL2::SDL2 ole32)
   # The race songs beside the game, where it looks for them (D-CRR-12).
   add_custom_command(TARGET vrx POST_BUILD
@@ -180,6 +183,7 @@ add_executable(vrx_tests
   tests/test_tune.c
   tests/test_career.c
   tests/test_replay.c
+  tests/test_two.c
   tests/test_night.c
   tests/test_weather.c
   tests/fp_ref.c
