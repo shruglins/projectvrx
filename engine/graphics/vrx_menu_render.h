@@ -14,4 +14,8 @@
  * VRX_RENDER_HEIGHT framebuffer. */
 void vrx_menu_render(vrx_menu *menu, uint8_t *framebuffer_rgb);
 
+/* The same for any `count` items (the podium, D-SHOW-3). */
+void vrx_menu_render_items(const vrx_menu_draw *items, int count,
+                           uint8_t *framebuffer_rgb);
+
 #endif /* VRX_GRAPHICS_VRX_MENU_RENDER_H */

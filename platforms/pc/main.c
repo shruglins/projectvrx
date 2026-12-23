@@ -21,7 +21,9 @@
  * standstill selects reverse (D-CRR-8). WATCH REPLAY on the result shows the
  * race again from cameras round the circuit; Enter or Backspace ends it
  * (D-CRR-13). The menus also pick the weather; the arguments "rain" and
- * "heavy" start in it (D-RAIN-6). The accumulator-based
+ * "heavy" start in it (D-RAIN-6). An intro and a title screen come before the
+ * menus, a demo race after 25 s without a key ("--demo" starts with it), and
+ * a podium after a finished race (D-SHOW-1..3). The accumulator-based
  * fixed-timestep loop is unchanged (spec section 7):
  * ticks_due = floor(elapsed_us * 3 / 50000), catch-up
  * capped at MAX_TICKS_PER_FRAME per iteration so one slow frame cannot
@@ -75,7 +77,9 @@
 #include "career/vrx_career.h"
 #include "graphics/vrx_overlay.h"
 #include "graphics/vrx_pause.h"
+#include "graphics/vrx_show.h"
 #include "pc_career.h"
+#include "pc_show.h"
 #include "pc_sound.h"
 #include "pc_render.h" /* S3a: SDL2 present glue (D-S3-7: _WIN32 only) */
 #endif
@@ -688,6 +692,30 @@ static void career_store(void)
     }
 }
 
+static int show_poll(vrx_menu_input *menu)
+{
+    pc_keys keys;
+
+    pc_keys_poll(&keys);
+    *menu = keys.menu;
+    return keys.quit;
+}
+
+static const pc_show_host g_show = { show_poll, pc_now_us, g_render_fb };
+
+/* "--demo": the demo race first (D-SHOW-2). */
+static int demo_from_args(int argc, char **argv)
+{
+    int i;
+
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--demo") == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* What the menus open on. */
 enum { MENU_MAIN, MENU_RESULT, MENU_RACE_OVER };
 
@@ -701,7 +729,7 @@ static int run_menu(int *car, int *circuit, int open)
 {
     static vrx_options options;
     vrx_menu menu;
-    uint32_t saved;
+    uint32_t saved, idle = 0;
     pc_keys keys;
     int64_t next = pc_now_us();
 
@@ -739,6 +767,14 @@ static int run_menu(int *car, int *circuit, int open)
             if (picked) {
                 break;
             }
+        }
+        if (vrx_show_idle(&idle, pc_show_any_key() ||
+                                     menu.screen != VRX_MENU_MAIN)) {
+            /* The demo, then the title screen (D-SHOW-2). */
+            if (!pc_show_demo(&g_show) || !pc_show_title(&g_show)) {
+                return 0;
+            }
+            next = pc_now_us();
         }
         vrx_menu_render(&menu, g_render_fb);
         pc_render_present(g_render_fb);
@@ -957,7 +993,10 @@ int main(int argc, char **argv)
      * and the circuit. */
     (void)pc_career_load(&g_career);
     menus = have_window && menu_from_args(argc, argv);
-    if (menus && !run_menu(&g_car_model, &circuit, MENU_MAIN)) {
+    if (menus && !((demo_from_args(argc, argv)
+                        ? pc_show_demo(&g_show) && pc_show_title(&g_show)
+                        : pc_show_intro(&g_show)) &&
+                   run_menu(&g_car_model, &circuit, MENU_MAIN))) {
         vrx_render_shutdown();
         pc_sound_shutdown();
         pc_render_shutdown();
@@ -1078,7 +1117,8 @@ int main(int argc, char **argv)
                 g_last_cars = race->car_count;
                 vrx_sound_silence(&g_sound);
                 pc_sound_update(&g_sound);
-                if (!run_menu(&g_car_model, &circuit, after)) {
+                if ((over && !give_up && !pc_show_podium(&g_show, race)) ||
+                    !run_menu(&g_car_model, &circuit, after)) {
                     break;
                 }
                 load_circuit(circuit);

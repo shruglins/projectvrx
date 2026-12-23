@@ -95,7 +95,15 @@ static void track(uint8_t *fb, const vrx_menu_draw *d)
 void vrx_menu_render(vrx_menu *menu, uint8_t *fb)
 {
     vrx_menu_draw items[VRX_MENU_MAX_DRAW];
-    int n = vrx_menu_layout(menu, VRX_RENDER_WIDTH, VRX_RENDER_HEIGHT, items);
+
+    vrx_menu_render_items(items,
+                          vrx_menu_layout(menu, VRX_RENDER_WIDTH,
+                                          VRX_RENDER_HEIGHT, items),
+                          fb);
+}
+
+void vrx_menu_render_items(const vrx_menu_draw *items, int n, uint8_t *fb)
+{
     int i;
 
     vrx_render_set_opponents(NULL, 0);

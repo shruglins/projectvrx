@@ -87,6 +87,7 @@ add_library(vrx_render
   engine/graphics/vrx_menu_career.c
   engine/graphics/vrx_pause.c
   engine/graphics/vrx_menu_render.c
+  engine/graphics/vrx_show.c
 )
 target_include_directories(vrx_render PUBLIC engine)
 target_include_directories(vrx_render PRIVATE third_party/small3dlib)
@@ -132,7 +133,8 @@ if(WIN32)
   set(SDL_STATIC OFF CACHE BOOL "" FORCE)
   FetchContent_MakeAvailable(sdl2)
   target_sources(vrx PRIVATE platforms/pc/pc_render.c platforms/pc/pc_sound.c
-                             platforms/pc/pc_song.c platforms/pc/pc_career.c)
+                             platforms/pc/pc_song.c platforms/pc/pc_career.c
+                             platforms/pc/pc_show.c)
   target_link_libraries(vrx PRIVATE SDL2::SDL2 ole32)
   # The race songs beside the game, where it looks for them (D-CRR-12).
   add_custom_command(TARGET vrx POST_BUILD
@@ -182,6 +184,7 @@ add_executable(vrx_tests
   tests/test_replay.c
   tests/test_night.c
   tests/test_weather.c
+  tests/test_show.c
   tests/fp_ref.c
 )
 target_compile_options(vrx_tests PRIVATE -Wall -Wextra -Werror)
