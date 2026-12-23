@@ -43,7 +43,7 @@ ROADMAP.md and docs/physics.md - do not re-litigate them.
 | decisions/night.md | D-NGT-1..7 | night races on the asphalt circuits: what and how dark (1), shared light, PC per pixel (2), Saturn Gouraud (3), lamps and stars (4), menu and arguments (5), drawing made cheaper on the Saturn (6), combined with rain, sky and brake lights (7) |
 | decisions/sky.md | D-SKY-1..2 | sky picture with clouds on the Saturn's VDP2 behind the race, box behind the top line (owner task) (1); merged (2) |
 | decisions/pause.md | D-PAU-1 | pause menu in the race: continue, restart, quit (owner task) |
-| decisions/options.md | D-OPT-1..2 | options menu and its save (owner task) (1); high-res Saturn races, 704x480 (2) |
+| decisions/options.md | D-OPT-1..3 | options menu and its save (owner task) (1); high-res Saturn races, 704x480 (2); list of the race controls (3) |
 
 Reading rule (PROTOCOL.md): read this index, then open only the
 decisions/ file(s) the current task cites. If a code comment cites a D-id

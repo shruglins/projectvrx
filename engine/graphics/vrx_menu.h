@@ -34,7 +34,8 @@ typedef enum vrx_menu_screen {
     VRX_MENU_CAREER_END,      /* after the last race of the career */
     VRX_MENU_RACE_OVER,       /* after an arcade race (D-CRR-10) */
     VRX_MENU_WEATHER,         /* arcade, after the circuit (D-RAIN-6) */
-    VRX_MENU_OPTIONS_LIST     /* the settings (D-OPT-1) */
+    VRX_MENU_OPTIONS_LIST,    /* the settings (D-OPT-1) */
+    VRX_MENU_CONTROLS         /* what each key or button does (D-OPT-3) */
 } vrx_menu_screen;
 
 enum {
@@ -75,7 +76,7 @@ typedef struct vrx_menu {
     uint32_t career_changes; /* counts changes of *career: save it then */
     /* Options (D-OPT-1). */
     vrx_options *options; /* the backend's; NULL = OPTIONS greyed out */
-    int high_res_works;   /* this machine has the high-res setting */
+    int saturn;           /* 1 = Saturn: high-res works, pad in CONTROLS */
     uint32_t option_changes; /* counts changes of *options: save it then */
     uint8_t new_category, new_car; /* of the career being created */
     uint32_t clock, chance; /* updates so far, and a number made of when the
@@ -97,10 +98,10 @@ void vrx_menu_init(vrx_menu *menu, int car, int circuit);
 void vrx_menu_set_career(vrx_menu *menu, vrx_career *career);
 
 /* Make OPTIONS available, after vrx_menu_init. The menu changes *options,
- * which stays the backend's. high_res_works: 0 on the PC, where the high-res
- * setting is shown but cannot be changed. */
+ * which stays the backend's. saturn: 0 on the PC, where the high-res setting
+ * is shown but cannot be changed, and CONTROLS lists the keyboard. */
 void vrx_menu_set_options(vrx_menu *menu, vrx_options *options,
-                          int high_res_works);
+                          int saturn);
 
 /* The weather shown first, after vrx_menu_init (which starts with dry). */
 void vrx_menu_set_weather(vrx_menu *menu, int weather);

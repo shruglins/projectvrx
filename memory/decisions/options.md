@@ -40,3 +40,15 @@ Branch options-menu, on top of pause-menu 3233851 (not merged itself).
 - Not checked: changing the setting with a pad, the save on the disc, the
   pause menu in high-res, the other circuits, a real Saturn, and frame rate
   beyond those seconds.
+
+## D-OPT-3 - List of the race controls - 2026-12-23 17:32 - by: owner (what), claude (how)
+
+- Owner: "in options menu there should be a menu to check each key/pad and
+  what action does it do when racing, simple, a list will be enough, no need
+  to have different schemes, just a viewer".
+- OPTIONS has CONTROLS between HIGH-RES and BACK. The PC lists its keyboard,
+  the Saturn its pad (`vrx_menu.saturn`, before `high_res_works`). Select or
+  back returns to the options.
+- The lists are `g_keyboard` and `g_pad` in `vrx_menu_career.c`, written by
+  hand from `pc_keys_poll` (PC) and `pad_read` (Saturn): change both together.
+- (ARCADE) marks what a career race ignores.

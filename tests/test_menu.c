@@ -347,6 +347,7 @@ VRX_TEST(menu_options)
     uint8_t bytes[VRX_OPTIONS_SAVE_BYTES];
     vrx_menu_draw items[VRX_MENU_MAX_DRAW];
     vrx_menu m;
+    int saturn;
 
     vrx_options_init(&o);
     VRX_ASSERT(o.high_res == 0);
@@ -362,7 +363,7 @@ VRX_TEST(menu_options)
     VRX_ASSERT(o.high_res == 1);
     VRX_CHECK(vrx_menu_layout(&m, 352, 240, items) < VRX_MENU_MAX_DRAW,
               "the screen fits the list");
-    press(&m, "dl");
+    press(&m, "ddl");
     VRX_CHECK(m.screen == VRX_MENU_OPTIONS_LIST && m.option_changes == 3,
               "left and right do nothing on BACK");
     press(&m, "a");
@@ -374,6 +375,43 @@ VRX_TEST(menu_options)
     press(&m, "aa");
     VRX_CHECK(o.high_res == 1 && m.option_changes == 3 && !m.accepted,
               "cannot be changed where it does nothing");
+
+    /* CONTROLS: the keyboard here, the pad on the Saturn (D-OPT-3). */
+    for (saturn = 0; saturn < 2; saturn++) {
+        static const int size[3][2] = { { VRX_RENDER_WIDTH, VRX_RENDER_HEIGHT },
+                                        { 352, 240 }, { 320, 224 } };
+        int s, i, n, starts = 0;
+
+        vrx_menu_init(&m, 0, 0);
+        vrx_menu_set_options(&m, &o, saturn);
+        press(&m, "dadlr");
+        VRX_CHECK(m.screen == VRX_MENU_OPTIONS_LIST && o.high_res == 1,
+                  "left and right do nothing on CONTROLS");
+        press(&m, "a");
+        VRX_ASSERT(m.screen == VRX_MENU_CONTROLS && m.accepted);
+        press(&m, "udlr");
+        VRX_ASSERT(m.screen == VRX_MENU_CONTROLS);
+        for (s = 0; s < 3; s++) {
+            n = vrx_menu_layout(&m, size[s][0], size[s][1], items);
+            VRX_ASSERT(n < VRX_MENU_MAX_DRAW);
+            for (i = 0; i < n; i++) {
+                VRX_CHECK(items[i].x >= 0 && items[i].y >= 0 &&
+                              items[i].x + items[i].w <= size[s][0] &&
+                              items[i].y + items[i].h <= size[s][1],
+                          "the list fits the screen");
+                starts += items[i].kind == VRX_MENU_TEXT &&
+                          strcmp(items[i].text, "START") == 0;
+            }
+        }
+        VRX_CHECK(starts == (saturn ? 3 : 0), "START is on the pad only");
+        press(&m, "b");
+        VRX_ASSERT(m.screen == VRX_MENU_OPTIONS_LIST);
+        press(&m, "aa");
+        VRX_CHECK(m.screen == VRX_MENU_OPTIONS_LIST,
+                  "back and select both return to the options");
+        press(&m, "da");
+        VRX_CHECK(m.screen == VRX_MENU_MAIN, "with CONTROLS selected");
+    }
 
     vrx_options_save(&o, bytes);
     vrx_options_init(&loaded);

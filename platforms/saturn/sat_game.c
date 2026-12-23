@@ -1756,6 +1756,12 @@ void sat_game_run_menu(int screen, int car, int circuit)
         script[n++] = 'a';
         script[n++] = 'a';
         screen = 0;
+    } else if (screen == 5) { /* the options' list of controls (D-OPT-3) */
+        script[n++] = 'd';
+        script[n++] = 'a';
+        script[n++] = 'd';
+        script[n++] = 'a';
+        screen = 0;
     }
     if (screen >= 1) {
         script[n++] = 'a'; /* ARCADE */
