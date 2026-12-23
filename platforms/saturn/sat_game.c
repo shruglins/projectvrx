@@ -30,6 +30,7 @@
 #include "sat_check.h"
 #include "sat_host.h"
 #include "sat_hud.h"
+#include "sat_irq.h"
 #include "sat_lwram.h"
 #include "sat_menu.h"
 #include "sat_rain.h"
@@ -205,23 +206,33 @@ static vrx_sim_state g_extra[MAX_EXTRA_CARS];
 static vrx_car_spin g_extra_spin[MAX_EXTRA_CARS];
 static int g_extra_count;
 
-static void on_blank_in(void *work)
+static SAT_IRQ_BODY void blank_in(void)
 {
-    (void)work;
     g_blanks++;
     sat_rain_blank();
     sat_video_blank_in();
 }
 
-static volatile bool g_pad_hold; /* no pad requests: career_store */
-
-static void on_blank_out(void *work)
+static void on_blank_in(void *work)
 {
     (void)work;
+    sat_irq_run(blank_in);
+}
+
+static volatile bool g_pad_hold; /* no pad requests: career_store */
+
+static SAT_IRQ_BODY void blank_out(void)
+{
     sat_video_blank_out();
     if (!g_pad_hold) {
         smpc_peripheral_intback_issue();
     }
+}
+
+static void on_blank_out(void *work)
+{
+    (void)work;
+    sat_irq_run(blank_out);
 }
 
 static void pad_read(pad_state *out)
