@@ -60,3 +60,8 @@ exist in Saturn. add them in Saturn". Branch saturn-race-hud, worktree
 - The whole-circuit cameras are as before: the rev bars touch the road at the
   bottom right on Trial Mountain.
 - A lap over 9:59.99 shows 9:59.99.
+- Built on the owner's PC (2026-12-23 15:23, by: claude), main 297e7bd merged in, no
+  code fixes: ctest 1/1, 8 s launch, clean Saturn build with 16,684 bytes of
+  high work RAM free (23,820 with the options menu, D-OPT-2), 8 s race start
+  on Trial Mountain in Ymir. Before the first lap the dashes and the colon of
+  the large time touch and look a little like a plus sign.

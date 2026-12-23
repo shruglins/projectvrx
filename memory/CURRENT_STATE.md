@@ -1,7 +1,14 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 13:55
-Last session by: claude (red race fix, branch saturn-high-res-red-fix)
+Last updated: 2026-12-23 15:23
+Last session by: claude (arcade HUD built, branch arcade-hud)
+ARCADE HUD (owner task 2026-12-23, D-HUD-3, decisions/hud.md): branch
+arcade-hud f90dfef, local main 297e7bd merged in (176b7db). Not merged into
+main, not pushed. PC build + ctest + 8 s launch green, clean Saturn build
+16,684 bytes of high work RAM free, 8 s race start seen in Ymir at 352x240.
+Not looked at: high-res, career damage line, red upshift, a running lap time.
+PC: .worktrees/arcade-hud/build/vrx.exe. Saturn:
+C:/Users/admin/tools/saturn-builds/arcade-hud/vrx.cue.
 RED RACE IN HIGH-RES (owner report 2026-12-23, D-OPT-3, decisions/options.md):
 branch saturn-high-res-red-fix ca1e9d5, merged into local main by fast-forward
 2026-12-23 13:55 (owner: "merge to main"); main not pushed since edde2c4
@@ -197,6 +204,7 @@ Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
 ## Next action
+Arcade HUD: the owner's look at both builds, then merge on the owner's word.
 No active task (the main
 checkout is on that branch). The owner tried high-res in the emulator and had it merged;
 open checks: D-OPT-2, D-PAU-1.
