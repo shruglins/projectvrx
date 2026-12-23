@@ -40,3 +40,27 @@ Branch options-menu, on top of pause-menu 3233851 (not merged itself).
 - Not checked: changing the setting with a pad, the save on the disc, the
   pause menu in high-res, the other circuits, a real Saturn, and frame rate
   beyond those seconds.
+
+## D-OPT-3 - Red race in high-res: interrupts must keep MACH and MACL - 2026-12-23 2026-12-23 13:13 - by: claude
+
+- Owner: "during a race every quad turned red except for those which are
+  usually drawn in white" (options-menu disc in Ymir, high-res, dry, day).
+- Read from the running Ymir's memory: g_code (sat_video.c, colour -> number)
+  was full of 0x33, white of the HUD. All colours it covered became entry 51,
+  a red; those above it (whites, light greys) were still right.
+- Cause: the BIOS keeps R0..R7, PR and GBR around an SCU interrupt, not
+  MACH/MACL. sat_video_blank_out multiplies for HI_LIST (1405 * 32 = 44960).
+  It struck between the multiplication and its result for the width of a HUD
+  digit (sat_hud.c glyph), so span() wrote 44960 pixels: x 304 + 44960 is
+  exactly where the 0x33 end. Only high-res multiplies there; 352x240 never did.
+- Fix: sat_irq.h, sat_irq_run saves both registers around the two blank
+  handlers. New SCU handlers that may multiply go through it too. YAUL's own
+  handlers in the disc do not multiply (looked at in the disassembly).
+- The same accident could have changed any product on the first CPU, not only
+  the HUD's. The physics of a race is on the second CPU, which has no such
+  interrupts.
+- Checked: PC build (nothing changed for it), ctest, 6 s launch; incremental
+  Saturn build, 23,756 bytes of high work RAM free, both handlers save and
+  restore in the disassembly. Ymir, high-res, test circuit, dry, six cars,
+  10 s: colours right, 29 of 287 pictures late. The red picture itself was
+  not provoked: it needs an interrupt at one exact instruction.

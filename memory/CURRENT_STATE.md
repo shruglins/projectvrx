@@ -1,7 +1,13 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 12:55
-Last session by: claude (options menu, branch options-menu)
+Last updated: 2026-12-23 13:13
+Last session by: claude (red race fix, branch saturn-high-res-red-fix)
+RED RACE IN HIGH-RES (owner report 2026-12-23, D-OPT-3, decisions/options.md):
+branch saturn-high-res-red-fix ca1e9d5 from main edde2c4, NOT merged (owner's
+word). A blank interrupt changed a product of the HUD, which painted over the
+colour table. PC build + ctest + launch, Saturn build and 10 s high-res in Ymir
+green. Saturn:
+C:/Users/admin/tools/saturn-builds/saturn-high-res-red-fix/vrx.cue.
 OPTIONS MENU (owner task 2026-12-23, D-OPT-1..2, decisions/options.md): branch
 options-menu on top of pause-menu 3233851, both merged into local main by
 fast-forward 2026-12-23 12:41 (owner: "good, merge these changes to main"); main
@@ -9,7 +15,7 @@ pushed 2026-12-23 12:55. OPTIONS on the main menu, HIGH-RES
 on/off (off at first) = Saturn races in 704x480, saved on the Saturn.
 PC build + ctest + 8 s launch green, Saturn build 23,820 bytes of high work
 RAM free, short high-res races seen in Ymir, not on a real Saturn.
-The main checkout is on this branch. PC: build/vrx.exe. Saturn:
+PC: build/vrx.exe. Saturn:
 C:/Users/admin/tools/saturn-builds/options-menu/vrx.cue.
 PAUSE MENU (owner task 2026-12-23, D-PAU-1, decisions/pause.md): branch
 pause-menu 177793f from local main c566780, in main with options-menu.
@@ -190,7 +196,8 @@ Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
 ## Next action
-No active task. The owner tried high-res in the emulator and had it merged;
+The owner tries the saturn-high-res-red-fix disc; merge it on their word (the main
+checkout is on that branch). The owner tried high-res in the emulator and had it merged;
 open checks: D-OPT-2, D-PAU-1.
 The owner's drive of the scenery. Not checked yet: D-SCN-4, D-NGT-7, D-RAIN-8.
 Push main again only on the owner's word.
