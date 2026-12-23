@@ -1,11 +1,11 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 12:41
+Last updated: 2026-12-23 12:55
 Last session by: claude (options menu, branch options-menu)
 OPTIONS MENU (owner task 2026-12-23, D-OPT-1..2, decisions/options.md): branch
 options-menu on top of pause-menu 3233851, both merged into local main by
-fast-forward 2026-12-23 12:41 (owner: "good, merge these changes to main"); main NOT
-pushed since. OPTIONS on the main menu, HIGH-RES
+fast-forward 2026-12-23 12:41 (owner: "good, merge these changes to main"); main
+pushed 2026-12-23 12:55. OPTIONS on the main menu, HIGH-RES
 on/off (off at first) = Saturn races in 704x480, saved on the Saturn.
 PC build + ctest + 8 s launch green, Saturn build 23,820 bytes of high work
 RAM free, short high-res races seen in Ymir, not on a real Saturn.
@@ -29,7 +29,7 @@ decisions/saturn_drawing.md): branch saturn-faster-drawing, local main 2373071
 (scenery, night, rain, sky, brake lights) merged into it 2026-12-23. Same
 picture with less work; the second CPU draws the cars, then runs the physics,
 by day and at night. Merged into local main by fast-forward 2026-12-23 11:10
-(owner: "merge it to main"); main NOT pushed since 2026-12-23 10:44.
+(owner: "merge it to main"); main pushed 2026-12-23 12:55.
 Built and green on the PC and the Saturn, 10 s of Maple Valley at night in
 Ymir: 0 late (D-SFD-5). PC: .worktrees/saturn-faster-drawing/build/vrx.exe.
 Saturn: C:/Users/admin/tools/saturn-builds/saturn-faster-drawing/vrx.cue.
@@ -39,7 +39,7 @@ LARGE SCENERY (owner task 2026-12-22, D-SCN-1..4, decisions/scenery.md):
 stands on the test circuit, rock and mountains on Trial Mountain, village at
 Maple Valley, PC and Saturn. Branch asphalt-scenery combined with main b9a6fa3
 on asphalt-scenery-on-main, merged into local main by fast-forward
-2026-12-23 10:55 (owner: "merge"); main NOT pushed since 2026-12-23 10:44.
+2026-12-23 10:55 (owner: "merge"); main pushed 2026-12-23 12:55.
 Some Saturn tables moved to low work RAM: 42,256 bytes of high work RAM free.
 PC: .worktrees/asphalt-scenery-on-main/build/vrx.exe. Saturn:
 C:/Users/admin/tools/saturn-builds/asphalt-scenery-on-main/vrx.cue.
