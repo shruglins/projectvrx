@@ -21,7 +21,9 @@ void vrx_hud_values_get(vrx_hud_values *out, const vrx_sim_state *sim,
     out->kmh = (int)(((speed >> 5) * 36u + 5u * 2048u) / (10u * 2048u));
     out->gear = (int)(v->gear >> 16);
     out->rpm = (int)((v->engine_rpm >> 16) + (v->engine_rpm >> 15 & 1));
-    out->upshift = v->engine_rpm >= VRX_DRIVETRAIN_UPSHIFT_RPM;
+    /* No call for a sixth gear from who shifts by hand (D-TRN-4). */
+    out->upshift = v->engine_rpm >= VRX_DRIVETRAIN_UPSHIFT_RPM &&
+                   !(sim->manual && out->gear >= VRX_DRIVETRAIN_GEARS);
     out->lap = lap->laps_completed + 1u;
     out->current_ticks = lap->current_ticks;
     out->lap_running = lap->phase == VRX_LAP_RUNNING;
@@ -76,8 +78,8 @@ void vrx_hud_race_get(vrx_hud_race *out, const struct vrx_race *race)
     out->cars = race->car_count;
     out->laps = race->laps;
     out->lap = race->crossings[0] < 1 ? 1
-               : race->crossings[0] > race->laps ? race->laps
-                                                 : race->crossings[0];
+               : race->laps != 0 && race->crossings[0] > race->laps
+                   ? race->laps : race->crossings[0];
     if (vrx_race_damage_on(race)) {
         out->damage = (int)((vrx_race_damage(race) * (int64_t)100 + 65535) >>
                             16);

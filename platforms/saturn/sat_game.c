@@ -8,9 +8,12 @@
 #include <string.h>
 
 #include "ai/vrx_race.h"
+#include "ai/vrx_ghost.h"
 #include "ai/vrx_replay.h"
+#include "ai/vrx_two.h"
 #include "audio/vrx_sound.h"
 #include "career/vrx_career.h"
+#include "career/vrx_records.h"
 #include "core/vrx_determinism.h"
 #include "core/vrx_options.h"
 #include "core/vrx_prof.h"
@@ -20,16 +23,19 @@
 #include "graphics/vrx_car_models.h"
 #include "graphics/vrx_overview_fx.h"
 #include "graphics/vrx_pause.h"
+#include "graphics/vrx_hud_panel.h"
 #include "graphics/vrx_hud_values.h"
 #include "graphics/vrx_night.h"
 #include "graphics/vrx_object_quads.h"
 #include "graphics/vrx_road_marks.h"
 #include "graphics/vrx_road_quads.h"
+#include "graphics/vrx_show.h"
 #include "graphics/vrx_tv_camera.h"
 #include "sat_cd.h"
 #include "sat_check.h"
 #include "sat_host.h"
 #include "sat_hud.h"
+#include "sat_irq.h"
 #include "sat_lwram.h"
 #include "sat_menu.h"
 #include "sat_rain.h"
@@ -37,6 +43,7 @@
 #include "sat_sky.h"
 #include "sat_slave.h"
 #include "sat_sound.h"
+#include "sat_text.h"
 #include "sat_time.h"
 #include "sat_video.h"
 #include "world/vrx_circuits.h"
@@ -61,6 +68,9 @@ typedef struct pad_state {
     bool circuit; /* Y with L held: next circuit, pressed since the last */
     bool look_back; /* R, Z or X held */
     bool camera;  /* L alone: next camera, released since the last frame */
+    int8_t shift; /* D-pad up: +1, down: -1, pressed since the last frame */
+    bool any;     /* any button is down */
+    int8_t hold;  /* D-pad up: +1, down: -1, held */
     vrx_menu_input menu; /* the pre-race menus: D-pad, A/C/START, B */
 } pad_state;
 
@@ -104,6 +114,9 @@ typedef struct frame_stats {
  * back. The driven-laps check runs a race of one car, which is the S4
  * game bit for bit. */
 #define RACE_CARS 6
+#define TWO_CARS  4 /* two people and two opponents (D-SFT-4) */
+#define GHOST_NEAR ((fx32)(3 * 65536 / 2)) /* m */
+#define SHOW_WARM_TICKS 120 /* not from standing on the grid */
 
 /* One physics step, written by whichever CPU runs the ticks. Uncached, so
  * the other CPU reads what is in memory. */
@@ -118,13 +131,18 @@ typedef struct step_stats {
  * to `ticks` race ticks, with the pad input or, with `driver`, the test
  * driver; they stop early at `end`. */
 typedef enum job_stop { STOP_NEVER, STOP_TICK, STOP_FINISH } job_stop;
+/* Who drives. */
+typedef enum job_driver { DRIVER_PAD, DRIVER_TEST, DRIVER_SHOW } job_driver;
 typedef struct physics_job {
     uint32_t ticks, end;
     uint8_t stop;
-    bool driver;
+    uint8_t driver; /* job_driver */
+    bool cars;   /* draws the cars first */
+    bool ghost;  /* a time trial: g_ghost gets every tick */
+    int8_t shift[2]; /* gears of the two people, in the first tick */
     bool record; /* the input goes into g_replay */
     bool replay; /* the input comes from it, up to its end */
-    vrx_sim_input input;
+    vrx_sim_input input, second; /* second: the second player's */
 } physics_job;
 
 static volatile uint32_t g_blanks;
@@ -132,8 +150,30 @@ static uint32_t g_last_blank;
 /* While a job runs, g_race is the second CPU's; this CPU draws g_shown, a
  * copy taken when the job before ended. So the picture shows the race one
  * picture late, and the physics of the next picture runs beside it. */
-static vrx_race g_race;
-static vrx_race g_shown;
+static vrx_two g_two; /* .second only in a race of two players */
+#define g_race (g_two.race)
+/* The copy, and in a race of two players the same as the second one sees it
+ * (vrx_two_swapped). Everything that draws reads g_shown: g_seen_race[g_half]. */
+static vrx_race g_seen_race[2];
+static int g_half; /* the half of the split screen in progress, else 0 */
+#define g_shown (g_seen_race[g_half])
+static bool g_two_on; /* the race is of two players */
+static int g_two_place[2]; /* in the last one */
+static int g_car_model2;
+static bool g_showing; /* the race is only for looking at (D-SHOW-1) */
+/* Time trial (D-GHO-1): alone, without an end, against the best lap. The
+ * second CPU writes it tick by tick; both read it: past the cache. */
+static SAT_LWRAM_UNCACHED vrx_ghost_run g_ghost;
+static bool g_time_trial;
+static uint32_t g_ghost_key = UINT32_MAX; /* what g_ghost.best is of */
+static uint32_t g_trial_best __uncached;  /* best lap driven, 0 = none */
+static bool g_ghost_new __uncached;       /* g_ghost.best is not saved yet */
+static vrx_vehicle_state g_ghost_body;    /* in the picture, if */
+static bool g_ghost_shows;
+/* Best times (D-REC-1), and what the last race brought: the next menu asks
+ * for its name first. */
+static VRX_SLOW_RAM vrx_records g_records;
+static vrx_records_new g_records_new;
 /* The last race driven with the pad (D-CRR-13). The second CPU writes and
  * reads it tick by tick, this one starts it: uncached, so no purges. */
 static SAT_LWRAM_UNCACHED vrx_replay g_replay;
@@ -142,7 +182,7 @@ static bool g_recording; /* the pad races, not the runner's */
 static bool g_replaying;
 static vrx_tv_cameras g_tv;
 static int g_last_place, g_last_cars; /* of that race, for the menu */
-static vrx_sound g_sound;
+static vrx_sound g_sound, g_sound2; /* the second player's */
 #define g_sim (g_race.player)  /* car 0 */
 #define g_lap (g_race.lap[0])
 #define g_shown_sim (g_shown.player)
@@ -155,23 +195,29 @@ static volatile uint32_t g_job_counts __uncached; /* its timer counts */
  * meanwhile, does not wait for the physics. */
 #define CAR_QUADS 400 /* six buggies take up to 245 */
 static vrx_quad g_car_quads[CAR_QUADS] __aligned(4);
-static vrx_cars_apart g_cars;
+static vrx_cars_apart g_apart[2]; /* one for each half of a split screen */
+#define g_cars (g_apart[0])
+static vrx_car_looks g_looks;
 static volatile bool g_cars_done __uncached;
 static bool g_prepared; /* picture_prepare done, draw_world to come */
 static vrx_view g_view;
 static step_stats g_steps __uncached;
 static vrx_render_scene g_opp_scene[VRX_RACE_MAX_OPPONENTS];
-static vrx_car_spin g_opp_spin[VRX_RACE_MAX_OPPONENTS];
+static vrx_car_spin g_opp_spins[2][VRX_RACE_MAX_OPPONENTS];
+#define g_opp_spin (g_opp_spins[g_half])
 static vrx_render_scene g_scene;
-static vrx_chase_camera_fx g_camera;
+static vrx_chase_camera_fx g_cameras[2];
+#define g_camera (g_cameras[g_half])
 /* The camera list of the PC (D-CAMSW-1), pad L. */
 static int g_camera_mode = VRX_CAMERA_CHASE;
-static bool g_look_back; /* the chase camera looks back (D-CRR-11) */
+static bool g_look_backs[2]; /* the chase camera looks back (D-CRR-11) */
+#define g_look_back (g_look_backs[g_half])
 static vrx_top_camera_fx g_top_camera;
 static vrx_overview_fx g_overview_fit[VRX_OVERVIEW_STYLE_COUNT]; /* of the
                                   * loaded circuit; valid 0 = not yet */
 static const vrx_overview_fx *g_overview;
-static vrx_car_spin g_spin;
+static vrx_car_spin g_spins[2];
+#define g_spin (g_spins[g_half])
 static frame_stats g_stats;
 static uint32_t g_ticks_due; /* in this picture */
 static uint32_t g_stage_counts[STAGE_COUNT]; /* picture in progress */
@@ -200,38 +246,55 @@ static bool g_career_race; /* this race is the career's next one */
 static bool g_prompt;      /* finished: the top line says how to go on */
 static vrx_pause g_pause;  /* D-PAU-1 */
 static vrx_options g_options; /* D-OPT-1 */
+static int g_reversed;     /* of arcade races, picked in the menu (D-REV-4) */
 
 static vrx_sim_state g_extra[MAX_EXTRA_CARS];
 static vrx_car_spin g_extra_spin[MAX_EXTRA_CARS];
 static int g_extra_count;
 
-static void on_blank_in(void *work)
+static SAT_IRQ_BODY void blank_in(void)
 {
-    (void)work;
     g_blanks++;
     sat_rain_blank();
     sat_video_blank_in();
 }
 
-static volatile bool g_pad_hold; /* no pad requests: career_store */
-
-static void on_blank_out(void *work)
+static void on_blank_in(void *work)
 {
     (void)work;
+    sat_irq_run(blank_in);
+}
+
+static volatile bool g_pad_hold; /* no pad requests: career_store */
+
+static SAT_IRQ_BODY void blank_out(void)
+{
     sat_video_blank_out();
     if (!g_pad_hold) {
         smpc_peripheral_intback_issue();
     }
 }
 
-static void pad_read(pad_state *out)
+static void on_blank_out(void *work)
 {
-    static bool was_start, was_x, was_y, was_right, was_l, l_alone;
+    (void)work;
+    sat_irq_run(blank_out);
+}
+
+/* What a pad was like the last time. */
+typedef struct pad_before {
+    bool was_start, was_x, was_y, was_right, was_l, l_alone;
+    uint16_t was_menu;
+} pad_before;
+
+static void pad_port(int port, pad_state *out)
+{
+    static pad_before before[2];
+    pad_before *b = &before[port];
     smpc_peripheral_digital_t pad;
     bool start, x, y, right, l;
 
-    smpc_peripheral_process();
-    smpc_peripheral_digital_port(1, &pad);
+    smpc_peripheral_digital_port((uint8_t)(port + 1), &pad);
     if (!pad.connected) {
         pad.pressed.raw = 0;
     }
@@ -251,26 +314,25 @@ static void pad_read(pad_state *out)
      * trigger R: both do the same. L held makes it the determinism check,
      * which ends the race, so not a single button. */
     right = pad.pressed.button.z || pad.pressed.button.r;
-    out->car = y && !was_y && !pad.pressed.button.l;
-    out->circuit = y && !was_y && pad.pressed.button.l;
+    out->car = y && !b->was_y && !pad.pressed.button.l;
+    out->circuit = y && !b->was_y && pad.pressed.button.l;
     out->look_back = (right || x) && !pad.pressed.button.l;
-    out->reset = start && !was_start;
-    out->check = right && !was_right && pad.pressed.button.l;
-    out->times = x && !was_x && pad.pressed.button.l;
+    out->reset = start && !b->was_start;
+    out->check = right && !b->was_right && pad.pressed.button.l;
+    out->times = x && !b->was_x && pad.pressed.button.l;
     /* L on its own (D-CAMSW-1): the next camera when it is let go, unless
      * another button of the L pairs was pressed while it was held. */
     l = pad.pressed.button.l;
-    l_alone = (l && !was_l) || (l_alone && !right);
-    l_alone = l_alone && !x && !y;
-    out->camera = !l && was_l && l_alone;
-    l_alone = l_alone && l;
-    was_l = l;
-    was_start = start;
-    was_x = x;
-    was_y = y;
-    was_right = right;
+    b->l_alone = (l && !b->was_l) || (b->l_alone && !right);
+    b->l_alone = b->l_alone && !x && !y;
+    out->camera = !l && b->was_l && b->l_alone;
+    b->l_alone = b->l_alone && l;
+    b->was_l = l;
+    b->was_start = start;
+    b->was_y = y;
+    b->was_right = right;
+    out->any = (pad.pressed.raw & 0xFFF8u) != 0; /* 13 buttons */
     {
-        static uint16_t was_menu;
         uint16_t now = (uint16_t)(
             (pad.pressed.button.up ? 1u : 0u) |
             (pad.pressed.button.down ? 2u : 0u) |
@@ -281,7 +343,7 @@ static void pad_read(pad_state *out)
                  ? 16u
                  : 0u) |
             (pad.pressed.button.b ? 32u : 0u));
-        uint16_t edge = (uint16_t)(now & ~was_menu);
+        uint16_t edge = (uint16_t)(now & ~b->was_menu);
 
         out->menu.up = (edge & 1u) != 0;
         out->menu.down = (edge & 2u) != 0;
@@ -289,8 +351,38 @@ static void pad_read(pad_state *out)
         out->menu.right = (edge & 8u) != 0;
         out->menu.confirm = (edge & 16u) != 0;
         out->menu.back = (edge & 32u) != 0;
-        was_menu = now;
+        out->menu.reverse = x && !b->was_x;
+        out->shift = (int8_t)((int)out->menu.up - (int)out->menu.down);
+        out->hold = (int8_t)((int)(now & 1u) - (int)(now >> 1 & 1u));
+        b->was_menu = now;
     }
+    b->was_x = x;
+}
+
+static void pads_read(pad_state pad[2])
+{
+    smpc_peripheral_process();
+    pad_port(0, &pad[0]);
+    pad_port(1, &pad[1]);
+}
+
+/* The first player's. */
+static void pad_read(pad_state *out)
+{
+    smpc_peripheral_process();
+    pad_port(0, out);
+}
+
+/* Both players' buttons in the menus. */
+static void menu_join(vrx_menu_input *to, const vrx_menu_input *from)
+{
+    to->up |= from->up;
+    to->down |= from->down;
+    to->left |= from->left;
+    to->right |= from->right;
+    to->confirm |= from->confirm;
+    to->back |= from->back;
+    to->reverse |= from->reverse;
 }
 
 /* The time since *start belongs to `what`; the next stage starts now. */
@@ -302,24 +394,95 @@ static void stage_end(stage what, uint16_t *start)
     *start = now;
 }
 
+/* Behind or ahead of the ghost, and for 3 s how a lap went (D-GHO-1). */
+#define RESULT_TICKS 180u
+static void trial_hud(void)
+{
+    int32_t ticks = g_ghost.delta;
+    bool shown = g_ghost.has_delta != 0, best = false;
+    char text[16] = "";
+
+    if (g_ghost.has_result && g_shown_lap.current_ticks < RESULT_TICKS) {
+        best = g_ghost.improved != 0;
+        ticks = g_ghost.result;
+        shown = true;
+    }
+    if (best && ticks == 0) {
+        strcpy(text, "BEST LAP"); /* the first */
+    } else if (shown) {
+        unsigned hundredths =
+            (unsigned)(ticks < 0 ? -ticks : ticks) * 100u / VRX_SIM_HZ;
+
+        snprintf(text, sizeof text, "%s%c%u.%02u", best ? "BEST " : "",
+                 ticks < 0 ? '-' : '+', hundredths / 100u, hundredths % 100u);
+    }
+    sat_hud_trial(text, best        ? VRX_HUD_GOLD_2
+                        : ticks < 0 ? VRX_HUD_GREEN
+                                    : VRX_HUD_RED);
+}
+
 static void draw_hud(void)
 {
     uint16_t start = sat_time_now();
     vrx_hud_values hud;
     vrx_hud_race race;
 
+    if (g_two_on) {
+        sat_hud_pause(&g_pause);
+        for (g_half = 0; g_half < 2; g_half++) {
+            vrx_hud_values_get(&hud, &g_shown_sim, &g_shown_lap);
+            vrx_hud_race_get(&race, &g_shown);
+            sat_hud_half(g_half, &hud, &race);
+        }
+        g_half = 0;
+        stage_end(STAGE_HUD, &start);
+        return;
+    }
     vrx_hud_values_get(&hud, &g_shown_sim, &g_shown_lap);
     vrx_hud_race_get(&race, &g_shown);
     /* The stage times (L + X) are text in the same corner. */
     sat_hud_update(&hud, &race, !g_show_times);
+    if (g_time_trial && !g_pause.open) {
+        trial_hud();
+    }
     sat_hud_pause(&g_pause);
     stage_end(STAGE_HUD, &start);
+}
+
+/* A race for looking at: car VRX_SHOW_CAR changes places with the player's,
+ * which the cameras follow (D-SHOW-1). Only to look at, not to step. */
+static void film(vrx_race *r)
+{
+    vrx_opponent *o = &r->opponent[VRX_SHOW_CAR - 1];
+    vrx_vehicle_state body = r->player.vehicle;
+    int hint = r->player.track_hint;
+
+    r->player.vehicle = o->body;
+    r->player.track_hint = o->track_hint;
+    o->body = body;
+    o->track_hint = (int16_t)hint;
 }
 
 /* The race as it is now becomes the picture's. Only with no job running. */
 static void shown_update(void)
 {
-    memcpy(&g_shown, &g_race, sizeof g_shown);
+    memcpy(&g_seen_race[0], &g_race, sizeof g_race);
+    if (g_two_on) {
+        vrx_two_swapped(&g_two, &g_seen_race[1]);
+    }
+    if (g_showing) {
+        film(&g_seen_race[0]);
+    }
+    g_ghost_shows = false;
+    if (g_time_trial && g_lap.phase == VRX_LAP_RUNNING &&
+        vrx_ghost_pose(&g_ghost.best, g_lap.current_ticks, &g_ghost_body)) {
+        fx32 dx = g_ghost_body.position[0] - g_sim.vehicle.position[0];
+        fx32 dz = g_ghost_body.position[2] - g_sim.vehicle.position[2];
+
+        /* Not where it is inside the player's car. */
+        g_ghost_shows = dx > GHOST_NEAR || dx < -GHOST_NEAR ||
+                        dz > GHOST_NEAR || dz < -GHOST_NEAR;
+    }
 }
 
 /* The shown race to the SCSP. Before the drawing, so that no transfer to the
@@ -330,6 +493,19 @@ static void sound_race(void)
 
     vrx_sound_race(&g_sound, &g_shown);
     sat_sound_update(&g_sound);
+    if (g_two_on) {
+        /* Both cars are heard; what is the same for both plays once. */
+        static vrx_sound second;
+        const vrx_race *r = &g_seen_race[1];
+
+        vrx_sound_race(&g_sound2, r);
+        second = g_sound2;
+        if (r->phase == VRX_RACE_COUNTDOWN ||
+            vrx_race_tick(r) - r->go_tick < VRX_SIM_HZ) {
+            second.voice[VRX_VOICE_RACE].atten = VRX_SOUND_SILENT;
+        }
+        sat_sound_update_second(&second);
+    }
     stage_end(STAGE_SOUND, &start);
 }
 
@@ -340,6 +516,7 @@ static void sound_ready(void)
 
     if (!ready) {
         vrx_sound_init(&g_sound);
+        vrx_sound_init(&g_sound2);
         ready = true;
     }
 }
@@ -348,6 +525,8 @@ static void sound_off(void)
 {
     vrx_sound_silence(&g_sound);
     sat_sound_update(&g_sound);
+    vrx_sound_silence(&g_sound2);
+    sat_sound_update_second(&g_sound2);
 }
 
 /* A race begins: the other song. A replay has the one of its race. */
@@ -377,7 +556,7 @@ static void physics_wait(void)
     stage_end(STAGE_ALL, &g_all_start);
     g_stage_counts[STAGE_CPU2] += g_job_counts;
     /* This CPU may still hold the race as it was before the job. */
-    cpu_cache_area_purge(&g_race, sizeof g_race);
+    cpu_cache_area_purge(&g_two, sizeof g_two);
 #ifdef VRX_PROF_HEADER
     {
         int i;
@@ -391,6 +570,112 @@ static void physics_wait(void)
 #endif
 }
 
+/* The saves. */
+typedef enum save_what {
+    SAVE_CAREER, SAVE_OPTIONS, SAVE_RECORDS, SAVE_GHOST, SAVE_GHOST_LOAD,
+    SAVE_RECORDS_LOAD /* only the check of the saves; see career_ready */
+} save_what;
+static bool g_no_saves; /* the runner: leave the backup RAM alone */
+
+/* Save something, or load a ghost, with the pad requests stopped: that sends
+ * commands to the same chip (SMPC), and a request from the blank interrupt in
+ * the middle of one could wait for ever. Only with the blank handlers
+ * installed. */
+static void save_do(save_what what)
+{
+    uint32_t blank;
+
+    if (g_no_saves) {
+        if (what == SAVE_GHOST_LOAD) {
+            g_ghost.best.ticks = 0;
+        }
+        return;
+    }
+    g_pad_hold = true;
+    blank = g_blanks;
+    while (g_blanks - blank < 2) { /* the last request has ended */
+    }
+    switch (what) {
+    case SAVE_CAREER:
+        (void)sat_save_store(&g_career);
+        break;
+    case SAVE_OPTIONS:
+        (void)sat_save_store_options(&g_options);
+        break;
+    case SAVE_RECORDS:
+        (void)sat_save_store_records(&g_records);
+        break;
+    case SAVE_GHOST:
+        (void)sat_save_store_ghost(&g_ghost.best, g_ghost_key);
+        break;
+    case SAVE_RECORDS_LOAD:
+        (void)sat_save_load_records(&g_records);
+        break;
+    default:
+        (void)sat_save_load_ghost(&g_ghost.best, g_ghost_key);
+        break;
+    }
+    g_pad_hold = false;
+}
+
+/* The race is over, given up or started again: its times count, under the
+ * last name used until another is entered (D-REC-2). */
+static void records_from_race(void)
+{
+    int course = VRX_COURSE(g_circuit, vrx_track_reversed());
+
+    if (g_two_on) {
+        return;
+    }
+    if (g_time_trial) {
+        /* The panel's best may be the stored ghost's: only laps driven now
+         * count (D-ALL-2). */
+        int place = vrx_records_submit_lap(&g_records, VRX_RECORD_ARCADE,
+                                           course, g_race.player.vehicle.car,
+                                           g_trial_best);
+
+        g_trial_best = 0;
+        if (place > 0) {
+            memset(&g_records_new, 0, sizeof g_records_new);
+            g_records_new.mode = VRX_RECORD_ARCADE;
+            g_records_new.course = (uint8_t)course;
+            g_records_new.place[VRX_RECORD_LAP] = (uint8_t)place;
+            save_do(SAVE_RECORDS);
+        }
+    } else if (vrx_records_submit_race(&g_records,
+                                       g_career_race ? VRX_RECORD_CAREER
+                                                     : VRX_RECORD_ARCADE,
+                                       course, &g_race, &g_records_new)) {
+        save_do(SAVE_RECORDS);
+    }
+}
+
+/* This race goes away without the menu: no name is asked for. */
+static void race_dropped(void)
+{
+    records_from_race();
+    memset(&g_records_new, 0, sizeof g_records_new);
+}
+
+/* The best lap of this course, car and weather, from the save if it is not
+ * here already. The circuit is loaded. */
+static void ghost_start(void)
+{
+    uint32_t key = (uint32_t)VRX_COURSE(g_circuit, vrx_track_reversed())
+                       << 16 |
+                   (uint32_t)g_race.player.vehicle.car << 8 |
+                   (uint32_t)vrx_weather_get();
+
+    if (key != g_ghost_key) {
+        g_ghost_key = key;
+        g_ghost_new = false;
+        save_do(SAVE_GHOST_LOAD);
+    }
+    vrx_ghost_run_begin(&g_ghost);
+    g_race.lap[0].best_ticks = g_ghost.best.ticks; /* the panel's BEST */
+    g_trial_best = 0;
+}
+
 /* A new race of `cars` on the grid, the player in the last place; with
  * `laps` 0 one car at the origin, the start line of circuit v1. */
 static void race_begin(int cars, int laps)
@@ -399,28 +684,53 @@ static void race_begin(int cars, int laps)
      * then the opponents' models in turn, as they are drawn */
     uint8_t car[VRX_RACE_MAX_CARS];
 
+    memset(g_spins, 0, sizeof g_spins);
+    memset(g_opp_spins, 0, sizeof g_opp_spins);
     if (g_career_race) {
         /* its own cars, upgrades and damage (D-CRR-4) */
         vrx_career_race_start(&g_career, &g_race);
         g_car_model = g_race.player.vehicle.car;
-        memset(g_opp_spin, 0, sizeof g_opp_spin);
+        return;
+    }
+    if (g_showing) {
+        static int turn;
+
+        vrx_show_race_start(&g_race, g_circuit, turn++);
+        g_race.go_tick = g_race.player.tick + 1; /* nobody waits for it */
+        return;
+    }
+    if (g_two_on) {
+        vrx_two_start_cars(&g_two, g_circuit, g_car_model, g_car_model2,
+                           TWO_CARS);
+        vrx_two_set_manual(&g_two, g_options.manual);
         return;
     }
     /* a car the circuit allows (buggy-5, D-BUG-5: Sidewinder = buggy);
      * buggies all round on the Sidewinder (buggy-6, D-BUG-6) */
     g_car_model = vrx_circuit_race_cars(g_circuit, g_car_model,
                                         VRX_RACE_MAX_CARS, car);
+    if (g_time_trial) {
+        vrx_race_start_cars(&g_race, 1, 0, 1, car);
+        vrx_race_set_endless(&g_race);
+        ghost_start();
+        return;
+    }
     if (laps == 0) {
         vrx_race_init_cars(&g_race, 1, car);
     } else {
         vrx_race_start_cars(&g_race, cars, cars - 1, laps, car);
     }
-    memset(g_opp_spin, 0, sizeof g_opp_spin);
+}
+
+/* The trackside cameras show it: a replay, or a race for looking at. */
+static bool filmed(void)
+{
+    return g_replaying || g_showing;
 }
 
 static bool camera_is_overview(void)
 {
-    return !g_replaying && (g_camera_mode == VRX_CAMERA_CIRCUIT ||
+    return !filmed() && (g_camera_mode == VRX_CAMERA_CIRCUIT ||
                             g_camera_mode == VRX_CAMERA_MAP);
 }
 
@@ -440,7 +750,8 @@ static void camera_prepare(void)
     int style = g_camera_mode == VRX_CAMERA_MAP ? VRX_OVERVIEW_STRAIGHT
                                                 : VRX_OVERVIEW_TILTED;
 
-    vrx_chase_camera_fx_reset(&g_camera);
+    vrx_chase_camera_fx_reset(&g_cameras[0]);
+    vrx_chase_camera_fx_reset(&g_cameras[1]);
     vrx_top_camera_fx_reset(&g_top_camera);
     g_overview = &g_overview_fit[style];
     if (camera_is_overview() && !g_overview_fit[style].valid) {
@@ -451,7 +762,7 @@ static void camera_prepare(void)
 /* The camera fields of g_scene for the shown race. */
 static void camera_update(void)
 {
-    if (g_replaying && g_tv.count > 0) {
+    if (filmed() && g_tv.count > 0) {
         (void)vrx_tv_cameras_update(&g_tv, &g_shown_sim, &g_scene);
         return;
     }
@@ -472,6 +783,17 @@ static void camera_update(void)
         vrx_chase_camera_fx_update(&g_camera, &g_shown_sim, &g_scene);
         if (g_look_back) {
             vrx_camera_look_back(&g_scene);
+        }
+        if (g_two_on) {
+            /* A half is low, and the car would not fit in it: the camera
+             * is a quarter further from what it looks at (D-TWO-3). */
+            int i;
+
+            for (i = 0; i < 3; i++) {
+                g_scene.camera_position[i] +=
+                    (g_scene.camera_position[i] - g_scene.camera_target[i]) /
+                    4;
+            }
         }
         break;
     }
@@ -516,7 +838,7 @@ static void stats_clear(void)
 
 static int night_next(void)
 {
-    return g_night && vrx_night_circuit(g_circuit);
+    return !g_showing && g_night && vrx_night_circuit(g_circuit);
 }
 
 /* The weather of the next race: the replay's, the career's, or the one
@@ -528,8 +850,18 @@ static int weather_next(void)
         return g_replay.weather;
     }
     return g_career_race   ? vrx_career_weather(&g_career, g_career.races)
-           : night_next() ? VRX_WEATHER_DRY
+           : g_showing || night_next() ? VRX_WEATHER_DRY
                           : g_weather;
+}
+
+/* Which way round the next race goes (D-REV-3): the replay's, the career's;
+ * or as picked. */
+static int reversed_next(void)
+{
+    return g_replaying     ? g_replay.reversed
+           : g_career_race ? vrx_career_reversed(g_career.races)
+           : g_showing     ? 0
+                           : g_reversed;
 }
 
 /* The text layer for the stage times: always there but in high-res, where
@@ -553,17 +885,21 @@ static void game_init(int cars, int laps)
     physics_wait();
     sound_ready();
     vrx_weather_set(weather_next()); /* the road takes its grip from it */
-    vrx_circuit_load(g_circuit);
+    vrx_circuit_load_direction(g_circuit, reversed_next());
     vrx_night_set(night_next()); /* before the colours */
-    sat_video_high_res(g_options.high_res != 0); /* menus are 352x240 */
+    /* Menus are 352x240, and so are the split screen and the show. */
+    sat_video_high_res(g_options.high_res != 0 && !g_two_on && !g_showing);
     sat_video_colors();
     sat_sky_colors();
     if (g_replaying) {
         vrx_replay_rewind(&g_replay, &g_race);
-        memset(g_opp_spin, 0, sizeof g_opp_spin);
-        vrx_tv_cameras_place(&g_tv);
+        memset(g_spins, 0, sizeof g_spins);
+        memset(g_opp_spins, 0, sizeof g_opp_spins);
     } else {
         race_begin(cars, laps);
+    }
+    if (filmed()) {
+        vrx_tv_cameras_place(&g_tv);
     }
     memset(g_overview_fit, 0, sizeof g_overview_fit); /* fit again */
     shown_update();
@@ -573,16 +909,16 @@ static void game_init(int cars, int laps)
                                 vrx_circuit_get(g_circuit)->features,
                                 vrx_circuit_get(g_circuit)->feature_count);
     (void)vrx_car_model_get(0); /* builds the models now, not in a picture */
-    g_spin = (vrx_car_spin){ 0 };
+
     g_prompt = false;
     g_pause.open = 0;
     camera_prepare();
     dbgio_puts("\x1b[H\x1b[2J");
     g_line_chars = 0;
     dbgio_flush();
-    sat_hud_init();
+    sat_hud_init(!g_two_on);
     draw_hud();
-    sat_hud_show(!g_replaying);
+    sat_hud_show(!filmed());
     times_layer();
     sat_rain_start();
     stats_clear();
@@ -612,7 +948,8 @@ static uint32_t frame_begin(void)
     return due;
 }
 
-/* One race tick, on either CPU: every car, contact and laps. */
+/* One race tick, on either CPU: every car, contact and laps. input: one for
+ * each player. */
 static vrx_lap_event race_tick(const vrx_sim_input *input)
 {
     uint16_t start = sat_time_now();
@@ -624,7 +961,11 @@ static vrx_lap_event race_tick(const vrx_sim_input *input)
 
     memcpy(before, prof, sizeof before);
 #endif
-    vrx_race_step(&g_race, input);
+    if (g_two_on) {
+        vrx_two_step(&g_two, input);
+    } else {
+        vrx_race_step(&g_race, input);
+    }
     counts = sat_time_since(start);
 #ifdef VRX_PROF_HEADER
     for (i = 0; i < VRX_PROF_COUNT && counts > g_steps.tick_max; i++) {
@@ -665,7 +1006,20 @@ static bool race_going(const vrx_race *r, int stop, uint32_t end)
 /* The cars, on either CPU. */
 static void cars_draw(void)
 {
-    vrx_cars_apart_draw(&g_cars, &g_view, &g_scene, &g_spin);
+    vrx_cars_apart_draw(&g_apart[g_half], &g_view, &g_scene, &g_spin);
+}
+
+/* After every tick of a time trial, on the second CPU. */
+static void ghost_tick(void)
+{
+    if (vrx_ghost_run_tick(&g_ghost, &g_lap, g_race.last_event[0],
+                           vrx_race_body(&g_race, 0))) {
+        g_ghost_new = true;
+    }
+    if (g_race.last_event[0] == VRX_LAP_EVENT_COMPLETED &&
+        (g_trial_best == 0 || g_lap.last_ticks < g_trial_best)) {
+        g_trial_best = g_lap.last_ticks;
+    }
 }
 
 /* The job, on the second CPU. */
@@ -673,29 +1027,50 @@ static void job_run(void)
 {
     uint32_t n = g_job.ticks, counts;
     uint16_t cars_start = sat_time_now();
+    bool first = true;
 #ifdef VRX_PROF_HEADER
     sat_prof_part[1] = VRX_PROF_NONE;
     sat_prof_start[1] = sat_time_now();
 #endif
-    cars_draw();
+    if (g_job.cars) {
+        cars_draw();
+    }
     SAT_COMPILER_BARRIER();
     g_cars_done = true;
     counts = sat_time_since(cars_start);
     while (n-- > 0 && race_going(&g_race, g_job.stop, g_job.end)) {
         uint16_t start = sat_time_now();
-        vrx_sim_input input = g_job.input;
+        vrx_sim_input input[2] = { g_job.input, g_job.second };
 
-        if (g_job.driver) {
-            vrx_determinism_drive(&g_sim, &input);
+        if (g_job.driver == DRIVER_TEST) {
+            vrx_determinism_drive(&g_sim, &input[0]);
+            if (g_two_on) {
+                vrx_determinism_drive(&g_two.second, &input[1]);
+            }
+        } else if (g_job.driver == DRIVER_SHOW) {
+            vrx_show_drive(&g_race, &input[0]);
         }
-        if (g_job.replay && !vrx_replay_next(&g_replay, &input)) {
-            g_replay_over = true;
-            break;
+        if (g_job.replay) {
+            if (!vrx_replay_next(&g_replay, &input[0])) {
+                g_replay_over = true;
+                break;
+            }
+            (void)vrx_race_shift(&g_race, vrx_replay_shift(&g_replay));
+        } else if (first && g_two_on) {
+            vrx_two_shift(&g_two, 0, g_job.shift[0]);
+            vrx_two_shift(&g_two, 1, g_job.shift[1]);
+        } else if (first && g_job.shift[0] != 0 &&
+                   vrx_race_shift(&g_race, g_job.shift[0]) && g_job.record) {
+            vrx_replay_record_shift(&g_replay, g_job.shift[0]);
         }
+        first = false;
         if (g_job.record) {
-            vrx_replay_record(&g_replay, &input);
+            vrx_replay_record(&g_replay, &input[0]);
         }
-        (void)race_tick(&input);
+        (void)race_tick(input);
+        if (g_job.ghost) {
+            ghost_tick();
+        }
         counts += sat_time_since(start);
     }
 #ifdef VRX_PROF_HEADER
@@ -723,14 +1098,14 @@ static void draw_extra_cars(vrx_quad_list *list, const vrx_view *view)
  * the replay the one it stands beside. */
 static int near_segment(void)
 {
-    return g_replaying && g_tv.count > 0 ? g_tv.shot[g_tv.active].segment
+    return filmed() && g_tv.count > 0 ? g_tv.shot[g_tv.active].segment
                                          : g_shown_sim.track_hint;
 }
 
 /* The camera looks back along the lap. */
 static bool looks_back(void)
 {
-    if (g_replaying && g_tv.count > 0) {
+    if (filmed() && g_tv.count > 0) {
         int n = vrx_track_get()->header.segment_count;
         int d = g_shown_sim.track_hint - near_segment();
 
@@ -747,7 +1122,7 @@ static void line_box(vrx_quad_list *list)
     static const vrx_view_vertex zero;
     vrx_view_vertex a = zero, b = zero, c = zero, d = zero;
 
-    if (g_line_chars == 0 || g_show_times || vrx_quads_double) {
+    if (g_showing || g_line_chars == 0 || g_show_times || vrx_quads_double) {
         return;
     }
     /* The text starts in the second column; 8 pixels a letter. */
@@ -759,13 +1134,35 @@ static void line_box(vrx_quad_list *list)
 
 /* What both CPUs need to draw g_shown: the camera, and every car's place and
  * wheels. */
+static void looks_set(void)
+{
+    int k;
+
+    for (k = 0; k < VRX_RACE_MAX_CARS; k++) {
+        g_looks.color[k] =
+            (uint16_t)(k == 0 ? VRX_COLOR_CAR : VRX_COLOR_OPPONENT + k - 1);
+        g_looks.segment[k] = (int16_t)(k < g_shown.car_count
+                                           ? vrx_race_segment(&g_shown, k)
+                                           : VRX_CAR_NO_SHADOW);
+    }
+    if (g_half == 1) { /* the two people keep their colours */
+        g_looks.color[0] = VRX_COLOR_OPPONENT;
+        g_looks.color[1] = VRX_COLOR_CAR;
+    }
+    if (g_ghost_shows) {
+        g_looks.color[1] = VRX_COLOR_OPPONENT | VRX_COLOR_MESH;
+    }
+    vrx_object_quads_set_looks(&g_looks);
+}
+
 static void picture_prepare(void)
 {
     uint16_t start = sat_time_now();
     int i, n = g_shown.car_count - 1;
+    vrx_cars_apart *apart = &g_apart[g_half];
 
     vrx_scene_set_car(&g_scene, &g_shown_sim);
-    g_scene.car_model = g_car_model;
+    g_scene.car_model = g_shown_sim.vehicle.car;
     g_scene.flat_shading = 1;
     camera_update();
     vrx_view_set(&g_view, &g_scene);
@@ -784,10 +1181,25 @@ static void picture_prepare(void)
         vrx_night_cars(&g_scene, g_opp_scene, n, g_view.far);
         vrx_night_view(&g_view);
     }
+    if (g_ghost_shows) { /* alone otherwise: it is the one other car */
+        vrx_scene_set_body(&g_opp_scene[0], &g_ghost_body, g_shown_sim.tick);
+        g_opp_scene[0].car_model = g_shown_sim.vehicle.car;
+        g_opp_scene[0].flat_shading = 1;
+        g_opp_scene[0].car_braking = 0;
+        vrx_car_spin_update(&g_opp_spin[0], &g_opp_scene[0]);
+        n = 1;
+    }
+    looks_set();
     vrx_object_quads_set_opponents(g_opp_scene, g_opp_spin, n);
     vrx_car_spin_update(&g_spin, &g_scene);
-    vrx_quad_list_init(&g_cars.list, g_car_quads, CAR_QUADS);
-    vrx_cars_apart_begin(&g_cars, &g_view, near_segment());
+    if (g_two_on) {
+        vrx_quad_list_init(&apart->list,
+                           &g_car_quads[g_half * (CAR_QUADS / 2)],
+                           CAR_QUADS / 2);
+    } else {
+        vrx_quad_list_init(&apart->list, g_car_quads, CAR_QUADS);
+    }
+    vrx_cars_apart_begin(apart, &g_view, near_segment());
     g_prepared = true;
     stage_end(STAGE_OBJECTS, &start);
 }
@@ -795,19 +1207,31 @@ static void picture_prepare(void)
 /* Give the second CPU this picture's cars (g_shown) to draw and the next
  * `ticks` to run: the pad input for all of them, or the test driver with
  * `input` NULL. draw_world does the rest of the picture. */
+static void shifts_set(int first, int second)
+{
+    g_job.shift[0] = (int8_t)(g_options.manual ? first : 0);
+    g_job.shift[1] = (int8_t)(g_options.manual ? second : 0);
+}
+
 static void physics_start(uint32_t ticks, const vrx_sim_input *input,
                           job_stop stop, uint32_t end)
 {
     g_job.ticks = ticks;
     g_job.end = end;
     g_job.stop = (uint8_t)stop;
-    g_job.driver = input == NULL && !g_replaying;
+    g_job.driver = g_showing                       ? DRIVER_SHOW
+                   : input == NULL && !g_replaying ? DRIVER_TEST
+                                                   : DRIVER_PAD;
     g_job.replay = g_replaying;
     g_job.record = g_recording;
+    g_job.ghost = g_time_trial;
+    g_job.cars = !g_two_on; /* draw_halves draws them */
     if (input != NULL) {
         g_job.input = *input;
     }
-    picture_prepare();
+    if (g_job.cars) {
+        picture_prepare();
+    }
     g_cars_done = false;
     g_job_out = true;
     sat_slave_start(job_run);
@@ -824,35 +1248,77 @@ static void cars_wait(void)
     cpu_cache_area_purge(g_car_quads, g_cars.list.count * sizeof(vrx_quad));
 }
 
-/* The picture of g_shown: road and scenery here, the cars from the job that
- * physics_start began, or without one here too. */
-static void draw_world(void)
-{
-    bool chase = g_replaying || g_camera_mode == VRX_CAMERA_CHASE;
-    bool cars_here = !g_prepared;
-    vrx_quad_list *list = sat_video_begin();
-    const vrx_view *view = &g_view;
-    uint16_t start;
+/* ---- The words of the show (D-SHOW-2) ---------------------------------- */
 
-    if (cars_here) {
-        picture_prepare();
+typedef enum show_kind { SHOW_INTRO, SHOW_LAST, SHOW_TITLE, SHOW_DEMO } show_kind;
+static show_kind g_show_kind;
+static uint32_t g_show_blanks; /* since it began */
+
+#define TITLE_IN 90 /* blanks until the title is in its place */
+
+/* PROJECT VRX: the words come from both sides. */
+static void title_add(vrx_quad_list *list, uint32_t in)
+{
+    enum { SCALE = 4, Y = 65 };
+    int left = in < TITLE_IN ? TITLE_IN - (int)in : 0;
+    int off = left * left * VRX_QUADS_WIDTH / (TITLE_IN * TITLE_IN);
+    int w = sat_text_width("PROJECT VRX", SCALE);
+    int first = sat_text_width("PROJECT", SCALE);
+    int last = sat_text_width("VRX", SCALE);
+    int x = (VRX_QUADS_WIDTH - w) / 2;
+
+    sat_text_quads(list, x + first / 2 - off, Y, SCALE, VRX_COLOR_MENU_TEXT,
+                   "PROJECT");
+    sat_text_quads(list, x + w - last / 2 + off, Y, SCALE,
+                   VRX_COLOR_MENU_YELLOW, "VRX");
+    if (left == 0) {
+        sat_text_rect(list, x, Y + 7 * SCALE + 5, w, 2,
+                      VRX_COLOR_MENU_YELLOW);
     }
-    g_prepared = false;
-    start = sat_time_now();
-    if (cars_here) {
-        cars_draw();
-        stage_end(STAGE_OBJECTS, &start);
+}
+
+static void show_words(vrx_quad_list *list)
+{
+    enum { BAR = 25 };
+    bool lit = g_show_blanks % 60 < 40;
+
+    switch (g_show_kind) {
+    case SHOW_INTRO:
+    case SHOW_LAST:
+        sat_text_rect(list, 0, 0, VRX_QUADS_WIDTH, BAR, VRX_COLOR_MENU_BLACK);
+        sat_text_rect(list, 0, VRX_QUADS_HEIGHT - BAR, VRX_QUADS_WIDTH, BAR,
+                      VRX_COLOR_MENU_BLACK);
+        if (g_show_kind == SHOW_LAST) {
+            title_add(list, g_show_blanks);
+        }
+        break;
+    case SHOW_TITLE:
+        title_add(list, TITLE_IN);
+        if (lit) {
+            sat_text_quads(list, VRX_QUADS_WIDTH / 2, 165, 2,
+                           VRX_COLOR_MENU_TEXT, "PRESS START");
+        }
+        break;
+    default:
+        if (lit) {
+            sat_text_quads(list, VRX_QUADS_WIDTH / 2, 20, 3,
+                           VRX_COLOR_MENU_YELLOW, "DEMO");
+        }
+        sat_text_quads(list, VRX_QUADS_WIDTH / 2, VRX_QUADS_HEIGHT - 24, 1,
+                       VRX_COLOR_MENU_TEXT, "PRESS ANY BUTTON");
+        break;
     }
-    vrx_road_marks_both_ways(view->back || g_replaying);
+}
+
+/* Road, marks and scenery of g_view, with the gaps for its cars. */
+static void view_quads(vrx_quad_list *list, uint16_t *start)
+{
+    const vrx_view *view = &g_view;
+    bool chase = filmed() || g_camera_mode == VRX_CAMERA_CHASE;
+
+    vrx_road_marks_both_ways(view->back || filmed());
     if (vrx_night_on) {
         vrx_night_stars_add(list, view);
-    }
-    sat_video_horizon(vrx_view_horizon(view));
-    sat_rain_view(view, g_shown_sim.vehicle.velocity, g_ticks_due);
-    if (vrx_night_on) {
-        sat_sky_hide(); /* the night has its own sky and stars (D-NGT-7) */
-    } else {
-        sat_sky_view(view);
     }
     {
         /* Off-road marks go with the road (D-OFFM-1). */
@@ -876,24 +1342,117 @@ static void draw_world(void)
 
         vrx_road_marks_quads_add(list, view, from < 0 ? from + n : from);
     }
-    stage_end(STAGE_ROAD, &start);
+    stage_end(STAGE_ROAD, start);
 
     draw_extra_cars(list, view);
     vrx_object_quads_add(list, view, &g_scene, &g_spin, near_segment());
+}
+
+static void quads_counted(uint32_t quads, uint32_t dropped)
+{
+    g_stats.quads = quads;
+    g_stats.quads_max =
+        g_stats.quads > g_stats.quads_max ? g_stats.quads : g_stats.quads_max;
+    g_stats.quads_dropped += dropped;
+}
+
+/* The picture of a race of two players (D-SFT-4): both halves here, while
+ * the second CPU runs the ticks. */
+static void draw_halves(void)
+{
+    vrx_quad_list *list = sat_video_begin();
+    int second = 0;
+    uint16_t start;
+
+    for (g_half = 0; g_half < 2; g_half++) {
+        int horizon;
+
+        picture_prepare();
+        g_prepared = false;
+        start = sat_time_now();
+        cars_draw();
+        stage_end(STAGE_OBJECTS, &start);
+        if (g_half == 0) {
+            sat_rain_view(&g_view, g_shown_sim.vehicle.velocity, g_ticks_due);
+        } else {
+            second = list->count;
+        }
+        /* The sky is the screen behind; the ground differs. */
+        horizon = vrx_view_horizon(&g_view);
+        horizon = horizon < 0 ? 0 : horizon;
+        sat_text_rect(list, 0, horizon, VRX_QUADS_WIDTH,
+                      VRX_QUADS_HEIGHT - horizon, VRX_COLOR_GROUND);
+        if (vrx_night_on && list->count > 0) {
+            list->quads[list->count - 1].light = (uint16_t)(
+                0x1111u * (vrx_night_floor() * VRX_NIGHT_LEVELS >> 8));
+        }
+        view_quads(list, &start);
+        /* A black line between the halves. */
+        sat_text_rect(list, 0,
+                      SAT_VIDEO_CROP + (g_half == 0 ? SAT_VIDEO_HALF - 1 : 0),
+                      VRX_QUADS_WIDTH, 1, VRX_COLOR_MENU_BLACK);
+        stage_end(STAGE_OBJECTS, &start);
+    }
+    g_half = 0;
+    start = sat_time_now();
+    sat_video_horizon(VRX_QUADS_HEIGHT);
+    sat_sky_hide();
+    quads_counted((uint32_t)(list->count + g_apart[0].list.count +
+                             g_apart[1].list.count),
+                  (uint32_t)(list->dropped + g_apart[0].list.dropped +
+                             g_apart[1].list.dropped));
+    g_stage_counts[STAGE_VDP1] = sat_video_plot_time();
+    g_stats.quads_dropped +=
+        sat_video_draw_halves(second, &g_apart[0], &g_apart[1]);
+    stage_end(STAGE_COMMANDS, &start);
+}
+
+/* The picture of g_shown: road and scenery here, the cars from the job that
+ * physics_start began, or without one here too. */
+static void draw_world(void)
+{
+    bool cars_here = !g_prepared;
+    vrx_quad_list *list;
+    const vrx_view *view = &g_view;
+    uint16_t start;
+
+    if (g_two_on) {
+        draw_halves();
+        return;
+    }
+    list = sat_video_begin();
+    if (cars_here) {
+        picture_prepare();
+    }
+    g_prepared = false;
+    start = sat_time_now();
+    if (cars_here) {
+        cars_draw();
+        stage_end(STAGE_OBJECTS, &start);
+    }
+    sat_video_horizon(vrx_view_horizon(view));
+    sat_rain_view(view, g_shown_sim.vehicle.velocity, g_ticks_due);
+    if (vrx_night_on) {
+        sat_sky_hide(); /* the night has its own sky and stars (D-NGT-7) */
+    } else {
+        sat_sky_view(view);
+    }
+    view_quads(list, &start);
     if (camera_is_overview()) {
         player_marker(list, view);
     }
     line_box(list);
+    if (g_showing) {
+        show_words(list);
+    }
     stage_end(STAGE_OBJECTS, &start);
     if (!cars_here) {
         cars_wait();
         stage_end(STAGE_PHYSICS, &start);
     }
 
-    g_stats.quads = list->count + g_cars.list.count;
-    g_stats.quads_max =
-        g_stats.quads > g_stats.quads_max ? g_stats.quads : g_stats.quads_max;
-    g_stats.quads_dropped += list->dropped + g_cars.list.dropped;
+    quads_counted((uint32_t)(list->count + g_cars.list.count),
+                  (uint32_t)(list->dropped + g_cars.list.dropped));
     g_stage_counts[STAGE_VDP1] = sat_video_plot_time();
     g_stats.quads_dropped += sat_video_draw(&g_cars);
     stage_end(STAGE_COMMANDS, &start);
@@ -991,7 +1550,11 @@ static void circuit_next(void)
  * for the replay. Only with no job running. */
 static void race_driven(void)
 {
+    if (g_two_on) {
+        return; /* reverse is on for both, and there is no replay */
+    }
     vrx_race_set_reverse(&g_race, 1);
+    vrx_race_set_manual(&g_race, g_options.manual);
     vrx_replay_begin(&g_replay, &g_race, g_circuit);
     g_recording = true;
 }
@@ -1000,7 +1563,7 @@ static void race_driven(void)
 static void race_left(void)
 {
     g_recording = false;
-    g_look_back = false;
+    g_look_backs[0] = g_look_backs[1] = false;
     g_last_place = g_race.finish_place[0];
     g_last_cars = g_race.car_count;
     sound_off();
@@ -1077,27 +1640,177 @@ static void career_ready(void)
     if (!ready) {
         (void)sat_save_load(&g_career);
         (void)sat_save_load_options(&g_options);
+        vrx_records_init(&g_records);
+        (void)sat_save_load_records(&g_records);
         ready = true;
     }
 }
 
-/* Save the career, or the settings, with the pad requests stopped: the save sends commands to
- * the same chip (SMPC), and a request from the blank interrupt in the middle
- * of one could wait for ever. Only with the blank handlers installed. */
-static void save_store(bool settings)
-{
-    uint32_t blank;
+/* ---- The show (D-SHOW-1..3) --------------------------------------------- */
 
-    g_pad_hold = true;
-    blank = g_blanks;
-    while (g_blanks - blank < 2) { /* the last request has ended */
+/* A black screen while a circuit loads, which takes seconds. */
+static void black_picture(void)
+{
+    vrx_quad_list *list;
+
+    physics_wait();
+    sound_ready();
+    sound_off();
+    sat_video_high_res(false);
+    vrx_night_set(0);
+    sat_video_colors();
+    sat_hud_show(false);
+    sat_rain_hide();
+    sat_sky_hide();
+    list = sat_video_begin();
+    sat_text_rect(list, 0, 0, VRX_QUADS_WIDTH, VRX_QUADS_HEIGHT,
+                  VRX_COLOR_MENU_BLACK);
+    (void)sat_video_draw(NULL);
+    sat_video_show();
+}
+
+/* A race for looking at, under way on this circuit. */
+static void show_open(int circuit)
+{
+    black_picture();
+    g_career_race = g_two_on = g_time_trial = g_replaying = false;
+    g_showing = true;
+    g_show_times = false;
+    g_show_blanks = 0;
+    g_circuit = circuit;
+    game_init(0, 0);
+    /* On the second CPU like all ticks: what the engine keeps between them
+     * may be out of date in this one's cache. */
+    g_job = (physics_job){ .ticks = SHOW_WARM_TICKS,
+                           .stop = STOP_NEVER,
+                           .driver = DRIVER_SHOW };
+    g_job_out = true;
+    sat_slave_start(job_run);
+    physics_wait();
+    shown_update();
+    stats_clear();
+    g_last_blank = g_blanks;
+}
+
+/* The picture until a button (true), or until `blanks` have passed (0: never)
+ * with nobody there. */
+static bool show_run(show_kind kind, uint32_t blanks)
+{
+    pad_state pads[2];
+    uint32_t from = g_blanks, quiet = from;
+    bool before = true; /* not one that is still down */
+
+    g_show_kind = kind;
+    while (true) {
+        uint32_t ticks = frame_begin();
+        bool any, pressed;
+
+        pads_read(pads);
+        physics_wait();
+        any = pads[0].any || pads[1].any;
+        pressed = kind == SHOW_TITLE
+                      ? pads[0].menu.confirm || pads[1].menu.confirm
+                      : any && !before;
+        before = any;
+        quiet = any ? g_blanks : quiet;
+        if (pressed || (blanks != 0 && g_blanks - quiet >= blanks)) {
+            return pressed;
+        }
+        g_show_blanks = g_blanks - from;
+        shown_update();
+        physics_start(ticks, NULL, STOP_NEVER, 0);
+        draw_world();
+        frame_end();
     }
-    if (settings) {
-        (void)sat_save_store_options(&g_options);
-    } else {
-        (void)sat_save_store(&g_career);
+}
+
+static void show_demo(void)
+{
+    static int circuit = VRX_CIRCUIT_COUNT - 1;
+    int before = g_circuit;
+
+    circuit = (circuit + 1) % VRX_CIRCUIT_COUNT;
+    show_open(circuit);
+    music_start();
+    (void)show_run(SHOW_DEMO, 60 * 60);
+    g_circuit = before;
+}
+
+/* The title, over the race that is shown already or a new one, and the demo
+ * whenever nobody is there; until START. */
+static void show_title(void)
+{
+    int before = g_circuit;
+
+    if (!g_showing) {
+        show_open(VRX_CIRCUIT_MAPLE_VALLEY);
     }
-    g_pad_hold = false;
+    while (!show_run(SHOW_TITLE, VRX_SHOW_IDLE_FRAMES)) {
+        show_demo();
+    }
+    g_showing = false;
+    g_circuit = before;
+}
+
+/* One circuit, not the PC's three: each takes about 7 s to load here. The
+ * scenes are its cameras. */
+static void show_intro(void)
+{
+    enum { SCENES = 8 * 60, LAST = 4 * 60 };
+    int before = g_circuit;
+
+    show_open(VRX_CIRCUIT_MAPLE_VALLEY);
+    sat_music_play(0);
+    if (!show_run(SHOW_INTRO, SCENES)) {
+        (void)show_run(SHOW_LAST, LAST);
+    }
+    show_title();
+    g_circuit = before;
+}
+
+/* The first three of the race just finished (D-SHOW-3), until a button. */
+#define PODIUM_LOCK 40u /* blanks: not the button that ended the race */
+static void podium_run(void)
+{
+    static vrx_show_podium podium;
+    static vrx_menu_draw items[VRX_MENU_MAX_DRAW];
+
+    physics_wait();
+    vrx_show_podium_init(&podium, &g_race);
+    sat_video_high_res(false);
+    vrx_night_set(0); /* the menus' colours */
+    sat_hud_show(false);
+    sat_rain_hide();
+    sat_sky_hide();
+    dbgio_puts("\x1b[H\x1b[2J");
+    g_line_chars = 0;
+    dbgio_flush();
+    sat_menu_init();
+    g_last_blank = g_blanks;
+    while (podium.frames < VRX_SHOW_PODIUM_FRAMES) {
+        pad_state pad;
+        uint32_t due;
+        int count;
+
+        while (g_blanks - g_last_blank < BLANKS_PER_FRAME) {
+        }
+        due = g_blanks - g_last_blank;
+        g_last_blank += due;
+        pad_read(&pad);
+        if ((pad.menu.confirm || pad.menu.back) &&
+            podium.frames >= PODIUM_LOCK) {
+            break;
+        }
+        count = vrx_show_podium_layout(&podium, VRX_QUADS_WIDTH,
+                                       VRX_QUADS_HEIGHT, items);
+        /* The words change when a step comes up: other items then. */
+        (void)sat_menu_draw_items(items, count, (uint32_t)count);
+        podium.frames += due;
+        while (g_blanks == g_last_blank) {
+        }
+        sat_video_show();
+    }
+    sat_menu_done();
 }
 
 /* Pictures of the menu: CPU time (pad, menu, quads, text) and VDP1 time. */
@@ -1112,15 +1825,37 @@ typedef struct menu_times {
  * circuit is picked. The picks go to g_car_model, g_circuit and
  * g_career_race. Career mode only without a script; `open`: the main screen,
  * the career race just counted, or the arcade race just run. */
-typedef enum menu_open { MENU_MAIN, MENU_RESULT, MENU_RACE_OVER } menu_open;
+typedef enum menu_open {
+    MENU_MAIN, MENU_RESULT, MENU_RACE_OVER, MENU_TWO_RESULT
+} menu_open;
+
+/* Letters go on changing while up or down is held on the name screen. */
+static void name_repeat(const vrx_menu *menu, pad_state *pad)
+{
+    static int held;
+
+    if (menu->screen != VRX_MENU_NAME || pad->hold == 0) {
+        held = 0;
+    } else if (pad->menu.up || pad->menu.down) {
+        held = 1;
+    } else if (held > 0) {
+        held++;
+    }
+    if (held > 12 && held % 3 == 0) {
+        pad->menu.up = pad->hold > 0;
+        pad->menu.down = pad->hold < 0;
+    }
+}
 
 static void menu_run(const char *script, uint32_t hold, menu_times *times,
                      menu_open open)
 {
     static vrx_menu menu;
-    pad_state pad;
-    uint32_t saved, saved_options;
+    pad_state pad, pads[2];
+    uint32_t saved, saved_options, named, idle;
 
+menus:
+    idle = 0;
     physics_wait();
     sat_video_high_res(false);
     sound_ready();
@@ -1129,6 +1864,15 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
     vrx_menu_init(&menu, g_car_model, g_circuit);
     menu.night = g_night;
     vrx_menu_set_weather(&menu, g_weather);
+    vrx_menu_set_reversed(&menu, g_reversed);
+    if (script != NULL) {
+        vrx_records_init(&g_records);
+    }
+    vrx_menu_set_records(&menu, &g_records);
+    vrx_menu_set_options(&menu, &g_options, 1);
+    vrx_menu_set_transmission(&menu, 1);
+    vrx_menu_set_time_trial(&menu, 1);
+    vrx_menu_set_two_players(&menu, g_car_model2);
     if (script == NULL) {
         career_ready();
         vrx_menu_set_career(&menu, &g_career);
@@ -1136,10 +1880,16 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
             vrx_menu_career_result(&menu);
         } else if (open == MENU_RACE_OVER) {
             vrx_menu_race_over(&menu, g_last_place, g_last_cars);
+        } else if (open == MENU_TWO_RESULT) {
+            vrx_menu_two_result(&menu, g_two_place[0], g_two_place[1],
+                                TWO_CARS);
         }
-        vrx_menu_set_replay(&menu, open != MENU_MAIN);
+        vrx_menu_enter_name(&menu, &g_records_new);
+        memset(&g_records_new, 0, sizeof g_records_new);
+        vrx_menu_set_replay(&menu, open == MENU_RESULT ||
+                                       open == MENU_RACE_OVER);
     }
-    vrx_menu_set_options(&menu, &g_options, 1);
+    named = menu.record_changes;
     saved = menu.career_changes;
     saved_options = menu.option_changes;
     (void)vrx_car_model_get(0); /* builds the models now, not in a picture */
@@ -1163,7 +1913,11 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
         due = g_blanks - g_last_blank;
         g_last_blank += due;
         start = sat_time_now();
-        pad_read(&pad);
+        pads_read(pads);
+        pad = pads[0];
+        menu_join(&pad.menu, &pads[1].menu);
+        pad.hold = pad.hold != 0 ? pad.hold : pads[1].hold;
+        name_repeat(&menu, &pad);
         if (script != NULL) {
             char c = *script;
 
@@ -1188,14 +1942,35 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
             sat_sound_update(&g_sound);
             if (menu.career_changes != saved) {
                 saved = menu.career_changes;
-                save_store(false);
+                save_do(SAVE_CAREER);
+            }
+            if (menu.record_changes != named) {
+                named = menu.record_changes;
+                save_do(SAVE_RECORDS);
             }
             if (menu.option_changes != saved_options) {
                 saved_options = menu.option_changes;
-                save_store(true);
+                save_do(SAVE_OPTIONS);
             }
             if (picked) {
                 break;
+            }
+        }
+        if (script == NULL) {
+            uint32_t n = due;
+            bool show = false;
+
+            while (n-- > 0) {
+                show |= vrx_show_idle(&idle, pads[0].any || pads[1].any ||
+                                                 menu.screen !=
+                                                     VRX_MENU_MAIN) != 0;
+            }
+            if (show) { /* nobody there */
+                sat_menu_done();
+                show_demo();
+                show_title();
+                open = MENU_MAIN;
+                goto menus;
             }
         }
         /* The selected car turns at the same pace at any picture rate. */
@@ -1223,6 +1998,13 @@ static void menu_run(const char *script, uint32_t hold, menu_times *times,
         g_circuit = g_replay.circuit; /* and the rest as it was */
         return;
     }
+    g_two_on = script == NULL && menu.two_players != 0;
+    g_time_trial = script == NULL && menu.time_trial != 0 &&
+                   menu.career_race == 0 && !g_two_on;
+    if (menu.two_players) {
+        g_car_model2 = menu.car2;
+    }
+    g_reversed = menu.reversed;
     g_car_model = menu.car;
     g_circuit = menu.circuit;
     g_weather = menu.weather;
@@ -1265,6 +2047,7 @@ static bool race_paused(pad_state *pad, uint32_t *ticks)
     pad->check = pad->times = pad->car = pad->circuit = pad->camera = false;
     pad->look_back = g_look_back;
     if (picked == VRX_PAUSE_RESTART) {
+        race_dropped();
         race_begin(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
         race_driven();
     }
@@ -1284,6 +2067,9 @@ static void career_race_run(void)
     bool finished;
 
     race_driven();
+    if (vrx_track_reversed()) {
+        name_show("REVERSED"); /* D-REV-4 */
+    }
     while (true) {
         uint32_t ticks = frame_begin();
         uint16_t input_start = sat_time_now();
@@ -1314,45 +2100,71 @@ static void career_race_run(void)
         }
         g_look_back = pad.look_back;
         name_fade();
+        shifts_set(pad.shift, 0);
         physics_start(ticks, &pad.input, STOP_NEVER, 0);
         draw_world();
         draw_hud();
         frame_end();
     }
     race_left();
+    records_from_race();
+    if (finished) {
+        podium_run();
+    }
     vrx_career_race_end(&g_career, &g_race, !finished);
-    save_store(false);
+    save_do(SAVE_CAREER);
 }
 
-/* Arcade: from game_init to START after the finish, or 5 s after it, or to
- * QUIT in the pause menu. Returns whether the race was finished. */
+/* Arcade, a time trial or two players: from game_init to START after the
+ * finish, or 5 s after it, or to QUIT in the pause menu. Returns whether the
+ * race was finished. */
 static bool arcade_race_run(void)
 {
-    pad_state pad;
-    bool finished;
+    pad_state pad, pads[2];
+    bool finished, over;
 
     race_driven();
+    if (vrx_track_reversed() && !g_two_on) {
+        name_show("REVERSED");
+    }
     while (true) {
         uint32_t ticks = frame_begin();
         uint16_t input_start = sat_time_now();
 
-        pad_read(&pad);
+        pads_read(pads);
+        pad = pads[0];
+        if (g_two_on) { /* either of them pauses */
+            menu_join(&pad.menu, &pads[1].menu);
+            pad.reset |= pads[1].reset;
+        }
+        if (g_two_on || g_time_trial) {
+            pad.check = pad.circuit = pad.car = false;
+        }
+        if (g_two_on) {
+            pad.times = pad.camera = false;
+        }
         stage_end(STAGE_INPUT, &input_start);
         /* The ticks of the last picture are done: draw them now, while the
          * second CPU runs the ticks of this one. */
         physics_wait();
-        finished = g_race.phase == VRX_RACE_FINISHED;
-        if (finished ? pad.reset || vrx_race_over(&g_race) /* D-CRR-10 */
-                     : race_paused(&pad, &ticks)) {
+        finished = g_two_on ? vrx_two_finished(&g_two) != 0
+                            : g_race.phase == VRX_RACE_FINISHED;
+        over = g_two_on ? vrx_two_over(&g_two) != 0
+                        : finished && vrx_race_over(&g_race); /* D-CRR-10 */
+        if (over || (finished ? pad.reset : race_paused(&pad, &ticks))) {
+            finished = finished || over;
             break;
         }
-        if (finished && !g_prompt) {
+        if (finished && !g_prompt && !g_two_on) {
             g_prompt = true;
             prompt_show();
         }
         shown_update();
         if (!g_pause.open) {
             sound_race();
+        }
+        if (pad.check || pad.circuit || pad.car) {
+            race_dropped();
         }
         if (pad.check) {
             clear_picture();
@@ -1384,14 +2196,28 @@ static bool arcade_race_run(void)
         if (pad.camera) {
             camera_next(); /* looks only: the race goes on */
         }
-        g_look_back = pad.look_back;
+        g_look_backs[0] = pad.look_back;
+        g_look_backs[1] = !g_pause.open && pads[1].look_back;
         name_fade();
+        shifts_set(pad.shift, pads[1].shift);
+        g_job.second = pads[1].input;
         physics_start(ticks, &pad.input, STOP_NEVER, 0);
         draw_world();
         draw_hud();
         frame_end();
     }
     race_left();
+    records_from_race();
+    if (g_ghost_new && g_time_trial) {
+        save_do(SAVE_GHOST);
+        g_ghost_new = false;
+    }
+    if (g_two_on) {
+        g_two_place[0] = g_race.finish_place[0];
+        g_two_place[1] = g_race.finish_place[1];
+    } else if (finished && !g_time_trial) {
+        podium_run();
+    }
     return finished;
 }
 
@@ -1432,6 +2258,8 @@ void sat_game_run(void)
 {
     menu_open open = MENU_MAIN;
 
+    career_ready(); /* before the blank handlers, see save_do */
+    show_intro();
     while (true) {
         menu_run(NULL, 0, NULL, open);
         game_init(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
@@ -1442,7 +2270,11 @@ void sat_game_run(void)
             career_race_run();
             open = MENU_RESULT;
         } else {
-            open = arcade_race_run() ? MENU_RACE_OVER : MENU_MAIN;
+            bool finished = arcade_race_run();
+
+            open = !finished || g_time_trial ? MENU_MAIN
+                   : g_two_on                ? MENU_TWO_RESULT
+                                             : MENU_RACE_OVER;
         }
     }
 }
@@ -1752,13 +2584,18 @@ void sat_game_run_menu(int screen, int car, int circuit)
     int n = 0, i;
 
     if (screen == 4) { /* the options, high-res switched on */
-        script[n++] = 'd';
+        for (i = 0; i < 4; i++) { /* CAREER is skipped */
+            script[n++] = 'd';
+        }
         script[n++] = 'a';
         script[n++] = 'a';
         screen = 0;
-    } else if (screen == 5) { /* the options' list of controls (D-OPT-3) */
-        script[n++] = 'd';
+    } else if (screen == 5) { /* the options' list of controls (D-OPT-4) */
+        for (i = 0; i < 4; i++) { /* CAREER is skipped */
+            script[n++] = 'd';
+        }
         script[n++] = 'a';
+        script[n++] = 'd';
         script[n++] = 'd';
         script[n++] = 'a';
         screen = 0;
@@ -1882,4 +2719,105 @@ void sat_game_run_replay(int circuit, unsigned seconds)
                     (unsigned long)g_stats.quads_dropped);
     sat_host_printf(driven == vrx_race_hash(&g_race)
                         ? "RESULT: SAME AGAIN\n" : "RESULT: DIFFERENT\n");
+}
+
+/* The ghost of a lap just driven and the records, saved and loaded again:
+ * four ghosts in three places, so the oldest goes. */
+static void saves_check(void)
+{
+    static const uint8_t store[] = { 1, 2, 3, 2, 4 };
+    static const bool want[] = { false, true, true, true }; /* 1 .. 4 */
+    uint32_t ticks;
+    bool ok;
+    int i;
+
+    if (g_ghost.best.ticks == 0 && g_ghost.lap.count > 1) {
+        /* No whole lap: what there is of one will do. */
+        g_ghost.best = g_ghost.lap;
+        g_ghost.best.ticks =
+            (g_ghost.best.count - 1u) * VRX_GHOST_EVERY;
+    }
+    ticks = g_ghost.best.ticks;
+    ok = ticks != 0;
+    sat_host_printf("ghost of %lu ticks, %u poses\n", (unsigned long)ticks,
+                    g_ghost.best.count);
+    g_no_saves = false;
+    sat_save_with_host();
+    for (i = 0; i < (int)sizeof store; i++) {
+        uint32_t from = g_blanks;
+
+        g_ghost_key = store[i];
+        save_do(SAVE_GHOST);
+        sat_host_printf("ghost %d stored in %lu blanks\n", store[i],
+                        (unsigned long)(g_blanks - from));
+    }
+    for (i = 0; i < 4; i++) {
+        bool found;
+
+        g_ghost_key = (uint32_t)i + 1u;
+        save_do(SAVE_GHOST_LOAD);
+        found = g_ghost.best.ticks == ticks;
+        sat_host_printf("ghost %d: %s\n", i + 1, found ? "there" : "gone");
+        ok = ok && found == want[i];
+    }
+    vrx_records_init(&g_records);
+    sat_host_printf("record: place %d\n",
+                    vrx_records_submit_lap(&g_records, VRX_RECORD_ARCADE, 0,
+                                           0, ticks));
+    save_do(SAVE_RECORDS);
+    vrx_records_init(&g_records);
+    save_do(SAVE_RECORDS_LOAD);
+    ok = ok && g_records.entry[VRX_RECORD_ARCADE][0][VRX_RECORD_LAP][0]
+                       .ticks == ticks;
+    sat_host_printf(ok ? "SAVES: GOOD\n" : "SAVES: BAD\n");
+}
+
+void sat_game_run_feature(int kind, int circuit, unsigned seconds, int night)
+{
+    int i;
+
+    g_no_saves = true;
+    g_circuit = circuit;
+    g_night = night;
+    vdp_sync_vblank_in_set(on_blank_in, NULL);
+    vdp_sync_vblank_out_set(on_blank_out, NULL);
+    switch (kind) {
+    case SAT_FEATURE_TWO:
+    case SAT_FEATURE_TIME_TRIAL:
+    case SAT_FEATURE_SAVES:
+        g_two_on = kind == SAT_FEATURE_TWO;
+        g_time_trial = !g_two_on;
+        g_car_model2 = 1;
+        game_init(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
+        race_measure(g_race.go_tick + (seconds == 0 ? 15 : seconds) *
+                                          VRX_SIM_HZ);
+        sat_host_printf("laps %u, best %lu, second player tick %lu\n",
+                        g_lap.laps_completed,
+                        (unsigned long)g_lap.best_ticks,
+                        (unsigned long)g_two.second.tick);
+        if (kind == SAT_FEATURE_SAVES) {
+            saves_check();
+        }
+        break;
+    case SAT_FEATURE_INTRO:
+        show_intro();
+        break;
+    case SAT_FEATURE_TITLE:
+        show_title();
+        break;
+    case SAT_FEATURE_DEMO:
+        show_demo();
+        break;
+    default:
+        game_init(RACE_CARS, VRX_RACE_LAPS_DEFAULT);
+        for (i = 0; i < g_race.car_count; i++) {
+            g_race.finish_place[i] = (uint8_t)(g_race.car_count - i);
+        }
+        g_race.finish_place[0] = 1;
+        g_race.finish_place[g_race.car_count - 1] =
+            (uint8_t)g_race.car_count;
+        podium_run();
+        break;
+    }
+    sat_host_printf("RESULT: DONE\n");
 }

@@ -13,6 +13,10 @@ int pc_sound_init(void);
 /* The voices from now on; copied. */
 void pc_sound_update(const vrx_sound *sound);
 
+/* A second set of voices mixed with the first, for the second player
+ * (D-TWO-3); NULL = none again. */
+void pc_sound_update_second(const vrx_sound *sound);
+
 /* The music of a race (D-CRR-12): song 0 or 1 from its beginning, round and
  * round until the stop. The songs are the MP3s in music/ beside the game, decoded in
  * the background after pc_sound_init; one that is not ready yet starts when it

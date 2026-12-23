@@ -67,6 +67,12 @@ fx32 vrx_drivetrain_kinematic_rpm(fx32 v_mean, fx32 ratio_total);
  * so hunting is impossible (pairwise-verified, D-S2d-4). */
 int vrx_drivetrain_shift(int gear, fx32 rpm);
 
+/* The gear after the driver asks for one up (step > 0) or down (step < 0)
+ * at the mean wheel speed v_mean (manual transmission, D-TRN-2). Down is
+ * refused when the engine would turn faster than the redline. */
+int vrx_drivetrain_shift_manual(const vrx_car_params *p, int gear, int step,
+                                fx32 v_mean);
+
 /* ---- Brake (D-S2d-5) ------------------------------------------------- */
 
 /* Brake capability (N total - the value retired from VRX_SIM_MAX_BRAKE)

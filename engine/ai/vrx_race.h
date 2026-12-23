@@ -42,7 +42,7 @@ typedef enum vrx_race_phase {
 typedef struct vrx_race {
     uint8_t car_count;                         /* 1..VRX_RACE_MAX_CARS */
     uint8_t phase;                             /* vrx_race_phase */
-    uint8_t laps;                              /* race length */
+    uint8_t laps;                              /* race length; 0 = no end */
     uint8_t finished_count;
     uint32_t go_tick;                          /* tick the countdown ends */
     uint16_t crossings[VRX_RACE_MAX_CARS]; /* start/finish line, forward */
@@ -75,6 +75,10 @@ void vrx_race_init_cars(vrx_race *r, int car_count, const uint8_t *cars);
 void vrx_race_start_cars(vrx_race *r, int car_count, int player_slot,
                          int laps, const uint8_t *cars);
 
+/* No end: laps until the caller stops (time trial, D-GHO-1). After a race
+ * start. */
+void vrx_race_set_endless(vrx_race *r);
+
 /* Career mode (D-CRR-2, D-CRR-3), after a race start; the race hash does
  * not include them. Car `car` gets these upgrades (0 = the player). */
 void vrx_race_tune_car(vrx_race *r, int car, const vrx_car_tune *tune);
@@ -90,6 +94,14 @@ fx32 vrx_race_damage(const vrx_race *r);
  * person drives. Never during the countdown. After a race start. */
 void vrx_race_set_reverse(vrx_race *r, int on);
 
+/* Manual transmission of the player's car (vrx_sim_set_manual). After a race
+ * start; the car stands in first gear on the grid. */
+void vrx_race_set_manual(vrx_race *r, int on);
+
+/* The player shifts up (step > 0) or down (step < 0) in the next step; not
+ * during the countdown. Returns 1 when it was passed on to the car. */
+int vrx_race_shift(vrx_race *r, int step);
+
 /* One race tick (order above). During the countdown the player's input is
  * replaced by full brake and the opponents are held. Positions are updated
  * last. */
@@ -99,6 +111,17 @@ void vrx_race_step(vrx_race *r, const vrx_sim_input *player_input);
  * (vrx_sim_step_telemetry; NULL = none). */
 void vrx_race_step_telemetry(vrx_race *r, const vrx_sim_input *player_input,
                              vrx_sim_telemetry *out);
+
+/* Two people (D-TWO-1): car 1 is driven by a person too, with the full
+ * physics of car 0. Its state is *second, the caller's, so an ordinary race
+ * is no larger; opponent[0] only mirrors it for the others to see. The two
+ * start at the back of the grid. Step such a race with vrx_race_step_two
+ * only. See vrx_two.h for the rest. */
+void vrx_race_start_two(vrx_race *r, vrx_sim_state *second, int car_count,
+                        int laps, const uint8_t *cars);
+void vrx_race_step_two(vrx_race *r, const vrx_sim_input *player_input,
+                       vrx_sim_state *second,
+                       const vrx_sim_input *second_input);
 
 /* Whole seconds left in the countdown, rounded up; 0 once running. */
 int vrx_race_countdown(const vrx_race *r);

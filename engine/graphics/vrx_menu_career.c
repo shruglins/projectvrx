@@ -1,5 +1,5 @@
 /* The career mode screens (D-CRR-4), the arcade's weather and race over
- * screens, and the options (D-OPT-1, D-OPT-3). See vrx_menu.h. */
+ * screens, and the options (D-OPT-1, D-OPT-4). See vrx_menu.h. */
 
 #include <stddef.h>
 #include <stdio.h>
@@ -23,7 +23,9 @@ enum {
 enum { OVER_AGAIN = 0, OVER_REPLAY, OVER_MENU, OVER_ITEMS };
 
 /* Items of the options. */
-enum { OPTION_HIGH_RES = 0, OPTION_CONTROLS, OPTION_BACK, OPTION_ITEMS };
+enum {
+    OPTION_HIGH_RES = 0, OPTION_MANUAL, OPTION_CONTROLS, OPTION_BACK, OPTION_ITEMS
+};
 
 static const char *const g_area_label[VRX_CAREER_AREAS] = {
     "MAX SPEED", "ACCELERATION", "TYRE GRIP", "BRAKES"
@@ -45,7 +47,16 @@ void vrx_menu_set_options(vrx_menu *menu, vrx_options *options,
 
 void vrx_menu_options_enter(vrx_menu *menu)
 {
-    vrx_menu_go(menu, VRX_MENU_OPTIONS_LIST, OPTION_HIGH_RES);
+    /* On the first one that can be changed here. */
+    vrx_menu_go(menu, VRX_MENU_OPTIONS_LIST,
+                !menu->saturn && menu->manual_works
+                    ? OPTION_MANUAL
+                    : OPTION_HIGH_RES);
+}
+
+void vrx_menu_set_transmission(vrx_menu *menu, int works)
+{
+    menu->manual_works = works;
 }
 
 /* The hub, with the next race as the menu's car and circuit. */
@@ -175,6 +186,13 @@ static void options_confirm(vrx_menu *menu)
     } else if (menu->cursor == OPTION_CONTROLS) {
         menu->accepted = 1;
         vrx_menu_go(menu, VRX_MENU_CONTROLS, 0);
+    } else if (menu->cursor == OPTION_MANUAL) {
+        if (menu->manual_works) {
+            menu->accepted = 1;
+            menu->options->manual = !menu->options->manual;
+            menu->option_changes++;
+            menu->changes++; /* other words */
+        }
     } else if (menu->saturn) {
         menu->accepted = 1;
         menu->options->high_res = !menu->options->high_res;
@@ -330,7 +348,8 @@ int vrx_menu_career_update(vrx_menu *menu, const vrx_menu_input *in)
     }
     if (in->confirm ||
         (menu->screen == VRX_MENU_OPTIONS_LIST &&
-         menu->cursor == OPTION_HIGH_RES && (in->left || in->right))) {
+         (menu->cursor == OPTION_HIGH_RES || menu->cursor == OPTION_MANUAL) &&
+         (in->left || in->right))) {
         menu->frames = 0;
         return confirm(menu);
     }
@@ -397,14 +416,20 @@ static const char *category_name(int category)
                                           : "ASPHALT CAREER";
 }
 
-/* Two or three rows of choices with a line of explanation each. */
-static void layout_list(page *p, int rows, const char *const label[],
-                        const char *const note[])
+/* Rows of choices with a line of explanation each, closer together when there
+ * are many: they end above the keys. */
+static void layout_list(page *p, int count, const char *const *label,
+                        const char *const *note)
 {
     int u = p->u, bw = p->w * 3 / 5, bh = 22 * u, x = (p->w - bw) / 2, i;
+    int top = p->h * (count > 2 ? 20 : 34) / 100;
+    int pitch = (p->h - 20 * u - top) / count;
 
-    for (i = 0; i < rows; i++) {
-        int y = p->h * (rows > 2 ? 24 : 34) / 100 + i * (bh + 28 * u);
+    if (pitch > bh + 28 * u) {
+        pitch = bh + 28 * u;
+    }
+    for (i = 0; i < count; i++) {
+        int y = top + i * pitch;
         int color = i == p->menu->cursor ? VRX_COLOR_MENU_YELLOW
                                          : VRX_COLOR_MENU_TEXT;
 
@@ -418,8 +443,9 @@ static void layout_list(page *p, int rows, const char *const label[],
     }
 }
 
-/* The race controls (D-OPT-3): what pc_keys_poll and pad_read read. A change
- * there belongs here too. */
+/* The race controls (D-OPT-4): what pc_keys_poll, poll_keys (pc_split.c) and
+ * pad_port read, and what the race loops do with it. A change there belongs
+ * here too. */
 typedef struct control {
     const char *key, *action;
 } control;
@@ -429,6 +455,7 @@ static const control g_keyboard[] = {
     { "DOWN / S", "BRAKE, REVERSE" },
     { "LEFT / A", "STEER LEFT" },
     { "RIGHT / D", "STEER RIGHT" },
+    { "E / F", "GEAR UP / DOWN (MANUAL)" },
     { "B (HOLD)", "LOOK BACK" },
     { "V", "NEXT CAMERA" },
     { "ENTER", "PAUSE MENU" },
@@ -436,20 +463,26 @@ static const control g_keyboard[] = {
     { "M", "NEXT CAR (ARCADE)" },
     { "C", "NEXT CIRCUIT (ARCADE)" },
     { "F1", "DEBUG VIEW" },
-    { "ESC / Q", "CLOSE THE GAME" }
+    { "ESC / Q", "CLOSE THE GAME" },
+    { "W A S D", "2 PLAYERS: PLAYER 1" },
+    { "ARROWS", "2 PLAYERS: PLAYER 2" },
+    { "O / L", "PLAYER 2 GEARS (MANUAL)" },
+    { "RIGHT SHIFT (HOLD)", "PLAYER 2 LOOKS BACK" }
 };
 
 static const control g_pad[] = {
     { "LEFT / RIGHT", "STEER" },
     { "A / C", "ACCELERATE" },
     { "B", "BRAKE, REVERSE" },
+    { "UP / DOWN", "GEAR UP / DOWN (MANUAL)" },
     { "X / Z / R (HOLD)", "LOOK BACK" },
     { "L", "NEXT CAMERA" },
     { "START", "PAUSE MENU" },
     { "Y", "NEXT CAR (ARCADE)" },
     { "L + Y", "NEXT CIRCUIT (ARCADE)" },
     { "L + X", "STAGE TIMES" },
-    { "L + Z / R", "SELF-TEST (ARCADE)" }
+    { "L + Z / R", "SELF-TEST (ARCADE)" },
+    { "PAD 2", "PLAYER 2, SAME BUTTONS" }
 };
 
 static void layout_controls(page *p)
@@ -457,8 +490,13 @@ static void layout_controls(page *p)
     const control *c = p->menu->saturn ? g_pad : g_keyboard;
     int n = (int)(p->menu->saturn ? sizeof g_pad / sizeof g_pad[0]
                                   : sizeof g_keyboard / sizeof g_keyboard[0]);
-    int u = p->u, row = 12 * u, w = 260 * u, h = n * row + 9 * u, i;
-    int x = (p->w - w) / 2, y = p->h * 21 / 100;
+    int u = p->u, w = 272 * u, x = (p->w - w) / 2, y = p->h * 20 / 100, i;
+    int row = (p->h - 20 * u - y - 9 * u) / n, h; /* ends above the keys */
+
+    if (row > 12 * u) {
+        row = 12 * u;
+    }
+    h = n * row + 9 * u;
 
     heading(p, "IN A RACE", "CONTROLS", KEYS_BACK);
     vrx_menu_add(p->b, VRX_MENU_FILL, VRX_COLOR_MENU_PANEL, x, y, w, h);
@@ -467,7 +505,7 @@ static void layout_controls(page *p)
         int ty = y + 7 * u + i * row;
 
         text_left(p, x + 10 * u, ty, u, VRX_COLOR_MENU_YELLOW, c[i].key);
-        text_left(p, x + 118 * u, ty, u, VRX_COLOR_MENU_TEXT, c[i].action);
+        text_left(p, x + 124 * u, ty, u, VRX_COLOR_MENU_TEXT, c[i].action);
     }
 }
 
@@ -479,6 +517,15 @@ static void track_view(page *p, int circuit, int color, int x, int y, int w,
     if (d != NULL) {
         d->id = (int16_t)circuit;
         d->thick = (uint8_t)(p->u < 2 ? 2 : p->u + 1);
+    }
+}
+
+/* REVERSED over the track line, inside its square's top edge (D-REV-4). */
+static void reversed_note(page *p, int reversed, int x, int y, int side)
+{
+    if (reversed) {
+        vrx_menu_text(p->b, x + side / 2, y + 4 * p->u, p->u,
+                      VRX_COLOR_MENU_YELLOW, "REVERSED");
     }
 }
 
@@ -616,6 +663,7 @@ static void layout_hub(page *p)
     track_view(p, circuit, VRX_COLOR_MENU_TRACK, x + side / 8, y + side / 8,
                side * 3 / 4, side * 3 / 4);
     vrx_menu_frame(p->b, VRX_COLOR_MENU_BLACK, x, y, side, side, 2 * u);
+    reversed_note(p, vrx_career_reversed(c->races), x, y, side);
     vrx_menu_text(p->b, x + side / 2, y + side + 5 * u, u,
                   VRX_COLOR_MENU_TEXT, vrx_menu_circuit_label(circuit));
     weather = vrx_career_weather(c, c->races);
@@ -709,7 +757,8 @@ static void layout_race_over(page *p)
 
     snprintf(s, WORDS_SIZE, "YOU FINISHED P%d OF %d", p->menu->place,
              p->menu->cars);
-    heading(p, vrx_menu_circuit_label(p->menu->circuit), s, KEYS_BOTH);
+    heading(p, vrx_menu_course_label(p->menu->circuit, p->menu->reversed), s,
+            KEYS_BOTH);
     for (i = 0; i < OVER_ITEMS; i++) {
         if (row_shown(p->menu, i)) {
             button(p, i, (p->w - bw) / 2, y, bw, bh, 2 * u, label[i]);
@@ -727,11 +776,13 @@ static void layout_weather(page *p)
     int u = p->u, y = p->h * 28 / 100, side = p->w * 31 / 100, i;
     int x = p->w * 6 / 100, bx = p->w * 43 / 100, bw = p->w * 51 / 100;
 
-    heading(p, "ARCADE", "SELECT WEATHER", KEYS_BOTH);
+    heading(p, vrx_menu_mode_label(p->menu), "SELECT WEATHER", KEYS_BOTH);
+
     vrx_menu_add(p->b, VRX_MENU_FILL, VRX_COLOR_MENU_PANEL, x, y, side, side);
     track_view(p, p->menu->circuit, VRX_COLOR_MENU_TRACK, x + side / 8,
                y + side / 8, side * 3 / 4, side * 3 / 4);
     vrx_menu_frame(p->b, VRX_COLOR_MENU_BLACK, x, y, side, side, 2 * u);
+    reversed_note(p, p->menu->reversed, x, y, side);
     vrx_menu_text(p->b, x + side / 2, y + side + 5 * u, u,
                   VRX_COLOR_MENU_TEXT,
                   vrx_menu_circuit_label(p->menu->circuit));
@@ -754,8 +805,9 @@ static void layout_result(page *p)
         place++;
     }
     snprintf(s, WORDS_SIZE, "YOU FINISHED P%d", place);
-    heading(p, vrx_menu_circuit_label(
-                   vrx_career_circuit(c->category, c->races - 1)),
+    heading(p, vrx_menu_course_label(
+                   vrx_career_circuit(c->category, c->races - 1),
+                   vrx_career_reversed(c->races - 1)),
             s, p->menu->has_replay ? "A / ENTER: SELECT" : KEYS_GO);
     layout_table(p, c->year_points, 1, y);
     s = words(p);
@@ -867,15 +919,23 @@ void vrx_menu_career_layout(vrx_menu *menu, vrx_menu_builder *b, int w,
         layout_weather(&p);
         break;
     case VRX_MENU_OPTIONS_LIST: {
-        const char *item[OPTION_ITEMS] = { "HIGH-RES", "CONTROLS", "BACK" };
+        const char *item[OPTION_ITEMS] = { "HIGH-RES", "TRANSMISSION",
+                                           "CONTROLS", "BACK" };
         const char *item_note[OPTION_ITEMS] = {
-            "SATURN ONLY", "WHAT EACH BUTTON DOES IN A RACE", ""
+            "SATURN ONLY", "PC ONLY", "WHAT EACH BUTTON DOES IN A RACE", ""
         };
 
         if (menu->saturn) {
             item[0] = menu->options->high_res ? "HIGH-RES: ON"
                                               : "HIGH-RES: OFF";
             item_note[0] = "RACES IN 704X480, MAY RUN SLOWER";
+        }
+        if (menu->manual_works) {
+            item[1] = menu->options->manual ? "MANUAL GEARS"
+                                            : "AUTOMATIC GEARS";
+            item_note[1] = menu->saturn /* the Saturn's pad */
+                               ? "MANUAL: D-PAD UP AND DOWN"
+                               : "MANUAL: E UP, F DOWN. PLAYER 2: O, L";
         }
         heading(&p, "", "OPTIONS", KEYS_BOTH);
         layout_list(&p, OPTION_ITEMS, item, item_note);

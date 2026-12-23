@@ -5,8 +5,9 @@
 #include <string.h>
 
 /* "VRXO", version, settings, zeros, checksum in the last byte. */
-enum { AT_VERSION = 4, AT_HIGH_RES, AT_CHECK = VRX_OPTIONS_SAVE_BYTES - 1 };
-#define SAVE_VERSION 1
+enum { AT_VERSION = 4, AT_HIGH_RES, AT_MANUAL,
+       AT_CHECK = VRX_OPTIONS_SAVE_BYTES - 1 };
+#define SAVE_VERSION 2 /* 1 had no transmission: that byte is 0 */
 
 static const uint8_t g_magic[4] = { 'V', 'R', 'X', 'O' };
 
@@ -33,6 +34,7 @@ void vrx_options_save(const vrx_options *options,
     memcpy(out, g_magic, sizeof g_magic);
     out[AT_VERSION] = SAVE_VERSION;
     out[AT_HIGH_RES] = options->high_res != 0;
+    out[AT_MANUAL] = options->manual != 0;
     out[AT_CHECK] = checksum(out);
 }
 
@@ -40,9 +42,11 @@ int vrx_options_load(vrx_options *options,
                      const uint8_t in[VRX_OPTIONS_SAVE_BYTES])
 {
     if (memcmp(in, g_magic, sizeof g_magic) != 0 ||
-        in[AT_VERSION] != SAVE_VERSION || in[AT_CHECK] != checksum(in)) {
+        in[AT_VERSION] < 1 ||
+        in[AT_VERSION] > SAVE_VERSION || in[AT_CHECK] != checksum(in)) {
         return 0;
     }
     options->high_res = in[AT_HIGH_RES] != 0;
+    options->manual = in[AT_VERSION] >= 2 && in[AT_MANUAL] != 0;
     return 1;
 }

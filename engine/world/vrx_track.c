@@ -10,6 +10,7 @@
 
 #include "world/vrx_track.h"
 #include "core/vrx_prof.h"
+#include "core/vrx_slow_ram.h"
 #include "math/fx_trig.h"
 #include "math/fx_vec3.h"
 #include "world/vrx_weather.h"
@@ -44,6 +45,7 @@ typedef struct vrx_track_derived {
 } vrx_track_derived;
 static vrx_track_derived g_derived[VRX_TRACK_MAX_SEGMENTS];
 static int g_relief; /* any height, banking or roughness (S5-7) */
+static int g_reversed; /* the other way round (D-REV-1) */
 
 /* What the nearest-segment search reads on a flat track, packed into two
  * cache lines of the SH-2 (D-S5-27). x, z only. */
@@ -303,11 +305,72 @@ static void feature_tangent(uint16_t i, uint16_t count)
     s->tangent[2] = h.z;
 }
 
-uint16_t vrx_track_init_features(const vrx_track_cp *cps,
-                                 const vrx_track_cp_ext *ext,
-                                 uint16_t cp_count,
-                                 const vrx_track_feature *features,
-                                 uint16_t feature_count)
+int vrx_track_reversed(void)
+{
+    return g_reversed;
+}
+
+/* First segment of f on a lap of `count`: it ends where it started. */
+static uint16_t feature_start(const vrx_track_feature *f, uint16_t count,
+                              int reversed)
+{
+    return reversed ? (uint16_t)((2u * count - f->start - f->length) % count)
+                    : f->start;
+}
+
+uint16_t vrx_track_feature_start(const vrx_track_feature *f)
+{
+    uint16_t count = g_track.header.segment_count;
+
+    return count > 0 ? feature_start(f, count, g_reversed) : f->start;
+}
+
+int vrx_track_forward_segment(int segment)
+{
+    int count = g_track.header.segment_count;
+
+    if (count == 0) {
+        return 0;
+    }
+    segment %= count;
+    segment += segment < 0 ? count : 0;
+    return g_reversed && segment > 0 ? count - segment : segment;
+}
+
+/* Number the sampled segments the other way round, segment 0 staying the
+ * first (D-REV-1). In place: the Saturn has no room for a second copy. */
+static void reverse_segments(uint16_t count)
+{
+    vrx_track_segment *s = g_segments;
+    uint16_t last_surface = s[count - 1].surface_type;
+    fx32 last_friction = s[count - 1].friction;
+    uint16_t i;
+    int k;
+
+    /* The surface is that of the road from a segment to the next one. */
+    for (i = (uint16_t)(count - 1); i > 0; i--) {
+        s[i].surface_type = s[i - 1].surface_type;
+        s[i].friction = s[i - 1].friction;
+    }
+    s[0].surface_type = last_surface;
+    s[0].friction = last_friction;
+    for (i = 1; i < count - i; i++) {
+        vrx_track_segment t = s[i];
+
+        s[i] = s[count - i];
+        s[count - i] = t;
+    }
+    for (i = 0; i < count; i++) {
+        for (k = 0; k < 3; k++) {
+            s[i].tangent[k] = fx32_sub(VRX_ZERO, s[i].tangent[k]);
+        }
+        s[i].banking = (fx_turn)(0u - (uint32_t)(uint16_t)s[i].banking);
+    }
+}
+
+VRX_SLOW_CODE static uint16_t generate(const vrx_track_cp *cps, const vrx_track_cp_ext *ext,
+                         uint16_t cp_count, const vrx_track_feature *features,
+                         uint16_t feature_count, int reversed)
 {
     uint16_t i, k;
     uint16_t seg = 0;
@@ -435,22 +498,31 @@ uint16_t vrx_track_init_features(const vrx_track_cp *cps,
         }
     }
 
+    if (reversed) {
+        reverse_segments(seg);
+    }
+
     /* Terrain features (D-SW-2): heights first, then the tangents of
      * every segment whose neighbours moved. */
     for (i = 0; i < feature_count; i++) {
         const vrx_track_feature *f = &features[i];
+        uint16_t start = feature_start(f, seg, reversed);
+
         for (k = 1; k < f->length; k++) {
-            vrx_track_segment *s = &g_segments[(f->start + k) % seg];
+            vrx_track_segment *s = &g_segments[(start + k) % seg];
             s->center[1] = fx32_add(s->center[1], feature_height(f, k));
         }
     }
     for (i = 0; i < feature_count; i++) {
         const vrx_track_feature *f = &features[i];
+        uint16_t start = feature_start(f, seg, reversed);
+
         for (k = 0; k <= f->length; k++) {
-            feature_tangent((uint16_t)((f->start + k) % seg), seg);
+            feature_tangent((uint16_t)((start + k) % seg), seg);
         }
     }
 
+    g_reversed = reversed;
     g_relief = 0;
     vrx_track_derive(seg);
 
@@ -464,6 +536,24 @@ uint16_t vrx_track_init_features(const vrx_track_cp *cps,
             (uint16_t)((uint32_t)seg * i / VRX_TRACK_GENERATED_CHECKPOINTS);
     }
     return seg;
+}
+
+uint16_t vrx_track_init_features(const vrx_track_cp *cps,
+                                 const vrx_track_cp_ext *ext,
+                                 uint16_t cp_count,
+                                 const vrx_track_feature *features,
+                                 uint16_t feature_count)
+{
+    return generate(cps, ext, cp_count, features, feature_count, 0);
+}
+
+uint16_t vrx_track_init_reversed(const vrx_track_cp *cps,
+                                 const vrx_track_cp_ext *ext,
+                                 uint16_t cp_count,
+                                 const vrx_track_feature *features,
+                                 uint16_t feature_count)
+{
+    return generate(cps, ext, cp_count, features, feature_count, 1);
 }
 
 const vrx_track *vrx_track_get(void)

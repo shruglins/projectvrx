@@ -57,6 +57,7 @@ VRX_TEST(menu_main_screen)
     vrx_menu_init(&m, 0, 0);
     VRX_ASSERT(m.screen == VRX_MENU_MAIN && m.cursor == VRX_MENU_ARCADE);
     VRX_CHECK(!vrx_menu_enabled(VRX_MENU_MAIN, VRX_MENU_CAREER) &&
+                  !vrx_menu_enabled(VRX_MENU_MAIN, VRX_MENU_RECORDS) &&
                   !vrx_menu_enabled(VRX_MENU_MAIN, VRX_MENU_OPTIONS),
               "options cannot be picked, career only with vrx_menu_set_career");
     press(&m, "dd");
@@ -217,7 +218,7 @@ static void check_layout(int w, int h)
                            d[i].color == VRX_COLOR_MENU_BLACK);
             }
         }
-        VRX_CHECK(frames == (s == 0   ? 3
+        VRX_CHECK(frames == (s == 0   ? VRX_MENU_MAIN_ITEMS
                              : s == 1 ? 4
                              : s == 2 ? 6
                              : s == 3 ? 2
@@ -341,6 +342,61 @@ VRX_TEST(menu_pause)
               "back goes on with the race");
 }
 
+/* The arcade's screens for another race (D-GHO-1). */
+VRX_TEST(menu_time_trial)
+{
+    vrx_menu_draw items[VRX_MENU_MAX_DRAW];
+    vrx_menu m;
+    int n;
+
+    vrx_menu_init(&m, 0, 0);
+    vrx_menu_set_time_trial(&m, 1);
+    press(&m, "da");
+    VRX_ASSERT(m.screen == VRX_MENU_CAR && m.time_trial == 1);
+    press(&m, "b");
+    VRX_ASSERT(m.screen == VRX_MENU_MAIN && m.cursor == VRX_MENU_TIME_TRIAL);
+    n = vrx_menu_layout(&m, 640, 480, items);
+    VRX_CHECK(items[n - 1].y >= items[n - 2].y + items[n - 2].h,
+              "the last item is above the bottom line");
+    VRX_ASSERT(press(&m, "aaaaa") == 1);
+    VRX_ASSERT(m.time_trial == 1 && m.career_race == 0);
+    vrx_menu_init(&m, 0, 0);
+    vrx_menu_set_time_trial(&m, 1);
+    VRX_ASSERT(press(&m, "dabuaaaaa") == 1 && m.time_trial == 0);
+}
+
+/* Every item inside the screen, and none over the line of keys at the bottom
+ * or over another text. */
+static int fits(const vrx_menu_draw *items, int n, int w, int h)
+{
+    int i, j, keys = -1;
+
+    for (i = 0; i < n; i++) {
+        if (items[i].kind == VRX_MENU_TEXT &&
+            strstr(items[i].text, "BACKSPACE") != NULL) {
+            keys = i;
+        }
+    }
+    for (i = 0; i < n; i++) {
+        const vrx_menu_draw *a = &items[i];
+
+        if (a->x < 0 || a->y < 0 || a->x + a->w > w || a->y + a->h > h ||
+            keys < 0 || (i > 0 && i != keys && a->y + a->h > items[keys].y)) {
+            return 0;
+        }
+        for (j = 0; j < i && a->kind == VRX_MENU_TEXT; j++) {
+            const vrx_menu_draw *b = &items[j];
+
+            if (b->kind == VRX_MENU_TEXT && a->x < b->x + b->w &&
+                b->x < a->x + a->w && a->y < b->y + b->h &&
+                b->y < a->y + a->h) {
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
 VRX_TEST(menu_options)
 {
     vrx_options o, loaded;
@@ -363,7 +419,13 @@ VRX_TEST(menu_options)
     VRX_ASSERT(o.high_res == 1);
     VRX_CHECK(vrx_menu_layout(&m, 352, 240, items) < VRX_MENU_MAX_DRAW,
               "the screen fits the list");
-    press(&m, "ddl");
+    press(&m, "da");
+    VRX_CHECK(o.manual == 0 && m.option_changes == 3 && !m.accepted,
+              "no manual transmission without buttons for it");
+    press(&m, "dlr");
+    VRX_CHECK(m.screen == VRX_MENU_OPTIONS_LIST && m.option_changes == 3,
+              "left and right do nothing on CONTROLS");
+    press(&m, "dl");
     VRX_CHECK(m.screen == VRX_MENU_OPTIONS_LIST && m.option_changes == 3,
               "left and right do nothing on BACK");
     press(&m, "a");
@@ -375,8 +437,17 @@ VRX_TEST(menu_options)
     press(&m, "aa");
     VRX_CHECK(o.high_res == 1 && m.option_changes == 3 && !m.accepted,
               "cannot be changed where it does nothing");
+    press(&m, "b");
+    vrx_menu_set_transmission(&m, 1);
+    press(&m, "aa");
+    VRX_CHECK(o.manual == 1 && o.high_res == 1 && m.option_changes == 4,
+              "the PC opens on the transmission");
+    press(&m, "l");
+    VRX_ASSERT(o.manual == 0);
+    press(&m, "r");
+    VRX_ASSERT(o.manual == 1);
 
-    /* CONTROLS: the keyboard here, the pad on the Saturn (D-OPT-3). */
+    /* CONTROLS: the keyboard here, the pad on the Saturn (D-OPT-4). */
     for (saturn = 0; saturn < 2; saturn++) {
         static const int size[3][2] = { { VRX_RENDER_WIDTH, VRX_RENDER_HEIGHT },
                                         { 352, 240 }, { 320, 224 } };
@@ -384,9 +455,16 @@ VRX_TEST(menu_options)
 
         vrx_menu_init(&m, 0, 0);
         vrx_menu_set_options(&m, &o, saturn);
-        press(&m, "dadlr");
-        VRX_CHECK(m.screen == VRX_MENU_OPTIONS_LIST && o.high_res == 1,
+        press(&m, "daddlr");
+        VRX_CHECK(m.screen == VRX_MENU_OPTIONS_LIST && o.high_res == 1 &&
+                      o.manual == 1,
                   "left and right do nothing on CONTROLS");
+        for (s = 0; s < 3; s++) {
+            n = vrx_menu_layout(&m, size[s][0], size[s][1], items);
+            VRX_CHECK(n < VRX_MENU_MAX_DRAW &&
+                          fits(items, n, size[s][0], size[s][1]),
+                      "the four options fit the screen");
+        }
         press(&m, "a");
         VRX_ASSERT(m.screen == VRX_MENU_CONTROLS && m.accepted);
         press(&m, "udlr");
@@ -394,11 +472,9 @@ VRX_TEST(menu_options)
         for (s = 0; s < 3; s++) {
             n = vrx_menu_layout(&m, size[s][0], size[s][1], items);
             VRX_ASSERT(n < VRX_MENU_MAX_DRAW);
+            VRX_CHECK(fits(items, n, size[s][0], size[s][1]),
+                      "the list fits the screen");
             for (i = 0; i < n; i++) {
-                VRX_CHECK(items[i].x >= 0 && items[i].y >= 0 &&
-                              items[i].x + items[i].w <= size[s][0] &&
-                              items[i].y + items[i].h <= size[s][1],
-                          "the list fits the screen");
                 starts += items[i].kind == VRX_MENU_TEXT &&
                           strcmp(items[i].text, "START") == 0;
             }
@@ -415,7 +491,22 @@ VRX_TEST(menu_options)
 
     vrx_options_save(&o, bytes);
     vrx_options_init(&loaded);
-    VRX_ASSERT(vrx_options_load(&loaded, bytes) && loaded.high_res == 1);
+    VRX_ASSERT(vrx_options_load(&loaded, bytes) && loaded.high_res == 1 &&
+               loaded.manual == 1);
+    {
+        /* Version 1, high-res on, as D-OPT-1 wrote it. */
+        uint8_t old[VRX_OPTIONS_SAVE_BYTES] = { 'V', 'R', 'X', 'O', 1, 1 };
+        unsigned sum = 0x5Au;
+        int i;
+
+        for (i = 0; i < VRX_OPTIONS_SAVE_BYTES - 1; i++) {
+            sum = (sum * 31u + old[i]) & 0xFFu;
+        }
+        old[VRX_OPTIONS_SAVE_BYTES - 1] = (uint8_t)sum;
+        VRX_CHECK(vrx_options_load(&loaded, old) && loaded.high_res == 1 &&
+                      loaded.manual == 0,
+                  "an old save loads with the automatic");
+    }
     bytes[5] = 0;
     VRX_CHECK(!vrx_options_load(&loaded, bytes) && loaded.high_res == 1,
               "a damaged save is refused");
@@ -431,6 +522,7 @@ const vrx_test_case vrx_menu_tests[] = {
     { "menu: track lines", menu_track_lines },
     { "menu: PC picture", menu_pc_picture },
     { "menu: pause", menu_pause },
+    { "menu: time trial", menu_time_trial },
     { "menu: options", menu_options },
 };
 const int vrx_menu_count =

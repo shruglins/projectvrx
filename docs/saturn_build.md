@@ -23,7 +23,8 @@ wsl -d Ubuntu-24.04 -u vrx -- bash tools/saturn_build.sh
 ```
 
 `clean` as an argument rebuilds everything; do that after changing the
-Makefile. Result: `build-saturn/vrx.cue` + `vrx.iso`.
+Makefile. Result: `build-saturn/vrx.cue` + `vrx.iso`. The disc also holds LOW.BIN, the part
+of the program that runs from low work RAM (D-LOW-1).
 
 Run a check without touching the keyboard (the disc reports back to the
 script, which prints the text and can save pictures). `-Command 1` is the
@@ -53,7 +54,7 @@ replay of it and compares both results (D-CRR-13). The last number, W, of 7 and
 8 (`-Command 8,C,S,W`) is the weather: 1 rain, 2 heavy rain (D-RAIN-8); night
 races are always dry (D-NGT-7). One more number, H, is high-res:
 `-Command 7,C,M,S,N,W,1` and `-Command 8,C,S,W,1` (D-OPT-2). `-Command 6,4`
-shows the options screen and `-Command 6,5` its list of controls (D-OPT-3). With a disc built by
+shows the options screen and `-Command 6,5` its list of controls (D-OPT-4). With a disc built by
 `tools/saturn_build.sh profile` it also lists the time of each part of the
 physics and the drawing; those timers cost a little, so take whole-picture
 times from a normal disc.
@@ -118,7 +119,7 @@ the file is fixed. Under the test runner nothing is loaded or saved.
 OPTIONS on the main screen has HIGH-RES (D-OPT-1, off at first): races and
 replays in 704x480 interlaced instead of 352x240, menus stay at 352x240
 (D-OPT-2). The setting is saved in the backup RAM as `VRXOPTION01`.
-CONTROLS lists what each button does in a race (D-OPT-3).
+CONTROLS lists what each button does in a race (D-OPT-4).
 
 ## Sky picture
 

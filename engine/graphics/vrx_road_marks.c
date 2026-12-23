@@ -925,7 +925,8 @@ static void add_features(const vrx_track_feature *f, int count)
     int i, j;
 
     for (i = 0; i < count; i++, f++) {
-        fx32 a = (fx32)f->start << 16, len = (fx32)f->length << 16;
+        int start = vrx_track_feature_start(f); /* D-REV-1 */
+        fx32 a = (fx32)start << 16, len = (fx32)f->length << 16;
 
         switch (f->kind) {
         case VRX_FEATURE_WHOOPS:
@@ -946,7 +947,7 @@ static void add_features(const vrx_track_feature *f, int count)
         case VRX_FEATURE_JUMP: {
             fx32 lip = a + fx32_mul(len, FXM(0.75));
             fx32 land = a + len + ((fx32)segs_for(FXM(1.5)) << 16);
-            fx32 hw = half_width(f->start) - FXM(1.6);
+            fx32 hw = half_width(start) - FXM(1.6);
 
             add_band(lip - fx32_mul(len, FXM(0.12)), lip,
                      VRX_COLOR_DIRT_LIGHT, 0, reach);

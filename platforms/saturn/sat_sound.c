@@ -1,4 +1,5 @@
-/* Sound on the Saturn (D-SND-8). See sat_sound.h. Voice i is slot i. */
+/* Sound on the Saturn (D-SND-8). See sat_sound.h. Voice i is slot i, of the
+ * second player slot SECOND + i. */
 
 #include "sat_sound.h"
 
@@ -29,11 +30,19 @@ enum { R_KEY, R_SA, R_LSA, R_LEA, R_EG1, R_EG2, R_TL, R_MOD, R_PITCH, R_LFO,
  * SCSP has seen the slot off. */
 #define KEY_OFF_COUNTS 50u
 
-static struct {
+typedef struct slot_state {
     uint8_t started;
     bool playing;
     uint16_t key, tl, pitch, out;
-} g_slot[VRX_VOICE_COUNT];
+} slot_state;
+
+/* After the two slots of the CD. All voices but the last, the rain. */
+#define SECOND        18
+#define SECOND_VOICES VRX_VOICE_RAIN
+_Static_assert(VRX_VOICE_RAIN == VRX_VOICE_COUNT - 1 &&
+                   SECOND + SECOND_VOICES <= SLOTS,
+               "slots of the second player");
+static slot_state g_slot[VRX_VOICE_COUNT], g_second[SECOND_VOICES];
 static uint32_t g_starts;
 static sat_sound_load g_load;
 
@@ -149,67 +158,79 @@ static void changed(volatile uint16_t *reg, uint16_t *was, uint16_t now)
     }
 }
 
-void sat_sound_update(const vrx_sound *sound)
+/* `count` voices to the slots from `base` on. */
+static void update(const vrx_sound *sound, slot_state *state, int base,
+                   int count)
 {
     uint32_t start = 0; /* voices to start, one bit each */
     bool off = false;
     uint16_t since;
     int i;
 
-    for (i = 0; i < VRX_VOICE_COUNT; i++) {
+    for (i = 0; i < count; i++) {
         const vrx_voice *v = &sound->voice[i];
 
         if (v->sample >= VRX_SFX_COUNT ||
-            (g_slot[i].playing && g_slot[i].started == v->start)) {
+            (state[i].playing && state[i].started == v->start)) {
             continue;
         }
         start |= 1u << i;
-        if (g_slot[i].playing) {
-            g_slot[i].key = (uint16_t)(g_slot[i].key & ~KEY_ON);
-            SLOT(i)[R_KEY] = g_slot[i].key;
+        if (state[i].playing) {
+            state[i].key = (uint16_t)(state[i].key & ~KEY_ON);
+            SLOT(base + i)[R_KEY] = state[i].key;
             off = true;
         }
     }
     if (off) {
-        SLOT(0)[R_KEY] = (uint16_t)(g_slot[0].key | KEY_EXECUTE);
+        SLOT(base)[R_KEY] = (uint16_t)(state[0].key | KEY_EXECUTE);
         since = sat_time_now();
         while (sat_time_since(since) < KEY_OFF_COUNTS) {
         }
     }
-    for (i = 0; i < VRX_VOICE_COUNT; i++) {
+    for (i = 0; i < count; i++) {
         const vrx_voice *v = &sound->voice[i];
-        volatile uint16_t *slot = SLOT(i);
+        volatile uint16_t *slot = SLOT(base + i);
 
         if (start & (1u << i)) {
             const vrx_sound_sample *s = &vrx_sound_samples[v->sample];
 
-            g_slot[i].key = (uint16_t)(KEY_ON | KEY_LOOP | KEY_PCM8 |
+            state[i].key = (uint16_t)(KEY_ON | KEY_LOOP | KEY_PCM8 |
                                        (s->offset >> 16));
-            g_slot[i].tl = tl_of(v);
-            g_slot[i].pitch = vrx_sound_scsp_pitch(v->inc);
-            g_slot[i].out = out_of(v);
-            g_slot[i].started = v->start;
-            g_slot[i].playing = true;
+            state[i].tl = tl_of(v);
+            state[i].pitch = vrx_sound_scsp_pitch(v->inc);
+            state[i].out = out_of(v);
+            state[i].started = v->start;
+            state[i].playing = true;
             slot[R_SA] = (uint16_t)s->offset;
             slot[R_LSA] = s->lsa;
             slot[R_LEA] = s->lea;
             slot[R_EG1] = 0x001F; /* full level at once, held */
             slot[R_EG2] = 0x3C1F; /* no key scaling, fastest release */
-            slot[R_TL] = g_slot[i].tl;
-            slot[R_PITCH] = g_slot[i].pitch;
-            slot[R_OUT] = g_slot[i].out;
-            slot[R_KEY] = g_slot[i].key;
+            slot[R_TL] = state[i].tl;
+            slot[R_PITCH] = state[i].pitch;
+            slot[R_OUT] = state[i].out;
+            slot[R_KEY] = state[i].key;
             g_starts++;
-        } else if (g_slot[i].playing) {
-            changed(&slot[R_TL], &g_slot[i].tl, tl_of(v));
-            changed(&slot[R_PITCH], &g_slot[i].pitch,
+        } else if (state[i].playing) {
+            changed(&slot[R_TL], &state[i].tl, tl_of(v));
+            changed(&slot[R_PITCH], &state[i].pitch,
                     vrx_sound_scsp_pitch(v->inc));
-            changed(&slot[R_OUT], &g_slot[i].out, out_of(v));
+            changed(&slot[R_OUT], &state[i].out, out_of(v));
         }
     }
     if (start != 0) {
-        SLOT(0)[R_KEY] = (uint16_t)(g_slot[0].key | KEY_EXECUTE);
+        SLOT(base)[R_KEY] = (uint16_t)(state[0].key | KEY_EXECUTE);
     }
+}
+
+void sat_sound_update(const vrx_sound *sound)
+{
+    update(sound, g_slot, 0, VRX_VOICE_COUNT);
+}
+
+void sat_sound_update_second(const vrx_sound *sound)
+{
+    update(sound, g_second, SECOND, SECOND_VOICES);
 }
 
 const sat_sound_load *sat_sound_loaded(void)

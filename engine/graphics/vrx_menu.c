@@ -23,7 +23,7 @@
 #define CAR_SIZE       ((fx32)(46 * 65536 / 10)) /* m across in the square */
 
 static const char *const g_main_label[VRX_MENU_MAIN_ITEMS] = {
-    "ARCADE", "CAREER", "OPTIONS"
+    "ARCADE", "TIME TRIAL", "2 PLAYERS", "CAREER", "RECORDS", "OPTIONS"
 };
 
 void vrx_menu_init(vrx_menu *menu, int car, int circuit)
@@ -39,6 +39,24 @@ void vrx_menu_init(vrx_menu *menu, int car, int circuit)
 void vrx_menu_set_weather(vrx_menu *menu, int weather)
 {
     menu->weather = weather > 0 && weather < VRX_WEATHER_COUNT ? weather : 0;
+}
+
+void vrx_menu_set_reversed(vrx_menu *menu, int on)
+{
+    menu->can_reverse = 1;
+    menu->reversed = on != 0;
+}
+
+void vrx_menu_set_time_trial(vrx_menu *menu, int on)
+{
+    menu->time_trial_works = on != 0;
+}
+
+const char *vrx_menu_mode_label(const vrx_menu *menu)
+{
+    return g_main_label[menu->time_trial    ? VRX_MENU_TIME_TRIAL
+                        : menu->two_players ? VRX_MENU_TWO_PLAYERS
+                                            : VRX_MENU_ARCADE];
 }
 
 int vrx_menu_slot_car(int slot)
@@ -76,15 +94,28 @@ static const int g_item_count[VRX_MENU_START] = {
  * D-BUG-5: circuits the car cannot race are greyed out). */
 static int can_pick(const vrx_menu *menu, int screen, int index)
 {
+    if (screen == VRX_MENU_MAIN && index == VRX_MENU_TIME_TRIAL) {
+        return menu->time_trial_works; /* D-GHO-1 */
+    }
     if (screen == VRX_MENU_MAIN && index == VRX_MENU_CAREER) {
         return menu->career != NULL; /* D-CRR-4 */
+    }
+    if (screen == VRX_MENU_MAIN && index == VRX_MENU_RECORDS) {
+        return menu->records != NULL; /* D-REC-3 */
+    }
+    if (screen == VRX_MENU_MAIN && index == VRX_MENU_TWO_PLAYERS) {
+        return menu->two_works; /* D-TWO-2 */
     }
     if (screen == VRX_MENU_MAIN && index == VRX_MENU_OPTIONS) {
         return menu->options != NULL; /* D-OPT-1 */
     }
     return vrx_menu_enabled(screen, index) &&
            (screen != VRX_MENU_CIRCUIT ||
-            vrx_circuit_allows_car(vrx_menu_slot_circuit(index), menu->car));
+            (vrx_circuit_allows_car(vrx_menu_slot_circuit(index),
+                                    menu->car) &&
+             (!menu->two_players ||
+              vrx_circuit_allows_car(vrx_menu_slot_circuit(index),
+                                     menu->car2))));
 }
 
 /* The next enabled item from the cursor in direction `step` (+1 or -1),
@@ -146,6 +177,15 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
     if (menu->screen == VRX_MENU_START) {
         return 1;
     }
+    if (menu->screen == VRX_MENU_RECORDS_LIST ||
+        menu->screen == VRX_MENU_NAME) {
+        vrx_menu_records_update(menu, in);
+        return 0;
+    }
+    if (menu->screen == VRX_MENU_CAR_2 ||
+        menu->screen == VRX_MENU_TWO_RESULT) {
+        return vrx_menu_two_update(menu, in);
+    }
     if (menu->screen > VRX_MENU_START) {
         return vrx_menu_career_update(menu, in);
     }
@@ -153,6 +193,11 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
         step = in->down ? 1 : in->up ? -1 : 0;
     } else {
         step = in->right ? 1 : in->left ? -1 : 0;
+    }
+    if (in->reverse && menu->can_reverse && menu->screen == VRX_MENU_CIRCUIT) {
+        menu->reversed = !menu->reversed;
+        menu->accepted = 1;
+        menu->changes++; /* other words */
     }
     if (step != 0 ||
         (menu->screen == VRX_MENU_CIRCUIT && (in->up || in->down))) {
@@ -169,8 +214,12 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
         menu->accepted = 1;
         switch (menu->screen) {
         case VRX_MENU_MAIN:
+            menu->time_trial = menu->cursor == VRX_MENU_TIME_TRIAL;
+            menu->two_players = menu->cursor == VRX_MENU_TWO_PLAYERS;
             if (menu->cursor == VRX_MENU_CAREER) {
                 vrx_menu_career_enter(menu);
+            } else if (menu->cursor == VRX_MENU_RECORDS) {
+                vrx_menu_records_enter(menu);
             } else if (menu->cursor == VRX_MENU_OPTIONS) {
                 vrx_menu_options_enter(menu);
             } else {
@@ -179,6 +228,10 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
             break;
         case VRX_MENU_CAR:
             menu->car = vrx_menu_slot_car(menu->cursor);
+            if (menu->two_players) {
+                vrx_menu_go(menu, VRX_MENU_CAR_2, menu->car2);
+                break;
+            }
             vrx_menu_go(menu, VRX_MENU_CIRCUIT,
                can_pick(menu, VRX_MENU_CIRCUIT, menu->circuit)
                    ? menu->circuit
@@ -207,9 +260,16 @@ int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *in)
         menu->frames = 0;
     } else if (in->back) {
         if (menu->screen == VRX_MENU_CAR) {
-            vrx_menu_go(menu, VRX_MENU_MAIN, VRX_MENU_ARCADE);
+            vrx_menu_go(menu, VRX_MENU_MAIN,
+                        menu->time_trial    ? VRX_MENU_TIME_TRIAL
+                        : menu->two_players ? VRX_MENU_TWO_PLAYERS
+                                            : VRX_MENU_ARCADE);
         } else if (menu->screen == VRX_MENU_CIRCUIT) {
-            vrx_menu_go(menu, VRX_MENU_CAR, menu->car);
+            if (menu->two_players) {
+                vrx_menu_go(menu, VRX_MENU_CAR_2, menu->car2);
+            } else {
+                vrx_menu_go(menu, VRX_MENU_CAR, menu->car);
+            }
         } else if (menu->screen == VRX_MENU_TIME) {
             vrx_menu_go(menu, VRX_MENU_CIRCUIT, menu->circuit);
         }
@@ -284,26 +344,49 @@ const char *vrx_menu_circuit_label(int circuit)
                : "";
 }
 
+const char *vrx_menu_course_label(int circuit, int reversed)
+{
+    static const char *const label[VRX_CIRCUIT_COUNT] = {
+        "TEST CIRCUIT REVERSED", "OFF-ROAD 8 REVERSED",
+        "SIDEWINDER REVERSED", "MAPLE VALLEY REVERSED",
+        "TRIAL MOUNTAIN REVERSED", "BIG DUKES REVERSED"
+    };
+
+    return reversed && circuit >= 0 && circuit < VRX_CIRCUIT_COUNT
+               ? label[circuit] : vrx_menu_circuit_label(circuit);
+}
+
 static void layout_main(const vrx_menu *menu, builder *b, int w, int h,
                         int u)
 {
     static const char title[] = "PROJECT VRX";
     int tw = vrx_menu_text_width(title, 3 * u);
     int bw = w * 2 / 5, bh = 7 * 2 * u + 8 * u;
+    /* Between the title and the keys, closer together when there are many. */
+    int top = h * 16 / 100 + 34 * u, room = h - 20 * u - top;
+    int pitch = room / VRX_MENU_MAIN_ITEMS < bh + 6 * u
+                    ? room / VRX_MENU_MAIN_ITEMS
+                    : bh + 6 * u;
     int i;
+
+    if (bh > pitch - 3 * u) {
+        bh = pitch - 3 * u;
+    }
+    top += (room - VRX_MENU_MAIN_ITEMS * pitch) / 2;
 
     vrx_menu_text(b, w / 2, h * 16 / 100, 3 * u, VRX_COLOR_MENU_TEXT, title);
     vrx_menu_add(b, VRX_MENU_FILL, VRX_COLOR_MENU_YELLOW, (w - tw) / 2,
         h * 16 / 100 + 7 * 3 * u + 3 * u, tw, 2 * u);
     for (i = 0; i < VRX_MENU_MAIN_ITEMS; i++) {
-        int y = h * 42 / 100 + i * (bh + 6 * u);
+        int y = top + i * pitch;
+
         int selected = i == menu->cursor;
         int enabled = can_pick(menu, VRX_MENU_MAIN, i);
 
         vrx_menu_add(b, VRX_MENU_FILL, VRX_COLOR_MENU_PANEL, (w - bw) / 2, y, bw, bh);
         vrx_menu_frame(b, selected ? VRX_COLOR_MENU_YELLOW : VRX_COLOR_MENU_BLACK,
               (w - bw) / 2, y, bw, bh, 2 * u);
-        vrx_menu_text(b, w / 2, y + 4 * u, 2 * u,
+        vrx_menu_text(b, w / 2, y + (bh - 14 * u) / 2, 2 * u,
              selected  ? VRX_COLOR_MENU_YELLOW
              : enabled ? VRX_COLOR_MENU_TEXT
                        : VRX_COLOR_MENU_DIM,
@@ -319,7 +402,8 @@ static void layout_slots(const vrx_menu *menu, builder *b, int w, int h,
                          int u)
 {
     int gap = w / 24;
-    int car_screen = menu->screen == VRX_MENU_CAR;
+    int car_screen = menu->screen == VRX_MENU_CAR ||
+                     menu->screen == VRX_MENU_CAR_2;
     int n = car_screen ? VRX_MENU_CAR_SLOTS : VRX_MENU_SLOTS;
     int columns = car_screen ? n : VRX_MENU_COLUMNS;
     int side = (w - (columns + 1) * gap) / columns;
@@ -334,8 +418,13 @@ static void layout_slots(const vrx_menu *menu, builder *b, int w, int h,
     /* The circuits stand further apart: their names are wider than they. */
     pitch = car_screen ? side + gap : (w - gap) / columns;
     vrx_menu_text(b, w / 2, h * 10 / 100, 2 * u, VRX_COLOR_MENU_TEXT,
-         car_screen ? "SELECT CAR" : "SELECT CIRCUIT");
-    vrx_menu_text(b, w / 2, h * 10 / 100 - 10 * u, u, VRX_COLOR_MENU_DIM, "ARCADE");
+         car_screen       ? "SELECT CAR"
+         : menu->reversed ? "SELECT REVERSED CIRCUIT"
+                          : "SELECT CIRCUIT");
+    vrx_menu_text(b, w / 2, h * 10 / 100 - 10 * u, u, VRX_COLOR_MENU_DIM,
+         !menu->two_players || !car_screen ? vrx_menu_mode_label(menu)
+         : menu->screen == VRX_MENU_CAR    ? "PLAYER 1"
+                                           : "PLAYER 2");
     for (i = 0; i < n; i++) {
         int row = i / columns;
         int in_row = n - row * columns < columns ? n - row * columns
@@ -381,6 +470,11 @@ static void layout_slots(const vrx_menu *menu, builder *b, int w, int h,
         }
         vrx_menu_frame(b, color, x, y0, side, side, thick);
     }
+    if (!car_screen && menu->can_reverse) {
+        vrx_menu_text(b, w / 2, h - 27 * u, u, VRX_COLOR_MENU_DIM,
+                      menu->reversed ? "X / R: RACE FORWARDS"
+                                     : "X / R: RACE REVERSED");
+    }
     vrx_menu_text(b, w / 2, h - 16 * u, u, VRX_COLOR_MENU_DIM,
          "A / ENTER: SELECT    B / BACKSPACE: BACK");
 }
@@ -399,7 +493,7 @@ static void layout_time(const vrx_menu *menu, builder *b, int w, int h,
     vrx_menu_text(b, w / 2, h * 10 / 100, 2 * u, VRX_COLOR_MENU_TEXT,
                   "SELECT TIME");
     vrx_menu_text(b, w / 2, h * 10 / 100 - 10 * u, u, VRX_COLOR_MENU_DIM,
-                  g_circuit_label[menu->circuit]);
+                  vrx_menu_course_label(menu->circuit, menu->reversed));
     for (i = 0; i < VRX_MENU_TIMES; i++) {
         int x = (w - gap) / 2 - side + i * (side + gap);
         int color = i == menu->cursor ? VRX_COLOR_MENU_YELLOW
@@ -446,11 +540,19 @@ int vrx_menu_layout(vrx_menu *menu, int width, int height,
         layout_main(menu, &b, width, height, u);
         break;
     case VRX_MENU_CAR:
+    case VRX_MENU_CAR_2:
     case VRX_MENU_CIRCUIT:
         layout_slots(menu, &b, width, height, u);
         break;
     case VRX_MENU_TIME:
         layout_time(menu, &b, width, height, u);
+        break;
+    case VRX_MENU_RECORDS_LIST:
+    case VRX_MENU_NAME:
+        vrx_menu_records_layout(menu, &b, width, height, u);
+        break;
+    case VRX_MENU_TWO_RESULT:
+        vrx_menu_two_layout(menu, &b, width, height, u);
         break;
     default:
         if (menu->screen > VRX_MENU_START) {

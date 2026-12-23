@@ -6,9 +6,8 @@
 
 #include <stdint.h>
 
-/* From the linker: the ends of the two sections. */
-extern uint32_t __start_sat_lwram[], __stop_sat_lwram[];
-extern uint32_t __start_sat_lwram_uncached[], __stop_sat_lwram_uncached[];
+/* From the linker (sat_low.x). */
+extern uint32_t sat_low_zero_start[], sat_low_uncached_end[];
 
 static void clear(volatile uint32_t *from, volatile uint32_t *to)
 {
@@ -19,6 +18,7 @@ static void clear(volatile uint32_t *from, volatile uint32_t *to)
 
 void sat_lwram_init(void)
 {
-    clear(__start_sat_lwram, __stop_sat_lwram);
-    clear(__start_sat_lwram_uncached, __stop_sat_lwram_uncached);
+    /* The uncached part follows the cached one; all of it past the cache. */
+    clear((uint32_t *)(0x20000000u | (uint32_t)sat_low_zero_start),
+          sat_low_uncached_end);
 }

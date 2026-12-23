@@ -5,6 +5,7 @@
 #include "sat_check.h"
 #include "sat_game.h"
 #include "sat_host.h"
+#include "sat_low.h"
 #include "sat_lwram.h"
 #include "sat_sky.h"
 #include "sat_slave.h"
@@ -24,9 +25,21 @@ enum {
     COMMAND_MENU = 6,
     COMMAND_CAMERA_RACE = 7, /* circuit, camera, seconds, night, weather,
                               * high-res (D-CAMSW-4, D-NGT-5, D-NGT-7) */
-    COMMAND_REPLAY = 8       /* circuit, seconds, weather, high-res
+    COMMAND_REPLAY = 8,      /* circuit, seconds, weather, high-res
                               * (D-CRR-13) */
+    COMMAND_FEATURE = 9      /* SAT_FEATURE_*, circuit, seconds, night */
 };
+
+/* Without its second part the program cannot go on (D-LOW-1). */
+static void low_failed(void)
+{
+    dbgio_puts("\n CANNOT READ THE DISC\n\n Please clean it and start again.\n");
+    dbgio_flush();
+    while (true) {
+        vdp2_sync();
+        vdp2_sync_wait();
+    }
+}
 
 int main(void)
 {
@@ -35,6 +48,9 @@ int main(void)
     dbgio_dev_font_load();
     sat_time_init();
     sat_slave_init(); /* the physics runs there (D-S5-33) */
+    if (!sat_low_load()) {
+        low_failed();
+    }
     sat_sound_init();
     sat_sky_init();
     sat_host_init();
@@ -67,6 +83,10 @@ int main(void)
         sat_game_set_high_res(sat_host_command(4) != 0);
         sat_game_set_weather(sat_host_command(3));
         sat_game_run_replay(sat_host_command(1), sat_host_command(2));
+        break;
+    case COMMAND_FEATURE:
+        sat_game_run_feature(sat_host_command(1), sat_host_command(2),
+                             sat_host_command(3), sat_host_command(4));
         break;
     case COMMAND_OFFROAD_LAP:
         sat_game_run_offroad_lap(sat_host_command(1));

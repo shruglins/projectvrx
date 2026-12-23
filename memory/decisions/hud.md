@@ -39,3 +39,35 @@ exist in Saturn. add them in Saturn". Branch saturn-race-hud, worktree
   ac88691 and pushed (origin cb11575 -> ac88691, so the camera switch went
   up too). Standing rule: a merge to main runs no build or tests of its own
   unless the owner asks; the branch's own checks stand.
+
+## D-HUD-3 - Arcade race HUD on the PC and the Saturn (2026-12-23 14:17) - by: owner (style), claude (how)
+
+- Owner: "i want to improve the hud, make mockups for all the three elements",
+  three styles, then picked "Arcade" of Arcade, Dials and TV timing. Branch
+  arcade-hud. Mockups and their code: the project's shared folder,
+  hud-proposals/.
+- One drawing for both machines: `engine/graphics/vrx_hud_panel.c`, two bands
+  of 4-bit pixels, 320 across. The PC shows them twice as large
+  (`vrx_hud.c`), the Saturn copies what changed to NBG0 (`sat_hud.c`).
+- Place with its ending, lap, damage top left; times top right; speed, gear
+  and 18 rev bars bottom right. From the upshift speed on every lit bar and
+  the gear are red. The exact RPM number is gone. Countdown, GO, FINISHED,
+  the pause menu and the top line keep their places, in the new colours.
+- Digits: strokes in `tools/gen_hud_digits.py`, 3,494 bytes of bit masks in
+  `vrx_hud_digits.c`. They are made into 4-bit pictures with their edge once,
+  at the first race, in low work RAM (24,000 bytes; the bands 18,560). No
+  sprites, no more VRAM, 13 colours.
+- The whole-circuit cameras are as before: the rev bars touch the road at the
+  bottom right on Trial Mountain.
+- A lap over 9:59.99 shows 9:59.99.
+- Built on the owner's PC (2026-12-23 15:23, by: claude), main 297e7bd merged in, no
+  code fixes: ctest 1/1, 8 s launch, clean Saturn build with 16,684 bytes of
+  high work RAM free (23,820 with the options menu, D-OPT-2), 8 s race start
+  on Trial Mountain in Ymir.
+- Before the first crossing of the line the large time is 0:00.00: large
+  dashes ran into the colon. LAST and BEST keep their dashes. (2026-12-23 15:28,
+  by: claude; PC build, all 272 tests, 8 s launch, Saturn build with 16,588
+  bytes of high work RAM free, race start in Ymir.)
+- Merged into local main by fast-forward 297e7bd -> 36afce1 (2026-12-23 15:49, by: claude;
+  owner: "looks very good, merge to main"). No build or tests on the merge
+  (D-HUD-2). Not pushed.

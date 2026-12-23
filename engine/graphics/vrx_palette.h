@@ -118,6 +118,9 @@ const uint8_t *vrx_palette_rgb(unsigned color);
 
 #define VRX_COLOR_WORD(color, level) \
     ((uint16_t)((unsigned)(color) | ((unsigned)(level) << VRX_SHADE_SHIFT)))
+/* Added to a colour word: only every other pixel is drawn, like a mesh
+ * (D-SFT-2). For backends whose hardware does that. */
+#define VRX_COLOR_MESH 0x8000u
 #define VRX_COLOR_BASE(word)  ((vrx_color)((word) & 0xFFu))
 #define VRX_COLOR_LEVEL(word) (((unsigned)(word) >> VRX_SHADE_SHIFT) & 7u)
 

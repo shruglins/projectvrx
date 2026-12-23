@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #include "career/vrx_career.h"
+#include "career/vrx_records.h"
 #include "core/vrx_options.h"
 #include "math/fx32.h"
 
@@ -35,12 +36,20 @@ typedef enum vrx_menu_screen {
     VRX_MENU_RACE_OVER,       /* after an arcade race (D-CRR-10) */
     VRX_MENU_WEATHER,         /* arcade, after the circuit (D-RAIN-6) */
     VRX_MENU_OPTIONS_LIST,    /* the settings (D-OPT-1) */
-    VRX_MENU_CONTROLS         /* what each key or button does (D-OPT-3) */
+    VRX_MENU_CONTROLS,        /* what each key or button does (D-OPT-4) */
+    VRX_MENU_RECORDS_LIST,    /* best times, cursor = course (D-REC-3) */
+    VRX_MENU_NAME,            /* name of a new record, cursor = letter */
+    /* Two players (D-TWO-2), vrx_menu_two.c. */
+    VRX_MENU_CAR_2,     /* the second player's car */
+    VRX_MENU_TWO_RESULT /* after their race */
 } vrx_menu_screen;
 
 enum {
     VRX_MENU_ARCADE = 0,
+    VRX_MENU_TIME_TRIAL, /* only with vrx_menu_set_time_trial */
+    VRX_MENU_TWO_PLAYERS, /* only with vrx_menu_set_two_players */
     VRX_MENU_CAREER,  /* only with vrx_menu_set_career */
+    VRX_MENU_RECORDS, /* only with vrx_menu_set_records */
     VRX_MENU_OPTIONS, /* only with vrx_menu_set_options */
     VRX_MENU_MAIN_ITEMS,
     VRX_MENU_SLOTS = 6,    /* squares on the circuit screen ... */
@@ -54,6 +63,7 @@ typedef struct vrx_menu_input {
     uint8_t up, down, left, right;
     uint8_t confirm; /* PC Enter or Space; Saturn A, C or START */
     uint8_t back;    /* PC Backspace; Saturn B */
+    uint8_t reverse; /* PC R: the other direction (D-REV-4) */
 } vrx_menu_input;
 
 typedef struct vrx_menu {
@@ -65,6 +75,9 @@ typedef struct vrx_menu {
                    * backend sets it to the last race's after vrx_menu_init */
     int weather;  /* vrx_weather picked, for arcade by day; a career race has
                    * its own (vrx_career_weather), a night race is dry */
+    uint8_t can_reverse; /* vrx_menu_set_reversed was called */
+    uint8_t reversed; /* arcade: the circuit the other way round. A career
+                       * race has its own (vrx_career_reversed) */
     uint32_t frames; /* updates since the start: turns the selected car */
     uint32_t changes; /* counts every change of screen or cursor, so a
                        * backend can redraw what is static only then */
@@ -74,10 +87,21 @@ typedef struct vrx_menu {
     int career_race;      /* on VRX_MENU_START: 1 = the career's next race,
                            * car and circuit are set to it */
     uint32_t career_changes; /* counts changes of *career: save it then */
+    /* Time trial (D-GHO-1): the arcade's screens, another race. */
+    int time_trial_works; /* this machine has it */
+    int time_trial;       /* on VRX_MENU_START: 1 = alone against the ghost */
     /* Options (D-OPT-1). */
     vrx_options *options; /* the backend's; NULL = OPTIONS greyed out */
     int saturn;           /* 1 = Saturn: high-res works, pad in CONTROLS */
+    int manual_works;     /* the gears can be shifted by hand (D-TRN-1) */
     uint32_t option_changes; /* counts changes of *options: save it then */
+    /* Records (D-REC-3). */
+    vrx_records *records; /* the backend's; NULL = RECORDS greyed out */
+    uint32_t record_changes; /* counts new names in *records: save it then */
+    vrx_records_new made;    /* what VRX_MENU_NAME is about */
+    uint8_t records_mode;    /* vrx_record_mode shown */
+    uint8_t screen_after, cursor_after; /* where VRX_MENU_NAME goes on to */
+    char name[VRX_RECORD_NAME + 1];     /* being entered */
     uint8_t new_category, new_car; /* of the career being created */
     uint32_t clock, chance; /* updates so far, and a number made of when the
                              * buttons were pressed: a new career's weather */
@@ -86,6 +110,13 @@ typedef struct vrx_menu {
     uint8_t has_replay;   /* WATCH REPLAY is offered */
     int replay;           /* on VRX_MENU_START: 1 = show the replay of the
                            * last race instead of starting one */
+    /* Two players (D-TWO-2). */
+    uint8_t two_works;    /* this machine has the mode */
+    uint8_t two_players;  /* on VRX_MENU_START: 1 = their race, `car` and
+                           * `car2` against each other */
+    uint8_t place2;       /* the second player's place; `place` is the
+                           * first's */
+    int car2;
     char text[16][40];    /* the words of the last layout */
 } vrx_menu;
 
@@ -103,8 +134,36 @@ void vrx_menu_set_career(vrx_menu *menu, vrx_career *career);
 void vrx_menu_set_options(vrx_menu *menu, vrx_options *options,
                           int saturn);
 
+/* Make RECORDS available, after vrx_menu_init. The menu shows *records and
+ * puts names in it; it stays the backend's. */
+void vrx_menu_set_records(vrx_menu *menu, vrx_records *records);
+
+/* Ask for the name of new records first, then go on to the screen that is
+ * open now. Nothing when *made has no place. The records are in the table
+ * already, under the last name used. */
+void vrx_menu_enter_name(vrx_menu *menu, const vrx_records_new *made);
+
+/* The backend has buttons to shift gears: TRANSMISSION in the options can be
+ * changed. After vrx_menu_set_options; off until then. */
+void vrx_menu_set_transmission(vrx_menu *menu, int works);
+
+/* Make TIME TRIAL available, after vrx_menu_init. */
+void vrx_menu_set_time_trial(vrx_menu *menu, int on);
+
+/* Make 2 PLAYERS available, after vrx_menu_init, with the second player's
+ * car shown first. */
+void vrx_menu_set_two_players(vrx_menu *menu, int car2);
+
+/* Open on the result of a race of two players: their places, of `cars`. */
+void vrx_menu_two_result(vrx_menu *menu, int place1, int place2, int cars);
+
 /* The weather shown first, after vrx_menu_init (which starts with dry). */
 void vrx_menu_set_weather(vrx_menu *menu, int weather);
+
+/* Let the circuit screen change the direction (D-REV-4), after
+ * vrx_menu_init; `on` is the one shown first. Without this arcade races go
+ * forwards. */
+void vrx_menu_set_reversed(vrx_menu *menu, int on);
 
 /* Open on the result of the career race just counted
  * (vrx_career_race_end), instead of on the main screen. */
@@ -121,8 +180,9 @@ void vrx_menu_set_replay(vrx_menu *menu, int on);
 int vrx_menu_update(vrx_menu *menu, const vrx_menu_input *input);
 
 /* Can item `index` of the main, car, circuit or time screen be selected? CAREER
- * also needs a career (vrx_menu_set_career) and OPTIONS its settings
- * (vrx_menu_set_options), which this does not know. */
+ * also needs a career (vrx_menu_set_career), RECORDS its table
+ * (vrx_menu_set_records) and OPTIONS its settings (vrx_menu_set_options),
+ * which this does not know. */
 int vrx_menu_enabled(int screen, int index);
 
 /* What a square shows: a car model, a circuit, or -1 for an empty one. */

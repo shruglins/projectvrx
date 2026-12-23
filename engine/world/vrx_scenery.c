@@ -4,6 +4,7 @@
 
 #include <string.h>
 
+#include "core/vrx_slow_ram.h"
 #include "math/fx_vec3.h"
 #include "world/vrx_raised.h"
 #include "world/vrx_track.h"
@@ -137,7 +138,7 @@ static uint32_t scatter(uint32_t n)
     return n ^ (n >> 15);
 }
 
-int vrx_scenery_init(void)
+VRX_SLOW_CODE int vrx_scenery_init(void)
 {
     const vrx_track *trk = vrx_track_get();
     const vrx_track_segment *segs = vrx_track_segments();
@@ -180,12 +181,14 @@ int vrx_scenery_init(void)
      * from the hash. */
     for (i = 0; i < count && g_scenery.tree_count < VRX_SCENERY_MAX_TREES;
          i = (uint16_t)(i + tree_step)) {
-        const vrx_track_segment *s = &segs[i];
+        /* The same trees whichever way the lap goes (D-REV-2). */
+        const vrx_track_segment *s = &segs[vrx_track_forward_segment(i)];
         uint32_t h = scatter(i);
         /* 0..7 m beyond the minimum, 4..7 m tall (1/256 m steps) */
         fx32 off = (s->width >> 1) + VRX_SCENERY_TREE_MIN_M +
                    (fx32)(((h >> 1) % (7u * 256u)) << 8);
-        vrx_scenery_point p = beside(s, (h & 1u) ? off : -off);
+        vrx_scenery_point p = beside(
+            s, ((h & 1u) != 0) != (vrx_track_reversed() != 0) ? off : -off);
         if (is_clear(p, VRX_SCENERY_TREE_MIN_M, segs, count)) {
             vrx_scenery_tree *t = &g_scenery.tree[g_scenery.tree_count++];
             t->x = p.x;
@@ -212,20 +215,66 @@ int vrx_scenery_init(void)
     return 1;
 }
 
-void vrx_scenery_add_props(const vrx_props *props)
+#ifdef VRX_SLOW_RAM_HEADER
+/* The tables of all circuits are in the slow memory (D-LOW-1): a copy of the
+ * loaded circuit's, which every picture reads. Room for Trial Mountain, the
+ * largest. */
+#define FAST_PROPS  125
+#define FAST_POINTS 1052
+#define FAST_FACES  709
+
+static VRX_SLOW_CODE const vrx_props *fast_props(const vrx_props *props)
+{
+    static vrx_prop prop[FAST_PROPS];
+    static vrx_prop_point point[FAST_POINTS];
+    static vrx_prop_face face[FAST_FACES];
+    static vrx_props copy;
+    int points = 0, faces = 0, i;
+
+    for (i = 0; i < props->count; i++) {
+        const vrx_prop *p = &props->prop[i];
+        int last_point = p->first_point + p->points;
+        int last_face = p->first_face + p->faces;
+
+        points = last_point > points ? last_point : points;
+        faces = last_face > faces ? last_face : faces;
+    }
+    if (props->count > FAST_PROPS || points > FAST_POINTS ||
+        faces > FAST_FACES) {
+        return props; /* slower, but right */
+    }
+    memcpy(prop, props->prop, (size_t)props->count * sizeof *prop);
+    memcpy(point, props->point, (size_t)points * sizeof *point);
+    memcpy(face, props->face, (size_t)faces * sizeof *face);
+    copy = *props;
+    copy.prop = prop;
+    copy.point = point;
+    copy.face = face;
+    return &copy;
+}
+#else
+#define fast_props(props) (props)
+#endif
+
+VRX_SLOW_CODE void vrx_scenery_add_props(const vrx_props *props)
 {
     int i, k, kept = 0, next = 0;
 
     if (!g_ready) {
         return;
     }
-    g_scenery.props = props;
+    g_scenery.props = fast_props(props);
     for (k = 0; k < props->gaps; k++) {
         const vrx_props_gap *g = &props->gap[k];
 
         for (i = g->first; i <= g->last && i < g_scenery.post_count; i++) {
-            g_scenery.posts_replaced += g_scenery.post_ok[g->side][i];
-            g_scenery.post_ok[g->side][i] = 0;
+            /* Reversed: the other side, counted the other way round. */
+            int side = vrx_track_reversed() ? 1 - g->side : g->side;
+            int post = vrx_track_reversed() && i > 0
+                           ? g_scenery.post_count - i : i;
+
+            g_scenery.posts_replaced += g_scenery.post_ok[side][post];
+            g_scenery.post_ok[side][post] = 0;
         }
     }
     for (i = 0; i < g_scenery.tree_count; i++) {

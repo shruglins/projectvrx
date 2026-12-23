@@ -41,6 +41,15 @@ const vrx_circuit *vrx_circuit_get(int id);
  * an unknown id (the loaded circuit is then unchanged). */
 uint16_t vrx_circuit_load(int id);
 
+/* The same, raced the other way round when `reversed` is not 0 (D-REV-1):
+ * the scenery stands where it does forwards. vrx_track_reversed says which
+ * way the loaded one goes. */
+uint16_t vrx_circuit_load_direction(int id, int reversed);
+
+/* One number for a circuit and a direction, 0..VRX_COURSE_COUNT-1. */
+#define VRX_COURSE_COUNT (2 * VRX_CIRCUIT_COUNT)
+#define VRX_COURSE(id, reversed) ((id) + ((reversed) ? VRX_CIRCUIT_COUNT : 0))
+
 /* Can car `car` (vrx_car_params number = car model id) race circuit `id`?
  * buggy-5 (D-BUG-5, owner 2026-12-21): Sidewinder (and Big Dukes) for the buggy only;
  * the buggy may race every circuit, the saloons the others. 0 for an

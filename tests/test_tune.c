@@ -8,6 +8,7 @@
 #include "graphics/vrx_hud_values.h"
 #include "physics/vrx_car_params.h"
 #include "physics/vrx_car_tune.h"
+#include "physics/vrx_drivetrain.h"
 #include "world/track_circuit_v1.h"
 #include "world/vrx_circuits.h"
 #include "world/vrx_track.h"
@@ -337,6 +338,90 @@ static uint32_t opponent_lap(int circuit, int car, int level)
     return opponent_time(circuit, car, &t);
 }
 
+/* Manual transmission (D-TRN-2). */
+static int gear_of(const vrx_sim_state *s)
+{
+    return (int)(s->vehicle.gear >> 16);
+}
+
+/* A step on the start straight, which has no end here. */
+static void straight_step(vrx_sim_state *s, const vrx_sim_input *in)
+{
+    vrx_sim_step(s, in);
+    s->vehicle.position[2] = VRX_ZERO;
+}
+
+VRX_TEST(manual_gears)
+{
+    static const vrx_sim_input gas = { VRX_ONE, VRX_ZERO, VRX_ZERO };
+    static const vrx_sim_input brake = { VRX_ZERO, VRX_ONE, VRX_ZERO };
+    static vrx_sim_state s;
+    fx32 top;
+    int i;
+
+    vrx_circuit_load(VRX_CIRCUIT_TEST);
+    vrx_sim_reset(&s);
+    vrx_sim_shift(&s, 1);
+    straight_step(&s, &gas);
+    VRX_CHECK(gear_of(&s) == 1, "the automatic takes no orders");
+
+    vrx_sim_reset(&s);
+    vrx_sim_set_reverse(&s, 1);
+    vrx_sim_set_manual(&s, 1);
+    for (i = 0; i < 1200; i++) {
+        straight_step(&s, &gas);
+        VRX_ASSERT(gear_of(&s) == 1);
+    }
+    /* First gear ends at the redline: 6500 rpm is 19.4 m/s. */
+    top = s.vehicle.velocity[2];
+    VRX_CHECK(top > fx32_from_int(18) && top < fx32_from_int(20),
+              "the limiter holds first gear");
+    vrx_sim_shift(&s, 1);
+    straight_step(&s, &gas);
+    VRX_ASSERT(gear_of(&s) == 2);
+    straight_step(&s, &gas);
+    VRX_CHECK(gear_of(&s) == 2, "one gear for one press");
+    for (i = 0; i < 240; i++) {
+        straight_step(&s, &gas);
+    }
+    VRX_ASSERT(s.vehicle.velocity[2] > top + VRX_ONE);
+    vrx_sim_shift(&s, -1);
+    straight_step(&s, &gas);
+    VRX_CHECK(gear_of(&s) == 2, "too fast for first: refused");
+    for (i = 0; i < 6; i++) {
+        vrx_sim_shift(&s, 1);
+        straight_step(&s, &gas);
+    }
+    VRX_ASSERT(gear_of(&s) == VRX_DRIVETRAIN_GEARS);
+
+    /* Braking to a stop in fifth, then reverse, then forward in first. */
+    for (i = 0; i < 900 && s.vehicle.velocity[2] != 0; i++) {
+        straight_step(&s, &brake);
+    }
+    VRX_CHECK(gear_of(&s) == VRX_DRIVETRAIN_GEARS, "stays in fifth");
+    for (i = 0; i < 120; i++) {
+        straight_step(&s, &brake);
+    }
+    VRX_ASSERT(gear_of(&s) == -1 && s.vehicle.velocity[2] < 0);
+    vrx_sim_shift(&s, 1);
+    straight_step(&s, &brake);
+    VRX_CHECK(gear_of(&s) == -1, "no gears in reverse");
+    for (i = 0; i < 180; i++) {
+        straight_step(&s, &gas);
+    }
+    VRX_ASSERT(gear_of(&s) == 1 && s.vehicle.velocity[2] > 0);
+
+    /* Fifth pulls away too, slowly. */
+    vrx_sim_reset(&s);
+    vrx_sim_set_manual(&s, 1);
+    s.vehicle.gear = fx32_from_int(VRX_DRIVETRAIN_GEARS);
+    for (i = 0; i < 120; i++) {
+        straight_step(&s, &gas);
+    }
+    VRX_ASSERT(gear_of(&s) == VRX_DRIVETRAIN_GEARS &&
+               s.vehicle.velocity[2] > VRX_ONE);
+}
+
 VRX_TEST(tune_opponent_brakes)
 {
     static const int circuit[4][2] = {
@@ -386,6 +471,7 @@ const vrx_test_case vrx_tune_tests[] = {
     { "tune: brakes", tune_player_brakes },
     { "tune: opponents' brakes", tune_opponent_brakes },
     { "tune: reverse gear", reverse_gear },
+    { "tune: manual transmission", manual_gears },
     { "tune: damage from the barrier", damage_from_the_barrier },
     { "tune: damage from a car", damage_from_a_car },
     { "tune: opponents", tune_opponents_go_faster },

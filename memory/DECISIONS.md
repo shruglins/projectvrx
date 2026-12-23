@@ -29,7 +29,7 @@ ROADMAP.md and docs/physics.md - do not re-litigate them.
 | decisions/marks.md | D-MARK-1..4 | road marks like Virtua Racing on the test circuit (owner task): what and values (1), PC and Saturn drawing (2), Saturn cost (3), a third fewer skid marks and merged (4) |
 | decisions/sidewinder.md | D-SW-1..9 | Sidewinder arena circuit from the owner's screenshot (owner task): route and generator (1), terrain features (2), mud (3), Saturn too (4), bump stop on relief (5), pins (6), Saturn picture and speed (7), cars behind hill crests (8), small3dlib sums in 64 bits (9) |
 | decisions/offroad_marks.md | D-OFFM-1..3 | road marks on the off-road circuits from the figure-8 proposal (owner task): what is painted and what was adapted for the Sidewinder (1), drawing with the road on relief (2), Saturn cost, figure 8 start 5 late frames (3) |
-| decisions/hud.md | D-HUD-1..2 | race panel (place, lap) and 3-2-1 / GO / FINISHED on the Saturn, shared with the PC (1); merged, no extra tests on merge (2) |
+| decisions/hud.md | D-HUD-1..3 | race panel (place, lap) and 3-2-1 / GO / FINISHED on the Saturn, shared with the PC (1); merged, no extra tests on merge (2); Arcade race HUD on both machines, drawn once in the engine (3) |
 | decisions/sound.md | D-SND-1..10 | sound effects (owner task): synthesised by one script (1), formats and memory (2), engine crossfade and Doppler (3), checks (4), lower engines (5), in the game: shared logic (6), engines per car (7), Saturn SCSP from the SH-2 (8), Saturn samples from the disc (9), merged to local main (10) |
 | decisions/buggy.md | D-BUG-1..9, 20..21 | buggy and off-road handling (owner task): Sidewinder probe and baseline (1), per-car parameter table (2), buggy physics (3), landing assist (4), fourth car in the menus, circuits per car (5), six buggies on the Sidewinder, opponent pace per car (6), chase camera eases its height on jumps (7), opponent buggies jump on a spring model (8), merged to local main (9), buggy model (20), soft top kept on quads (21) |
 | decisions/asphalt_circuits.md | D-ASP-1..5 | Maple Valley and Trial Mountain from the owner's maps (owner task): routes, bridge, hills (1), asphalt marks on relief (2), circuit menu in two rows (3), checks and what was not measured (4), accepted and merged (5) |
@@ -43,7 +43,17 @@ ROADMAP.md and docs/physics.md - do not re-litigate them.
 | decisions/night.md | D-NGT-1..7 | night races on the asphalt circuits: what and how dark (1), shared light, PC per pixel (2), Saturn Gouraud (3), lamps and stars (4), menu and arguments (5), drawing made cheaper on the Saturn (6), combined with rain, sky and brake lights (7) |
 | decisions/sky.md | D-SKY-1..2 | sky picture with clouds on the Saturn's VDP2 behind the race, box behind the top line (owner task) (1); merged (2) |
 | decisions/pause.md | D-PAU-1 | pause menu in the race: continue, restart, quit (owner task) |
-| decisions/options.md | D-OPT-1..3 | options menu and its save (owner task) (1); high-res Saturn races, 704x480 (2); list of the race controls (3) |
+| decisions/options.md | D-OPT-1..4 | options menu and its save (owner task) (1); high-res Saturn races, 704x480 (2); red race fix (3); list of the race controls (4) |
+
+| decisions/reversed.md | D-REV-1..5 | reversed circuits, in the career's second half of a year (owner task) |
+| decisions/records.md | D-REC-1..3 | saved records, name entry, records screen (owner task) |
+| decisions/shadows.md | D-SHD-1.. | blob shadows under cars and trees, PC; Saturn cost estimate (owner task) |
+| decisions/transmission.md | D-TRN-1..5 | manual or automatic gears, PC options save (owner task) |
+| decisions/ghost.md | D-GHO-1..4 | time trial and ghost car (owner task) |
+| decisions/two_players.md | D-TWO-1..3 | two players on a split screen (owner task) |
+| decisions/presentation.md | D-SHOW-1..3 | intro, title, demo, podium (owner task) |
+| decisions/seven_features.md | D-ALL-1..3 | the seven above joined, checks, what the Saturn has |
+| decisions/saturn_features.md | D-LOW-1, D-SFT-1..6 | second file for low work RAM (LOW-1); all seven features on the Saturn: arcade extras (1), show (2), ghosts (3), split screen (4), runner command 9 (5), checks (6) |
 
 Reading rule (PROTOCOL.md): read this index, then open only the
 decisions/ file(s) the current task cites. If a code comment cites a D-id

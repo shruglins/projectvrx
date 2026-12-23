@@ -4,9 +4,14 @@
 
 #include <string.h>
 
+#include "world/vrx_track.h"
 #include "world/vrx_weather.h"
 
 #define RUN_MAX 4095u /* ticks in one run */
+/* Gear changes: two inputs `pack` never makes (steering 3), as words of their
+ * own without ticks, before the run they happen in (D-TRN-3). */
+#define SHIFT_UP   (12u << 12)
+#define SHIFT_DOWN (13u << 12)
 
 /* The input as four bits, or -1. */
 static int pack(const vrx_sim_input *in)
@@ -28,10 +33,24 @@ void vrx_replay_begin(vrx_replay *r, const vrx_race *race, int circuit)
     memcpy(&r->start, race, sizeof r->start);
     r->circuit = (uint8_t)circuit;
     r->weather = (uint8_t)vrx_weather_get();
+    r->reversed = (uint8_t)vrx_track_reversed();
     r->recording = 1;
     r->runs = 0;
     r->ticks = 0;
     r->run = r->left = r->packed = 0;
+    r->shift = 0;
+}
+
+void vrx_replay_record_shift(vrx_replay *r, int step)
+{
+    if (!r->recording || step == 0) {
+        return;
+    }
+    if (r->runs >= VRX_REPLAY_RUNS) {
+        r->recording = 0;
+        return;
+    }
+    r->data[r->runs++] = (uint16_t)(step > 0 ? SHIFT_UP : SHIFT_DOWN);
 }
 
 void vrx_replay_record(vrx_replay *r, const vrx_sim_input *input)
@@ -62,18 +81,25 @@ void vrx_replay_rewind(vrx_replay *r, vrx_race *race)
     memcpy(race, &r->start, sizeof *race);
     r->recording = 0;
     r->run = r->left = r->packed = 0;
+    r->shift = 0;
 }
 
 int vrx_replay_next(vrx_replay *r, vrx_sim_input *input)
 {
     unsigned bits;
 
-    if (r->left == 0) {
+    r->shift = 0;
+    while (r->left == 0) {
         if (r->run >= r->runs) {
             return 0;
         }
         r->packed = r->data[r->run++];
         r->left = r->packed & RUN_MAX;
+        if (r->packed == SHIFT_UP) {
+            r->shift = 1;
+        } else if (r->packed == SHIFT_DOWN) {
+            r->shift = -1;
+        }
     }
     r->left--;
     bits = r->packed >> 12;
@@ -83,4 +109,9 @@ int vrx_replay_next(vrx_replay *r, vrx_sim_input *input)
                       : bits >> 2 == 2 ? VRX_REPLAY_STEER
                                        : VRX_ZERO;
     return 1;
+}
+
+int vrx_replay_shift(const vrx_replay *r)
+{
+    return r->shift;
 }

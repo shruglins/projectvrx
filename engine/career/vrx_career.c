@@ -83,6 +83,11 @@ int vrx_career_circuit(int category, int race)
                      [race < 0 ? 0 : race % VRX_CAREER_CIRCUITS];
 }
 
+int vrx_career_reversed(int race)
+{
+    return race >= 0 && race / VRX_CAREER_CIRCUITS % VRX_CAREER_ROUNDS == 1;
+}
+
 int vrx_career_finished(const vrx_career *c)
 {
     return c->races >= VRX_CAREER_RACES;

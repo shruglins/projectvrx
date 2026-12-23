@@ -132,6 +132,15 @@ static uint32_t g_opp_tick[VRX_RENDER_MAX_OPPONENTS];
 static const vrx_render_scene *g_opp_scene;
 static int g_opp_count;
 
+/* The ghost (D-GHO-3): drawn last, with the depth of the finished picture,
+ * mixed with what was there before it (so its own faces do not add up). */
+#define GHOST_SLOT (VRX_RENDER_MAX_OPPONENTS - 1)
+static const vrx_render_scene *g_ghost;
+static int g_ghost_part; /* of 256 */
+static int g_ghost_pass; /* drawing it now */
+static uint8_t g_ghost_behind[VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT *
+                              VRX_RENDER_BYTES_PER_PIXEL];
+
 /* Visual wheel-spin phase (radians) + the sim tick it was last integrated
  * to (D-S3-28). Float-only, render-core-local: touches no fx32 sim state,
  * so vrx_sim_step determinism is untouched. Reset in vrx_render_init and
@@ -172,11 +181,11 @@ static uint16_t g_track_tri_seg[VRX_TRACK_MAX_SEGMENTS * 2];
 #define VRX_SCN_PROP_VERTS (VRX_SCN_PROP_FACES * 9)
 #define VRX_SCN_PROP_TRIS  (VRX_SCN_PROP_FACES * 7)
 #define VRX_SCN_MAX_VERTS (2 * VRX_SCENERY_MAX_POSTS * 2 + \
-                           VRX_SCENERY_MAX_TREES * 11 + 8 * 8 + \
+                           VRX_SCENERY_MAX_TREES * 19 + 8 * 8 + \
                            VRX_SCN_MAX_BANK_SEGS * 2 * 8 + \
                            VRX_NIGHT_MAX_LAMPS * 2 * 8 + VRX_SCN_PROP_VERTS)
 #define VRX_SCN_MAX_TRIS  (2 * VRX_SCENERY_MAX_POSTS * 2 + \
-                           VRX_SCENERY_MAX_TREES * 10 + 8 * 12 + \
+                           VRX_SCENERY_MAX_TREES * 16 + 8 * 12 + \
                            VRX_SCN_MAX_BANK_SEGS * 2 * 4 + \
                            VRX_NIGHT_MAX_LAMPS * 2 * 12 + VRX_SCN_PROP_TRIS)
 #define VRX_SCN_BASE_M (-0.25f) /* below the dropped ground: no gap */
@@ -206,6 +215,20 @@ static struct {
     float n[3], d;
 } g_plane;
 
+/* Blob shadows (D-SHD-1). Bit k of a pixel's mask: it may be inside shadow k
+ * of g_shadow. The ground there is darkened by where it is in the world, so
+ * nothing lies on anything and no depth can fight. */
+#define VRX_SHADOW_REACH_M 0.6f /* of the ground from the shadow's plane */
+typedef struct render_shadow {
+    float center[3], slope[2];
+    float sin_yaw, cos_yaw, half_width, half_length, strength;
+} render_shadow;
+static const vrx_shadow *g_shadow_in;
+static int g_shadow_count;
+static render_shadow g_shadow[VRX_RENDER_MAX_SHADOWS];
+static uint8_t g_shadow_mask[VRX_RENDER_WIDTH * VRX_RENDER_HEIGHT];
+static int g_shadow_seen; /* some mask bit is set */
+
 static vrx_render_clock_fn g_clock;
 
 /* meters (fx32 Q16.16) -> library units (1 m = S3L_F = 512 units) */
@@ -221,6 +244,8 @@ typedef struct render_view {
     float sin_pitch, cos_pitch;
     float zoom;
 } render_view;
+
+static render_view g_view; /* of this frame, for the shadows */
 
 static float turn_to_rad(fx_turn t)
 {
@@ -639,6 +664,29 @@ void vrx_render_set_opponents(const vrx_render_scene *cars, int count)
                                                      : count;
 }
 
+void vrx_render_set_ghost(const vrx_render_scene *car, float strength)
+{
+    g_ghost = car;
+    g_ghost_part = strength <= 0.0f ? 0
+                   : strength >= 1.0f ? 256 : (int)(strength * 256.0f);
+}
+
+static void ghost_pixel(size_t off, uint32_t triangle)
+{
+    static const uint8_t tint[3] = { 70, 125, 160 };
+    const uint8_t *own = g_car_rgb[1 + GHOST_SLOT][triangle];
+    int light = (own[0] + own[1] + own[2]) / 6; /* 0..127 */
+    int k;
+
+    for (k = 0; k < 3; k++) {
+        int c = tint[k] + light > 255 ? 255 : tint[k] + light;
+
+        g_fb[off + k] = (uint8_t)((g_ghost_behind[off + k] *
+                                       (256 - g_ghost_part) +
+                                   c * g_ghost_part) >> 8);
+    }
+}
+
 static void vrx_ground_mesh_build(void)
 {
     /* Quad at y=0, x/z in [-192, 192] m (98304 units): large enough that
@@ -676,8 +724,8 @@ static void plane_set(int model, int triangle)
     }
 }
 
-/* Distance of the pixel on its triangle, for vrx_night_pixels. */
-static uint16_t pixel_distance(const S3L_PixelInfo *p)
+/* 1 / distance (m) of the pixel's place on its triangle. */
+static float pixel_nearness(const S3L_PixelInfo *p)
 {
     const float step = 2.0f / VRX_RENDER_WIDTH;
     float across, w;
@@ -691,9 +739,172 @@ static uint16_t pixel_distance(const S3L_PixelInfo *p)
              g_plane.n[2];
     w = g_plane.d != 0.0f ? across / g_plane.d : 0.0f;
     /* Seen edge on, a pixel may lie just off its plane. */
-    w = w > 0.0f ? w : 512.0f / (float)(p->depth + 256);
-    w *= VRX_NIGHT_NEAR;
+    return w > 0.0f ? w : 512.0f / (float)(p->depth + 256);
+}
+
+/* Distance of the pixel on its triangle, for vrx_night_pixels. */
+static uint16_t pixel_distance(const S3L_PixelInfo *p)
+{
+    float w = pixel_nearness(p) * VRX_NIGHT_NEAR;
+
     return (uint16_t)(w < 1.0f ? 1.0f : w > 65534.0f ? 65534.0f : w);
+}
+
+/* World direction of pixel x, y: metres for each metre along the view. */
+static void pixel_ray(int x, int y, float ray[3])
+{
+    const float step = 2.0f / VRX_RENDER_WIDTH;
+    float side = (float)(x - VRX_RENDER_WIDTH / 2) * step / g_view.zoom;
+    float up = (float)(VRX_RENDER_HEIGHT / 2 - y) * step / g_view.zoom;
+    float ahead = g_view.cos_pitch - up * g_view.sin_pitch;
+
+    ray[0] = side * g_view.cos_yaw + ahead * g_view.sin_yaw;
+    ray[1] = up * g_view.cos_pitch + g_view.sin_pitch;
+    ray[2] = ahead * g_view.cos_yaw - side * g_view.sin_yaw;
+}
+
+/* Darken the ground at pixel x, y, `z` metres along the view. The darkest of
+ * the shadows there counts, so two cars side by side make no black patch. */
+static void pixel_shadow(int x, int y, float z)
+{
+    int at = y * VRX_RENDER_WIDTH + x, bits = g_shadow_mask[at], i;
+    uint8_t *rgb = &g_fb[at * VRX_RENDER_BYTES_PER_PIXEL];
+    float dark = 0.0f, ray[3], p[3];
+    int keep;
+
+    pixel_ray(x, y, ray);
+    for (i = 0; i < 3; i++) {
+        p[i] = g_view.pos[i] / 512.0f + ray[i] * z;
+    }
+    for (i = 0; bits != 0; i++, bits >>= 1) {
+        const render_shadow *s = &g_shadow[i];
+        float dx, dz, u, v, q;
+
+        if (!(bits & 1)) {
+            continue;
+        }
+        dx = p[0] - s->center[0];
+        dz = p[2] - s->center[2];
+        if (fabsf(p[1] - s->center[1] - dx * s->slope[0] -
+                  dz * s->slope[1]) > VRX_SHADOW_REACH_M) {
+            continue; /* the road above or below */
+        }
+        u = (dx * s->cos_yaw - dz * s->sin_yaw) / s->half_width;
+        v = (dx * s->sin_yaw + dz * s->cos_yaw) / s->half_length;
+        u *= u;
+        v *= v;
+        q = u * u + v * v; /* a rectangle with round corners */
+        if (q < 1.0f) {
+            /* the outer half fades out */
+            q = s->strength * (q < 0.5f ? 1.0f : 2.0f - 2.0f * q);
+            dark = q > dark ? q : dark;
+        }
+    }
+    keep = 256 - (int)(dark * 256.0f);
+    for (i = 0; i < 3; i++) {
+        rgb[i] = (uint8_t)(rgb[i] * keep >> 8);
+    }
+}
+
+/* The shadows of this frame and the pixels each can reach: the box round its
+ * corners, a little above and below the ground. */
+static void shadows_set(void)
+{
+    int i, k, y;
+
+    memset(g_shadow_mask, 0, sizeof g_shadow_mask);
+    g_shadow_seen = 0;
+    for (i = 0; i < g_shadow_count; i++) {
+        const vrx_shadow *in = &g_shadow_in[i];
+        render_shadow *s = &g_shadow[i];
+        fx32 corner[VRX_SHADOW_CORNERS][3];
+        float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+        int behind = 0, left, right, top, bottom;
+
+        for (k = 0; k < 3; k++) {
+            s->center[k] = fx32_to_float(in->center[k]);
+        }
+        s->slope[0] = fx32_to_float(in->slope[0]);
+        s->slope[1] = fx32_to_float(in->slope[1]);
+        s->sin_yaw = fx32_to_float(in->sin_yaw);
+        s->cos_yaw = fx32_to_float(in->cos_yaw);
+        s->half_width = fx32_to_float(in->half_width);
+        s->half_length = fx32_to_float(in->half_length);
+        s->strength = fx32_to_float(in->strength);
+        if (s->half_width <= 0.0f || s->half_length <= 0.0f) {
+            continue;
+        }
+        vrx_shadow_corners(in, corner);
+        for (k = 0; k < 2 * VRX_SHADOW_CORNERS; k++) {
+            const fx32 *c = corner[k / 2];
+            float up = (k & 1) ? VRX_SHADOW_REACH_M : -VRX_SHADOW_REACH_M;
+            float dx = fx32_to_float(c[0]) - g_view.pos[0] / 512.0f;
+            float dy = fx32_to_float(c[1]) + up - g_view.pos[1] / 512.0f;
+            float dz = fx32_to_float(c[2]) - g_view.pos[2] / 512.0f;
+            float ahead = dx * g_view.sin_yaw + dz * g_view.cos_yaw;
+            float z = dy * g_view.sin_pitch + ahead * g_view.cos_pitch;
+            float half = VRX_RENDER_WIDTH * 0.5f * g_view.zoom, sx, sy;
+
+            if (z < 0.2f) {
+                behind++;
+                continue;
+            }
+            sx = VRX_RENDER_WIDTH * 0.5f +
+                 (dx * g_view.cos_yaw - dz * g_view.sin_yaw) / z * half;
+            sy = VRX_RENDER_HEIGHT * 0.5f -
+                 (dy * g_view.cos_pitch - ahead * g_view.sin_pitch) / z * half;
+            x0 = sx < x0 ? sx : x0;
+            x1 = sx > x1 ? sx : x1;
+            y0 = sy < y0 ? sy : y0;
+            y1 = sy > y1 ? sy : y1;
+        }
+        if (behind == 2 * VRX_SHADOW_CORNERS) {
+            continue;
+        }
+        if (behind > 0) { /* round the camera: anywhere */
+            x0 = y0 = 0.0f;
+            x1 = VRX_RENDER_WIDTH;
+            y1 = VRX_RENDER_HEIGHT;
+        }
+        if (x1 < 0.0f || y1 < 0.0f || x0 >= VRX_RENDER_WIDTH ||
+            y0 >= VRX_RENDER_HEIGHT) {
+            continue;
+        }
+        left = x0 < 1.0f ? 0 : (int)x0 - 1;
+        top = y0 < 1.0f ? 0 : (int)y0 - 1;
+        right = x1 >= VRX_RENDER_WIDTH - 2 ? VRX_RENDER_WIDTH - 1
+                                           : (int)x1 + 1;
+        bottom = y1 >= VRX_RENDER_HEIGHT - 2 ? VRX_RENDER_HEIGHT - 1
+                                             : (int)y1 + 1;
+        for (y = top; y <= bottom; y++) {
+            uint8_t *m = &g_shadow_mask[y * VRX_RENDER_WIDTH];
+
+            for (k = left; k <= right; k++) {
+                m[k] |= (uint8_t)(1u << i);
+            }
+        }
+        g_shadow_seen = 1;
+    }
+}
+
+/* The ground plane, drawn first and on its own, at height `ground` (m). */
+static void shadows_on_ground(float ground)
+{
+    int x, y;
+
+    for (y = 0; y < VRX_RENDER_HEIGHT; y++) {
+        for (x = 0; x < VRX_RENDER_WIDTH; x++) {
+            float ray[3];
+
+            if (g_shadow_mask[y * VRX_RENDER_WIDTH + x] == 0) {
+                continue;
+            }
+            pixel_ray(x, y, ray);
+            if (ray[1] < -1e-4f) {
+                pixel_shadow(x, y, (ground - g_view.pos[1] / 512.0f) / ray[1]);
+            }
+        }
+    }
 }
 
 static int pixel_glows(const S3L_PixelInfo *p)
@@ -711,7 +922,7 @@ static int pixel_glows(const S3L_PixelInfo *p)
            g_car_glow[1 + m - VRX_MODEL_OPPONENT][p->triangleIndex];
 }
 
-static void vrx_render_pixel(S3L_PixelInfo *p)
+static void pixel_color(const S3L_PixelInfo *p)
 {
     /* Defensive: the library clips to the viewport, but a bad index or
      * coordinate must never write out of bounds of the framebuffer. */
@@ -724,6 +935,10 @@ static void vrx_render_pixel(S3L_PixelInfo *p)
     size_t off = ((size_t)p->y * VRX_RENDER_WIDTH + p->x) * VRX_RENDER_BYTES_PER_PIXEL;
     int color = VRX_COLOR_COUNT;
 
+    if (g_ghost_pass) {
+        ghost_pixel(off, (uint32_t)p->triangleIndex);
+        return;
+    }
     if (vrx_night_on) {
         g_night_depth[p->y * VRX_RENDER_WIDTH + p->x] =
             pixel_glows(p) ? VRX_NIGHT_GLOW : pixel_distance(p);
@@ -780,6 +995,31 @@ static void vrx_render_pixel(S3L_PixelInfo *p)
     }
 }
 
+static void vrx_render_pixel(S3L_PixelInfo *p)
+{
+    int m = (int)p->modelIndex;
+
+    pixel_color(p);
+    /* On the road, its marks and the scenery, never on a car; the ground
+     * plane has shadows_on_ground. */
+    if (g_shadow_seen &&
+        (m == VRX_MODEL_TRACK || m == VRX_MODEL_MARKS ||
+         m == VRX_MODEL_SCENERY) &&
+        p->x >= 0 && p->x < VRX_RENDER_WIDTH && p->y >= 0 &&
+        p->y < VRX_RENDER_HEIGHT &&
+        g_shadow_mask[p->y * VRX_RENDER_WIDTH + p->x] != 0) {
+        pixel_shadow(p->x, p->y, 1.0f / pixel_nearness(p));
+    }
+}
+
+void vrx_render_set_shadows(const vrx_shadow *shadows, int count)
+{
+    g_shadow_in = shadows;
+    g_shadow_count = shadows == NULL || count < 0 ? 0
+                     : count > VRX_RENDER_MAX_SHADOWS ? VRX_RENDER_MAX_SHADOWS
+                                                      : count;
+}
+
 void vrx_render_init(vrx_render_clock_fn now_us)
 {
     int i;
@@ -800,6 +1040,8 @@ void vrx_render_init(vrx_render_clock_fn now_us)
     memset(g_opp_tick, 0, sizeof g_opp_tick);
     g_opp_scene = NULL;
     g_opp_count = 0;
+    vrx_render_set_shadows(NULL, 0);
+    g_ghost = NULL;
 
     /* NOTE: S3L_model3DInit counts are VERTEX and TRIANGLE counts (the
      * library multiplies by 3 internally); passing component counts made
@@ -1243,6 +1485,26 @@ static int vrx_render_scenery_build(void)
             scn_tri(&nt, base + k, base + (k + 1) % 4, base + 4,
                     (k & 1) ? dark : leaf);
         }
+        if (g_shadow_in != NULL) {
+            /* Its shadow (D-SHD-1), just over the dropped ground, which is
+             * drawn before all this and cannot win. */
+            static const float ring[8][2] = {
+                { 1.0f, 0.4f },   { 0.4f, 1.0f },   { -0.4f, 1.0f },
+                { -1.0f, 0.4f },  { -1.0f, -0.4f }, { -0.4f, -1.0f },
+                { 0.4f, -1.0f },  { 1.0f, -0.4f }
+            };
+            int shade = vrx_shadow_strength() * 9 / VRX_ONE; /* 4, 3, 2 */
+
+            r = fx32_to_float(VRX_SCENERY_TREE_RADIUS) * 0.9f;
+            base = nv;
+            for (k = 0; k < 8; k++) {
+                scn_vert(&nv, x + ring[k][0] * r, -0.1f, z + ring[k][1] * r);
+            }
+            for (k = 1; k < 7; k++) {
+                scn_tri(&nt, base, base + k, base + k + 1,
+                        VRX_COLOR_WORD(VRX_COLOR_GROUND, shade));
+            }
+        }
     }
 
     vrx_render_banks_build(&nv, &nt);
@@ -1558,7 +1820,8 @@ void vrx_render_memory_get(vrx_render_memory *out)
                              sizeof g_track_tris + sizeof g_track_tri_seg +
                              sizeof g_scn_verts +
                              sizeof g_scn_tris + sizeof g_scn_color +
-                             sizeof g_night_depth + sizeof g_car_glow);
+                             sizeof g_night_depth + sizeof g_car_glow +
+                             sizeof g_shadow_mask);
     /* The track singleton's storage is fixed by D-S3-16. */
     out->world = (uint32_t)(sizeof(vrx_track) +
                             sizeof(vrx_track_segment) *
@@ -1574,6 +1837,46 @@ static int car_outside(const render_view *view, float dx, float dz,
     float side = fabsf(dx * view->cos_yaw - dz * view->sin_yaw);
 
     return view->zoom > 1.0f && (side - 4.0f) * view->zoom > depth + 4.0f;
+}
+
+/* The ghost over the finished picture, after the night's light: it is always
+ * seen. The depth buffer is still that of the picture. */
+static void ghost_draw(const render_view *view, const fx32 cam_pos[3],
+                       S3L_Scene s3l_scene)
+{
+    S3L_Model3D *m = &g_models[VRX_MODEL_OPPONENT + GHOST_SLOT];
+    int8_t visible[VRX_MODEL_COUNT];
+    float dx, dy, dz, ahead;
+    int i;
+
+    if (g_ghost == NULL || g_ghost_part == 0 || g_opp_count > GHOST_SLOT) {
+        return;
+    }
+    dx = fx32_to_float(g_ghost->car_position[0] - cam_pos[0]);
+    dy = fx32_to_float(g_ghost->car_position[1] - cam_pos[1]);
+    dz = fx32_to_float(g_ghost->car_position[2] - cam_pos[2]);
+    ahead = view->cos_pitch * (view->sin_yaw * dx + view->cos_yaw * dz) +
+            view->sin_pitch * dy;
+    if (ahead <= -4.0f || car_outside(view, dx, dz, ahead)) {
+        return;
+    }
+    vrx_car_load(g_ghost->car_model, m, g_opp_view[GHOST_SLOT]);
+    vrx_car_spin_build(g_ghost, g_opp_spin[GHOST_SLOT],
+                       &g_opp_tick[GHOST_SLOT]);
+    view_car(view, g_ghost, g_opp_view[GHOST_SLOT], m->vertexCount);
+    vrx_car_colors(g_ghost, VRX_COLOR_CAR, g_car_rgb[1 + GHOST_SLOT],
+                   g_car_glow[1 + GHOST_SLOT]);
+    memcpy(g_ghost_behind, g_fb, sizeof g_ghost_behind);
+    for (i = 0; i < VRX_MODEL_COUNT; i++) {
+        visible[i] = g_models[i].config.visible;
+        g_models[i].config.visible = i == VRX_MODEL_OPPONENT + GHOST_SLOT;
+    }
+    g_ghost_pass = 1;
+    S3L_drawScene(s3l_scene); /* no S3L_newFrame: it clears the depth */
+    g_ghost_pass = 0;
+    for (i = 0; i < VRX_MODEL_COUNT; i++) {
+        g_models[i].config.visible = visible[i];
+    }
 }
 
 void vrx_render_frame(const vrx_render_scene *scene,
@@ -1642,6 +1945,8 @@ void vrx_render_frame(const vrx_render_scene *scene,
     }
 
     g_cull_outside = view.zoom > 1.0f;
+    g_view = view;
+    shadows_set();
 
     /* Looking steeply down (top-down camera, D-TOP-1) the backdrop is
      * all ground colour, and the huge ground quad would project to
@@ -1772,10 +2077,14 @@ void vrx_render_frame(const vrx_render_scene *scene,
             }
             if (vrx_night_on) {
                 memset(g_night_depth, 0, sizeof g_night_depth);
-                g_plane.model = -1;
             }
+            g_plane.model = -1;
             S3L_newFrame();
             S3L_drawScene(s3l_scene);
+            if (g_shadow_seen && scene->draw_ground) {
+                shadows_on_ground(track_on ? -VRX_GROUND_DROP_UNITS / 512.0f
+                                           : 0.0f);
+            }
             for (i = 0; i < VRX_MODEL_COUNT; i++) {
                 g_models[i].config.visible =
                     i != VRX_MODEL_GROUND && visible[i];
@@ -1800,6 +2109,7 @@ void vrx_render_frame(const vrx_render_scene *scene,
             vrx_night_pixels(framebuffer_rgb, g_night_depth,
                              VRX_RENDER_WIDTH, VRX_RENDER_HEIGHT, &c);
         }
+        ghost_draw(&view, cam_pos, s3l_scene);
     }
 
     t3 = now_us_or_zero();

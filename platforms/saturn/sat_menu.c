@@ -191,9 +191,15 @@ static void track(vrx_quad_list *list, const vrx_menu_draw *d)
 int sat_menu_draw(vrx_menu *menu)
 {
     static vrx_menu_draw items[VRX_MENU_MAX_DRAW];
-    vrx_quad_list *list = sat_video_begin();
     int n = vrx_menu_layout(menu, VRX_QUADS_WIDTH, VRX_QUADS_HEIGHT, items);
-    int redo_text = !g_text_valid || menu->changes != g_text_changes;
+
+    return sat_menu_draw_items(items, n, menu->changes);
+}
+
+int sat_menu_draw_items(const vrx_menu_draw *items, int n, uint32_t changes)
+{
+    vrx_quad_list *list = sat_video_begin();
+    int redo_text = !g_text_valid || changes != g_text_changes;
     int i;
 
     if (redo_text) {
@@ -230,7 +236,7 @@ int sat_menu_draw(vrx_menu *menu)
             break;
         }
     }
-    g_text_changes = menu->changes;
+    g_text_changes = changes;
     g_text_valid = 1;
     (void)sat_video_draw(NULL);
     return list->count;

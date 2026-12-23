@@ -16,6 +16,11 @@ void sat_menu_init(void);
  * picture (sat_video_show). Returns the quads drawn. */
 int sat_menu_draw(vrx_menu *menu);
 
+/* The same for items of another page, such as the podium. `changes` is a
+ * number that is another one when the words are. */
+int sat_menu_draw_items(const vrx_menu_draw *items, int count,
+                        uint32_t changes);
+
 /* Hide and clear the menu text. */
 void sat_menu_done(void);
 
