@@ -63,8 +63,8 @@ typedef struct pad_state {
 typedef enum stage {
     STAGE_INPUT,   /* pad, or the test driver */
     STAGE_SOUND,   /* what is heard, and the SCSP */
-    STAGE_PHYSICS, /* waiting for the second CPU, cars or ticks; in the driven-laps check
-                    * all ticks of the picture, on this CPU */
+    STAGE_PHYSICS, /* waiting for the second CPU, cars or ticks; in the
+                    * driven-laps check all ticks, on this CPU */
     STAGE_ROAD,    /* camera, view and road quads */
     STAGE_OBJECTS, /* cars and scenery, sorting */
     STAGE_COMMANDS, /* VDP1 command table and its transfer */
@@ -108,8 +108,9 @@ typedef struct step_stats {
 #endif
 } step_stats;
 
-/* The second CPU's job (D-S5-33): the cars of the picture (D-SFD-2), then up to `ticks` race ticks, with the pad
- * input or, with `driver`, the test driver; it stops early at `end`. */
+/* The second CPU's job (D-S5-33): the cars of the picture (D-SFD-2), then up
+ * to `ticks` race ticks, with the pad input or, with `driver`, the test
+ * driver; they stop early at `end`. */
 typedef enum job_stop { STOP_NEVER, STOP_TICK, STOP_FINISH } job_stop;
 typedef struct physics_job {
     uint32_t ticks, end;

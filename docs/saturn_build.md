@@ -52,7 +52,8 @@ replay of it and compares both results (D-CRR-13). With a disc built by
 physics and the drawing; those timers cost a little, so take whole-picture
 times from a normal disc.
 
-The race physics runs on the second SH-2, one picture ahead of the drawing
+The second SH-2 draws the cars of the picture (D-SFD-2) and then runs the
+race physics, one picture ahead of the drawing
 (D-S5-33, `platforms/saturn/sat_slave.c`). In the report "physics" is the
 time the first CPU waits for it and "CPU 2" the second CPU's work per
 picture; the driven-laps check (command 2) still runs on one CPU.

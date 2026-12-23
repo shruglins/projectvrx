@@ -1,7 +1,15 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 00:00
-Last session by: claude (career feedback)
+Last updated: 2026-12-23 02:46
+Last session by: claude (faster Saturn drawing)
+FASTER SATURN DRAWING (owner task 2026-12-22, D-SFD-1..3,
+decisions/saturn_drawing.md): branch saturn-faster-drawing from main 9c139f5.
+Same picture with less work; the second CPU draws the cars, then runs the
+physics. Checked in a Linux container: all tests, same quad lists as main on
+every circuit and camera. NOT yet: PC build + launch on this PC, Saturn disc
+(sat_*.c only compiled against stand-in YAUL headers), nothing run on a Saturn
+or in Ymir. Next action: those builds, then the merge with the scenery branch
+asphalt-scenery, its corners through vrx_view_mesh_points. Not merged to main.
 CAREER FEEDBACK (owner task 2026-12-22, D-CRR-7..13): branch career-feedback
 on top of career-mode c739b74, merged into local main by fast-forward
 2026-12-22 23:54 (owner: "it's great, merge to main"); main pushed 2026-12-23 00:00. Reverse,
@@ -63,7 +71,7 @@ to github"). Then docs brought up to date (branch docs-s4-s5-status,
 merged and pushed). A git stash holds the dropped car-hiding change
 (D-SW-9); leave it.
 Active profile for next session: owner picks - see AGENTS.md.
-NO ACTIVE TASK.
+ACTIVE TASK: faster Saturn drawing, see the top.
 
 ## Where we are
 The record of what is done now lives in the docs, not here:
@@ -130,5 +138,5 @@ profile you are.
    the decisions file the task cites; ROADMAP.md and the S4/S5 task docs
    hold what is done.
 2. Verify reality on main (git log, git status; PC build + ctest).
-3. NO ACTIVE TASK. No merge or push of main without the owner's word;
+3. Active: branch saturn-faster-drawing (top of this file). No merge or push of main without the owner's word;
    no extra tests when merging (D-HUD-2).
