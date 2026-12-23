@@ -1207,6 +1207,48 @@ VRX_TEST(quads_race_start_lists)
     VRX_CHECK(h == RACE_QUADS_HASH, "same quads as recorded");
 }
 
+/* Mesh corners in centimetres land where vrx_view_point puts them, to a
+ * millimetre (64 of 65536) and a pixel. */
+VRX_TEST(quads_mesh_points)
+{
+    vrx_render_scene scene;
+    fx32 origin[3] = { 30 * VRX_ONE, VRX_ONE, 40 * VRX_ONE };
+    int16_t p[8][3];
+    int turn, i, far_off = 0, codes = 0;
+
+    memset(&scene, 0, sizeof scene);
+    scene.camera_position[1] = 3 * VRX_ONE;
+    scene.camera_pitch = (fx_turn)-1500;
+    for (i = 0; i < 8; i++) {
+        p[i][0] = i & 1 ? 1500 : -1500;
+        p[i][1] = i & 2 ? 900 : 0;
+        p[i][2] = i & 4 ? 1250 : -1250;
+    }
+    for (turn = 0; turn < 64; turn++) {
+        vrx_view_vertex v[8], want;
+        vrx_view view;
+
+        scene.camera_yaw = (fx_turn)(turn * 1024);
+        scene.camera_zoom = turn & 1 ? 2 * VRX_ONE : 0;
+        vrx_view_set(&view, &scene);
+        vrx_view_mesh_points(&view, origin, p[0], 8, v);
+        for (i = 0; i < 8; i++) {
+            vrx_view_point(&view, origin[0] + p[i][0] * VRX_ONE / 100,
+                           origin[1] + p[i][1] * VRX_ONE / 100,
+                           origin[2] + p[i][2] * VRX_ONE / 100, &want);
+            far_off += abs(v[i].x - want.x) > 64 || abs(v[i].y - want.y) > 64 ||
+                       abs(v[i].z - want.z) > 64;
+            codes += v[i].code != want.code;
+            if (((v[i].code | want.code) & VRX_CODE_CLIP) == 0) {
+                far_off += abs(v[i].sx - want.sx) > 1 ||
+                           abs(v[i].sy - want.sy) > 1;
+            }
+        }
+    }
+    VRX_CHECK(far_off == 0, "mesh corners where single points go");
+    VRX_CHECK(codes == 0, "same outcodes");
+}
+
 /* The cars drawn apart (D-SFD-2) and put into their gaps: the very list that
  * drawing them in place gives, on every circuit. */
 VRX_TEST(quads_cars_apart)
@@ -1756,6 +1798,7 @@ const vrx_test_case vrx_quads_tests[] = {
     { "quads: figure 8 matches the PC renderer",
       quads_figure_8_matches_the_pc_renderer },
     { "quads: race start lists as recorded", quads_race_start_lists },
+    { "quads: mesh corners", quads_mesh_points },
     { "quads: cars drawn apart, same picture", quads_cars_apart },
     { "quads: camera matches the float camera", quads_camera_matches_float },
     { "quads: projection matches float", quads_projection_matches_float },

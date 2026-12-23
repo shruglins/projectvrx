@@ -123,6 +123,14 @@ void vrx_frame_set(vrx_frame *f, const vrx_view *view, const fx_mat3 *R,
 void vrx_frame_point(const vrx_frame *f, fx32 x, fx32 y, fx32 z,
                      vrx_view_vertex *out);
 
+/* The corners of a mesh (D-SFD-3): `count` points of three whole centimetres
+ * each, x, y, z from `origin` (world, not turned). Each corner once, shared by
+ * the faces round it: the cheapest way to draw many quads. A quad with its own
+ * four corners costs about four times as much. */
+void vrx_view_mesh_points(const vrx_view *view, const fx32 origin[3],
+                          const int16_t *points, int count,
+                          vrx_view_vertex *out);
+
 void vrx_quad_list_init(vrx_quad_list *list, vrx_quad *storage,
                         uint16_t capacity);
 
