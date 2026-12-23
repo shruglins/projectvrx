@@ -18,6 +18,7 @@
 #define TREE_WIDTH   M(1.6)
 #define RAIL_TOP     M(0.9)   /* barrier over the ground */
 #define RAIL_WIDTH   M(1.5)   /* half of a panel, a little more */
+#define PROP_CLEAR   M(1.5)   /* above a stand or rock */
 #define HOLD_TICKS   60u      /* a camera stays on at least this long */
 
 /* Height over the ground, distance beyond the barrier; the zoom is the
@@ -142,6 +143,48 @@ static int rail_hides(const sight *l, const vrx_scenery *scn, int at, int s)
     return 0;
 }
 
+/* The large scenery (D-SCN-1) between the camera and `to`. A stand or rock
+ * that the camera stands on does not count. */
+static int prop_hides(const sight *l, const vrx_props *props,
+                      const fx32 p[3], const fx32 to[3])
+{
+    int i;
+
+    for (i = 0; props != NULL && i < props->count; i++) {
+        const vrx_prop *q = &props->prop[i];
+        int64_t dx = (int64_t)q->x - l->x, dz = (int64_t)q->z - l->z;
+        fx32 along = (fx32)((dx * l->dir_x + dz * l->dir_z) >> 16);
+        fx32 side = (fx32)((dx * l->dir_z - dz * l->dir_x) >> 16);
+
+        if (side > q->reach || side < -q->reach || along < -q->reach ||
+            along > l->length + q->reach) {
+            continue; /* far from the line */
+        }
+        if (vrx_prop_blocks(q, p, to) &&
+            !vrx_prop_covers(q, p[0], p[2], VRX_ZERO)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Up onto the stand or rock that a camera would stand inside. */
+static void onto_props(fx32 p[3])
+{
+    const vrx_scenery *scn = vrx_scenery_get();
+    const vrx_props *props = scn != NULL ? scn->props : NULL;
+    int i;
+
+    for (i = 0; props != NULL && i < props->count; i++) {
+        const vrx_prop *q = &props->prop[i];
+
+        if (vrx_prop_covers(q, p[0], p[2], VRX_HALF) &&
+            p[1] < q->top + PROP_CLEAR) {
+            p[1] = q->top + PROP_CLEAR;
+        }
+    }
+}
+
 /* Does a camera at p, beside segment `at`, see a car on segment s? */
 static int sees(const fx32 p[3], int at, int s)
 {
@@ -165,6 +208,14 @@ static int sees(const fx32 p[3], int at, int s)
         post = post < scn->post_count ? post : scn->post_count - 1;
         if (scn->post_top[0][post] != 0 || scn->post_top[1][post] != 0) {
             return 0; /* in the tunnel */
+        }
+        {
+            const fx32 car[3] = { segs[s].center[0], l.to,
+                                  segs[s].center[2] };
+
+            if (prop_hides(&l, scn->props, p, car)) {
+                return 0;
+            }
         }
         if (rail_hides(&l, scn, at, s)) {
             return 0;
@@ -210,6 +261,7 @@ static int place_one(vrx_tv_shot *shot, int kind, int from, int length,
             continue;
         }
         p[1] += k->height;
+        onto_props(p);
         for (i = 0; i < VRX_TV_SAMPLES; i++) {
             seen += sees(p, s, (from + length * (2 * i + 1) /
                                         (2 * VRX_TV_SAMPLES)) % n);

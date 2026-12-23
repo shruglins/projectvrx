@@ -2,7 +2,9 @@
 
 #include "world/vrx_props.h"
 
-#define CM_FX(c) ((fx32)(((int64_t)(c) * 65536) / 100))
+/* Something this little inside the rectangle still stands before it: the
+ * barrier runs along the foot of the rocks. */
+#define EDGE ((fx32)49152) /* 0.75 m */
 
 int vrx_prop_is_distant(const vrx_prop *p, const fx32 pos[3])
 {
@@ -23,19 +25,32 @@ static void place(const vrx_prop *p, fx32 x, fx32 z, fx32 *across,
     *across = (fx32)((dx * p->front[1] - dz * p->front[0]) >> 14);
 }
 
-int vrx_prop_side(const vrx_prop *p, fx32 x, fx32 z)
+/* Are a and b both past the same end of -half .. half? */
+static int same_side(fx32 a, fx32 b, fx32 half)
 {
-    fx32 across, ahead;
+    return (a > half && b > half) || (a < -half && b < -half);
+}
 
-    if (p->kind != VRX_PROP_WALL && p->kind != VRX_PROP_TUNNEL) {
-        return 1;
+int vrx_prop_hides(const vrx_prop *p, const fx32 pos[3], fx32 x, fx32 z)
+{
+    fx32 cam_across, cam_ahead, across, ahead, half;
+
+    if (p->kind == VRX_PROP_BACKDROP) {
+        return 0;
     }
+    place(p, pos[0], pos[2], &cam_across, &cam_ahead);
     place(p, x, z, &across, &ahead);
-    if (p->kind == VRX_PROP_WALL) {
-        return ahead > p->half_depth;
+    if (p->kind == VRX_PROP_TUNNEL) {
+        /* The rock beside the road is as thick as half the road. */
+        half = p->half_width / 2;
+        if (cam_across < half && cam_across > -half && across < half &&
+            across > -half) {
+            return 0;
+        }
+        return !same_side(cam_across, across, half);
     }
-    /* front looks along the road; the rock is as thick as the road's half. */
-    return across < p->half_width / 2 && across > -p->half_width / 2;
+    return !same_side(cam_ahead, ahead, p->half_depth - EDGE) &&
+           !same_side(cam_across, across, p->half_width - EDGE);
 }
 
 int vrx_prop_covers(const vrx_prop *p, fx32 x, fx32 z, fx32 margin)
@@ -87,16 +102,21 @@ int vrx_prop_blocks(const vrx_prop *p, const fx32 from[3], const fx32 to[3])
     return low < p->top;
 }
 
-int vrx_prop_faces(const vrx_prop *p, const vrx_prop_face *f,
-                   const vrx_prop_point *point, const fx32 pos[3])
+void vrx_prop_eye(const vrx_prop *p, const fx32 pos[3], int32_t eye[3])
 {
-    const vrx_prop_point *a = &point[p->first_point + f->v[0]];
+    eye[0] = (int32_t)(((int64_t)(pos[0] - p->x) * 100) >> 16);
+    eye[1] = (int32_t)(((int64_t)pos[1] * 100) >> 16);
+    eye[2] = (int32_t)(((int64_t)(pos[2] - p->z) * 100) >> 16);
+}
 
-    if (f->flags & VRX_PROP_TWO_SIDED) {
-        return 1;
-    }
-    return (int64_t)f->n[0] * (pos[0] - p->x - CM_FX(a->x)) +
-               (int64_t)f->n[1] * (pos[1] - CM_FX(a->y)) +
-               (int64_t)f->n[2] * (pos[2] - p->z - CM_FX(a->z)) >
-           0;
+int vrx_prop_faces(const vrx_prop_face *f, const vrx_prop_point *point,
+                   const int32_t eye[3])
+{
+    const vrx_prop_point *a = &point[f->v[0]];
+
+    return (f->flags & VRX_PROP_TWO_SIDED) ||
+           (int64_t)f->n[0] * (eye[0] - a->x) +
+                   (int64_t)f->n[1] * (eye[1] - a->y) +
+                   (int64_t)f->n[2] * (eye[2] - a->z) >
+               0;
 }

@@ -35,6 +35,10 @@ add_library(vrx_core
   engine/world/track_trial_mountain.c
   engine/world/track_big_dukes.c
   engine/world/vrx_circuits.c
+  engine/world/props_maple_valley.c
+  engine/world/props_test_circuit.c
+  engine/world/props_trial_mountain.c
+  engine/world/vrx_props.c
   engine/world/vrx_lap.c
   engine/ai/vrx_line.c
   engine/ai/vrx_opponent.c
@@ -58,6 +62,7 @@ add_library(vrx_render
   engine/graphics/vrx_road_quads.c
   engine/graphics/vrx_road_marks.c
   engine/graphics/vrx_object_quads.c
+  engine/graphics/vrx_prop_quads.c
   engine/graphics/vrx_car_models.c
   engine/graphics/vrx_camera.c
   engine/graphics/vrx_camera_fx.c

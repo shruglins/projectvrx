@@ -75,9 +75,10 @@ typedef struct vrx_props {
 /* Is the camera at pos so far away that the simple faces do? */
 int vrx_prop_is_distant(const vrx_prop *p, const fx32 pos[3]);
 
-/* Which side of the prop is (x, z) on? WALL: 1 before the front, 0 behind
- * it. TUNNEL: 1 in line with the road through it, 0 beside it. Others: 1. */
-int vrx_prop_side(const vrx_prop *p, fx32 x, fx32 z);
+/* Can the prop hide something at (x, z) from a camera at pos? Not when both
+ * are beyond the same side of its rectangle, or both on the road through a
+ * tunnel. Without a depth buffer: 1 = draw the thing before the prop. */
+int vrx_prop_hides(const vrx_prop *p, const fx32 pos[3], fx32 x, fx32 z);
 
 /* Is (x, z) on the prop, or less than `margin` from it? */
 int vrx_prop_covers(const vrx_prop *p, fx32 x, fx32 z, fx32 margin);
@@ -85,8 +86,11 @@ int vrx_prop_covers(const vrx_prop *p, fx32 x, fx32 z, fx32 margin);
 /* Does the prop stand in the way of the line between two points? */
 int vrx_prop_blocks(const vrx_prop *p, const fx32 from[3], const fx32 to[3]);
 
-/* 1 when the camera at pos sees the front of face f. */
-int vrx_prop_faces(const vrx_prop *p, const vrx_prop_face *f,
-                   const vrx_prop_point *point, const fx32 pos[3]);
+/* The camera at pos from the prop's centre, cm. */
+void vrx_prop_eye(const vrx_prop *p, const fx32 pos[3], int32_t eye[3]);
+
+/* 1 when such a camera sees face f. point: the prop's corners. */
+int vrx_prop_faces(const vrx_prop_face *f, const vrx_prop_point *point,
+                   const int32_t eye[3]);
 
 #endif /* VRX_WORLD_VRX_PROPS_H */
