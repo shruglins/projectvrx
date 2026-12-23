@@ -45,6 +45,7 @@ add_library(vrx_core
   engine/ai/vrx_opponent.c
   engine/ai/vrx_race.c
   engine/ai/vrx_replay.c
+  engine/ai/vrx_ghost.c
   engine/career/vrx_career.c
   engine/career/vrx_records.c
   engine/core/vrx_options.c
@@ -137,7 +138,8 @@ if(WIN32)
   target_sources(vrx PRIVATE platforms/pc/pc_render.c platforms/pc/pc_sound.c
                              platforms/pc/pc_song.c platforms/pc/pc_career.c
                              platforms/pc/pc_records.c
-                             platforms/pc/pc_options.c)
+                             platforms/pc/pc_options.c
+                             platforms/pc/pc_ghost.c)
   target_link_libraries(vrx PRIVATE SDL2::SDL2 ole32)
   # The race songs beside the game, where it looks for them (D-CRR-12).
   add_custom_command(TARGET vrx POST_BUILD
@@ -187,6 +189,7 @@ add_executable(vrx_tests
   tests/test_records.c
   tests/test_replay.c
   tests/test_reversed.c
+  tests/test_ghost.c
   tests/test_night.c
   tests/test_weather.c
   tests/test_shadow.c

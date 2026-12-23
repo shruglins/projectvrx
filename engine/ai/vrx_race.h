@@ -42,7 +42,7 @@ typedef enum vrx_race_phase {
 typedef struct vrx_race {
     uint8_t car_count;                         /* 1..VRX_RACE_MAX_CARS */
     uint8_t phase;                             /* vrx_race_phase */
-    uint8_t laps;                              /* race length */
+    uint8_t laps;                              /* race length; 0 = no end */
     uint8_t finished_count;
     uint32_t go_tick;                          /* tick the countdown ends */
     uint16_t crossings[VRX_RACE_MAX_CARS]; /* start/finish line, forward */
@@ -74,6 +74,10 @@ void vrx_race_start(vrx_race *r, int car_count, int player_slot, int laps);
 void vrx_race_init_cars(vrx_race *r, int car_count, const uint8_t *cars);
 void vrx_race_start_cars(vrx_race *r, int car_count, int player_slot,
                          int laps, const uint8_t *cars);
+
+/* No end: laps until the caller stops (time trial, D-GHO-1). After a race
+ * start. */
+void vrx_race_set_endless(vrx_race *r);
 
 /* Career mode (D-CRR-2, D-CRR-3), after a race start; the race hash does
  * not include them. Car `car` gets these upgrades (0 = the player). */

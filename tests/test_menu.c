@@ -342,6 +342,29 @@ VRX_TEST(menu_pause)
               "back goes on with the race");
 }
 
+/* The arcade's screens for another race (D-GHO-1). */
+VRX_TEST(menu_time_trial)
+{
+    vrx_menu_draw items[VRX_MENU_MAX_DRAW];
+    vrx_menu m;
+    int n;
+
+    vrx_menu_init(&m, 0, 0);
+    vrx_menu_set_time_trial(&m, 1);
+    press(&m, "da");
+    VRX_ASSERT(m.screen == VRX_MENU_CAR && m.time_trial == 1);
+    press(&m, "b");
+    VRX_ASSERT(m.screen == VRX_MENU_MAIN && m.cursor == VRX_MENU_TIME_TRIAL);
+    n = vrx_menu_layout(&m, 640, 480, items);
+    VRX_CHECK(items[n - 1].y >= items[n - 2].y + items[n - 2].h,
+              "the last item is above the bottom line");
+    VRX_ASSERT(press(&m, "aaaaa") == 1);
+    VRX_ASSERT(m.time_trial == 1 && m.career_race == 0);
+    vrx_menu_init(&m, 0, 0);
+    vrx_menu_set_time_trial(&m, 1);
+    VRX_ASSERT(press(&m, "dabuaaaaa") == 1 && m.time_trial == 0);
+}
+
 VRX_TEST(menu_options)
 {
     vrx_options o, loaded;
@@ -421,6 +444,7 @@ const vrx_test_case vrx_menu_tests[] = {
     { "menu: track lines", menu_track_lines },
     { "menu: PC picture", menu_pc_picture },
     { "menu: pause", menu_pause },
+    { "menu: time trial", menu_time_trial },
     { "menu: options", menu_options },
 };
 const int vrx_menu_count =

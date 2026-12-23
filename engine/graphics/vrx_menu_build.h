@@ -26,6 +26,8 @@ void vrx_menu_frame(vrx_menu_builder *b, int color, int x, int y, int w,
 const char *vrx_menu_circuit_label(int circuit);
 /* The same with REVERSED behind it when raced that way (D-REV-4). */
 const char *vrx_menu_course_label(int circuit, int reversed);
+/* "ARCADE" or "TIME TRIAL": whose screens these are. */
+const char *vrx_menu_mode_label(const vrx_menu *menu);
 
 /* Another screen or cursor: the backend redraws the words. */
 void vrx_menu_go(vrx_menu *menu, int screen, int cursor);

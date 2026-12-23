@@ -131,6 +131,11 @@ void vrx_race_start_cars(vrx_race *r, int car_count, int player_slot,
     update_positions(r);
 }
 
+void vrx_race_set_endless(vrx_race *r)
+{
+    r->laps = 0;
+}
+
 void vrx_race_tune_car(vrx_race *r, int car, const vrx_car_tune *tune)
 {
     if (car == 0) {
@@ -306,7 +311,8 @@ void vrx_race_step_telemetry(vrx_race *r, const vrx_sim_input *player_input,
             r->crossings[i] = 1; /* lap 1 begins at the line */
         } else if (e == VRX_LAP_EVENT_COMPLETED) {
             r->crossings[i]++;
-            if (r->crossings[i] > r->laps && r->finish_place[i] == 0) {
+            if (r->laps != 0 && r->crossings[i] > r->laps &&
+                r->finish_place[i] == 0) {
                 r->finish_place[i] = ++r->finished_count;
                 r->finish_tick[i] = tick;
                 if (i == 0) {

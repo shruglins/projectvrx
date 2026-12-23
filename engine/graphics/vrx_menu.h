@@ -42,6 +42,7 @@ typedef enum vrx_menu_screen {
 
 enum {
     VRX_MENU_ARCADE = 0,
+    VRX_MENU_TIME_TRIAL, /* only with vrx_menu_set_time_trial */
     VRX_MENU_CAREER,  /* only with vrx_menu_set_career */
     VRX_MENU_RECORDS, /* only with vrx_menu_set_records */
     VRX_MENU_OPTIONS, /* only with vrx_menu_set_options */
@@ -81,6 +82,9 @@ typedef struct vrx_menu {
     int career_race;      /* on VRX_MENU_START: 1 = the career's next race,
                            * car and circuit are set to it */
     uint32_t career_changes; /* counts changes of *career: save it then */
+    /* Time trial (D-GHO-1): the arcade's screens, another race. */
+    int time_trial_works; /* this machine has it */
+    int time_trial;       /* on VRX_MENU_START: 1 = alone against the ghost */
     /* Options (D-OPT-1). */
     vrx_options *options; /* the backend's; NULL = OPTIONS greyed out */
     int high_res_works;   /* this machine has the high-res setting */
@@ -130,6 +134,9 @@ void vrx_menu_enter_name(vrx_menu *menu, const vrx_records_new *made);
 /* The backend has buttons to shift gears: TRANSMISSION in the options can be
  * changed. After vrx_menu_set_options; off until then. */
 void vrx_menu_set_transmission(vrx_menu *menu, int works);
+
+/* Make TIME TRIAL available, after vrx_menu_init. */
+void vrx_menu_set_time_trial(vrx_menu *menu, int on);
 
 /* The weather shown first, after vrx_menu_init (which starts with dry). */
 void vrx_menu_set_weather(vrx_menu *menu, int weather);

@@ -48,7 +48,8 @@ typedef enum vrx_hud_banner {
 typedef struct vrx_hud_race {
     int shown;            /* 0: a race without a grid (VRX_RACE_FREE) */
     int place, cars;      /* "POS place/cars" */
-    int lap, laps;        /* "LAP lap/laps", lap kept within 1..laps */
+    int lap, laps;        /* "LAP lap/laps", lap kept within 1..laps;
+                           * laps 0 = no end, "LAP lap" (D-GHO-1) */
     int banner;           /* vrx_hud_banner */
     char banner_text[16]; /* "3", "GO", "FINISHED P2" or "" */
     int damage;           /* percent, 0..100; -1 = car damage is off

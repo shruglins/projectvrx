@@ -23,7 +23,8 @@
  * (D-CRR-13). The menus also pick the weather; the arguments "rain" and
  * "heavy" start in it (D-RAIN-6). R on the circuit screen, or the argument
  * "--reverse", races a circuit the other way round (D-REV-4); in the career
- * the second round of every year is reversed. The accumulator-based
+ * the second round of every year is reversed. TIME TRIAL (or "--no-menu --time-trial")
+ * is the car alone against the ghost of its best lap, until QUIT (D-GHO-1). The accumulator-based
  * fixed-timestep loop is unchanged (spec section 7):
  * ticks_due = floor(elapsed_us * 3 / 50000), catch-up
  * capped at MAX_TICKS_PER_FRAME per iteration so one slow frame cannot
@@ -80,9 +81,11 @@
 #include "career/vrx_career.h"
 #include "graphics/vrx_overlay.h"
 #include "graphics/vrx_pause.h"
+
 #include "pc_career.h"
 #include "pc_records.h"
 #include "pc_options.h"
+#include "pc_ghost.h"
 #include "pc_sound.h"
 #include "pc_render.h" /* S3a: SDL2 present glue (D-S3-7: _WIN32 only) */
 #endif
@@ -701,6 +704,21 @@ static int night_from_args(int argc, char **argv)
     return 0;
 }
 
+/* "--time-trial", with "--no-menu": alone against the ghost (D-GHO-1). */
+#ifdef _WIN32
+static int time_trial_from_args(int argc, char **argv)
+{
+    int i;
+
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--time-trial") == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+#endif
+
 static int g_night; /* picked last; load_circuit applies it */
 
 /* "--reverse" (D-REV-4): the circuit the other way round. */
@@ -725,6 +743,7 @@ static vrx_career g_career;
 static int g_career_race;
 static vrx_options g_options; /* saved (D-TRN-1) */
 static int g_last_place, g_last_cars; /* of the last race, for the menu */
+static int g_time_trial; /* alone against the ghost (D-GHO-1) */
 
 static void career_store(void)
 {
@@ -747,12 +766,33 @@ static void records_store(void)
 
 /* The race is over, given up or started again: its times count, under the
  * last name used until another is entered. */
+static uint32_t g_trial_best; /* best lap of this time trial, 0 = none */
+
 static void records_from_race(const vrx_race *race, int circuit)
 {
+    int course = VRX_COURSE(circuit, vrx_track_reversed());
+
+    if (g_time_trial) {
+        /* race->lap has the stored ghost's time as its best: only laps
+         * driven now count (D-ALL-2). */
+        int place = vrx_records_submit_lap(&g_records, VRX_RECORD_ARCADE,
+                                           course, race->player.vehicle.car,
+                                           g_trial_best);
+
+        g_trial_best = 0;
+        if (place > 0) {
+            memset(&g_records_new, 0, sizeof g_records_new);
+            g_records_new.mode = VRX_RECORD_ARCADE;
+            g_records_new.course = (uint8_t)course;
+            g_records_new.place[VRX_RECORD_LAP] = (uint8_t)place;
+            records_store();
+        }
+        return;
+    }
     if (vrx_records_submit_race(&g_records,
                                 g_career_race ? VRX_RECORD_CAREER
                                               : VRX_RECORD_ARCADE,
-                                circuit, race, &g_records_new)) {
+                                course, race, &g_records_new)) {
         records_store();
     }
 }
@@ -802,6 +842,8 @@ static int run_menu(int *car, int *circuit, int open)
     vrx_menu_set_records(&menu, &g_records);
     vrx_menu_set_options(&menu, &g_options, 0); /* high-res: Saturn only */
     vrx_menu_set_transmission(&menu, 1);
+    vrx_menu_set_options(&menu, &options, 0); /* nothing to set on the PC */
+    vrx_menu_set_time_trial(&menu, 1);
     if (open == MENU_RESULT) {
         vrx_menu_career_result(&menu);
     } else if (open == MENU_RACE_OVER) {
@@ -860,6 +902,7 @@ static int run_menu(int *car, int *circuit, int open)
         *car = menu.car;
         *circuit = menu.circuit;
         g_career_race = menu.career_race;
+        g_time_trial = menu.time_trial && !menu.career_race;
         g_night = menu.night;
         g_weather = menu.weather;
         g_reversed = menu.reversed;
@@ -991,6 +1034,7 @@ static void start_race(vrx_race *race, int circuit)
     uint8_t cars[VRX_RACE_MAX_CARS];
 
 #ifdef _WIN32
+    pc_ghost_off();
     if (g_career_race) {
         vrx_career_race_start(&g_career, race);
         vrx_race_set_reverse(race, 1);
@@ -1001,6 +1045,18 @@ static void start_race(vrx_race *race, int circuit)
     }
 #endif
     race_cars(circuit, cars);
+#ifdef _WIN32
+    if (g_time_trial) {
+        vrx_race_start_cars(race, 1, 0, 1, cars);
+        vrx_race_set_endless(race);
+        vrx_race_set_reverse(race, 1);
+        vrx_race_set_manual(race, g_options.manual);
+        vrx_replay_begin(&g_replay, race, circuit);
+        g_trial_best = 0;
+        pc_ghost_start(race, VRX_COURSE(circuit, vrx_track_reversed()));
+        return;
+    }
+#endif
     vrx_race_start_cars(race, RACE_CARS, RACE_PLAYER_SLOT,
                         VRX_RACE_LAPS_DEFAULT, cars);
     vrx_race_set_reverse(race, 1);
@@ -1091,6 +1147,7 @@ int main(int argc, char **argv)
     vrx_options_init(&g_options);
     (void)pc_options_load(&g_options);
     menus = have_window && menu_from_args(argc, argv);
+    g_time_trial = !menus && time_trial_from_args(argc, argv);
     if (menus && !run_menu(&g_car_model, &circuit, MENU_MAIN)) {
         vrx_render_shutdown();
         pc_sound_shutdown();
@@ -1340,6 +1397,14 @@ int main(int argc, char **argv)
                 scene_prev = cut;
             }
             opponents_from_race(race, 1);
+            if (!g_replaying) {
+                pc_ghost_tick(race);
+                if (g_time_trial &&
+                    race->last_event[0] == VRX_LAP_EVENT_COMPLETED &&
+                    (g_trial_best == 0 || lap_p->last_ticks < g_trial_best)) {
+                    g_trial_best = lap_p->last_ticks;
+                }
+            }
 #else
             vrx_race_step(race, &input);
 #endif
@@ -1384,6 +1449,7 @@ int main(int argc, char **argv)
             shadows_from_race(race, &scene);
             vrx_night_cars(&scene, g_opp_draw, race->car_count - 1,
                            view_is_overview() && !g_replaying);
+            pc_ghost_scene(&scene, blend);
             vrx_render_frame(&scene, g_render_fb, &g_render_timings);
             rain_draw(&scene, race, (int)want);
             if (g_replaying) {
@@ -1392,6 +1458,7 @@ int main(int argc, char **argv)
                 vrx_hud_draw(g_render_fb, sim_p, lap_p);
                 vrx_hud_draw_race(g_render_fb, race);
                 reversed_draw(race);
+                pc_ghost_hud(g_render_fb, race);
             }
             if (menus && !g_replaying) {
                 race_prompt_draw(race);
