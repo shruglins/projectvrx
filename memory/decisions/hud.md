@@ -68,3 +68,6 @@ exist in Saturn. add them in Saturn". Branch saturn-race-hud, worktree
   dashes ran into the colon. LAST and BEST keep their dashes. (2026-12-23 15:28,
   by: claude; PC build, all 272 tests, 8 s launch, Saturn build with 16,588
   bytes of high work RAM free, race start in Ymir.)
+- Merged into local main by fast-forward 297e7bd -> 36afce1 (2026-12-23 15:49, by: claude;
+  owner: "looks very good, merge to main"). No build or tests on the merge
+  (D-HUD-2). Not pushed.

@@ -1,11 +1,12 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 15:28
-Last session by: claude (arcade HUD: zeros before the first timed lap)
+Last updated: 2026-12-23 15:49
+Last session by: claude (arcade HUD merged into local main)
 ARCADE HUD (owner task 2026-12-23, D-HUD-3, decisions/hud.md): branch
 arcade-hud f90dfef, local main 297e7bd merged in (176b7db), then the large time
-shows 0:00.00, not dashes, before the first timed lap. Not merged into
-main, not pushed. PC build + all tests + 8 s launch green, Saturn build
+shows 0:00.00, not dashes, before the first timed lap (36afce1). Merged into
+local main by fast-forward 2026-12-23 15:49 (owner: "looks very good, merge to
+main"); not pushed. PC build + all tests + 8 s launch green, Saturn build
 16,588 bytes of high work RAM free, race start seen in Ymir at 352x240.
 Not looked at: high-res, career damage line, red upshift.
 PC: .worktrees/arcade-hud/build/vrx.exe. Saturn:
@@ -205,7 +206,8 @@ Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
 ## Next action
-Arcade HUD: the owner's look at both builds, then merge on the owner's word.
+Arcade HUD is in local main, not pushed; not looked at yet: high-res, career
+damage line, red upshift.
 No active task (the main
 checkout is on that branch). The owner tried high-res in the emulator and had it merged;
 open checks: D-OPT-2, D-PAU-1.
