@@ -84,6 +84,7 @@ typedef struct vrx_menu {
     /* Options (D-OPT-1). */
     vrx_options *options; /* the backend's; NULL = OPTIONS greyed out */
     int high_res_works;   /* this machine has the high-res setting */
+    int manual_works;     /* the gears can be shifted by hand (D-TRN-1) */
     uint32_t option_changes; /* counts changes of *options: save it then */
     /* Records (D-REC-3). */
     vrx_records *records; /* the backend's; NULL = RECORDS greyed out */
@@ -125,6 +126,10 @@ void vrx_menu_set_records(vrx_menu *menu, vrx_records *records);
  * open now. Nothing when *made has no place. The records are in the table
  * already, under the last name used. */
 void vrx_menu_enter_name(vrx_menu *menu, const vrx_records_new *made);
+
+/* The backend has buttons to shift gears: TRANSMISSION in the options can be
+ * changed. After vrx_menu_set_options; off until then. */
+void vrx_menu_set_transmission(vrx_menu *menu, int works);
 
 /* The weather shown first, after vrx_menu_init (which starts with dry). */
 void vrx_menu_set_weather(vrx_menu *menu, int weather);

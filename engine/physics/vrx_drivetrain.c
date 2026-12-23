@@ -124,6 +124,24 @@ int vrx_drivetrain_shift(int gear, fx32 rpm)
     return gear;
 }
 
+int vrx_drivetrain_shift_manual(const vrx_car_params *p, int gear, int step,
+                                fx32 v_mean)
+{
+    if (gear < 1) { /* out of reverse */
+        return 1;
+    }
+    if (step > 0 && gear < VRX_DRIVETRAIN_GEARS) {
+        return gear + 1;
+    }
+    if (step < 0 && gear > 1 &&
+        vrx_drivetrain_kinematic_rpm_car(
+            p, v_mean, vrx_drivetrain_ratio_car(p, gear - 1)) <=
+            VRX_DRIVETRAIN_REDLINE_RPM) {
+        return gear - 1;
+    }
+    return gear;
+}
+
 /* ---- Wheel request assembly (D-S2d-1/3/5) ---------------------------- */
 
 void vrx_drivetrain_wheel_requests_car(const vrx_car_params *p, fx32 rpm,

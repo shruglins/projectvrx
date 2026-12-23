@@ -90,6 +90,14 @@ fx32 vrx_race_damage(const vrx_race *r);
  * person drives. Never during the countdown. After a race start. */
 void vrx_race_set_reverse(vrx_race *r, int on);
 
+/* Manual transmission of the player's car (vrx_sim_set_manual). After a race
+ * start; the car stands in first gear on the grid. */
+void vrx_race_set_manual(vrx_race *r, int on);
+
+/* The player shifts up (step > 0) or down (step < 0) in the next step; not
+ * during the countdown. Returns 1 when it was passed on to the car. */
+int vrx_race_shift(vrx_race *r, int step);
+
 /* One race tick (order above). During the countdown the player's input is
  * replaced by full brake and the opponents are held. Positions are updated
  * last. */

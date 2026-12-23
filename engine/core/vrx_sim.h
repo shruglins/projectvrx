@@ -110,6 +110,9 @@ typedef struct vrx_sim_state {
     uint16_t reverse_on;   /* 1 = the car has one */
     uint16_t reversing;    /* 1 = it is in reverse */
     uint16_t reverse_wait; /* ticks the brake has been held at rest */
+    /* Manual transmission (D-TRN-2), not in vrx_state_hash either. */
+    uint16_t manual; /* 1 = the gearbox does not shift by itself */
+    int16_t shift;   /* asked for since the last step: +1 up, -1 down */
 } vrx_sim_state;
 
 /* Deterministic input: throttle/brake dimensionless 0..1 (clamped in
@@ -186,6 +189,18 @@ void vrx_sim_hit(vrx_sim_state *s, fx32 dvx, fx32 dvz, fx32 rate);
 #define VRX_SIM_REVERSE_TICKS 18u                  /* 0.3 s */
 #define VRX_SIM_REVERSE_SPEED ((fx32)(8 * 65536)) /* m/s */
 void vrx_sim_set_reverse(vrx_sim_state *s, int on);
+
+/* Manual transmission (D-TRN-2), off after a reset. With it on, the gear only
+ * changes through vrx_sim_shift, by one gear in the next step: up always, down
+ * unless the engine would go over the redline. Gears 1 to 4 have a rev
+ * limiter: no drive at or above the redline. Nothing stalls: any gear pulls
+ * away, a high one slowly. Reverse works as with the automatic, from any gear,
+ * and leaves the car in first. */
+void vrx_sim_set_manual(vrx_sim_state *s, int on);
+
+/* Ask for a gear up (step > 0) or down (step < 0); nothing in reverse or
+ * with the automatic. */
+void vrx_sim_shift(vrx_sim_state *s, int step);
 
 /* Set the S2a external test force (world frame, N) and its application
  * offset relative to the CoM (body frame, m). Pass zeros to remove it.
