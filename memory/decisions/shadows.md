@@ -30,3 +30,11 @@ Branch blob-shadows, from main 2126889. Owner's item 9; PC only for now.
   pixel; mesh is not. Mesh is the safer first try, also at night and in
   high-res. Trees: leave them out there.
 - Memory: code and six vrx_shadow (40 bytes each); about 16 KB are free.
+
+## D-SHD-3 - Smaller car shadows, the medium of four sizes (2026-12-24 14:02) - by: claude
+
+- Owner: the shadow was too large; picked "Medium" from four sizes in the car
+  viewer (tools/car_viewer, "Shadow size"). Beyond the wheels: side 40 -> 24 cm,
+  ends 110 -> 92 cm (buggy 65 -> 55). A saloon's shadow is 2.18 x 4.99 m, was
+  2.50 x 5.35 m. Both the PC and the Saturn (vrx_shadow.c); strength, shape and
+  the smaller shadow in a jump as before. Tree shadows unchanged.
