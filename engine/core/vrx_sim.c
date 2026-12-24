@@ -293,6 +293,38 @@ static void landing_assist(vrx_vehicle_state *v, const vrx_car_params *cp,
                                       fx32_mul(v->angular_velocity[1], b));
 }
 
+/* Angle of the front wheels for the driver's steering (D-CST-1, vrx_sim.h).
+ * v_fwd is the speed along the heading. */
+static fx32 front_steer(const vrx_vehicle_state *v, fx32 steering, fx32 v_fwd)
+{
+    fx32 v_right, slide, lock, angle;
+
+    if (steering == VRX_ZERO || v_fwd <= VRX_SIM_COUNTER_SPEED) {
+        return steering;
+    }
+    v_right = fx32_sub(fx32_mul(fx_cos(v->rotation[0]), v->velocity[0]),
+                       fx32_mul(fx_sin(v->rotation[0]), v->velocity[2]));
+    if ((v_right > VRX_ZERO) != (steering > VRX_ZERO)) {
+        return steering; /* not into the slide */
+    }
+    /* Direction of travel off the heading; v_fwd > 0, so within a quarter
+     * turn. */
+    slide = (fx32)fx_atan2(v_right < VRX_ZERO ? -v_right : v_right, v_fwd);
+    if (slide <= VRX_SIM_STEER_LOCK) {
+        return steering;
+    }
+    if (slide > VRX_SIM_COUNTER_LOCK) {
+        slide = VRX_SIM_COUNTER_LOCK;
+    }
+    lock = steering < VRX_ZERO ? -steering : steering;
+    if (lock >= slide) {
+        return steering;
+    }
+    angle = lock >= VRX_SIM_STEER_LOCK ? slide
+                                       : lock * slide / VRX_SIM_STEER_LOCK;
+    return steering < VRX_ZERO ? -angle : angle;
+}
+
 void vrx_sim_step(vrx_sim_state *s, const vrx_sim_input *input)
 {
     vrx_sim_step_telemetry(s, input, NULL);
@@ -376,7 +408,7 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
      * body up axis (S2c, D-S2c-2); the full rack/column dynamics stay S2d. */
     v->throttle = throttle;
     v->brake = brake;
-    v->steering_angle = input->steering;
+    v->steering_angle = front_steer(v, input->steering, v_fwd);
 
     /* Gravity (S2b): pure world -Y force at the CoM, the reaction against
      * which the suspension loads push the chassis. */
@@ -471,7 +503,7 @@ void vrx_sim_step_telemetry(vrx_sim_state *s, const vrx_sim_input *input,
                 fx_req[i] = fx32_sub(VRX_ZERO, fx_req[i]); /* drive only */
             }
         }
-        steer[0] = steer[1] = input->steering;
+        steer[0] = steer[1] = v->steering_angle;
         steer[2] = steer[3] = VRX_ZERO;
     }
 

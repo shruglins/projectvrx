@@ -61,7 +61,9 @@ typedef struct vrx_vehicle_state {
     fx32 engine_rpm;           /* rpm (S2d: kinematic, idle-floored) */
     fx32 gear;                 /* 1..VRX_DRIVETRAIN_GEARS (S2d, D-S2d-4; reset -> 1),
                                 * -1 in reverse (vrx_sim_set_reverse) */
-    fx32 steering_angle;       /* turn units, + = right */
+    fx32 steering_angle;       /* turn units, + = right; the front wheels' own
+                                * angle, wider than the input in a
+                                * countersteer (D-CST-1) */
     fx32 throttle;             /* 0..1, last applied input */
     fx32 brake;                /* 0..1, last applied input */
     fx32 wheel_speed[4];       /* m/s (S2) */
@@ -114,6 +116,15 @@ typedef struct vrx_sim_state {
     uint16_t manual; /* 1 = the gearbox does not shift by itself */
     int16_t shift;   /* asked for since the last step: +1 up, -1 down */
 } vrx_sim_state;
+
+/* Countersteer room (D-CST-1). While the car slides forwards by more than
+ * VRX_SIM_STEER_LOCK (the driver's full lock on both machines) and the driver
+ * steers into the slide, the front wheels follow the direction of travel, up
+ * to VRX_SIM_COUNTER_LOCK; a part of full lock turns them that part of it.
+ * Any other steering passes through unchanged. */
+#define VRX_SIM_STEER_LOCK    ((fx32)2048)       /* turn units, 11.25 deg */
+#define VRX_SIM_COUNTER_LOCK  ((fx32)6372)       /* turn units, 35 deg */
+#define VRX_SIM_COUNTER_SPEED ((fx32)(3 * 65536)) /* m/s along the heading */
 
 /* Deterministic input: throttle/brake dimensionless 0..1 (clamped in
  * step), steering in turn units (+ = right). S2c: steering turns the front

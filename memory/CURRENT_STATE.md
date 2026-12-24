@@ -1,7 +1,12 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-23 18:12
-Last session by: claude (controls list, branch controls-viewer)
+Last updated: 2026-12-24 13:49
+Last session by: claude (countersteer room, branch countersteer-room)
+COUNTERSTEER ROOM (owner task 2026-12-24, D-CST-1, decisions/countersteer.md):
+the front wheels follow the slide up to 35 deg when countersteering. Branch
+countersteer-room from main 696379c, not merged: the owner drives it first.
+All tests green in a Linux container (gcc). PC build, ctest, launch and the
+Saturn disc on the owner's machine: not done yet.
 CONTROLS LIST (owner task 2026-12-23, D-OPT-4, decisions/options.md): CONTROLS
 in the options lists what each key (PC) or button (Saturn) does in a race.
 Branch controls-viewer 6b631e4, local main 0dd05ce merged in; merged into local
@@ -229,6 +234,8 @@ Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
 ## Next action
+Countersteer room: PC build + ctest + launch and the Saturn disc from
+countersteer-room, then the owner's drive; merge only on the owner's word.
 The owner tries seven-features on the PC and the Saturn (D-ALL-3); merge into
 main only on the owner's word. Then: which features to bring to the Saturn.
 Arcade HUD is in local main, main pushed 2026-12-23 18:12; not looked at yet: high-res, career

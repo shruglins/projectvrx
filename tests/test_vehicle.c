@@ -596,6 +596,82 @@ static void buggy_landing_assist(void)
     }
 }
 
+/* The car at 20 m/s along +Z, its nose `slide` turn units off that. */
+static void start_slide(vrx_sim_state *s, int car, fx32 slide)
+{
+    int i;
+
+    vrx_sim_reset_car(s, car);
+    s->vehicle.velocity[2] = fx32_from_int(20);
+    s->vehicle.rotation[0] = (fx_turn)slide;
+    s->vehicle.gear = fx32_from_int(2);
+    for (i = 0; i < 4; i++) {
+        s->vehicle.wheel_speed[i] = fx32_from_int(18);
+    }
+}
+
+/* D-CST-1: the front wheels' angle for a steering input in a slide. */
+static fx32 slide_steer(fx32 slide, fx32 steering)
+{
+    vrx_sim_state s;
+    vrx_sim_input in = { VRX_ONE, VRX_ZERO, VRX_ZERO };
+
+    start_slide(&s, 0, slide);
+    in.steering = steering;
+    vrx_sim_step(&s, &in);
+    return s.vehicle.steering_angle;
+}
+
+static void countersteer_follows_the_slide(void)
+{
+    const fx32 lock = VRX_SIM_STEER_LOCK;
+    fx32 a;
+    int car;
+
+    /* nose to the right of the travel: countersteer is left */
+    a = slide_steer(4000, -lock);
+    VRX_CHECK(a > -4010 && a < -3990, "the wheels point along the travel");
+    VRX_CHECK(slide_steer(-4000, lock) == -a, "the same the other way");
+    a = slide_steer(4000, -lock / 2);
+    VRX_CHECK(a > -2010 && a < -1990, "half the lock, half the angle");
+    VRX_CHECK(slide_steer(12000, -lock) == -VRX_SIM_COUNTER_LOCK,
+              "35 degrees at most");
+    VRX_CHECK(slide_steer(1500, -lock) == -lock, "small slide: as before");
+    VRX_CHECK(slide_steer(4000, lock) == lock, "into the turn: as before");
+    VRX_CHECK(slide_steer(4000, VRX_ZERO) == VRX_ZERO, "hands off: straight");
+
+    /* A 30 degree slide on dry asphalt, gas and countersteer held: straight
+     * again and still fast, with every kind of car. */
+    for (car = 0; car < VRX_CAR_PARAMS_COUNT; car++) {
+        vrx_sim_state s;
+        int t;
+
+        vrx_fx32_clear_flag();
+        start_slide(&s, car, 5461);
+        for (t = 0; t < 180; t++) {
+            fx_turn travel = fx_atan2(s.vehicle.velocity[0],
+                                      s.vehicle.velocity[2]);
+            int off = (int16_t)(fx_turn)(s.vehicle.rotation[0] - travel);
+            vrx_sim_input in = { VRX_ONE, VRX_ZERO, VRX_ZERO };
+
+            in.steering = off > 728 ? -lock : off < -728 ? lock : VRX_ZERO;
+            vrx_sim_step(&s, &in);
+        }
+        {
+            fx_vec3 vel = { s.vehicle.velocity[0], VRX_ZERO,
+                            s.vehicle.velocity[2] };
+            int off = (int16_t)(fx_turn)(s.vehicle.rotation[0] -
+                                         fx_atan2(vel.x, vel.z));
+
+            printf("    car %d after 3 s: %.1f m/s, slide %.1f deg\n", car,
+                   fx32_to_float(fx_vec3_len(vel)), off * 360.0 / 65536.0);
+            VRX_CHECK(off < 1100 && off > -1100, "the slide is over");
+            VRX_CHECK(fx_vec3_len(vel) > fx32_from_int(18), "still fast");
+            VRX_CHECK(!vrx_fx32_saturated(), "no saturation");
+        }
+    }
+}
+
 const vrx_test_case vrx_vehicle_tests[] = {
     { "accel_monotonic_under_throttle", accel_monotonic_under_throttle },
     { "brake_monotonic_to_stop", brake_monotonic_to_stop },
@@ -611,6 +687,7 @@ const vrx_test_case vrx_vehicle_tests[] = {
     { "car_params_saloons_identical", car_params_saloons_identical },
     { "buggy_rest_and_launch", buggy_rest_and_launch },
     { "buggy_landing_assist", buggy_landing_assist },
+    { "countersteer_follows_the_slide", countersteer_follows_the_slide },
 };
 
 const int vrx_vehicle_count =

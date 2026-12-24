@@ -19,15 +19,15 @@ const uint32_t vrx_determinism_lap_ticks[VRX_DETERMINISM_LAPS] = {
 const uint32_t vrx_determinism_laps_hash = 0x3e1a6a03u;
 /* VRX_DETERMINISM_RACE_TICKS of the race, every car. */
 const uint32_t vrx_determinism_race_hash = 0x873d4c00u;
-const uint32_t vrx_determinism_offroad_race_hash = 0xb59f2d76u;
+const uint32_t vrx_determinism_offroad_race_hash = 0x1c42bca2u; /* countersteer room, D-CST-1 */
 const uint32_t vrx_determinism_sidewinder_race_hash = 0x5d9597c8u; /* six buggies, buggy-6 (D-BUG-6); flying opponents, buggy-9 (D-BUG-8) */
 const uint32_t vrx_determinism_maple_race_hash = 0xfcf9f676u;
 const uint32_t vrx_determinism_trial_race_hash = 0xe322a80fu;
-const uint32_t vrx_determinism_big_dukes_race_hash = 0x104bf7cdu; /* six buggies, D-BD-1 */
+const uint32_t vrx_determinism_big_dukes_race_hash = 0x970f0442u; /* six buggies, D-BD-1; countersteer room, D-CST-1 */
 const vrx_determinism_lap_race
     vrx_determinism_offroad_lap[VRX_DETERMINISM_OFFROAD_LAPS] = {
     { 1, 3778u, 0x2f8b7392u },
-    { 6, 3921u, 0xab1c62d3u },
+    { 6, 3921u, 0xebafbf59u },
 };
 
 void vrx_determinism_input(uint32_t tick, vrx_sim_input *out)

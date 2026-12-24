@@ -221,9 +221,10 @@ VRX_TEST(sidewinder_one_lap)
     VRX_CHECK(!vrx_fx32_saturated(), "no saturation");
     /* Pinned 2026-12-21 on the PC (D-SW-6); six buggies since buggy-6
      * (D-BUG-6; 3903, eb6fa955 with six saloons), flying since buggy-9
-     * (D-BUG-8; 4388, ef5f899f glued to the ground). */
-    VRX_CHECK(vrx_race_tick(&g_race_sw) == 4981u &&
-                  vrx_race_hash(&g_race_sw) == 0xe4a30711u,
+     * (D-BUG-8; 4388, ef5f899f glued to the ground), countersteer room
+     * since D-CST-1 (4981, e4a30711 before). */
+    VRX_CHECK(vrx_race_tick(&g_race_sw) == 4945u &&
+                  vrx_race_hash(&g_race_sw) == 0x2e103babu,
               "result as pinned");
 }
 
