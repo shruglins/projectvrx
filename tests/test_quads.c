@@ -1695,17 +1695,14 @@ VRX_TEST(quads_figure_8_matches_the_pc_renderer)
 /* buggy-9 (D-BUG-8): with the opponents flying, the test driver's lap
  * meets them differently and twice ends against the barrier (ticks 3000
  * and 4650): the camera at the wall, where the PC and the Saturn differ
- * as in the one spoiled picture before. Two allowed.
- * D-CST-1: countersteering, the driver's lap touches the barrier elsewhere
- * and three pictures (2220, 2280, 4110) fall within 0.7 s of that. Three
- * allowed. */
+ * as in the one spoiled picture before. Two allowed. */
 VRX_TEST(quads_sidewinder_matches_the_pc_renderer)
 {
     race_picture_result r;
 
     race_pictures(VRX_CIRCUIT_SIDEWINDER, 30, &r);
     VRX_CHECK(r.dropped == 0 && r.most <= 600, "lists large enough");
-    VRX_CHECK(r.spoiled <= 3 && r.wrong * 250 < r.samples,
+    VRX_CHECK(r.spoiled <= 2 && r.wrong * 250 < r.samples,
               "the same picture as the PC but beyond the crests");
     VRX_CHECK(r.paint * 200 < r.samples * 3,
               "the road marks too, but at edges");

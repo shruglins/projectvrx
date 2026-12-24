@@ -23,3 +23,13 @@
   lap 4945 / 2e103bab, Big Dukes race start 970f0442. Big Dukes: that driver
   comes fifth now, so the test waits for the last car. Sidewinder pictures:
   three spoiled ones allowed, all within 0.7 s of a barrier hit.
+
+## D-CST-2 - 25 degrees instead of 35 - 2026-12-24 14:02 - by: owner (what), claude (how)
+
+- The owner drove 35 degrees and found it too easy: `VRX_SIM_COUNTER_LOCK` is
+  25 degrees now, the rest of D-CST-1 stays.
+- Slides saved of 63 with gas held: saloon dry 63, wet 59, buggy dry 60,
+  dirt 47.
+- New pins: Sidewinder lap 4239 / 5a88b2df (the test lets the cars behind the
+  test driver finish too), Big Dukes race start d943dc69. Figure 8 as in
+  D-CST-1. The Sidewinder picture limit is back to two spoiled ones.

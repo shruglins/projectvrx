@@ -136,14 +136,6 @@ VRX_TEST(big_dukes_race)
         air += vrx_track_ground_at(p->vehicle.position, p->track_hint, &g) &&
                fx32_sub(p->vehicle.position[1], g.height) > FXM(0.9);
     }
-    /* Since D-CST-1 the test driver is not last any more: let the cars
-     * behind it finish too. */
-    while (race.finished_count < 6 && t++ < 60 * 180) {
-        vrx_sim_input in;
-
-        vrx_determinism_drive(&race.player, &in);
-        vrx_race_step(&race, &in);
-    }
     printf("    big dukes: tick %u, places", (unsigned)vrx_race_tick(&race));
     for (i = 0; i < 6; i++) {
         places |= 1 << race.finish_place[i];

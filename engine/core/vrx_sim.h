@@ -123,7 +123,7 @@ typedef struct vrx_sim_state {
  * to VRX_SIM_COUNTER_LOCK; a part of full lock turns them that part of it.
  * Any other steering passes through unchanged. */
 #define VRX_SIM_STEER_LOCK    ((fx32)2048)       /* turn units, 11.25 deg */
-#define VRX_SIM_COUNTER_LOCK  ((fx32)6372)       /* turn units, 35 deg */
+#define VRX_SIM_COUNTER_LOCK  ((fx32)4551)       /* turn units, 25 deg */
 #define VRX_SIM_COUNTER_SPEED ((fx32)(3 * 65536)) /* m/s along the heading */
 
 /* Deterministic input: throttle/brake dimensionless 0..1 (clamped in

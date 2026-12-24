@@ -171,6 +171,7 @@ static vrx_race g_race_sw;
 
 VRX_TEST(sidewinder_one_lap)
 {
+    uint32_t tick, hash;
     int t = 0, places = 0, i, air = 0, opp_air = 0, opp_high = 0;
 
     vrx_circuit_load(VRX_CIRCUIT_SIDEWINDER);
@@ -204,13 +205,22 @@ VRX_TEST(sidewinder_one_lap)
             }
         }
     }
+    tick = vrx_race_tick(&g_race_sw);
+    hash = vrx_race_hash(&g_race_sw);
+    /* Since D-CST-1 the test driver is not last any more: let the cars
+     * behind it finish too. */
+    while (g_race_sw.finished_count < 6 && t++ < 60 * 180) {
+        vrx_sim_input in;
+
+        vrx_determinism_drive(&g_race_sw.player, &in);
+        vrx_race_step(&g_race_sw, &in);
+    }
     for (i = 0; i < 6; i++) {
         places |= 1 << g_race_sw.finish_place[i];
     }
     printf("    sidewinder: finished at tick %u, hash %08x, %d ticks with "
            "the body 0.9 m or more above the ground\n",
-           (unsigned)vrx_race_tick(&g_race_sw),
-           (unsigned)vrx_race_hash(&g_race_sw), air);
+           (unsigned)tick, (unsigned)hash, air);
     VRX_CHECK(g_race_sw.phase == VRX_RACE_FINISHED && places == 0x7E,
               "six finishers");
     printf("    opponents: %d ticks with the wheels unloaded, %d with the "
@@ -223,8 +233,7 @@ VRX_TEST(sidewinder_one_lap)
      * (D-BUG-6; 3903, eb6fa955 with six saloons), flying since buggy-9
      * (D-BUG-8; 4388, ef5f899f glued to the ground), countersteer room
      * since D-CST-1 (4981, e4a30711 before). */
-    VRX_CHECK(vrx_race_tick(&g_race_sw) == 4945u &&
-                  vrx_race_hash(&g_race_sw) == 0x2e103babu,
+    VRX_CHECK(tick == 4239u && hash == 0x5a88b2dfu,
               "result as pinned");
 }
 

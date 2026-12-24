@@ -636,7 +636,7 @@ static void countersteer_follows_the_slide(void)
     a = slide_steer(4000, -lock / 2);
     VRX_CHECK(a > -2010 && a < -1990, "half the lock, half the angle");
     VRX_CHECK(slide_steer(12000, -lock) == -VRX_SIM_COUNTER_LOCK,
-              "35 degrees at most");
+              "25 degrees at most");
     VRX_CHECK(slide_steer(1500, -lock) == -lock, "small slide: as before");
     VRX_CHECK(slide_steer(4000, lock) == lock, "into the turn: as before");
     VRX_CHECK(slide_steer(4000, VRX_ZERO) == VRX_ZERO, "hands off: straight");

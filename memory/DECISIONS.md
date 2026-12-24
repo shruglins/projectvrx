@@ -54,7 +54,7 @@ ROADMAP.md and docs/physics.md - do not re-litigate them.
 | decisions/presentation.md | D-SHOW-1..3 | intro, title, demo, podium (owner task) |
 | decisions/seven_features.md | D-ALL-1..3 | the seven above joined, checks, what the Saturn has |
 | decisions/saturn_features.md | D-LOW-1, D-SFT-1..6 | second file for low work RAM (LOW-1); all seven features on the Saturn: arcade extras (1), show (2), ghosts (3), split screen (4), runner command 9 (5), checks (6) |
-| decisions/countersteer.md | D-CST-1 | wider steering angle while countersteering a slide (owner task) |
+| decisions/countersteer.md | D-CST-1..2 | wider steering angle while countersteering a slide (owner task) |
 
 Reading rule (PROTOCOL.md): read this index, then open only the
 decisions/ file(s) the current task cites. If a code comment cites a D-id

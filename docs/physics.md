@@ -214,7 +214,7 @@ The driver's steering is left, straight or right at 11.25 deg
 front wheels further in one case: the car moves forwards at over 3 m/s, its
 direction of travel is more than 11.25 deg off its heading, and the driver
 steers towards the direction of travel. The wheels then point along the
-travel, up to 35 deg (`VRX_SIM_COUNTER_LOCK`). `steering_angle` in the state is
+travel, up to 25 deg (`VRX_SIM_COUNTER_LOCK`). `steering_angle` in the state is
 that angle, so the drawn wheels show it. The tyre model is unchanged.
 
 ## Handling balance (S2e-b, re-measured 2026-12-19 after D-S3-32)
