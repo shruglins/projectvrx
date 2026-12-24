@@ -11,10 +11,11 @@
 #define CM(x) ((fx32)((x) * 65536 / 100))
 
 /* Beyond the wheels, at the side and at the front and back: the outer sixth
- * of the size is soft, so that much has to show round the body. */
-#define SIDE_M CM(40)
-#define END_M  CM(110)
-#define END_BUGGY_M CM(65) /* its wheels are at its ends */
+ * of the size is soft, so that much has to show round the body (D-SHD-3; was
+ * 40, 110 and 65). */
+#define SIDE_M CM(24)
+#define END_M  CM(92)
+#define END_BUGGY_M CM(55) /* its wheels are at its ends */
 
 fx32 vrx_shadow_strength(void)
 {

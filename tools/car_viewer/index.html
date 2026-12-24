@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VRX car model viewer</title>
-<meta name="claude:search" content="A 3D viewer of the low-poly car models of the Project VRX racing game, with each saloon before and after its extra detail side by side. Turn each car with the mouse, look at it from the side, front, rear or top, click on the body to drop numbered pins with notes, and edit the side profiles and widths of each part with the numbers copied back as C. Looks like a small model inspector with a dark viewport and a side panel.">
+<meta name="claude:search" content="A 3D viewer of the low-poly car models of the Project VRX racing game, on a road with the dark shadow each car drops, in four sizes beside each other to pick one from, and each saloon before and after its extra detail. Turn each car with the mouse, look at it from the side, front, rear or top, click on the body to drop numbered pins with notes, and edit the side profiles and widths of each part with the numbers copied back as C. Looks like a small model inspector with a dark viewport and a side panel.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#0f1117);--panel:light-dark(#ffffff,#171a22);--ink:light-dark(#15171c,#e9ebf0);--mute:light-dark(#5b6170,#9aa1b2);--line:light-dark(#d9dce3,#2a2f3b);--acc:#ffd600;--view:#202838}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -32,7 +32,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .seg button{border:0;border-radius:0}
 button:disabled{opacity:.45;cursor:default}
-.seg button[aria-pressed=true],#compare[aria-pressed=true]{background:var(--acc);color:#111;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--acc);color:#111;font-weight:600}
 #hud button{background:#000a;color:#fff;border-color:#fff3}
 #hud button[aria-pressed=true]{background:var(--acc);color:#111}
 label.chk{display:inline-flex;gap:6px;align-items:center;font-size:14px}
@@ -45,9 +45,13 @@ table.ed input{width:64px;font:inherit;font-size:13px;padding:4px;border:1px sol
 .pin{border-top:1px solid var(--line);padding:6px 0}
 .pin textarea{width:100%;font:inherit;font-size:14px;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);min-height:44px}
 .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+input[type=range]{width:100%;height:32px;accent-color:#d4a800;margin:0}
+#shadowNow{color:var(--ink);font-size:15px;font-weight:600}
+#shadow{margin-bottom:20px}#sizes{display:flex}#sizes button{flex:1 1 auto;padding:6px 8px;min-height:44px}
 #msg{font-size:13px;color:var(--mute);min-height:1.2em}
 @media(max-width:900px){#stage{height:600px}#tip{display:none}#hud{flex-wrap:nowrap;overflow-x:auto;right:0}#hud button{flex:none}.seg{flex-wrap:wrap}
 aside #dims{position:static;background:none;color:inherit;padding:0;margin-bottom:14px}#dims td{white-space:nowrap}#dims td:last-child{white-space:normal}}
+aside #dims{position:static;background:none;color:inherit;padding:0;margin-bottom:14px}aside #dims td:not(:last-child){white-space:nowrap}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@700&display=swap">
 </head>
@@ -55,19 +59,34 @@ aside #dims{position:static;background:none;color:inherit;padding:0;margin-botto
 <header>
   <h1>VRX car models</h1>
   <div class="seg" id="cars" role="group" aria-label="Car"></div>
-  <button id="compare" aria-pressed="false">Before and after</button>
+  <label class="chk">Show <select id="show">
+    <option value="four">All four shadow sizes</option>
+    <option value="pair">Shadow: today and picked</option>
+    <option value="one">One car, picked shadow</option>
+    <option value="detail">Car detail: before and after</option>
+  </select></label>
   <label class="chk"><input type="checkbox" id="byPart"> Colour by part</label>
-  <label class="chk"><input type="checkbox" id="edges" checked> Edges</label>
+  <label class="chk"><input type="checkbox" id="edges"> Edges</label>
+  <label class="chk"><input type="checkbox" id="ground" checked> Road and shadow</label>
   <label class="chk"><input type="checkbox" id="ortho"> No perspective</label>
 </header>
 <main>
   <div id="stage">
     <div id="hud" role="group" aria-label="Views"></div>
-    <div class="half" id="lab0" hidden>Before</div><div class="half" id="lab1" hidden>After</div>
+    <div class="half" id="lab0" hidden></div><div class="half" id="lab1" hidden></div><div class="half" id="lab2" hidden></div><div class="half" id="lab3" hidden></div>
     <div id="tip">Drag to turn, wheel or pinch to zoom. Click the car to drop a pin.</div>
     <div id="dims"></div>
   </div>
   <aside>
+    <section id="shadow">
+      <h2>Shadow size</h2>
+      <p>Pick a size, or drag the slider for anything between. The four sizes stay beside each other until you pick one, then you see it next to today's.</p>
+      <div class="seg" id="sizes" role="group" aria-label="Shadow size"></div>
+      <input type="range" id="size" min="0" max="100" step="5" aria-label="Shadow size, from the size of the car to today's size">
+      <p id="shadowNow" aria-live="polite"></p>
+      <div class="seg" id="look" role="group" aria-label="Drawn as on"><button data-l="pc">PC look</button><button data-l="saturn">Saturn look</button></div>
+      <p>The PC draws a soft edge. The Saturn draws a pattern of black dots with a hard edge. Both use the same size. Shown by day; rain and night make it fainter.</p>
+    </section>
     <h2>Pins</h2>
     <p>Click the car where something looks wrong and write what you mean. Copy the notes and paste them in the chat.</p>
     <div id="pins"></div>
@@ -100,6 +119,17 @@ const PART_TINT=[[60,140,255],[255,150,40],[60,200,120],[200,90,220],[230,220,60
 const MESHES={"autobahn":{"parts":[{"name":"lower body","vert":[[68.0,-32.0,193.0],[64.33,17.0,193.0],[-64.33,17.0,193.0],[-68.0,-32.0,193.0],[-71.0,-32.0,-238.0],[-69.5,17.0,-238.0],[69.5,17.0,-238.0],[71.0,-32.0,-238.0],[80.0,-32.0,157.0],[80.0,17.0,146.0],[-80.0,17.0,146.0],[-80.0,-32.0,157.0],[80.0,17.0,-161.0],[80.0,-32.0,-172.0],[-80.0,-32.0,-172.0],[-80.0,17.0,-161.0],[80.0,17.0,94.0],[80.0,-32.0,83.0],[80.0,17.0,-109.0],[80.0,-32.0,-98.0],[-80.0,17.0,94.0],[-80.0,-32.0,83.0],[-80.0,17.0,-109.0],[-80.0,-32.0,-98.0]],"faces":[[0,1,2,3,0],[4,5,6,7,0],[1,0,8,9,0],[10,11,3,2,0],[12,13,7,6,0],[5,4,14,15,0],[16,9,8,17,2],[18,16,17,19,0],[13,12,18,19,2],[11,10,20,21,2],[20,22,23,21,0],[22,15,14,23,2],[6,5,15,10,255],[6,10,2,1,255],[6,1,9,12,255],[0,3,11,14,2],[0,14,4,7,2],[0,7,13,8,2]]},{"name":"upper body","vert":[[64.33,17.0,193.0],[63.44,29.0,193.0],[-63.44,29.0,193.0],[-64.33,17.0,193.0],[-69.5,17.0,-238.0],[-69.01,33.0,-238.0],[69.01,33.0,-238.0],[69.5,17.0,-238.0],[80.0,17.0,146.0],[80.0,29.0,143.31],[76.81,35.39,151.45],[66.14,33.0,184.0],[-80.0,29.0,143.31],[-80.0,17.0,146.0],[-66.14,33.0,184.0],[-76.81,35.39,151.45],[80.0,29.0,-158.31],[80.0,17.0,-161.0],[74.21,40.58,-198.18],[-80.0,17.0,-161.0],[-80.0,29.0,-158.31],[-74.21,40.58,-198.18],[74.0,41.0,75.0],[74.0,41.0,-196.0],[-74.0,41.0,75.0],[-74.0,41.0,-196.0]],"faces":[[0,1,2,3,0],[4,5,6,7,0],[1,0,8,9,0],[1,9,10,11,0],[12,13,3,2,0],[12,2,14,15,0],[16,17,7,6,0],[16,6,18,18,0],[5,4,19,20,0],[5,20,21,21,0],[17,16,9,8,0],[13,12,20,19,0],[22,10,9,16,0],[22,16,18,23,0],[21,20,12,15,0],[21,15,24,25,0],[14,2,1,11,0],[24,15,14,11,0],[24,11,10,22,0],[25,24,22,23,0],[6,5,21,25,0],[6,25,23,18,0],[0,3,13,19,255],[0,19,4,7,255],[0,7,17,8,255]]},{"name":"cabin","vert":[[-74.0,41.0,75.0],[-60.0,86.0,4.0],[60.0,86.0,4.0],[74.0,41.0,75.0],[-53.0,92.0,-28.0],[53.0,92.0,-28.0],[-53.0,92.0,-74.0],[53.0,92.0,-74.0],[-60.0,86.0,-103.0],[60.0,86.0,-103.0],[-74.0,41.0,-162.0],[74.0,41.0,-162.0],[-60.0,86.0,-4.0],[-74.0,41.0,65.0],[-60.0,86.0,-46.0],[-74.0,41.0,-46.0],[-60.0,86.0,-53.0],[-74.0,41.0,-53.0],[-60.0,86.0,-84.0],[-74.0,41.0,-128.0],[60.0,86.0,-4.0],[74.0,41.0,65.0],[60.0,86.0,-46.0],[74.0,41.0,-46.0],[60.0,86.0,-53.0],[74.0,41.0,-53.0],[60.0,86.0,-84.0],[74.0,41.0,-128.0]],"faces":[[0,1,2,3,1],[1,4,5,2,0],[4,6,7,5,0],[6,8,9,7,0],[8,10,11,9,1],[10,0,3,11,255],[1,4,6,8,0],[0,1,12,13,0],[13,12,14,15,1],[15,14,16,17,2],[17,16,18,19,1],[19,18,8,10,0],[2,5,7,9,0],[3,2,20,21,0],[21,20,22,23,1],[23,22,24,25,2],[25,24,26,27,1],[27,26,9,11,0]]},{"name":"left mirror","vert":[[-76.0,44.0,44.0],[-76.0,55.0,44.0],[-91.0,55.0,44.0],[-91.0,45.0,44.0],[-76.0,45.0,55.0],[-76.0,53.8,55.0],[-88.0,53.8,55.0],[-88.0,45.8,55.0]],"faces":[[0,1,2,3,2],[4,5,6,7,0],[0,1,5,4,0],[1,2,6,5,0],[2,3,7,6,0],[3,0,4,7,255]]},{"name":"right mirror","vert":[[76.0,44.0,44.0],[76.0,55.0,44.0],[91.0,55.0,44.0],[91.0,45.0,44.0],[76.0,45.0,55.0],[76.0,53.8,55.0],[88.0,53.8,55.0],[88.0,45.8,55.0]],"faces":[[0,1,2,3,2],[4,5,6,7,0],[0,1,5,4,0],[1,2,6,5,0],[2,3,7,6,0],[3,0,4,7,255]]}],"decals":[[0,0,2,[[-46.0,-26.0,195.0],[-46.0,-10.0,195.0],[46.0,-10.0,195.0],[46.0,-26.0,195.0]]],[0,0,4,[[-24.0,-4.0,195.0],[-24.0,6.0,195.0],[24.0,6.0,195.0],[24.0,-4.0,195.0]]],[0,1,2,[[-58.0,-32.0,-240.0],[-58.0,-20.0,-240.0],[58.0,-20.0,-240.0],[58.0,-32.0,-240.0]]],[0,7,2,[[82.0,-5.0,-94.0],[82.0,1.0,-94.0],[82.0,1.0,80.0],[82.0,-5.0,80.0]]],[0,10,2,[[-82.0,-5.0,-94.0],[-82.0,1.0,-94.0],[-82.0,1.0,80.0],[-82.0,-5.0,80.0]]],[1,0,4,[[-34.0,19.0,195.0],[-34.0,27.0,195.0],[-60.0,27.0,195.0],[-60.0,19.0,195.0]]],[1,0,4,[[34.0,19.0,195.0],[34.0,27.0,195.0],[60.0,27.0,195.0],[60.0,19.0,195.0]]],[1,0,2,[[-3.0,18.5,195.0],[-3.0,28.0,195.0],[-18.0,28.0,195.0],[-18.0,18.5,195.0]]],[1,0,2,[[3.0,18.5,195.0],[3.0,28.0,195.0],[18.0,28.0,195.0],[18.0,18.5,195.0]]],[1,1,3,[[-38.0,19.0,-240.0],[-38.0,31.0,-240.0],[-66.0,31.0,-240.0],[-66.0,19.0,-240.0]]],[1,1,3,[[38.0,19.0,-240.0],[38.0,31.0,-240.0],[66.0,31.0,-240.0],[66.0,19.0,-240.0]]],[1,1,4,[[-24.0,20.0,-240.0],[-24.0,30.0,-240.0],[24.0,30.0,-240.0],[24.0,20.0,-240.0]]],[1,3,4,[[68.39,19.14,186.68],[68.39,27.14,184.89],[73.89,27.14,168.39],[73.89,19.14,170.18]]],[1,5,4,[[-68.39,19.14,186.68],[-68.39,27.14,184.89],[-73.89,27.14,168.39],[-73.89,19.14,170.18]]],[1,7,3,[[72.98,19.06,-226.82],[72.98,31.06,-224.13],[76.98,31.06,-194.79],[76.98,19.06,-197.49]]],[1,9,3,[[-72.98,19.06,-226.82],[-72.98,31.06,-224.13],[-76.98,31.06,-194.79],[-76.98,19.06,-197.49]]]]},"henry":{"parts":[{"name":"lower body","vert":[[66.0,-31.0,205.0],[62.79,17.0,205.0],[-62.79,17.0,205.0],[-66.0,-31.0,205.0],[-72.0,-31.0,-197.0],[-68.48,17.0,-197.0],[68.48,17.0,-197.0],[72.0,-31.0,-197.0],[80.0,-31.0,157.0],[80.0,17.0,146.0],[-80.0,17.0,146.0],[-80.0,-31.0,157.0],[80.0,17.0,-161.0],[80.0,-31.0,-172.0],[-80.0,-31.0,-172.0],[-80.0,17.0,-161.0],[80.0,17.0,94.0],[80.0,-31.0,83.0],[80.0,17.0,-109.0],[80.0,-31.0,-98.0],[-80.0,17.0,94.0],[-80.0,-31.0,83.0],[-80.0,17.0,-109.0],[-80.0,-31.0,-98.0]],"faces":[[0,1,2,3,0],[4,5,6,7,0],[1,0,8,9,0],[3,2,10,11,0],[12,13,7,6,0],[5,4,14,15,0],[16,9,8,17,2],[18,16,17,19,0],[13,12,18,19,2],[11,10,20,21,2],[20,22,23,21,0],[22,15,14,23,2],[6,5,15,10,255],[6,10,2,1,255],[6,1,9,12,255],[0,3,11,14,2],[0,14,4,7,2],[0,7,13,8,2]]},{"name":"upper body","vert":[[62.21,17.0,207.0],[61.67,25.0,207.0],[-61.67,25.0,207.0],[-62.21,17.0,207.0],[-66.88,17.0,-202.0],[-65.05,42.0,-202.0],[65.05,42.0,-202.0],[66.88,17.0,-202.0],[80.0,17.0,146.0],[80.0,32.0,142.56],[77.69,38.93,148.89],[65.65,31.0,192.0],[-65.65,31.0,192.0],[-77.69,38.93,148.89],[-80.0,32.0,142.56],[-80.0,17.0,146.0],[80.0,32.0,-157.56],[80.0,17.0,-161.0],[66.92,47.0,-195.0],[75.0,47.0,-169.75],[-80.0,17.0,-161.0],[-80.0,32.0,-157.56],[-75.0,47.0,-169.75],[-66.92,47.0,-195.0],[75.0,47.0,105.0],[-75.0,47.0,105.0]],"faces":[[0,1,2,3,0],[4,5,6,7,0],[1,0,8,9,0],[1,9,10,11,0],[3,2,12,13,0],[3,13,14,15,0],[16,17,7,6,0],[16,6,18,19,0],[5,4,20,21,0],[5,21,22,23,0],[17,16,9,8,0],[15,14,21,20,0],[24,10,9,16,0],[24,16,19,19,0],[22,21,14,13,0],[22,13,25,25,0],[12,2,1,11,0],[25,13,12,11,0],[25,11,10,24,0],[23,22,25,24,0],[23,24,19,18,0],[6,5,23,18,0],[0,3,15,20,255],[0,20,4,7,255],[0,7,17,8,255]]},{"name":"cabin","vert":[[-74.0,47.0,105.0],[-62.0,91.0,23.0],[62.0,91.0,23.0],[74.0,47.0,105.0],[-54.0,98.0,-14.0],[54.0,98.0,-14.0],[-54.0,98.0,-122.0],[54.0,98.0,-122.0],[-62.0,91.0,-164.0],[62.0,91.0,-164.0],[-74.0,47.0,-195.0],[74.0,47.0,-195.0],[-62.0,91.0,14.0],[-74.0,47.0,93.0],[-62.0,91.0,-16.0],[-74.0,47.0,-16.0],[-62.0,91.0,-23.0],[-74.0,47.0,-23.0],[-62.0,91.0,-128.0],[-74.0,47.0,-145.0],[62.0,91.0,14.0],[74.0,47.0,93.0],[62.0,91.0,-16.0],[74.0,47.0,-16.0],[62.0,91.0,-23.0],[74.0,47.0,-23.0],[62.0,91.0,-128.0],[74.0,47.0,-145.0]],"faces":[[0,1,2,3,1],[1,4,5,2,0],[4,6,7,5,0],[6,8,9,7,0],[8,10,11,9,1],[10,0,3,11,255],[1,4,6,8,0],[0,1,12,13,0],[13,12,14,15,1],[15,14,16,17,2],[17,16,18,19,1],[19,18,8,10,0],[2,5,7,9,0],[3,2,20,21,0],[21,20,22,23,1],[23,22,24,25,2],[25,24,26,27,1],[27,26,9,11,0]]},{"name":"left mirror","vert":[[-76.0,50.0,70.0],[-76.0,61.0,70.0],[-91.0,61.0,70.0],[-91.0,51.0,70.0],[-76.0,51.0,81.0],[-76.0,59.8,81.0],[-88.0,59.8,81.0],[-88.0,51.8,81.0]],"faces":[[0,1,2,3,2],[4,5,6,7,0],[0,1,5,4,0],[1,2,6,5,0],[2,3,7,6,0],[3,0,4,7,255]]},{"name":"right mirror","vert":[[76.0,50.0,70.0],[76.0,61.0,70.0],[91.0,61.0,70.0],[91.0,51.0,70.0],[76.0,51.0,81.0],[76.0,59.8,81.0],[88.0,59.8,81.0],[88.0,51.8,81.0]],"faces":[[0,1,2,3,2],[4,5,6,7,0],[0,1,5,4,0],[1,2,6,5,0],[2,3,7,6,0],[3,0,4,7,255]]}],"decals":[[0,0,2,[[-50.0,-25.0,207.0],[-50.0,-10.0,207.0],[50.0,-10.0,207.0],[50.0,-25.0,207.0]]],[0,0,4,[[-24.0,-4.0,207.0],[-24.0,6.0,207.0],[24.0,6.0,207.0],[24.0,-4.0,207.0]]],[0,1,2,[[-62.0,-12.0,-199.0],[-62.0,-2.0,-199.0],[62.0,-2.0,-199.0],[62.0,-12.0,-199.0]]],[0,7,2,[[82.0,-6.0,-94.0],[82.0,1.0,-94.0],[82.0,1.0,80.0],[82.0,-6.0,80.0]]],[0,10,2,[[-82.0,-6.0,-94.0],[-82.0,1.0,-94.0],[-82.0,1.0,80.0],[-82.0,-6.0,80.0]]],[1,0,2,[[-22.0,18.5,209.0],[-22.0,23.5,209.0],[22.0,23.5,209.0],[22.0,18.5,209.0]]],[1,1,4,[[-24.0,24.0,-204.0],[-24.0,34.0,-204.0],[24.0,34.0,-204.0],[24.0,24.0,-204.0]]],[1,3,4,[[66.42,18.63,199.36],[66.42,24.63,197.98],[72.92,24.63,175.7],[72.92,18.63,177.07]]],[1,5,4,[[-66.42,18.63,199.36],[-66.42,24.63,197.98],[-72.92,24.63,175.7],[-72.92,18.63,177.07]]],[1,16,4,[[-26.0,27.26,206.74],[-26.0,32.46,193.74],[-61.0,32.46,193.74],[-61.0,27.26,206.74]]],[1,16,4,[[26.0,27.26,206.74],[26.0,32.46,193.74],[61.0,32.46,193.74],[61.0,27.26,206.74]]],[2,4,3,[[-49.0,51.15,-194.52],[-49.0,85.15,-170.57],[-62.0,85.15,-170.57],[-62.0,51.15,-194.52]]],[2,4,3,[[49.0,51.15,-194.52],[49.0,85.15,-170.57],[62.0,85.15,-170.57],[62.0,51.15,-194.52]]]]},"bird":{"parts":[{"name":"lower body","vert":[[64.0,-33.0,198.0],[59.71,17.0,198.0],[-59.71,17.0,198.0],[-64.0,-33.0,198.0],[-69.0,-33.0,-216.0],[-66.25,17.0,-216.0],[66.25,17.0,-216.0],[69.0,-33.0,-216.0],[80.0,-33.0,157.0],[80.0,17.0,146.0],[-80.0,17.0,146.0],[-80.0,-33.0,157.0],[80.0,17.0,-161.0],[80.0,-33.0,-172.0],[-80.0,-33.0,-172.0],[-80.0,17.0,-161.0],[80.0,17.0,94.0],[80.0,-33.0,83.0],[80.0,17.0,-109.0],[80.0,-33.0,-98.0],[-80.0,17.0,94.0],[-80.0,-33.0,83.0],[-80.0,17.0,-109.0],[-80.0,-33.0,-98.0]],"faces":[[0,1,2,3,0],[4,5,6,7,0],[1,0,8,9,0],[3,2,10,11,0],[12,13,7,6,0],[5,4,14,15,0],[16,9,8,17,2],[18,16,17,19,0],[13,12,18,19,2],[11,10,20,21,2],[20,22,23,21,0],[22,15,14,23,2],[6,5,15,10,255],[6,10,2,1,255],[6,1,9,12,255],[0,3,11,14,2],[0,14,4,7,2],[0,7,13,8,2]]},{"name":"upper body","vert":[[58.93,17.0,200.0],[58.5,22.0,200.0],[-58.5,22.0,200.0],[-58.93,17.0,200.0],[-64.25,17.0,-224.0],[-63.65,28.0,-224.0],[63.65,28.0,-224.0],[64.25,17.0,-224.0],[80.0,17.0,146.0],[80.0,26.0,144.02],[77.5,29.22,149.72],[63.53,27.0,186.0],[-63.53,27.0,186.0],[-77.5,29.22,149.72],[-80.0,26.0,144.02],[-80.0,17.0,146.0],[80.0,26.0,-159.02],[80.0,17.0,-161.0],[73.0,35.0,-185.03],[-80.0,17.0,-161.0],[-80.0,26.0,-159.02],[-73.0,35.0,-185.03],[73.0,35.0,55.0],[73.0,35.0,-185.0],[-73.0,35.0,55.0],[-73.0,35.0,-185.0]],"faces":[[0,1,2,3,0],[4,5,6,7,0],[1,0,8,9,0],[1,9,10,11,0],[3,2,12,13,0],[3,13,14,15,0],[16,17,7,6,0],[16,6,18,18,0],[5,4,19,20,0],[5,20,21,21,0],[17,16,9,8,0],[15,14,20,19,0],[22,10,9,16,0],[22,16,18,23,0],[21,20,14,13,0],[21,13,24,25,0],[12,2,1,11,0],[24,13,12,11,0],[24,11,10,22,0],[25,24,22,23,0],[6,5,21,25,0],[6,25,23,18,0],[0,3,15,19,255],[0,19,4,7,255],[0,7,17,8,255]]},{"name":"roll bar","vert":[[-55.0,35.0,-50.0],[-55.0,60.0,-50.0],[55.0,60.0,-50.0],[55.0,35.0,-50.0],[-55.0,35.0,-62.0],[-55.0,60.0,-62.0],[55.0,60.0,-62.0],[55.0,35.0,-62.0]],"faces":[[0,1,2,3,2],[4,5,6,7,2],[0,1,5,4,2],[1,2,6,5,2],[2,3,7,6,2],[3,0,4,7,255]]},{"name":"windscreen","vert":[[-61.0,35.0,55.0],[-53.0,74.0,13.0],[53.0,74.0,13.0],[61.0,35.0,55.0],[-66.0,35.0,55.0],[-58.0,74.0,13.0],[66.0,35.0,55.0],[58.0,74.0,13.0],[-66.0,35.0,51.0],[-58.0,74.0,9.0],[58.0,74.0,9.0],[66.0,35.0,51.0]],"faces":[[0,1,2,3,1],[4,5,1,0,2],[6,7,2,3,2],[8,9,10,11,1],[5,9,10,7,2],[4,8,11,6,255],[4,5,9,8,2],[6,7,10,11,2]]},{"name":"left mirror","vert":[[-76.0,38.0,36.0],[-76.0,49.0,36.0],[-91.0,49.0,36.0],[-91.0,39.0,36.0],[-76.0,39.0,47.0],[-76.0,47.8,47.0],[-88.0,47.8,47.0],[-88.0,39.8,47.0]],"faces":[[0,1,2,3,2],[4,5,6,7,0],[0,1,5,4,0],[1,2,6,5,0],[2,3,7,6,0],[3,0,4,7,255]]},{"name":"right mirror","vert":[[76.0,38.0,36.0],[76.0,49.0,36.0],[91.0,49.0,36.0],[91.0,39.0,36.0],[76.0,39.0,47.0],[76.0,47.8,47.0],[88.0,47.8,47.0],[88.0,39.8,47.0]],"faces":[[0,1,2,3,2],[4,5,6,7,0],[0,1,5,4,0],[1,2,6,5,0],[2,3,7,6,0],[3,0,4,7,255]]}],"decals":[[0,0,2,[[-34.0,-20.0,200.0],[-34.0,-5.0,200.0],[34.0,-5.0,200.0],[34.0,-20.0,200.0]]],[0,0,4,[[-24.0,0.0,200.0],[-24.0,10.0,200.0],[24.0,10.0,200.0],[24.0,0.0,200.0]]],[0,1,2,[[-56.0,-33.0,-218.0],[-56.0,-22.0,-218.0],[56.0,-22.0,-218.0],[56.0,-33.0,-218.0]]],[1,1,3,[[-38.0,18.5,-226.0],[-38.0,26.5,-226.0],[-62.0,26.5,-226.0],[-62.0,18.5,-226.0]]],[1,1,3,[[38.0,18.5,-226.0],[38.0,26.5,-226.0],[62.0,26.5,-226.0],[62.0,18.5,-226.0]]],[1,1,4,[[-20.0,18.0,-226.0],[-20.0,26.5,-226.0],[20.0,26.5,-226.0],[20.0,18.0,-226.0]]],[1,3,4,[[67.86,18.66,182.27],[67.86,22.66,181.39],[73.36,22.66,167.3],[73.36,18.66,168.18]]],[1,5,4,[[-67.86,18.66,182.27],[-67.86,22.66,181.39],[-73.36,22.66,167.3],[-73.36,18.66,168.18]]],[1,7,3,[[71.44,18.61,-203.15],[71.44,26.61,-201.39],[75.94,26.61,-183.39],[75.94,18.61,-185.15]]],[1,9,3,[[-71.44,18.61,-203.15],[-71.44,26.61,-201.39],[-75.94,26.61,-183.39],[-75.94,18.61,-185.15]]],[1,10,2,[[82.0,20.0,-48.0],[82.0,23.0,-48.0],[82.0,23.0,-36.0],[82.0,20.0,-36.0]]],[1,11,2,[[-82.0,20.0,-48.0],[-82.0,23.0,-48.0],[-82.0,23.0,-36.0],[-82.0,20.0,-36.0]]],[1,19,2,[[-58.0,37.0,8.0],[-58.0,37.0,48.0],[58.0,37.0,48.0],[58.0,37.0,8.0]]],[1,19,1,[[-58.0,37.0,-48.0],[-58.0,37.0,8.0],[-7.0,37.0,8.0],[-7.0,37.0,-48.0]]],[1,19,1,[[7.0,37.0,-48.0],[7.0,37.0,8.0],[58.0,37.0,8.0],[58.0,37.0,-48.0]]],[1,19,2,[[-7.0,37.0,-48.0],[-7.0,37.0,8.0],[7.0,37.0,8.0],[7.0,37.0,-48.0]]]]}};
 /* The cars of the game, then the saloons as they were before that. */
 const SHOWN=4,BEFORE=4;
+/* Shadow sizes (vrx_shadow.c), 0..100: 60 = the game (SIDE_M 24,
+ * END_M 92, END_BUGGY_M 55; D-SHD-3), 100 = the game before that, 0 = about as
+ * large as the car. */
+const SIZES=[["Today",100],["Medium",60],["Small",25],["Car size",0]];
+const sizeName=t=>SIZES.find(s=>s[1]===t)?.[0]||"Size "+t;
+/* Half width, half length and middle (forward), m. */
+function shadowOf(d,t){
+  const b=!!d.wheels,k=t/100;
+  return {hw:(b?.84:.85)+.4*k,hl:b?1.3+.4+.25*k:1.575+.65+.45*k,mid:b?.1:-.075};
+}
+const metres=(d,t)=>{const q=shadowOf(d,t);return `${(2*q.hw).toFixed(2)} m wide, ${(2*q.hl).toFixed(2)} m long`;};
 const DEFS0=[
  {name:"Autobahn 3",real:"BMW 323Ci E46 coupe",dims:[4488,1757,1369],mesh:MESHES.autobahn},
  {name:"Henry F",real:"Ford Focus Mk1 5-door",dims:[4152,1702,1430],mesh:MESHES.henry},
@@ -141,7 +171,7 @@ const WHEELS=[[-75,-14.6,120],[75,-14.6,120],[-75,-15.8,-135],[75,-15.8,-135]];
 const L=[-0.5,0.75,-0.43];
 
 const h=self.claude?.hot;
-let S=h?.data&&h.data.defs&&h.data.v===5?h.data:{v:5,car:0,compare:true,defs:clone(DEFS0),pins:[],byPart:false,edges:true,ortho:false};
+let S=h?.data&&h.data.defs&&h.data.v===6?h.data:{v:6,car:0,show:"four",size:25,look:"pc",ground:true,defs:clone(DEFS0),pins:[],byPart:false,edges:false,ortho:false};
 h?.snapshot(()=>S);
 
 const $=id=>document.getElementById(id);
@@ -155,13 +185,37 @@ const persp=new THREE.PerspectiveCamera(30,1,0.05,200);
 const orthoCam=new THREE.OrthographicCamera(-1,1,1,-1,0.05,200);
 const grid=new THREE.GridHelper(8,80,0x55607a,0x323a4d);grid.position.y=-0.45;scene.add(grid);
 const g10=new THREE.GridHelper(8,8,0x8090b0,0x8090b0);g10.position.y=-0.449;scene.add(g10);
-/* What is on screen: one car, or before and after beside each other. */
+/* The road of the game by day, 10 m wide, with grass beside it. */
+const floor=new THREE.Group();scene.add(floor);
+function strip(x,w,y,rgb){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,60),new THREE.MeshBasicMaterial({color:new THREE.Color(...rgb.map(c=>c/255))}));
+  m.rotation.x=-Math.PI/2;m.position.set(x,y,0);floor.add(m);}
+strip(0,60,-.03,[50,92,48]);strip(0,10,0,[58,66,82]);for(const x of [-4.7,4.7])strip(x,.15,.004,[204,210,218]);
+/* The shadow as the game draws it. PC: pixel_shadow() of vrx_render.c, 0.55
+ * dark, the outer part soft. Saturn: the octagon of vrx_shadow_corners(), every
+ * other pixel black (240 lines). */
+const SHADOW_VS="varying vec2 p;void main(){p=position.xy*2.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}";
+const SHADOW_FS=`varying vec2 p;uniform float saturn,px;void main(){
+  float a;vec2 q=abs(p);
+  if(saturn>.5){vec2 c=floor(gl_FragCoord.xy/px);a=q.x>1.||q.y>1.||q.x+q.y>1.7||mod(c.x+c.y,2.)>.5?0.:1.;}
+  else{q*=q;float r=dot(q,q);a=r<1.?.55*min(1.,2.-2.*r):0.;}
+  if(a<=0.)discard;gl_FragColor=vec4(0.,0.,0.,a);}`;
+function shadowMesh(car,t){
+  const d=S.defs[car],q=shadowOf(d,t);
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.ShaderMaterial({vertexShader:SHADOW_VS,fragmentShader:SHADOW_FS,transparent:true,depthWrite:false,
+    uniforms:{saturn:{value:S.look==="saturn"?1:0},px:{value:1}}}));
+  m.scale.set(2*q.hw,2*q.hl,1);m.rotation.x=-Math.PI/2;m.position.set(0,(d.ground??-45)/100+.006,-q.mid);
+  return m;
+}
+/* What is on screen: one car, or the same car a few times beside itself. */
 let panes=[];
-const paired=()=>S.compare&&!!S.defs[S.car].mesh;
+const detail=()=>S.show==="detail"&&!!S.defs[S.car].mesh;
 function setPanes(){
-  panes.forEach(p=>scene.remove(p.root,p.pins));
-  panes=(paired()?[S.car+BEFORE,S.car]:[S.car]).map(car=>({car,root:new THREE.Group(),pins:new THREE.Group(),pick:[]}));
-  panes.forEach(p=>scene.add(p.root,p.pins));
+  panes.forEach(p=>scene.remove(p.root,p.pins,p.shadow));
+  const c=S.car,at=t=>({car:c,size:t,label:sizeName(t)});
+  panes=(detail()?[{car:c+BEFORE,size:S.size,label:"Before"},{car:c,size:S.size,label:"After"}]
+    :S.show==="four"?SIZES.map(z=>at(z[1])):S.show==="pair"?[at(100),at(S.size)]:[at(S.size)])
+    .map(p=>({...p,root:new THREE.Group(),pins:new THREE.Group(),pick:[],shadow:shadowMesh(p.car,p.size)}));
+  panes.forEach(p=>scene.add(p.root,p.pins,p.shadow));
 }
 
 /* game (x right, y up, z forward, cm) -> three (m, -z) */
@@ -223,6 +277,7 @@ function polygons(d){
 }
 function build(){setPanes();panes.forEach(buildCar);
   const g=(S.defs[panes[0].car].ground??-45)/100;grid.position.y=g;g10.position.y=g+0.001;
+  floor.position.y=g;floor.visible=S.ground;grid.visible=g10.visible=!S.ground;placeDims();
   showDims();drawPins();}
 function buildCar(pane){
   const root=pane.root,pickables=pane.pick;
@@ -265,10 +320,10 @@ function sizeOf(d){
   return [mm(hi(2)-lo(2)),mm(2*Math.max(...body.map(p=>Math.abs(p[0])))),mm(hi(1)+gy),mm(lo(1)+gy),polygons(d)];
 }
 const narrow=matchMedia("(max-width:900px)");
-const placeDims=()=>narrow.matches?document.querySelector("aside").prepend($("dims")):stage.append($("dims"));
+const placeDims=()=>narrow.matches||panes.length>2?$("shadow").after($("dims")):stage.append($("dims"));
 narrow.addEventListener("change",placeDims);
 function showDims(){
-  const ds=panes.map(p=>S.defs[p.car]),cols=ds.map(sizeOf),real=ds[0].dims.map(x=>x+" mm");
+  const ds=[...new Set(panes.map(p=>p.car))].map(c=>S.defs[c]),cols=ds.map(sizeOf),real=ds[0].dims.map(x=>x+" mm");
   $("dims").innerHTML=`<table><tr><td></td>${ds.length>1?"<td>before</td><td>after</td>":"<td>model</td>"}<td>${esc(ds[0].real)}</td></tr>`+
   ["length","width","height","clearance","body polygons"].map((n,i)=>`<tr><td>${n}</td>${cols.map(c=>`<td>${c[i]}</td>`).join("")}<td>${real[i]||""}</td></tr>`).join("")+"</table>";
 }
@@ -276,7 +331,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 
 /* ---- camera ---- */
 let hl=null,hlPane=0;
-const cam={yaw:-2.3,pitch:0.32,dist:12,target:new THREE.Vector3(0,0.15,0),fov:30};
+const cam={yaw:-0.6,pitch:0.32,dist:11,target:new THREE.Vector3(0,0.15,0),fov:30};
 function place(){
   const c=S.ortho?orthoCam:persp;
   const t=cam.target;const x=t.x+cam.dist*Math.cos(cam.pitch)*Math.sin(cam.yaw),y=t.y+cam.dist*Math.sin(cam.pitch),z=t.z+cam.dist*Math.cos(cam.pitch)*Math.cos(cam.yaw);
@@ -287,21 +342,23 @@ function place(){
   panes.forEach((p,i)=>{
     const r=paneRect(i),a=r.w/r.h;
     /* a narrow half still shows the whole car */
-    const k=panes.length<2?1:Math.max(.72,.95/a);
+    const k=cam.fov>60?Math.max(1,4/3/a):panes.length<2?1:Math.max(.72,.95/a); /* the game cameras: at least the 4:3 picture */
     persp.aspect=a;persp.fov=2*Math.atan(Math.tan(cam.fov*Math.PI/360)*k)*180/Math.PI;persp.updateProjectionMatrix();
     orthoCam.left=-half*k*a;orthoCam.right=half*k*a;orthoCam.top=half*k;orthoCam.bottom=-half*k;orthoCam.updateProjectionMatrix();
-    panes.forEach(q=>{q.root.visible=q.pins.visible=q===p;});
+    panes.forEach(q=>{q.root.visible=q.pins.visible=q===p;q.shadow.visible=q===p&&S.ground;});
+    p.shadow.material.uniforms.px.value=Math.max(1,Math.round(r.h*renderer.getPixelRatio()/240));
     if(hl)hl.visible=hlPane===i;
     renderer.setViewport(r.x,stage.clientHeight-r.y-r.h,r.w,r.h);renderer.setScissor(r.x,stage.clientHeight-r.y-r.h,r.w,r.h);
     renderer.render(scene,c);
   });
-  ["lab0","lab1"].forEach((id,i)=>{const e=$(id);e.hidden=panes.length<2;if(e.hidden)return;const r=paneRect(i);
-    e.style.left=r.x+12+"px";e.style.top=r.y+(i&&r.y>0?12:HUD_H())+"px";});
+  ["lab0","lab1","lab2","lab3"].forEach((id,i)=>{const e=$(id);e.hidden=panes.length<2||i>=panes.length;if(e.hidden)return;const r=paneRect(i);e.textContent=panes[i].label;
+    e.style.left=r.x+12+"px";e.style.top=r.y+(r.y>0?12:HUD_H())+"px";});
 }
 const HUD_H=()=>$("hud").offsetHeight+22;
-/* Halves side by side, or one over the other on a tall screen. */
+/* Halves side by side, or one over the other on a tall screen; four in two rows. */
 function paneRect(i){
   const w=stage.clientWidth,h=stage.clientHeight,n=panes.length;
+  if(n>2)return {x:i%2*w/2,y:(i>>1)*h/2,w:w/2,h:h/2};
   return n<2?{x:0,y:0,w,h}:w>h?{x:i*w/2,y:0,w:w/2,h}:{x:0,y:i*h/2,w,h:h/2};
 }
 function resize(){renderer.setSize(stage.clientWidth,stage.clientHeight,false);place();}
@@ -314,10 +371,12 @@ const VIEWS=[
  ["3/4 front",()=>({yaw:-2.3,pitch:0.32,dist:11,fov:30})],
  ["3/4 rear",()=>({yaw:-0.6,pitch:0.32,dist:11,fov:30})],
  ["Game menu camera",()=>({yaw:-0.6,pitch:0.314,dist:8.4,fov:74})],
- ["Chase camera",()=>({yaw:0,pitch:0.2,dist:5.5,fov:74})]
+ /* vrx_camera.c at rest: 4.4 m behind, 1.45 m up, looking 6 m ahead at 0.9 m */
+ ["Chase camera",()=>({yaw:0,pitch:0.0528,dist:4.406,fov:74,up:1.217})]
 ];
+const setView=i=>{const v=VIEWS[i][1]();Object.assign(cam,v);cam.target.y=v.up??0.15;};
 $("hud").innerHTML=VIEWS.map((v,i)=>`<button data-v="${i}">${v[0]}</button>`).join("");
-$("hud").addEventListener("click",e=>{const i=e.target.dataset.v;if(i==null)return;Object.assign(cam,VIEWS[i][1]());place();});
+$("hud").addEventListener("click",e=>{const i=e.target.dataset.v;if(i==null)return;setView(+i);place();});
 
 let drag=null;const cv=renderer.domElement;const ptrs=new Map();
 cv.addEventListener("pointerdown",e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);drag={x:e.clientX,y:e.clientY,moved:0};cv.style.cursor="grabbing";});
@@ -426,10 +485,20 @@ $("copyObj").onclick=()=>{
 };
 
 /* ---- top bar ---- */
-function renderCars(){$("cars").innerHTML=S.defs.slice(0,SHOWN).map((d,i)=>`<button aria-pressed="${i===S.car}" data-c="${i}">${esc(d.name)}</button>`).join("");$("compare").setAttribute("aria-pressed",paired());$("compare").disabled=!S.defs[S.car].mesh;}
-$("compare").onclick=()=>{S.compare=!S.compare;renderCars();renderParts();build();};
+function renderCars(){$("cars").innerHTML=S.defs.slice(0,SHOWN).map((d,i)=>`<button aria-pressed="${i===S.car}" data-c="${i}">${esc(d.name)}</button>`).join("");const o=$("show").querySelector("[value=detail]");o.disabled=!S.defs[S.car].mesh;
+  if(o.disabled&&S.show==="detail")S.show="one";$("show").value=S.show;renderShadow();}
+$("show").onchange=e=>{S.show=e.target.value;renderCars();build();};
+function renderShadow(){
+  $("sizes").innerHTML=SIZES.map(([n,t])=>`<button aria-pressed="${t===S.size}" data-t="${t}">${n}</button>`).join("");
+  $("size").value=S.size;$("shadowNow").textContent=`${sizeName(S.size)}: ${metres(S.defs[S.car],S.size)}`;
+  document.querySelectorAll("#look button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.l===S.look));
+}
+function setSize(t){S.size=t;S.ground=$("ground").checked=true;if(S.show==="four"||S.show==="detail")S.show="pair";$("show").value=S.show;renderShadow();build();}
+$("sizes").addEventListener("click",e=>{const t=e.target.dataset.t;if(t!=null)setSize(+t);});
+$("size").addEventListener("input",e=>setSize(+e.target.value));
+$("look").addEventListener("click",e=>{const l=e.target.dataset.l;if(!l)return;S.look=l;renderShadow();build();});
 $("cars").addEventListener("click",e=>{const i=e.target.dataset.c;if(i==null)return;S.car=+i;renderCars();renderParts();build();});
-for(const k of ["byPart","edges","ortho"]){$(k).checked=S[k];$(k).addEventListener("change",e=>{S[k]=e.target.checked;build();});}
+for(const k of ["byPart","edges","ground","ortho"]){$(k).checked=S[k];$(k).addEventListener("change",e=>{S[k]=e.target.checked;build();});}
 
 placeDims();renderCars();renderParts();renderPins();build();resize();
 }
