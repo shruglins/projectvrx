@@ -1,12 +1,14 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-24 13:49
+Last updated: 2026-12-24 13:56
 Last session by: claude (countersteer room, branch countersteer-room)
 COUNTERSTEER ROOM (owner task 2026-12-24, D-CST-1, decisions/countersteer.md):
 the front wheels follow the slide up to 35 deg when countersteering. Branch
 countersteer-room from main 696379c, not merged: the owner drives it first.
-All tests green in a Linux container (gcc). PC build, ctest, launch and the
-Saturn disc on the owner's machine: not done yet.
+Local main 622f81b merged in (3fa3069), test include fix dc351e3. 2026-12-24 13:56 on the
+owner's PC: PC build + ctest + 8 s launch green, Saturn build 92,584 bytes of
+high work RAM free, disc not run. PC: .worktrees/countersteer-room/build/vrx.exe.
+Saturn: C:/Users/admin/tools/saturn-builds/countersteer-room/vrx.cue.
 FINER SALOONS (owner task 2026-12-23, D-CAR-9..10, decisions/cars.md): all
 three saloons with 75 to 80 body polygons. Branch saloon-car-detail fd435dc,
 merged into local main by merge commit 4b94596 2026-12-23 23:53 (owner: "merge it to
