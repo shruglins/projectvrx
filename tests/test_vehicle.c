@@ -1,6 +1,7 @@
 #include "test_harness.h"
 #include "core/vrx_sim.h"
 #include "core/vrx_determinism.h"
+#include "math/fx_trig.h"
 #include "physics/vrx_car_params.h"
 #include "physics/vrx_drivetrain.h"
 #include "physics/vrx_physics.h"
