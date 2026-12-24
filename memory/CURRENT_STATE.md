@@ -1,11 +1,11 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-24 13:56
+Last updated: 2026-12-24 14:04
 Last session by: claude (countersteer room, branch countersteer-room)
-COUNTERSTEER ROOM (owner task 2026-12-24, D-CST-1, decisions/countersteer.md):
-the front wheels follow the slide up to 35 deg when countersteering. Branch
+COUNTERSTEER ROOM (owner task 2026-12-24, D-CST-1..2, decisions/countersteer.md):
+the front wheels follow the slide up to 25 deg when countersteering (35 was too easy). Branch
 countersteer-room from main 696379c, not merged: the owner drives it first.
-Local main 622f81b merged in (3fa3069), test include fix dc351e3. 2026-12-24 13:56 on the
+Local main 622f81b merged in (3fa3069), 25 deg in b96ed8e. 2026-12-24 14:04 on the
 owner's PC: PC build + ctest + 8 s launch green, Saturn build 92,584 bytes of
 high work RAM free, disc not run. PC: .worktrees/countersteer-room/build/vrx.exe.
 Saturn: C:/Users/admin/tools/saturn-builds/countersteer-room/vrx.cue.
