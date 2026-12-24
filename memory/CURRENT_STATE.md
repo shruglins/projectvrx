@@ -7,6 +7,13 @@ the front wheels follow the slide up to 35 deg when countersteering. Branch
 countersteer-room from main 696379c, not merged: the owner drives it first.
 All tests green in a Linux container (gcc). PC build, ctest, launch and the
 Saturn disc on the owner's machine: not done yet.
+FINER SALOONS (owner task 2026-12-23, D-CAR-9..10, decisions/cars.md): all
+three saloons with 75 to 80 body polygons. Branch saloon-car-detail fd435dc,
+merged into local main by merge commit 4b94596 2026-12-23 23:53 (owner: "merge it to
+main"); main not pushed. PC build + ctest + launch green, Saturn build 93,288
+bytes of high work RAM free, disc not run, Saturn frame times not measured.
+PC: .worktrees/saloon-car-detail/build/vrx.exe. Saturn:
+C:/Users/admin/tools/saturn-builds/saloon-car-detail/vrx.cue.
 CONTROLS LIST (owner task 2026-12-23, D-OPT-4, decisions/options.md): CONTROLS
 in the options lists what each key (PC) or button (Saturn) does in a race.
 Branch controls-viewer 6b631e4, local main 0dd05ce merged in; merged into local
@@ -191,6 +198,7 @@ Open (owner decides what is next):
 - S4-9 real Saturn through the SAROO; PAL.
 - S5-6 tuning settings; better placeholder sounds; race modes (D-S5-12); bump system
   (D-S5-25, ask the owner what feels wrong first).
+- Cosmetic car damage: backlog, ideas and open question in the S5 doc.
 - Figure 8 six-car start on the Saturn: 5 late pictures of 448 with the
   off-road marks (D-OFFM-3). Keep, thin its marks, or four cars there.
 - Tunnel lamps (D-OFFM-1) not done.

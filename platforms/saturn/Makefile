@@ -56,6 +56,7 @@ ENGINE_SRCS := \
 	engine/graphics/vrx_road_marks.c \
 	engine/graphics/vrx_object_quads.c \
 	engine/graphics/vrx_prop_quads.c \
+	engine/graphics/vrx_car_mesh_saloons.c \
 	engine/graphics/vrx_car_models.c \
 	engine/graphics/vrx_scene.c \
 	engine/graphics/vrx_camera_fx.c \

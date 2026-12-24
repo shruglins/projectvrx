@@ -75,6 +75,24 @@ them.
       The circuit is short (654 m): no visibility by track section.
 - [ ] Backlog: revisit the bump system (D-S5-25). The owner is not convinced
       by the bumpy gravel straight; get the details from the owner first.
+- [ ] Backlog: cosmetic car damage (owner, 2026-12-23 20:33; ideas by claude, not
+      started). What a hit could show on a car:
+      1. dented body panels: corner vertices of the hit side pushed in
+      2. darker, scuffed paint on the hit panel
+      3. cracked windscreen decal after a hard front hit
+      4. broken or hanging headlight
+      5. bumper hanging off after repeated hits
+      6. missing mirror or spoiler, flying off as a short-lived chunk
+      7. bent or lost wheel cover
+      8. hood or door popped open
+      9. engine smoke past a damage threshold
+      10. sparks and debris on impact
+      Suggested start: 2, 3, 4 and 9 (cheapest for the Saturn's memory), plus
+      the dents. Check the free high work RAM first: it was 97,544 bytes on
+      2026-12-23 (D-OPT-4), but only 8,508 earlier that day.
+      Open, ask the owner first: does the visible damage reset each race or
+      carry through the career? The career's performance damage (D-CRR-3)
+      already stays until repaired.
 - [ ] Race modes, audio: after the owner decides.
 
 ## Done beside the outline (owner tasks, 2026-12-20..21)
