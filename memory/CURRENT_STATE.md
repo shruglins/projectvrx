@@ -1,7 +1,16 @@
 # CURRENT_STATE - Project VRX
 
-Last updated: 2026-12-24 14:09
-Last session by: claude (countersteer room, branch countersteer-room)
+Last updated: 2026-12-24 14:11
+Last session by: claude (smaller car shadows, branch smaller-car-shadow)
+SMALLER CAR SHADOWS (owner task 2026-12-24, D-SHD-3, decisions/shadows.md):
+the medium of four sizes, 24 cm beyond the wheels at the sides, 92 at the ends
+(buggy 55). Branch smaller-car-shadow d6fed5e, merged into local main by merge
+commit 27cd304 2026-12-24 14:10 (owner: "merge to main and do a saturn build with
+all thats merged now"); main not pushed. On the branch, before the countersteer
+room was in: PC build + 303 tests + 8 s launch green, Saturn build 93,288 bytes
+of high work RAM free. Shadow not looked at on screen by an agent, disc not run.
+PC: .worktrees/smaller-car-shadow/build/vrx.exe. Saturn disc of all of main:
+C:/Users/admin/tools/saturn-builds/main-<hash of the commit with this entry>.
 COUNTERSTEER ROOM (owner task 2026-12-24, D-CST-1..2, decisions/countersteer.md):
 the front wheels follow the slide up to 25 deg when countersteering (35 was too easy). Branch
 countersteer-room from main 696379c, merged into local main by fast-forward
@@ -245,7 +254,7 @@ Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
 ## Next action
-Countersteer room: done and in local main at 25 deg; push only on the owner's word.
+Countersteer room (25 deg) and smaller car shadows: done and in local main; push only on the owner's word.
 The owner tries seven-features on the PC and the Saturn (D-ALL-3); merge into
 main only on the owner's word. Then: which features to bring to the Saturn.
 Arcade HUD is in local main, main pushed 2026-12-23 18:12; not looked at yet: high-res, career
