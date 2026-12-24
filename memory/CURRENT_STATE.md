@@ -245,8 +245,7 @@ Saturn runner 7,2,0, 4 and 3 same as the PC (D-OFFM-3). The merge and the
 docs update ran no tests (owner rule D-HUD-2).
 
 ## Next action
-Countersteer room: PC build + ctest + launch and the Saturn disc from
-countersteer-room, then the owner's drive; merge only on the owner's word.
+Countersteer room: done and in local main at 25 deg; push only on the owner's word.
 The owner tries seven-features on the PC and the Saturn (D-ALL-3); merge into
 main only on the owner's word. Then: which features to bring to the Saturn.
 Arcade HUD is in local main, main pushed 2026-12-23 18:12; not looked at yet: high-res, career
